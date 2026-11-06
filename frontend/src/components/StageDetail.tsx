@@ -1,4 +1,5 @@
 // One stock's stage: chart, history, the conditions for and against, what comes next.
+import { StockGlance } from "./StockGlance";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Minus, Star, X } from "lucide-react";
 import { api } from "../api";
@@ -73,6 +74,7 @@ export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: s
           {onAnalyse && <button className="stage-pill" onClick={() => onAnalyse(data.stock_id)}>Run full analysis</button>}
         </div>
       </div>
+      <div className="card-rich p-4 mb-5"><StockGlance stockId={data.stock_id} hide={["stages"]} /></div>
       <p className="text-sm mb-5 max-w-4xl" style={{ color: "var(--text-secondary)" }}>{data.explanation}
         {d.pending ? ` A move to Stage ${d.pending} is waiting for a second week to confirm.` : ""}</p>
 

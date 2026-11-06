@@ -1,4 +1,5 @@
 // CANSLIM screen for every stock. A separate read: nothing here feeds the framework's scores.
+import { StockGlance } from "./StockGlance";
 import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp } from "lucide-react";
 import { api } from "../api";
@@ -141,6 +142,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
                           {r.detail.peer ? ` · Quality ranks #${r.detail.peer.rank} of ${r.detail.peer.of} in ${r.detail.peer.group}` : ""}
                           {onAnalyse && <button onClick={() => onAnalyse(r.stock_id)} className="ml-3 underline" style={{ color: "var(--accent-gold-bright)" }}>Run full analysis</button>}
                         </div>
+                        <div className="pt-3"><StockGlance stockId={r.stock_id} hide={["canslim"]} onAnalyse={onAnalyse} /></div>
                       </td></tr>
                     )}
                   </Fragment>

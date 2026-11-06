@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
+import { GlanceName } from "../../components/StockGlance";
 import type { MACDResult, MACDScanResult, MACDChartBar, MACDChartData, MarketCapCategory } from "../types";
 import { scanMACD, getMACDChart } from "../api";
 
@@ -321,7 +322,7 @@ function MACDTable({
               >
                 <td className="py-1.5 px-2 text-gray-600 tabular-nums">{i + 1}</td>
                 <td className="py-1.5 px-2">
-                  <span className="font-mono font-semibold text-gray-100 tracking-wide">{r.symbol}</span>
+                  <GlanceName stockId={r.symbol} className="font-mono font-semibold text-gray-100 tracking-wide">{r.symbol}</GlanceName>
                 </td>
                 <td className="py-1.5 px-2 text-gray-400 max-w-28 truncate" title={r.company_name}>{r.company_name}</td>
                 <td className="py-1.5 px-2">

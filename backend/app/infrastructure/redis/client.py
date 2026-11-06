@@ -38,6 +38,15 @@ def cache_set(key: str, value: str, ttl_seconds: int = 3600) -> None:
         pass
 
 
+def cache_delete(key: str) -> None:
+    try:
+        client = _get_client()
+        if client is not None:
+            client.delete(f"{config.redis_key_prefix}{key}")
+    except Exception:
+        pass
+
+
 def cache_get_json(key: str):
     raw = cache_get(key)
     if raw is None:

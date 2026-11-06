@@ -105,7 +105,8 @@ export interface PortfolioResponse {
 
 
 // US shares and crypto (backend app/portfolio/global_assets.py, GET /api/portfolio/global).
-export type GlobalRow = { id: string; kind: "US" | "CRYPTO"; symbol: string; name: string; yahoo: string; quantity: number; avg_cost: number; cost_currency: "USD" | "INR";
+export type GlobalRow = { id: string; kind: "US" | "CRYPTO"; symbol: string; name: string; yahoo: string | null; quantity: number | null; avg_cost: number | null;
+  cost_currency: "USD" | "INR" | null; as_entered: boolean; note: string | null; source: "GLOBAL" | "INDMONEY" | "MANUAL";
   price_usd: number | null; value_usd: number | null; value: number; invested: number | null; pnl: number | null; pnl_pct: number | null; pnl_usd: number | null;
   day_change_pct: number | null; price_date: string | null };
 export type GlobalTotals = { value: number; invested: number; pnl: number | null; count: number };

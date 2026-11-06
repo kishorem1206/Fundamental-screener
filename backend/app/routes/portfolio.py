@@ -1,5 +1,5 @@
 """Portfolio, per person: holdings, analysis, Broker settings (their own Kite Connect app with
-the day's session, Dhan / Upstox / Groww tokens, a Google Sheet tradebook), tradebook CSV,
+the day's session, Dhan / Upstox / Groww tokens, a Google Sheet tradebook, INDmoney's sign-in), tradebook CSV,
 holdings CSV, manual entries, settings. Read only towards every broker."""
 import secrets
 from datetime import datetime, timezone
@@ -19,6 +19,7 @@ from app.portfolio.brokers import BROKERS
 router = APIRouter(prefix="/api/portfolio")
 
 _KITE_STATE = "kss_kite_state"
+_INDMONEY_STATE = "kss_indmoney_state"
 
 
 class KiteKeys(BaseModel):
@@ -142,6 +143,60 @@ def kite_logout(user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
         return {"ended": connections.end_kite_session(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.get("/broker/indmoney/login")
+def indmoney_login(user: CurrentUser = Depends(current_user)):
+    """Sends the browser to INDmoney's own sign-in page (read access to the person's portfolio only)."""
+    from app.portfolio import indmoney
+
+    db = get_db()
+    try:
+        url, state = indmoney.login_url(db, user.id)
+    except (indmoney.IndmoneyError, VaultError) as exc:
+        return _back("indmoney_failed", str(exc))
+    finally:
+        db.close()
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(_INDMONEY_STATE, state, max_age=600, httponly=True, secure=config.public_url.startswith("https://"),
+                        samesite="lax", path="/api/portfolio/broker/indmoney")
+    return response
+
+
+@router.get("/broker/indmoney/callback")
+def indmoney_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None,
+                      error_description: str | None = None, user: CurrentUser = Depends(current_user)):
+    """INDmoney sends the person back here: swap the code for tokens, then read their US shares and crypto."""
+    from app.portfolio import indmoney
+
+    expected = request.cookies.get(_INDMONEY_STATE)
+    if error or not code:
+        return _back("indmoney_failed", error_description or error or "INDmoney did not complete the sign-in")
+    if not state or not expected or not secrets.compare_digest(state, expected):
+        return _back("indmoney_failed", "That sign-in link expired; press Connect INDmoney again")
+    db = get_db()
+    try:
+        s = indmoney.finish_login(db, user.id, state, code)
+    except Exception as exc:  # noqa: BLE001 — every failure goes back to the page with its reason
+        return _back("indmoney_failed", str(exc))
+    finally:
+        db.close()
+    response = _back("indmoney_ok", f"Connected INDmoney: {s['us_shares']} US holdings and {s['crypto']} crypto lines, worth ₹{s['value']:,.0f}")
+    response.delete_cookie(_INDMONEY_STATE, path="/api/portfolio/broker/indmoney")
+    return response
+
+
+@router.post("/broker/indmoney/import")
+def indmoney_import(user: CurrentUser = Depends(current_user)):
+    from app.portfolio import indmoney
+
+    db = get_db()
+    try:
+        return indmoney.import_holdings(db, user.id)
+    except (indmoney.IndmoneyError, VaultError) as exc:
+        raise _fail(exc)
     finally:
         db.close()
 

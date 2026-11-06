@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 from app.infrastructure.database.models import PortfolioHolding
 from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
-SOURCE = "GLOBAL"
+SOURCE = "GLOBAL"                    # entered on the US & Crypto page
+SOURCES = (SOURCE, "INDMONEY", "MANUAL")   # INDMONEY: read from the person's INDmoney account (app/portfolio/indmoney.py)
 KINDS = {"US": "INTERNATIONAL", "CRYPTO": "CRYPTO"}
 _FX = "USDINR=X"
 _TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
@@ -69,6 +70,20 @@ def _value(h: PortfolioHolding, q: dict | None, usd_inr: float | None) -> None:
     h.raw = raw
 
 
+def priced_row(user_id: int, source: str, kind: str, ticker: str, quantity: float, avg_cost: float, cost_currency: str, name: str | None,
+               quote: dict, usd_inr: float, extra: dict | None = None) -> PortfolioHolding:
+    """A holding valued from Yahoo. `ticker` is already Yahoo's spelling."""
+    symbol = ticker.removesuffix("-USD") if kind == "CRYPTO" else ticker
+    h = PortfolioHolding(id=str(uuid.uuid4()), user_id=user_id, source=source, symbol=symbol, name=(name or "").strip() or symbol,
+                         asset_class=KINDS[kind], class_basis="US-listed share" if kind == "US" else "crypto",
+                         quantity=quantity, avg_price=avg_cost if cost_currency == "INR" else None, value=0, as_of=datetime.now(timezone.utc),
+                         raw={"kind": kind, "yahoo": ticker, "avg_cost": float(avg_cost), "cost_currency": cost_currency,
+                              # the exact rupee cost: quantity and price columns are rounded to 4 places
+                              **({"invested_inr": float(quantity) * float(avg_cost)} if cost_currency == "INR" else {}), **(extra or {})})
+    _value(h, quote, usd_inr)
+    return h
+
+
 def add(db: Session, user_id: int, kind: str, ticker: str, quantity: float, avg_cost: float, cost_currency: str | None = None,
         name: str | None = None) -> PortfolioHolding:
     kind = kind.upper()
@@ -86,15 +101,10 @@ def add(db: Session, user_id: int, kind: str, ticker: str, quantity: float, avg_
     usd_inr = (quotes.get(_FX) or {}).get("value")
     if not usd_inr:
         raise ValueError("Yahoo Finance has no USD/INR rate just now; try again in a minute")
-    symbol = yt.removesuffix("-USD") if kind == "CRYPTO" else yt
+    h = priced_row(user_id, SOURCE, kind, yt, quantity, avg_cost, cost_currency, name, quotes[yt], usd_inr)
     # one row per ticker: adding again replaces it rather than counting it twice
-    db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source == SOURCE, PortfolioHolding.symbol == symbol,
+    db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source == SOURCE, PortfolioHolding.symbol == h.symbol,
                                       PortfolioHolding.asset_class == KINDS[kind]).delete()
-    h = PortfolioHolding(id=str(uuid.uuid4()), user_id=user_id, source=SOURCE, symbol=symbol, name=(name or "").strip() or symbol,
-                         asset_class=KINDS[kind], class_basis="US-listed share" if kind == "US" else "crypto",
-                         quantity=quantity, avg_price=avg_cost if cost_currency == "INR" else None, value=0, as_of=datetime.now(timezone.utc),
-                         raw={"kind": kind, "yahoo": yt, "avg_cost": float(avg_cost), "cost_currency": cost_currency})
-    _value(h, quotes[yt], usd_inr)
     db.add(h)
     db.commit()
     return h
@@ -122,13 +132,16 @@ def from_csv(db: Session, user_id: int, text: str) -> dict:
 
 def refresh(db: Session, user_id: int | None = None) -> int:
     """Today's price for every US share and coin held (one person's, or everyone's for the nightly job)."""
-    q = db.query(PortfolioHolding).filter(PortfolioHolding.source == SOURCE)
+    q = db.query(PortfolioHolding).filter(PortfolioHolding.source.in_((SOURCE, "INDMONEY")))
     if user_id is not None:
         q = q.filter(PortfolioHolding.user_id == user_id)
     rows = q.all()
     if not rows:
         return 0
-    quotes = _quotes([(h.raw or {}).get("yahoo") for h in rows if (h.raw or {}).get("yahoo")])
+    rows = [h for h in rows if (h.raw or {}).get("yahoo")]   # rows entered as a value have nothing to follow
+    if not rows:
+        return 0
+    quotes = _quotes([h.raw["yahoo"] for h in rows])
     usd_inr = (quotes.get(_FX) or {}).get("value")
     done = 0
     for h in rows:
@@ -140,16 +153,29 @@ def refresh(db: Session, user_id: int | None = None) -> int:
     return done
 
 
+def _as_entered(h: PortfolioHolding) -> dict:
+    """A US or crypto holding entered as a value only (e.g. INDMoney's crypto total, which names no coins): no price to follow."""
+    raw = h.raw or {}
+    invested = raw.get("invested")
+    value = float(h.value)
+    return {"id": h.id, "kind": "US" if h.asset_class == "INTERNATIONAL" else "CRYPTO", "symbol": h.symbol or h.name, "name": h.name, "yahoo": None,
+            "quantity": None, "avg_cost": None, "cost_currency": None, "price_usd": None, "value_usd": None, "value": value, "invested": invested,
+            "pnl": value - invested if invested is not None else None, "pnl_pct": (value / invested - 1) * 100 if invested else None, "pnl_usd": None,
+            "day_change_pct": None, "price_date": h.as_of.date().isoformat(), "as_entered": True, "note": h.class_basis, "source": h.source}
+
+
 def view(db: Session, user_id: int) -> dict:
     refresh(db, user_id)
-    rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source == SOURCE).all()
-    out, usd_inr = [], None
+    mine = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(SOURCES),
+                                             PortfolioHolding.asset_class.in_(list(KINDS.values()))).all()
+    rows = [h for h in mine if (h.raw or {}).get("yahoo")]
+    out, usd_inr = [_as_entered(h) for h in mine if not (h.raw or {}).get("yahoo")], None
     for h in rows:
         raw = h.raw or {}
         usd_inr = raw.get("usd_inr") or usd_inr
         qty = float(h.quantity or 0)
         value = float(h.value)
-        invested = qty * float(h.avg_price) if h.avg_price is not None else None
+        invested = raw.get("invested_inr") or (qty * float(h.avg_price) if h.avg_price is not None else None)
         price_usd = raw.get("price_usd")
         cost_usd = raw["avg_cost"] * qty if raw.get("cost_currency") == "USD" else None
         out.append({"id": h.id, "kind": raw.get("kind"), "symbol": h.symbol, "name": h.name, "yahoo": raw.get("yahoo"), "quantity": qty,
@@ -157,7 +183,8 @@ def view(db: Session, user_id: int) -> dict:
                     "value_usd": price_usd * qty if price_usd is not None else None, "value": value, "invested": invested,
                     "pnl": value - invested if invested is not None else None, "pnl_pct": (value / invested - 1) * 100 if invested else None,
                     "pnl_usd": price_usd * qty - cost_usd if price_usd is not None and cost_usd is not None else None,
-                    "day_change_pct": raw.get("day_change_pct"), "price_date": raw.get("price_date")})
+                    "day_change_pct": raw.get("day_change_pct"), "price_date": raw.get("price_date"), "as_entered": False,
+                    "note": raw.get("broker"), "source": h.source})
     totals = {}
     for kind in KINDS:
         mine = [r for r in out if r["kind"] == kind]

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { GlanceName } from "./StockGlance";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { api } from "../api";
 import type { CompanyScoreRow, QuickGrowthKey, ScoreKey } from "../types";
@@ -189,7 +190,7 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
                          title={pinned ? "Remove from your picks" : "Keep at the top"} className="cursor-pointer" style={{ accentColor: "var(--accent-gold)" }} />
                 </td>
                 <td className="py-2 pr-3">
-                  <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{r.company_name}</div>
+                  <GlanceName stockId={r.stock_id ?? r.symbol} className="font-semibold"><span style={{ color: "var(--text-primary)" }}>{r.company_name}</span></GlanceName>
                   <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{r.symbol}{r.sector ? ` · ${r.sector}` : ""}</div>
                 </td>
                 {ipoOnly && (

@@ -1,4 +1,5 @@
 import DeepReportButton from "./DeepReportButton";
+import { StockGlance } from "./StockGlance";
 import DeepReportSection from "./sections/DeepReportSection";
 import { useState } from "react";
 import { FileText, Download, Gauge, ShieldCheck, Database, Sparkles, IndianRupee, Landmark, Percent, ArrowLeftRight } from "lucide-react";
@@ -256,6 +257,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
 
       {/* Tab content */}
       <div>
+        {tab === "overview" && <div className="card-rich p-4 mb-6"><StockGlance stockId={analysis.stock_id} hide={["analysis"]} /></div>}
         {tab === "overview" && <OverviewSection analysis={analysis} />}
         {tab === "editorial" && <EditorialReport analysis={analysis} />}
         {tab === "company_kpis" && company?.symbol && <CompanyKpis symbol={company.symbol} />}

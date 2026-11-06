@@ -126,6 +126,24 @@ def list_stocks(
         db.close()
 
 
+@router.get("/glance/{key:path}")
+def stock_glance(key: str):
+    """One stock across every page (CANSLIM, Quick Screener, Stage, Trendline, Combined Score,
+    market rotation, technical indicators): what each page stored, side by side. Display only."""
+    from fastapi import HTTPException
+
+    from app import glance
+
+    db = get_db()
+    try:
+        stock = glance.resolve(db, key)
+        if stock is None:
+            raise HTTPException(404, f"Unknown stock '{key}'")
+        return glance.glance(db, stock)
+    finally:
+        db.close()
+
+
 @router.get("/{stock_id:path}")
 def get_stock(stock_id: str):
     db = get_db()

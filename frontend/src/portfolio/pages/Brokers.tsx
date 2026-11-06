@@ -9,14 +9,15 @@ const box = { border: "1px solid var(--pf-border)" };
 const input = { background: "var(--pf-bg)", border: "1px solid var(--pf-border)", color: "var(--pf-text)" };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-// Zerodha sends the person back with ?broker=kite_ok|kite_failed&message=… after a Kite login.
+// Zerodha and INDmoney send the person back with ?broker=kite_ok|kite_failed|indmoney_ok|indmoney_failed&message=…
 function brokerReturn(): { ok: boolean; text: string } | null {
   const params = new URLSearchParams(window.location.search);
   const outcome = params.get("broker");
   if (!outcome) return null;
-  const text = params.get("message") || (outcome === "kite_ok" ? "Logged in to Kite and imported." : "Kite login did not complete.");
+  const ok = outcome.endsWith("_ok"), who = outcome.startsWith("indmoney") ? "INDmoney" : "Kite";
+  const text = params.get("message") || (ok ? `Connected ${who} and imported.` : `${who} sign-in did not complete.`);
   window.history.replaceState(null, "", window.location.pathname);
-  return { ok: outcome === "kite_ok", text };
+  return { ok, text };
 }
 
 export default function Brokers() {
@@ -60,6 +61,7 @@ export default function Brokers() {
       )}
       {data && <KiteCard row={conn("KITE")} redirect={data.kite_redirect_url} busy={busy} run={run} />}
       <TradebookCard book={book} sheet={conn("GSHEET")} busy={busy} run={run} />
+      {data && <IndmoneyCard row={conn("INDMONEY")} busy={busy} run={run} />}
       {data && (
         <section className="pf-card p-6">
           <p className="text-xs uppercase tracking-widest text-slate-500 mb-1">Other brokers · read only</p>
@@ -224,7 +226,7 @@ function TradebookCard({ book, sheet, busy, run }: { book: TradebookSummary | nu
   );
 }
 
-const SOURCE: Record<string, string> = { KITE: "Kite", DHAN: "Dhan", UPSTOX: "Upstox", TRADEBOOK_CSV: "Console CSV", GSHEET: "Google Sheet", OLD_DASHBOARD: "earlier dashboard" };
+const SOURCE: Record<string, string> = { KITE: "Kite", DHAN: "Dhan", UPSTOX: "Upstox", TRADEBOOK_CSV: "Console CSV", GSHEET: "Google Sheet", OLD_DASHBOARD: "earlier dashboard", INDMONEY: "INDmoney" };
 
 function TokenCard({ kind, label, help, row, busy, run }: { kind: string; label: string; help: string; row: BrokerConnection; busy: boolean; run: (w: () => Promise<string | void>) => void }) {
   const [token, setToken] = useState("");
@@ -247,6 +249,34 @@ function TokenCard({ kind, label, help, row, busy, run }: { kind: string; label:
       {row.last_error ? <p className="text-xs" style={{ color: "var(--pf-amber)" }}>{row.last_error}</p>
         : row.last_import_at && <p className="text-xs" style={{ color: "var(--pf-muted)" }}>last import {when(row.last_import_at)}{imported?.rows !== undefined ? ` · ${imported.rows} holdings` : ""}</p>}
     </div>
+  );
+}
+
+function IndmoneyCard({ row, busy, run }: { row: BrokerConnection; busy: boolean; run: (w: () => Promise<string | void>) => void }) {
+  const last = row.last_import as { us_shares?: number; crypto?: number; value?: number } | null | undefined;
+  return (
+    <section className="pf-card p-6">
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        <p className="text-xs uppercase tracking-widest text-slate-500">INDmoney · US shares and crypto · read only</p>
+        {row.connected && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: "rgb(var(--pf-green-rgb) / 0.14)", color: "var(--pf-green)" }}>Connected</span>}
+      </div>
+      <p className="text-sm mb-4 max-w-3xl" style={{ color: "var(--pf-text-2)" }}>
+        Sign in on INDmoney's own page and allow read access to your portfolio. The app reads only your US shares and crypto (Indian stocks
+        come from Kite, so they are not counted twice), updates them every night, and never sees your INDmoney password. They show on US &amp; Crypto.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <a href="/api/portfolio/broker/indmoney/login" className="px-4 py-1.5 rounded-full text-xs font-semibold" style={{ background: "var(--pf-green)", color: "#ffffff" }}>
+          {row.connected ? "Sign in to INDmoney again" : "Connect INDmoney"}</a>
+        {row.connected && <button disabled={busy} onClick={() => run(async () => { const r = await api.indmoneyImport();
+          return `Read ${r.us_shares} US holdings and ${r.crypto} crypto lines from INDmoney (₹${Math.round(r.value).toLocaleString("en-IN")}).`
+            + (r.not_priced_by_yahoo.length ? ` Yahoo has no price for ${r.not_priced_by_yahoo.join(", ")}, so INDmoney's value is used.` : ""); })}
+          className="text-xs underline" style={{ color: "var(--pf-text-2)" }}>Import again</button>}
+        {row.saved && <button disabled={busy} onClick={() => run(async () => { await api.removeConnection("INDMONEY"); return "Disconnected INDmoney and removed the holdings it brought."; })}
+          className="text-xs underline" style={{ color: "var(--pf-muted)" }}>Disconnect</button>}
+      </div>
+      {row.last_error ? <p className="text-xs mt-3" style={{ color: "var(--pf-amber)" }}>{row.last_error}</p>
+        : row.last_import_at && <p className="text-xs mt-3" style={{ color: "var(--pf-muted)" }}>last import {when(row.last_import_at)}
+            {last?.us_shares !== undefined ? ` · ${last.us_shares} US holdings, ${last.crypto} crypto` : ""}</p>}
+    </section>
   );
 }
 

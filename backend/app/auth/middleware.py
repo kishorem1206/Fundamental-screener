@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from app.auth import policy
 from app.auth.core import COOKIE, CurrentUser, session_user, switch
 from app.config import config
+from app.logger import logger
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import AuthUser
 
@@ -75,7 +76,8 @@ class AuthMiddleware:
         headers = dict(scope.get("headers") or [])
         origin = headers.get(b"origin", b"").decode().rstrip("/")
         if method not in policy.SAFE_METHODS and origin and origin not in allowed_origins():
-            return await _refuse(send, 403, "origin")
+            logger.warning("auth: write refused from another address", origin=origin, path=path)
+            return await _refuse(send, 403, "origin", f"This page is open at {origin}. Open the app at {config.public_url} to save changes")
 
         user, locked = None, False
         bearer = headers.get(b"authorization", b"").decode()
@@ -107,8 +109,9 @@ class AuthMiddleware:
         return await self.app(scope, receive, send)
 
 
-async def _refuse(send, status: int, why) -> None:
-    code, message = _REFUSALS[why]
+async def _refuse(send, status: int, why, message: str | None = None) -> None:
+    code, default = _REFUSALS[why]
+    message = message or default
     body = json.dumps({"error": code, "message": message, "detail": message}).encode()
     await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GlanceName } from "../../components/StockGlance";
 import type { MarketCapCategory, ScreenResult, StockMatch } from "../types";
 
 const MCAP_BADGE: Record<MarketCapCategory, string> = {
@@ -286,9 +287,9 @@ export function ResultsTable({ result, page, pageSize, onPageChange, divMatches 
                   </td>
                   <td className="py-2.5 px-3">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-semibold text-gray-100 text-xs tracking-wide">
+                      <GlanceName stockId={stock.symbol} className="font-mono font-semibold text-gray-100 text-xs tracking-wide">
                         {stock.symbol}
-                      </span>
+                      </GlanceName>
                       {hasDiv && (
                         <span
                           title="RSI Divergence match"

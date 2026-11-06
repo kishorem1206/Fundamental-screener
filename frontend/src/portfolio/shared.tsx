@@ -97,7 +97,7 @@ export function invalidatePortfolio() {
 }
 
 export function usePf<T>(path: string | null): { data: T | undefined; loading: boolean; error: string | null; reload: () => void } {
-  const url = path ? `/api/portfolio${path}` : null;
+  const url = path === null ? null : `/api/portfolio${path}`;   // "" is the review itself, GET /api/portfolio
   const hit = url ? cache.get(url) : undefined;
   const [state, setState] = useState<{ url: string | null; data: T | undefined; loading: boolean; error: string | null }>(
     { url, data: hit?.data as T | undefined, loading: !!url && !hit, error: null });

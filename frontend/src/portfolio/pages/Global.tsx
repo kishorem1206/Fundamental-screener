@@ -30,7 +30,7 @@ export default function Global() {
 
   return (
     <ThemedPage>
-      <PageHeader eyebrow="Portfolio" title="US & Crypto" description="US-listed shares and crypto that no Indian broker reports. Valued from Yahoo Finance in dollars, then in rupees at today's USD/INR. Counted in Allocation and Review." />
+      <PageHeader eyebrow="Portfolio" title="US & Crypto" description="US-listed shares and crypto that no Indian broker reports: from INDmoney (connect it in Broker settings) or entered here. Valued from Yahoo Finance in dollars, then in rupees at today's USD/INR. Counted in Allocation and Review." />
       {error && <div role="alert" className="text-xs" style={{ color: RED }}>{error}</div>}
       {msg && <div role={msg.ok ? "status" : "alert"} className="rounded-lg px-4 py-2.5 text-xs whitespace-pre-line" style={{ background: tint(msg.ok ? "green" : "red", 0.08), border: `1px solid ${tint(msg.ok ? "green" : "red", 0.25)}`, color: msg.ok ? GREEN : RED }}>{msg.text}</div>}
 
@@ -38,8 +38,8 @@ export default function Global() {
         <KpiCard label="US & Crypto Value" value={mask(fmtCurrency(value))} subtitle={`Invested: ${mask(fmtCurrency(invested))}`} />
         <KpiCard label="Gain / Loss" value={pnl == null ? <span className="text-slate-500">—</span> : <span style={{ color: clr(pnl) }}>{mask(fmtCurrency(pnl))}</span>}
                  subtitle={pnl != null && invested > 0 ? fmtPct((pnl / invested) * 100) : undefined} subtitleColor={clr(pnl)} />
-        <KpiCard label="US Shares" value={mask(fmtCurrency(t?.US.value ?? 0))} subtitle={`${t?.US.count ?? 0} holdings`} />
-        <KpiCard label="Crypto" value={mask(fmtCurrency(t?.CRYPTO.value ?? 0))} subtitle={`${t?.CRYPTO.count ?? 0} coins`} />
+        <KpiCard label="US Shares" value={mask(fmtCurrency(t?.US.value ?? 0))} subtitle={`${t?.US.count ?? 0} holding${t?.US.count === 1 ? "" : "s"}`} />
+        <KpiCard label="Crypto" value={mask(fmtCurrency(t?.CRYPTO.value ?? 0))} subtitle={`${t?.CRYPTO.count ?? 0} line${t?.CRYPTO.count === 1 ? "" : "s"}`} />
       </div>
 
       {(["US", "CRYPTO"] as const).map((kind) => {
@@ -109,21 +109,26 @@ export default function Global() {
 }
 
 function Row({ r, hidden, mask, onRemove }: { r: GlobalRow; hidden: boolean; mask: (s: string) => string; onRemove: () => void }) {
-  const cost = r.cost_currency === "INR" ? `₹${r.avg_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : usd(r.avg_cost);
+  const cost = r.avg_cost == null ? "—" : r.cost_currency === "INR" ? `₹${r.avg_cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : usd(r.avg_cost);
+  const fromIndmoney = r.source === "INDMONEY";
+  const sub = [r.name !== r.symbol ? r.name : null, fromIndmoney ? `INDmoney${r.note && !r.as_entered ? ` · ${r.note}` : ""}` : null,
+               r.as_entered ? (fromIndmoney ? "INDmoney's value" : "valued as entered") : fromIndmoney ? null : r.note].filter(Boolean).join(" · ");
   return (
-    <tr className="text-right font-mono tabular-nums" style={{ borderTop: "1px solid var(--pf-line)" }} title={`Yahoo ${r.yahoo}${r.price_date ? `, ${r.price_date}` : ""}`}>
+    <tr className="text-right font-mono tabular-nums" style={{ borderTop: "1px solid var(--pf-line)" }}
+        title={r.as_entered ? `${r.note ?? "Entered as a value"}; as of ${r.price_date}` : `Yahoo ${r.yahoo}${r.price_date ? `, ${r.price_date}` : ""}`}>
       <td className="py-2 text-left font-sans">
         <div className="font-semibold" style={{ color: "var(--pf-text)" }}>{r.symbol}</div>
-        {r.name !== r.symbol && <div className="text-[10px] text-slate-500">{r.name}</div>}
+        {sub && <div className="text-[10px] text-slate-500 truncate">{sub}</div>}
       </td>
-      <td className="py-2">{hidden ? "•••" : qty(r.quantity)}</td>
+      <td className="py-2">{r.quantity == null ? "—" : hidden ? "•••" : qty(r.quantity)}</td>
       <td className="py-2 text-slate-400">{hidden ? "•••" : cost}</td>
       <td className="py-2">{usd(r.price_usd, r.price_usd != null && r.price_usd < 1 ? 4 : 2)}</td>
       <td className="py-2" style={{ color: clr(r.day_change_pct) }}>{fmtPct(r.day_change_pct)}</td>
       <td className="py-2"><div style={{ color: "var(--pf-text)" }}>{mask(fmtCurrency(r.value))}</div><div className="text-[10px] text-slate-500">{hidden ? "•••" : usd(r.value_usd, 0)}</div></td>
       <td className="py-2" style={{ color: clr(r.pnl) }}>{r.pnl == null ? "—" : mask(fmtCurrency(r.pnl))}</td>
       <td className="py-2" style={{ color: clr(r.pnl_pct) }}>{fmtPct(r.pnl_pct)}</td>
-      <td className="py-2 pl-3"><button className="underline text-slate-500 font-sans" onClick={onRemove}>remove</button></td>
+      <td className="py-2 pl-3">{fromIndmoney ? <span className="text-[10px] text-slate-500 font-sans" title="Updated from INDmoney every night; disconnect in Broker settings">synced</span>
+        : <button className="underline text-slate-500 font-sans" onClick={onRemove}>remove</button>}</td>
     </tr>
   );
 }

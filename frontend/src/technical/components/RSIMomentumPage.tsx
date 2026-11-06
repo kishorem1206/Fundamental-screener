@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { GlanceName } from "../../components/StockGlance";
 import type { RSIMomentumResult, RSIMomentumSignal, RSIMomentumStock, MarketCapCategory, StockMatch } from "../types";
 import { scanRSIMomentum, runScreenWithRSIMomentum } from "../api";
 
@@ -518,7 +519,7 @@ function RSIMomentumTable({
               <tr key={s.id} className="hover:bg-gray-800/30 transition-colors">
                 <td className="py-1.5 px-2 text-gray-600 tabular-nums">{i + 1}</td>
                 <td className="py-1.5 px-2">
-                  <span className="font-mono font-semibold text-gray-100 tracking-wide">{s.symbol}</span>
+                  <GlanceName stockId={s.symbol} className="font-mono font-semibold text-gray-100 tracking-wide">{s.symbol}</GlanceName>
                 </td>
                 <td className="py-1.5 px-2 text-gray-400 max-w-28 truncate" title={s.company_name}>{s.company_name}</td>
                 <td className="py-1.5 px-2">

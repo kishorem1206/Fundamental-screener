@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { GlanceName } from "../../components/StockGlance";
 import type { DivergenceScanResult, DivergenceHit, DivergenceType, MarketCapCategory } from "../types";
 import { scanRSIDivergence } from "../api";
 
@@ -254,7 +255,7 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
               >
                 {/* Symbol + company */}
                 <td className="py-2.5 px-3">
-                  <div className="font-semibold text-white">{h.symbol}</div>
+                  <GlanceName stockId={h.symbol} className="font-semibold text-white block">{h.symbol}</GlanceName>
                   <div className="text-gray-600 truncate max-w-[120px]">{h.company_name}</div>
                   <span className="text-[9px] px-1 py-0.5 rounded mt-0.5 inline-block"
                     style={{ background: "rgba(var(--overlay-rgb),0.04)", color: "rgb(var(--tw-gray-600))" }}>

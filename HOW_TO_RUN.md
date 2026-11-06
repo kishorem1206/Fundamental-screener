@@ -478,6 +478,12 @@ the same cash on the same dates into each Nifty index. Charges use Zerodha's pub
 dividends are estimated from NSE's ex-dates.
 - Any other broker: "Upload holdings CSV" on the Allocation page. Gold, debt, cash, property:
   "Holdings no broker reports" on the same page, with your limits and allocation targets.
+- INDmoney (US shares and crypto): Broker settings → "Connect INDmoney". It signs in on INDmoney's own
+  page through INDmoney's official MCP server (`https://mcp.indmoney.com/mcp`, OAuth with PKCE, scope
+  `portfolio:read` only) and reads only `networth_holdings` for US_STOCK and CRYPTO. Indian holdings are
+  not read from INDmoney, because they would double the Kite ones. The app registers itself with INDmoney the
+  first time anyone connects, and again if `PUBLIC_URL` changes. The refresh token is sealed per person,
+  and the nightly job re-reads everyone. "Disconnect" revokes at INDmoney and removes the holdings it brought.
 - US shares and crypto: the US & Crypto page. Enter ticker, quantity and average cost (in $ or ₹),
   or upload a CSV (`kind,ticker,quantity,avg_cost,cost_currency,name`; kind is US or CRYPTO).
   Priced from Yahoo Finance in dollars and in rupees at today's USD/INR, repriced when the page
@@ -604,6 +610,17 @@ cd backend && .venv/bin/python -m app.market.runner   # rebuilds every reading f
 ```
 
 Windows, thresholds and the list of indices can be changed under Method on the page. The readings show on the Stage, Trendline and Combined pages and can be filtered, but feed no score. US is not built: no US data is stored.
+
+## One stock across every page
+
+Opening a stock anywhere shows an "Across the app" panel with every other page's reading for it: Combined Score,
+Quick Screener, CANSLIM, Stage, Trendline Pressure, daily RSI / MACD / Bollinger Bands / volume, sector rotation
+and the full analysis. The panel sits inside each page's own opened stock (CANSLIM and Combined Score rows,
+Stage and Trendline detail, Portfolio Review, the Full Analysis overview). On pages whose rows open nothing
+(Quick Screener, Technical Screener, MACD, RSI Divergence, RSI Momentum), clicking the stock's name opens it
+in a side drawer. `GET /api/stocks/glance/{symbol}` (`backend/app/glance.py`). It only displays: every
+number is that page's own stored reading, nothing is combined, and no screen feeds another. The technical
+readings use the Technical Screener's own indicators on the stored daily closes.
 
 ## AI Assistant
 

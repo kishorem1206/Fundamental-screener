@@ -1,3 +1,4 @@
+import { GlanceDrawer } from "./components/StockGlance";
 import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
@@ -122,6 +123,7 @@ export default function App() {
         onSection={(next) => { handleBack(); setSection(next); }}
       />
 
+      <GlanceDrawer onAnalyse={startFullAnalysis} />
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
 
       {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}

@@ -1683,7 +1683,7 @@ class PortfolioHolding(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
-    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | DHAN | UPSTOX | GROWW | *_CSV | CSV | MANUAL | GLOBAL
+    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | DHAN | UPSTOX | GROWW | *_CSV | CSV | MANUAL | GLOBAL | INDMONEY
     stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
     symbol: Mapped[str | None] = mapped_column(String, nullable=True)
     isin: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -1718,7 +1718,7 @@ class PortfolioConnection(Base):
     __tablename__ = "pf_connections"
 
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
-    kind: Mapped[str] = mapped_column(String, primary_key=True)   # KITE | DHAN | UPSTOX | GROWW | GSHEET
+    kind: Mapped[str] = mapped_column(String, primary_key=True)   # KITE | DHAN | UPSTOX | GROWW | GSHEET | INDMONEY
     api_key: Mapped[str | None] = mapped_column(String, nullable=True)        # sealed
     api_secret: Mapped[str | None] = mapped_column(String, nullable=True)     # sealed
     token: Mapped[str | None] = mapped_column(String, nullable=True)          # sealed: Kite's day session, or the broker's access token
@@ -2517,7 +2517,8 @@ class AuthEvent(Base):
 
 
 class AuthSetting(Base):
-    """App-wide access switches: lockdown (the kill switch) and whether sign-ups are open."""
+    """App-wide settings: the access switches (lockdown, the kill switch, and whether sign-ups are
+    open), and the app's registration with INDmoney's MCP server (client secret sealed)."""
 
     __tablename__ = "auth_settings"
 

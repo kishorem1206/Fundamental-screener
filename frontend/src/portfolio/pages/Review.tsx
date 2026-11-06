@@ -1,6 +1,7 @@
 // Review: every stock held against the best stock in its basic industry that passes the quality
 // gate (framework sections 12-13): classification, quality, size after the checks, the final
 // action and why; and, for new money, stocks that pass the gate outside sectors at your limit.
+import { StockGlance } from "../../components/StockGlance";
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { AMBER, BORDER, Card, GREEN, LoadingDot, MUTED, PageHeader, RED, SymbolBadge, ThemedPage, fmtCurrency, tint, usePf, usePrivacy } from "../shared";
@@ -64,6 +65,7 @@ export default function Review() {
                           {h.comparison.better_company ? "the better company" : "not the better company"}, {h.comparison.better_opportunity ? "the better opportunity now" : "not the better opportunity now"} — {h.comparison.why}.{" "}
                           {Object.entries(h.comparison.scores).map(([k, v]) => `${k.replace(/_/g, " ")} ${n(v.held, 0)}→${n(v.candidate, 0)}`).join(", ")}.</div>
                       )}
+                      {h.symbol && <div className="pt-2"><StockGlance stockId={h.symbol} hide={["combined"]} /></div>}
                     </td></tr>
                   )}
                 </Fragment>

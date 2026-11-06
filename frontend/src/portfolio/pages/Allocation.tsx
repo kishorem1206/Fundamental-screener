@@ -26,7 +26,7 @@ export default function Allocation() {
     try { setMsg({ ok: true, text: await work() }); invalidatePortfolio(); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); }
   };
   if (loading && !data) return <LoadingDot label="Loading allocation…" />;
-  const manualRows = data?.holdings.filter((h) => h.source === "MANUAL") ?? [];
+  const manualRows = data?.holdings.filter((h) => h.source === "MANUAL" && BY_HAND.includes(h.asset_class)) ?? [];   // US and crypto entries show on their own page
 
   return (
     <ThemedPage>

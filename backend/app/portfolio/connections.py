@@ -16,7 +16,7 @@ from app.auth import vault
 from app.infrastructure.database.models import PortfolioConnection, PortfolioPosition, Stock
 from app.portfolio import brokers, importers, kite_connect, tradebook
 
-KINDS = ("KITE", "DHAN", "UPSTOX", "GROWW", "GSHEET")
+KINDS = ("KITE", "DHAN", "UPSTOX", "GROWW", "GSHEET", "INDMONEY")
 
 
 class ConnectError(Exception):
@@ -57,6 +57,8 @@ def describe(row: PortfolioConnection | None, kind: str) -> dict:
                    connected_at=row.connected_at.isoformat() if row.connected_at else None)
     elif kind == "GSHEET":
         out.update(url=row.url, tab=row.account_name)
+    elif kind == "INDMONEY":   # signed in on INDmoney's page; the tokens never leave the server
+        out.update(connected=bool(row.token or row.api_secret), connected_at=row.connected_at.isoformat() if row.connected_at else None)
     else:
         out.update(token=vault.tail(vault.unseal(row.token)))
     return out
@@ -116,6 +118,10 @@ def remove(db: Session, user_id: int, kind: str) -> bool:
     row = get(db, user_id, kind)
     if row is None:
         return False
+    if kind == "INDMONEY":
+        from app.portfolio import indmoney
+
+        return indmoney.disconnect(db, user_id)
     if kind == "KITE":
         end_kite_session(db, user_id, commit=False)
     db.delete(row)

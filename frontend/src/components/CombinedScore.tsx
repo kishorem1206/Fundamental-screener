@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { StockGlance } from "./StockGlance";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, SlidersHorizontal } from "lucide-react";
 import { api } from "../api";
 import CompanyKpis from "./CompanyKpis";
@@ -384,6 +385,7 @@ export default function CombinedScore({ onAnalyse }: Props) {
                       {/* The table scrolls sideways; this stays the width of the card and in view. */}
                       <div className="sticky left-0" style={{ maxWidth: "min(1420px, calc(100vw - 82px))" }}>
                         <StockDetail symbol={r.symbol} showConvergence onAnalyse={onAnalyse ? () => onAnalyse(r.stock_id) : undefined} />
+                        <div className="px-4 pb-4"><StockGlance stockId={r.stock_id} hide={["combined", "analysis"]} /></div>
                       </div>
                     </td></tr>
                   )}

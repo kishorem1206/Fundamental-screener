@@ -1,5 +1,6 @@
 // Stocks under a falling resistance line, before the breakout. An independent screen:
 // nothing here reads into or feeds another score.
+import { StockGlance } from "./StockGlance";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CircleHelp, Download, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { api } from "../api";
@@ -103,6 +104,7 @@ function Detail({ row, onBack, timeframe: first }: { row: TrendlineRow; onBack: 
           {[["1W", "Weekly"], ["1D", "Daily"]].map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={timeframe === k} onClick={() => setTimeframe(k)}>{name}</button>)}
         </div>
       </div>
+      <div className="card-rich p-4 mb-4"><StockGlance stockId={row.stock_id} hide={["trendlines"]} /></div>
       {error && <p className="text-sm" style={{ color: "var(--stage-4)" }}>{error}</p>}
       {!data && !error && <p className="text-sm" style={{ color: "var(--text-dim)" }}>Loading…</p>}
       {data && !r && <p className="text-sm mb-4" style={{ color: "var(--text-secondary)" }}>No falling line on {timeframe === "1W" ? "weekly" : "daily"} candles right now.</p>}
