@@ -58,7 +58,7 @@ function RangeSlider({ value, onChange }: { value: Range; onChange: (v: Range) =
 }
 
 const scoreColor = (v: number | null) =>
-  v === null ? "var(--text-dim)" : v >= 70 ? "#4fb3a0" : v >= 50 ? "#c9a227" : "#d9694f";
+  v === null ? "var(--text-dim)" : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -183,10 +183,10 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
   const renderRow = (r: CompanyScoreRow, pinned: boolean) => (
               <tr key={r.stock_id} className={source === "full" && r.analysis_id ? "cursor-pointer" : ""}
                   onClick={() => source === "full" && r.analysis_id && onViewAnalysis?.(r.analysis_id)}
-                  style={{ borderTop: "1px solid var(--border-subtle)", background: pinned ? "rgba(201,162,39,0.07)" : undefined }}>
+                  style={{ borderTop: "1px solid var(--border-subtle)", background: pinned ? "rgba(var(--accent-gold-rgb),0.07)" : undefined }}>
                 <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={pinned} onChange={() => togglePick(r)} aria-label={`Pick ${r.company_name}`}
-                         title={pinned ? "Remove from your picks" : "Keep at the top"} className="cursor-pointer" style={{ accentColor: "#c9a227" }} />
+                         title={pinned ? "Remove from your picks" : "Keep at the top"} className="cursor-pointer" style={{ accentColor: "var(--accent-gold)" }} />
                 </td>
                 <td className="py-2 pr-3">
                   <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{r.company_name}</div>
@@ -211,7 +211,7 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
                   <td className="text-right py-2 pl-3">
                     <button className="text-[11px] px-2.5 py-1 rounded-md whitespace-nowrap"
                             onClick={() => onAnalyse?.(r.stock_id)}
-                            style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(201,162,39,0.35)" }}>
+                            style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.35)" }}>
                       Full analysis
                     </button>
                   </td>
@@ -248,8 +248,8 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
           {sectors.map((sec) => <option key={sec} value={sec}>{sec}</option>)}
         </select>
         <label className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs cursor-pointer select-none"
-               style={{ background: ipoOnly ? "rgba(201,162,39,0.12)" : "var(--bg-card)",
-                        border: `1px solid ${ipoOnly ? "rgba(201,162,39,0.45)" : "var(--border-subtle)"}`,
+               style={{ background: ipoOnly ? "rgba(var(--accent-gold-rgb),0.12)" : "var(--bg-card)",
+                        border: `1px solid ${ipoOnly ? "rgba(var(--accent-gold-rgb),0.45)" : "var(--border-subtle)"}`,
                         color: ipoOnly ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>
           <input type="checkbox" checked={ipoOnly}
                  onChange={(e) => { setIpoOnly(e.target.checked); if (!e.target.checked) { setIpoSinceMonth(""); setIpoSinceYear(""); } }}
@@ -299,7 +299,7 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
         ))}
       </div>
 
-      {error && <p className="text-sm mb-3" style={{ color: "#d9694f" }}>{error}</p>}
+      {error && <p className="text-sm mb-3" style={{ color: "var(--accent-red)" }}>{error}</p>}
       <p className="text-xs mb-2" style={{ color: "var(--text-dim)" }}>
         {total} {total === 1 ? "company" : "companies"} match{rows.length < total ? ` · showing top ${rows.length}` : ""}
       </p>
@@ -332,7 +332,7 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
                 <td colSpan={columns} className="pt-3 pb-1.5 text-[11px]" style={{ color: "var(--accent-gold-bright)" }}>
                   <span className="font-semibold">Your picks ({pickedRows.length})</span>
                   <label className="ml-4 cursor-pointer select-none" style={{ color: "var(--text-secondary)" }}>
-                    <input type="checkbox" checked={picksOnly} onChange={(e) => setPicksOnly(e.target.checked)} className="mr-1" style={{ accentColor: "#c9a227" }} />
+                    <input type="checkbox" checked={picksOnly} onChange={(e) => setPicksOnly(e.target.checked)} className="mr-1" style={{ accentColor: "var(--accent-gold)" }} />
                     Only my picks
                   </label>
                   <button onClick={clearPicks} className="ml-4 underline" style={{ color: "var(--text-dim)" }}>Clear picks</button>

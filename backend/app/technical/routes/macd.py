@@ -27,7 +27,7 @@ class MACDScanRequest(BaseModel):
     cross_filters:      list[CrossFilter]      = []
     cross_bars:         int                    = Field(default=5,   ge=1,  le=50)
     crossover_lookback: int                    = Field(default=20,  ge=1,  le=50)
-    limit:              int                    = Field(default=300, ge=1,  le=1000)
+    limit:              int                    = Field(default=300, ge=1,  le=5000)
     offset:             int                    = Field(default=0,   ge=0)
 
 

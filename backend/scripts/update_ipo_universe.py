@@ -10,7 +10,7 @@
 Idempotent and safe to re-run any time: `ingest_ipo_issues` upserts by
 (symbol, issue_start_date), and `promote_recent_ipos` only creates a
 `stocks` row when one doesn't already exist (existing stocks just get
-their `ipo_listing_date` backfilled and re-quick-scored).
+their `ipo_listing_date` backfilled; a stock is scored only once, on arrival).
 
     cd backend && .venv/bin/python -m scripts.update_ipo_universe
 """

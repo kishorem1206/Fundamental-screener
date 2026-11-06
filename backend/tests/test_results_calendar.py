@@ -69,6 +69,25 @@ def test_yahoo_zeros_and_gaps_are_missing_not_numbers():
     assert empty["eps_estimate"] is None and empty["eps_analysts"] is None and empty["revenue_estimate_cr"] is None
 
 
+def test_past_reading_comes_from_the_matching_quarter_only():
+    import pandas as pd
+
+    from app.results.estimates import past_reading
+
+    history = pd.DataFrame({"epsActual": [47.39, 52.41], "epsEstimate": [38.3, 47.0]}, index=pd.to_datetime(["2026-06-30", "2026-09-30"]))
+    assert past_reading(history, "2026-09-30") == (47.0, 52.41)  # Navin Fluorine, Oct 2026
+    assert past_reading(history, "2026-12-31") == (None, None)
+    assert past_reading(None, "2026-09-30") == (None, None) and past_reading(pd.DataFrame(), "2026-09-30") == (None, None)
+
+
+def test_a_surprise_needs_both_sources_to_agree_on_the_actual():
+    from app.results.estimates import different_basis
+
+    assert different_basis(8.29, 11.50)  # Sun Pharma, Sep 2026: a one-off charge in Screener's figure only
+    assert not different_basis(14.73, 14.82)  # Narayana Hrudayalaya: rounding
+    assert not different_basis(14.73, None) and not different_basis(None, 14.82)
+
+
 def test_day_ordering_and_surprise():
     from app.routes.macro import _day_group, _surprise
 

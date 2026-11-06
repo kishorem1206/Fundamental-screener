@@ -15,7 +15,7 @@ export default function StatementTypeToggle({
   onChange: (v: StatementType) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg p-0.5" style={{ background: "rgba(255,255,255,0.06)" }}>
+    <div className="inline-flex rounded-lg p-0.5" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
       {(["CONSOLIDATED", "STANDALONE"] as const).map((opt) => (
         <button
           key={opt}
@@ -23,7 +23,7 @@ export default function StatementTypeToggle({
           className="px-3 py-1.5 text-xs font-medium rounded-md transition-colors"
           style={{
             background: value === opt ? "var(--accent-blue)" : "transparent",
-            color: value === opt ? "#1a1a1a" : "var(--text-dim)",
+            color: value === opt ? "var(--t-1a1a1a)" : "var(--text-dim)",
           }}
         >
           {opt === "CONSOLIDATED" ? "Consolidated" : "Standalone"}

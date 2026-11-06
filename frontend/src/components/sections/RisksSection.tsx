@@ -4,22 +4,22 @@ function severityColor(severity: string | undefined) {
   switch (severity?.toUpperCase()) {
     case "HIGH":
     case "CRITICAL":
-      return { bg: "rgba(217,105,79,0.1)", border: "rgba(217,105,79,0.3)", text: "#d9694f" };
+      return { bg: "rgba(var(--accent-red-rgb),0.1)", border: "rgba(var(--accent-red-rgb),0.3)", text: "var(--accent-red)" };
     case "MEDIUM":
-      return { bg: "rgba(224,121,60,0.08)", border: "rgba(224,121,60,0.25)", text: "#e0793c" };
+      return { bg: "rgba(var(--accent-yellow-rgb),0.08)", border: "rgba(var(--accent-yellow-rgb),0.25)", text: "var(--accent-yellow)" };
     default:
-      return { bg: "rgba(111,124,150,0.1)", border: "rgba(111,124,150,0.2)", text: "#a9b3c9" };
+      return { bg: "rgba(var(--text-dim-rgb),0.1)", border: "rgba(var(--text-dim-rgb),0.2)", text: "var(--text-secondary)" };
   }
 }
 
 function impactColor(impact: string | undefined) {
   switch (impact?.toUpperCase()) {
     case "HIGH":
-      return { bg: "rgba(79,179,160,0.1)", border: "rgba(79,179,160,0.3)", text: "#4fb3a0" };
+      return { bg: "rgba(var(--accent-green-rgb),0.1)", border: "rgba(var(--accent-green-rgb),0.3)", text: "var(--accent-green)" };
     case "MEDIUM":
-      return { bg: "rgba(201,162,39,0.1)", border: "rgba(201,162,39,0.3)", text: "#c9a227" };
+      return { bg: "rgba(var(--accent-gold-rgb),0.1)", border: "rgba(var(--accent-gold-rgb),0.3)", text: "var(--accent-gold)" };
     default:
-      return { bg: "rgba(111,124,150,0.1)", border: "rgba(111,124,150,0.2)", text: "#a9b3c9" };
+      return { bg: "rgba(var(--text-dim-rgb),0.1)", border: "rgba(var(--text-dim-rgb),0.2)", text: "var(--text-secondary)" };
   }
 }
 
@@ -94,7 +94,7 @@ export default function RisksSection({ analysis }: { analysis: FullAnalysis }) {
                     <div className="flex items-center gap-1 flex-shrink-0">
                       {cat.timeframe && (
                         <span className="text-xs px-1.5 py-0.5 rounded"
-                              style={{ background: "rgba(111,124,150,0.2)", color: "var(--text-muted)" }}>
+                              style={{ background: "rgba(var(--text-dim-rgb),0.2)", color: "var(--text-muted)" }}>
                           {cat.timeframe}
                         </span>
                       )}

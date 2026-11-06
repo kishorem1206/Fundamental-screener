@@ -25,10 +25,10 @@ const LEVELS: { key: Level; label: string }[] = [
 ];
 
 const STATUS_COLOR: Record<string, string> = {
-  COMPLETED: "#4fb3a0", RUNNING: "#c9a227", FAILED: "#d9694f", QUEUED: "#6f7c96",
+  COMPLETED: "var(--accent-green)", RUNNING: "var(--accent-gold)", FAILED: "var(--accent-red)", QUEUED: "var(--text-dim)",
 };
 const RATING_COLOR: Record<string, string> = {
-  STRONG: "#4fb3a0", GOOD: "#c9a227", FAIR: "#e0793c", WEAK: "#d9694f", POOR: "#d9694f",
+  STRONG: "var(--accent-green)", GOOD: "var(--accent-gold)", FAIR: "var(--accent-yellow)", WEAK: "var(--accent-red)", POOR: "var(--accent-red)",
 };
 
 export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewAnalysis }: Props) {
@@ -210,10 +210,10 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
         <>
           {/* KPI strip */}
           <div className="flex flex-wrap gap-4">
-            <KpiCard label="Stocks in view" value={String(filteredStocks.length)} icon={Building2} accent="#c9a227" />
-            <KpiCard label="Sectors covered" value={String(uniqueSectors)} icon={Layers} accent="#e8c766" />
-            <KpiCard label="Avg Market Cap" value={fmtCr(avgMarketCap)} icon={Wallet} accent="#e0793c" />
-            <KpiCard label="Analyzable" value={String(analyzableCount)} sub={`of ${filteredStocks.length}`} icon={CheckCircle2} accent="#4fb3a0" />
+            <KpiCard label="Stocks in view" value={String(filteredStocks.length)} icon={Building2} accent="var(--accent-gold)" />
+            <KpiCard label="Sectors covered" value={String(uniqueSectors)} icon={Layers} accent="var(--accent-gold-bright)" />
+            <KpiCard label="Avg Market Cap" value={fmtCr(avgMarketCap)} icon={Wallet} accent="var(--accent-yellow)" />
+            <KpiCard label="Analyzable" value={String(analyzableCount)} sub={`of ${filteredStocks.length}`} icon={CheckCircle2} accent="var(--accent-green)" />
           </div>
 
           {/* Treemap */}
@@ -257,7 +257,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
             <div className="space-y-5">
               {groups.map((group) => (
                 <div key={group.name} className="card-rich overflow-hidden">
-                  <div className="px-4 py-3" style={{ background: "rgba(201,162,39,0.06)", borderBottom: "1px solid var(--border-subtle)" }}>
+                  <div className="px-4 py-3" style={{ background: "rgba(var(--accent-gold-rgb),0.06)", borderBottom: "1px solid var(--border-subtle)" }}>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{group.name}</span>
                       <span className="badge badge-gray" style={{ fontSize: 10 }}>
@@ -295,7 +295,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
                             onClick={() => handleAnalyze(s)}
                             disabled={starting === s.stock_id}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-                            style={{ background: starting === s.stock_id ? "rgba(201,162,39,0.3)" : "#c9a227", color: "white", cursor: starting === s.stock_id ? "not-allowed" : "pointer" }}
+                            style={{ background: starting === s.stock_id ? "rgba(var(--accent-gold-rgb),0.3)" : "var(--accent-gold)", color: "white", cursor: starting === s.stock_id ? "not-allowed" : "pointer" }}
                           >
                             {starting === s.stock_id ? "Starting…" : "Analyze"}
                           </button>
@@ -313,7 +313,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
       )}
 
       {error && (
-        <div className="rounded-lg px-4 py-3 text-sm" style={{ background: "rgba(217,105,79,0.1)", border: "1px solid rgba(217,105,79,0.3)", color: "#d9694f" }}>
+        <div className="rounded-lg px-4 py-3 text-sm" style={{ background: "rgba(var(--accent-red-rgb),0.1)", border: "1px solid rgba(var(--accent-red-rgb),0.3)", color: "var(--accent-red)" }}>
           {error}
         </div>
       )}
@@ -337,12 +337,12 @@ function RecentCard({ analysis, onClick }: { analysis: FullAnalysis; onClick: ()
             {company?.exchange}:{company?.symbol}
           </div>
           <div className="flex items-center gap-2 mt-2">
-            <span className="badge badge-gray" style={{ color: STATUS_COLOR[analysis.status] || "#6f7c96" }}>{analysis.status}</span>
+            <span className="badge badge-gray" style={{ color: STATUS_COLOR[analysis.status] || "var(--text-dim)" }}>{analysis.status}</span>
             {analysis.ai_rating && (
               <span className="badge" style={{
-                color: RATING_COLOR[analysis.ai_rating] || "#a9b3c9",
-                background: `${RATING_COLOR[analysis.ai_rating] || "#a9b3c9"}15`,
-                border: `1px solid ${RATING_COLOR[analysis.ai_rating] || "#a9b3c9"}30`,
+                color: RATING_COLOR[analysis.ai_rating] || "var(--text-secondary)",
+                background: `color-mix(in srgb, ${RATING_COLOR[analysis.ai_rating] || "var(--text-secondary)"} 8.2%, transparent)`,
+                border: `1px solid color-mix(in srgb, ${RATING_COLOR[analysis.ai_rating] || "var(--text-secondary)"} 18.8%, transparent)`,
               }}>{analysis.ai_rating}</span>
             )}
           </div>

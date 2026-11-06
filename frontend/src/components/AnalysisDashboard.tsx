@@ -18,6 +18,7 @@ import CalendarSection from "./sections/CalendarSection";
 import DeepResearchSection from "./sections/DeepResearchSection";
 import AiSection from "./sections/AiSection";
 import ConcallSection from "./sections/ConcallSection";
+import CompanyKpis from "./CompanyKpis";
 import PlIntelligenceSection from "./sections/PlIntelligenceSection";
 import BalanceSheetIntelligenceSection from "./sections/BalanceSheetIntelligenceSection";
 import CashFlowIntelligenceSection from "./sections/CashFlowIntelligenceSection";
@@ -26,7 +27,7 @@ import BankRoeSection from "./sections/BankRoeSection";
 import EditorialReport from "./EditorialReport";
 import { StockDetail as FrameworkDetail } from "./CombinedScore";
 
-type Tab = "overview" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "research" | "ai";
+type Tab = "overview" | "company_kpis" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "research" | "ai";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -36,6 +37,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "summary", label: "Summary" },
   { key: "financials", label: "Financials" },
   { key: "quarterly", label: "Quarterly" },
+  { key: "company_kpis", label: "Company KPIs" },
   { key: "bank_roe", label: "ROE & Valuation" },
   { key: "pl_intelligence", label: "P&L Intelligence" },
   { key: "balance_sheet_intelligence", label: "Balance Sheet" },
@@ -82,7 +84,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
   };
 
   const ratingColor: Record<string, string> = {
-    STRONG: "#4fb3a0", GOOD: "#c9a227", FAIR: "#e0793c", WEAK: "#d9694f", POOR: "#d9694f",
+    STRONG: "var(--accent-green)", GOOD: "var(--accent-gold)", FAIR: "var(--accent-yellow)", WEAK: "var(--accent-red)", POOR: "var(--accent-red)",
   };
 
   return (
@@ -103,9 +105,9 @@ export default function AnalysisDashboard({ analysis }: Props) {
               )}
               {aiRating && (
                 <span className="badge" style={{
-                  color: ratingColor[aiRating] || "#a9b3c9",
-                  background: `${ratingColor[aiRating] || "#a9b3c9"}18`,
-                  border: `1px solid ${ratingColor[aiRating] || "#a9b3c9"}35`,
+                  color: ratingColor[aiRating] || "var(--text-secondary)",
+                  background: `color-mix(in srgb, ${ratingColor[aiRating] || "var(--text-secondary)"} 9.4%, transparent)`,
+                  border: `1px solid color-mix(in srgb, ${ratingColor[aiRating] || "var(--text-secondary)"} 20.8%, transparent)`,
                 }}>{aiRating}{valRating ? ` · ${valRating}` : ""}</span>
               )}
             </div>
@@ -124,7 +126,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
                 </span>
                 {company.current_price.change_pct != null && (
                   <span className="text-sm font-semibold tabular-nums"
-                        style={{ color: company.current_price.change_pct >= 0 ? "#4fb3a0" : "#d9694f" }}>
+                        style={{ color: company.current_price.change_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
                     {company.current_price.change_pct >= 0 ? "+" : ""}
                     {company.current_price.change_pct.toFixed(2)}%
                   </span>
@@ -154,33 +156,33 @@ export default function AnalysisDashboard({ analysis }: Props) {
           <KpiCard label="Price"
                    value={company?.current_price?.price != null ? `₹${company.current_price.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}
                    sub={company?.current_price?.change_pct != null ? `${company.current_price.change_pct >= 0 ? "+" : ""}${company.current_price.change_pct.toFixed(2)}% today` : undefined}
-                   icon={IndianRupee} accent={company?.current_price?.change_pct != null && company.current_price.change_pct >= 0 ? "#4fb3a0" : "#d9694f"} />
+                   icon={IndianRupee} accent={company?.current_price?.change_pct != null && company.current_price.change_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)"} />
           <KpiCard label="Market Cap"
                    value={(() => {
                      const mc = company?.market_cap ?? analysis.metrics?.market_cap;
                      return mc != null ? `₹${(mc / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr` : "—";
                    })()}
                    sub={company?.market_cap_category?.replace(/_/g, " ") || undefined}
-                   icon={Landmark} accent="#c9a227" />
+                   icon={Landmark} accent="var(--accent-gold)" />
           <KpiCard label="P/E (TTM)"
                    value={analysis.metrics?.pe_ratio != null ? `${analysis.metrics.pe_ratio.toFixed(1)}x` : "—"}
-                   sub="trailing twelve months" icon={Percent} accent="#e0793c" />
+                   sub="trailing twelve months" icon={Percent} accent="var(--accent-yellow)" />
           <KpiCard label="52-Week Range"
                    value={company?.week52_low != null && company?.week52_high != null
                      ? `₹${company.week52_low.toFixed(0)}–₹${company.week52_high.toFixed(0)}` : "—"}
-                   sub="Yahoo Finance" icon={ArrowLeftRight} accent="#7fb8ff" />
+                   sub="Yahoo Finance" icon={ArrowLeftRight} accent="var(--accent-sky)" />
         </div>
 
         {/* KPI row */}
         <div className="flex flex-wrap gap-3 mt-3">
           <KpiCard label="Confidence" value={confidence !== null ? `${confidence.toFixed(0)}%` : "—"}
-                   sub="analysis confidence" icon={ShieldCheck} accent="#e8c766" />
+                   sub="analysis confidence" icon={ShieldCheck} accent="var(--accent-gold-bright)" />
           <KpiCard label="Data Quality" value={dq !== null ? `${dq.toFixed(0)}%` : "—"}
-                   sub="data completeness" icon={Database} accent="#7fb8ff" />
+                   sub="data completeness" icon={Database} accent="var(--accent-sky)" />
           <KpiCard label="AI Rating" value={aiRating || "—"} sub={valRating || undefined}
-                   icon={Sparkles} accent={ratingColor[aiRating || ""] || "#a9b3c9"} />
+                   icon={Sparkles} accent={ratingColor[aiRating || ""] || "var(--text-secondary)"} />
           <KpiCard label="Overall Rating" value={scores?.overall_rating || "—"}
-                   sub="composite score band" icon={Gauge} accent="#c9a227" />
+                   sub="composite score band" icon={Gauge} accent="var(--accent-gold)" />
         </div>
 
         {/* PDF buttons */}
@@ -190,14 +192,14 @@ export default function AnalysisDashboard({ analysis }: Props) {
             <>
               <a href={api.getReportUrl(analysis.id)} target="_blank" rel="noreferrer"
                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium"
-                 style={{ background: "rgba(201,162,39,0.15)", color: "#e8c766",
-                          border: "1px solid rgba(201,162,39,0.3)", textDecoration: "none" }}>
+                 style={{ background: "rgba(var(--accent-gold-rgb),0.15)", color: "var(--accent-gold-bright)",
+                          border: "1px solid rgba(var(--accent-gold-rgb),0.3)", textDecoration: "none" }}>
                 <FileText className="h-3.5 w-3.5" /> View Report
               </a>
               <a href={api.getReportUrl(analysis.id)} download
                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium"
-                 style={{ background: "rgba(201,162,39,0.15)", color: "#e8c766",
-                          border: "1px solid rgba(201,162,39,0.3)", textDecoration: "none" }}>
+                 style={{ background: "rgba(var(--accent-gold-rgb),0.15)", color: "var(--accent-gold-bright)",
+                          border: "1px solid rgba(var(--accent-gold-rgb),0.3)", textDecoration: "none" }}>
                 <Download className="h-3.5 w-3.5" /> Download PDF
               </a>
             </>
@@ -206,7 +208,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
               onClick={handleGeneratePdf}
               disabled={generatingPdf}
               className="px-4 py-2 rounded-lg text-sm font-medium"
-              style={{ background: "#c9a227", color: "white", border: "none",
+              style={{ background: "var(--accent-gold)", color: "white", border: "none",
                        cursor: generatingPdf ? "not-allowed" : "pointer",
                        opacity: generatingPdf ? 0.7 : 1 }}>
               {generatingPdf ? "Generating PDF…" : "Generate PDF Report"}
@@ -216,14 +218,14 @@ export default function AnalysisDashboard({ analysis }: Props) {
             <a href={`/api/framework/${encodeURIComponent(company.symbol)}/integrated-report.pdf`} target="_blank" rel="noreferrer"
                title="One PDF: the Stock Quality framework, this editorial report and the deep report (when built)"
                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium"
-               style={{ background: "rgba(79,179,160,0.15)", color: "#4fb3a0", border: "1px solid rgba(79,179,160,0.3)", textDecoration: "none" }}>
+               style={{ background: "rgba(var(--accent-green-rgb),0.15)", color: "var(--accent-green)", border: "1px solid rgba(var(--accent-green-rgb),0.3)", textDecoration: "none" }}>
               <FileText className="h-3.5 w-3.5" /> Integrated report (PDF)
             </a>
           )}
           <a href={api.getHtmlReportUrl(analysis.id)} download
              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium"
-             style={{ background: "rgba(127,184,255,0.15)", color: "#7fb8ff",
-                      border: "1px solid rgba(127,184,255,0.3)", textDecoration: "none" }}>
+             style={{ background: "rgba(var(--accent-sky-rgb),0.15)", color: "var(--accent-sky)",
+                      border: "1px solid rgba(var(--accent-sky-rgb),0.3)", textDecoration: "none" }}>
             <Download className="h-3.5 w-3.5" /> Download HTML
           </a>
           <span className="text-xs" style={{ color: "var(--text-dim)" }}>
@@ -241,10 +243,10 @@ export default function AnalysisDashboard({ analysis }: Props) {
             onClick={() => setTab(key)}
             className="tab-btn"
             style={{
-              borderBottom: tab === key ? "2px solid #c9a227" : "2px solid transparent",
+              borderBottom: tab === key ? "2px solid var(--accent-gold)" : "2px solid transparent",
               borderRadius: "0",
               paddingBottom: "10px",
-              color: tab === key ? "#e8c766" : "var(--text-muted)",
+              color: tab === key ? "var(--accent-gold-bright)" : "var(--text-muted)",
             }}
           >
             {label}
@@ -256,6 +258,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
       <div>
         {tab === "overview" && <OverviewSection analysis={analysis} />}
         {tab === "editorial" && <EditorialReport analysis={analysis} />}
+        {tab === "company_kpis" && company?.symbol && <CompanyKpis symbol={company.symbol} />}
         {tab === "summary" && <SummarySection analysis={analysis} />}
         {tab === "financials" && <FinancialsSection analysis={analysis} />}
         {tab === "deep_report" && <DeepReportSection analysis={analysis} />}

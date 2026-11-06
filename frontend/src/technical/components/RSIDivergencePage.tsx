@@ -42,31 +42,32 @@ const UNIVERSES = [
   { id: "NIFTY_50",           label: "Nifty 50",     count: 50 },
   { id: "NIFTY_500",          label: "Nifty 500",    count: 500 },
   { id: "NIFTY_TOTAL_MARKET", label: "Total Market", count: "750+" },
+  { id: "ALL_STOCKS",         label: "All Stocks",   count: "2,600+" },
 ];
 
 const DIV_TYPE_CONFIG: Record<DivergenceType, { label: string; short: string; color: string; desc: string }> = {
   REGULAR_BULLISH: {
     label: "Regular Bullish",
     short: "Bull Div",
-    color: "#4ade80",
+    color: "rgb(var(--tw-green-400))",
     desc: "Price LL · RSI HL → reversal signal",
   },
   REGULAR_BEARISH: {
     label: "Regular Bearish",
     short: "Bear Div",
-    color: "#f87171",
+    color: "rgb(var(--tw-red-400))",
     desc: "Price HH · RSI LH → reversal signal",
   },
   HIDDEN_BULLISH: {
     label: "Hidden Bullish",
     short: "Hidden Bull",
-    color: "#93BBFF",
+    color: "var(--t-93bbff)",
     desc: "Price HL · RSI LL → trend continuation",
   },
   HIDDEN_BEARISH: {
     label: "Hidden Bearish",
     short: "Hidden Bear",
-    color: "#fb923c",
+    color: "rgb(var(--tw-orange-400))",
     desc: "Price LH · RSI HH → trend continuation",
   },
 };
@@ -92,14 +93,14 @@ function MiniSlider({
     <div>
       <div className="flex items-baseline justify-between mb-2">
         <span className="text-xs font-semibold uppercase tracking-widest text-gray-500">{label}</span>
-        <span className="text-base font-bold tabular-nums" style={{ color: "#93BBFF" }}>{value}{unit}</span>
+        <span className="text-base font-bold tabular-nums" style={{ color: "var(--t-93bbff)" }}>{value}{unit}</span>
       </div>
       <input
         type="range" min={min} max={max} step={step} value={value}
         onChange={e => onChange(Number(e.target.value))}
         className="range-slider" style={{ "--pct": pct } as React.CSSProperties}
       />
-      {hint && <p className="text-[10px] mt-1" style={{ color: "#2D3748" }}>{hint}</p>}
+      {hint && <p className="text-[10px] mt-1" style={{ color: "var(--t-2d3748)" }}>{hint}</p>}
     </div>
   );
 }
@@ -117,11 +118,11 @@ function DualRangeSlider({
     <div>
       <div className="flex items-baseline justify-between mb-2">
         <span className="text-xs font-semibold uppercase tracking-widest text-gray-500">{label}</span>
-        <span className="text-base font-bold tabular-nums" style={{ color: "#93BBFF" }}>{low}–{high}d</span>
+        <span className="text-base font-bold tabular-nums" style={{ color: "var(--t-93bbff)" }}>{low}–{high}d</span>
       </div>
       <div style={{ position: "relative", height: "20px", display: "flex", alignItems: "center" }}>
-        <div style={{ position: "absolute", left: 0, right: 0, height: "3px", background: "rgba(255,255,255,0.09)", borderRadius: "2px" }} />
-        <div style={{ position: "absolute", left: `${lowPct}%`, right: `${100 - highPct}%`, height: "3px", background: "var(--accent-blue, #3B82F6)", borderRadius: "2px" }} />
+        <div style={{ position: "absolute", left: 0, right: 0, height: "3px", background: "rgba(var(--overlay-rgb),0.09)", borderRadius: "2px" }} />
+        <div style={{ position: "absolute", left: `${lowPct}%`, right: `${100 - highPct}%`, height: "3px", background: "var(--accent-blue, rgb(var(--tw-blue-500)))", borderRadius: "2px" }} />
         <input type="range" min={min} max={max} step={step} value={low}
           onChange={e => onChange(Math.min(Number(e.target.value), high - step), high)}
           className="dual-range" style={{ zIndex: 2 }} />
@@ -131,15 +132,15 @@ function DualRangeSlider({
       </div>
       <div className="flex justify-between mt-1.5">
         {[5, 15, 25, 35, 50].map(n => (
-          <span key={n} className="text-[10px] tabular-nums" style={{ color: "#2D3748" }}>{n}</span>
+          <span key={n} className="text-[10px] tabular-nums" style={{ color: "var(--t-2d3748)" }}>{n}</span>
         ))}
       </div>
-      {hint && <p className="text-[10px] mt-1" style={{ color: "#2D3748" }}>{hint}</p>}
+      {hint && <p className="text-[10px] mt-1" style={{ color: "var(--t-2d3748)" }}>{hint}</p>}
     </div>
   );
 }
 
-function CheckToggle({ label, checked, onChange, color = "#93BBFF" }: {
+function CheckToggle({ label, checked, onChange, color = "var(--t-93bbff)" }: {
   label: string; checked: boolean; onChange: (v: boolean) => void; color?: string;
 }) {
   return (
@@ -150,12 +151,12 @@ function CheckToggle({ label, checked, onChange, color = "#93BBFF" }: {
       <span
         className="w-3.5 h-3.5 rounded border flex items-center justify-center text-[8px] shrink-0"
         style={{
-          background:  checked ? "rgba(59,130,246,0.25)" : "transparent",
-          borderColor: checked ? "#3B82F6" : "#374151",
-          color: "#93BBFF",
+          background:  checked ? "rgba(var(--r-3b82f6),0.25)" : "transparent",
+          borderColor: checked ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))",
+          color: "var(--t-93bbff)",
         }}
       >{checked ? "✓" : ""}</span>
-      <span style={{ color: checked ? color : "#6B7280" }} className="font-medium">{label}</span>
+      <span style={{ color: checked ? color : "rgb(var(--tw-gray-500))" }} className="font-medium">{label}</span>
     </button>
   );
 }
@@ -166,14 +167,14 @@ type SortKey = "divergence_age" | "strength_score" | "rsi_change" | "price_chg_p
                "bars_between" | "pivot2_rsi" | "rsi_today" | "symbol";
 
 function scoreColor(s: number): string {
-  if (s >= 7) return "#4ade80";
-  if (s >= 5) return "#facc15";
-  if (s >= 3) return "#93BBFF";
-  return "#6B7280";
+  if (s >= 7) return "rgb(var(--tw-green-400))";
+  if (s >= 5) return "rgb(var(--tw-yellow-400))";
+  if (s >= 3) return "var(--t-93bbff)";
+  return "rgb(var(--tw-gray-500))";
 }
 
 function pctColor(v: number): string {
-  return v < 0 ? "#f87171" : "#4ade80";
+  return v < 0 ? "rgb(var(--tw-red-400))" : "rgb(var(--tw-green-400))";
 }
 
 // ─── Divergence Table ─────────────────────────────────────────────────────────
@@ -206,7 +207,7 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
       <th
         onClick={() => handleSort(k)}
         className={`py-2 px-3 text-[10px] font-semibold uppercase tracking-widest cursor-pointer select-none ${right ? "text-right" : "text-left"}`}
-        style={{ color: active ? "#93BBFF" : "#374151" }}
+        style={{ color: active ? "var(--t-93bbff)" : "var(--t-374151)" }}
       >
         {label}{active ? (sortAsc ? " ↑" : " ↓") : ""}
       </th>
@@ -256,26 +257,26 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
                   <div className="font-semibold text-white">{h.symbol}</div>
                   <div className="text-gray-600 truncate max-w-[120px]">{h.company_name}</div>
                   <span className="text-[9px] px-1 py-0.5 rounded mt-0.5 inline-block"
-                    style={{ background: "rgba(255,255,255,0.04)", color: "#4B5563" }}>
+                    style={{ background: "rgba(var(--overlay-rgb),0.04)", color: "rgb(var(--tw-gray-600))" }}>
                     {MCAP_LABEL[h.market_cap_category]}
                   </span>
                 </td>
                 {/* Type badge */}
                 <td className="py-2.5 px-3">
                   <span className="text-[10px] font-medium px-1.5 py-0.5 rounded"
-                    style={{ color: cfg.color, background: `${cfg.color}18`, border: `1px solid ${cfg.color}30` }}>
+                    style={{ color: cfg.color, background: `color-mix(in srgb, ${cfg.color} 9.4%, transparent)`, border: `1px solid color-mix(in srgb, ${cfg.color} 18.8%, transparent)` }}>
                     {cfg.short}
                   </span>
                 </td>
                 {/* Days since pivot2 */}
                 <td className="py-2.5 px-3 text-right tabular-nums">
-                  <span style={{ color: h.divergence_age <= 3 ? "#4ade80" : h.divergence_age <= 7 ? "#facc15" : "#93BBFF" }}>
+                  <span style={{ color: h.divergence_age <= 3 ? "rgb(var(--tw-green-400))" : h.divergence_age <= 7 ? "rgb(var(--tw-yellow-400))" : "var(--t-93bbff)" }}>
                     {h.divergence_age}d
                   </span>
                 </td>
                 {/* Dates */}
                 <td className="py-2.5 px-3 text-right tabular-nums text-gray-500">{h.pivot1_date}</td>
-                <td className="py-2.5 px-3 text-right tabular-nums" style={{ color: "#93BBFF" }}>{h.pivot2_date}</td>
+                <td className="py-2.5 px-3 text-right tabular-nums" style={{ color: "var(--t-93bbff)" }}>{h.pivot2_date}</td>
                 {/* Prices */}
                 <td className="py-2.5 px-3 text-right tabular-nums text-gray-400">
                   ₹{h.pivot1_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
@@ -285,7 +286,7 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
                 </td>
                 {/* RSI values */}
                 <td className="py-2.5 px-3 text-right tabular-nums text-gray-500">{h.pivot1_rsi.toFixed(1)}</td>
-                <td className="py-2.5 px-3 text-right tabular-nums font-medium" style={{ color: "#93BBFF" }}>
+                <td className="py-2.5 px-3 text-right tabular-nums font-medium" style={{ color: "var(--t-93bbff)" }}>
                   {h.pivot2_rsi.toFixed(1)}
                 </td>
                 {/* Price change % */}
@@ -293,7 +294,7 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
                   {h.price_chg_pct > 0 ? "+" : ""}{h.price_chg_pct.toFixed(2)}%
                 </td>
                 {/* RSI change */}
-                <td className="py-2.5 px-3 text-right tabular-nums font-medium" style={{ color: "#4ade80" }}>
+                <td className="py-2.5 px-3 text-right tabular-nums font-medium" style={{ color: "rgb(var(--tw-green-400))" }}>
                   +{h.rsi_change.toFixed(2)}
                 </td>
                 {/* Bars between */}
@@ -301,7 +302,7 @@ function DivergenceTable({ hits }: { hits: DivergenceHit[] }) {
                 {/* RSI today vs prev */}
                 <td className="py-2.5 px-3 text-right tabular-nums">
                   {h.rsi_today != null ? (
-                    <span style={{ color: h.rsi_today > (h.rsi_prev ?? 0) ? "#4ade80" : "#f87171" }}>
+                    <span style={{ color: h.rsi_today > (h.rsi_prev ?? 0) ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>
                       {h.rsi_today.toFixed(1)}
                       <span className="ml-0.5 text-[9px]">{h.rsi_today > (h.rsi_prev ?? 0) ? "↑" : "↓"}</span>
                     </span>
@@ -382,7 +383,7 @@ export function RSIDivergencePage() {
         min_pivot_rsi:       minPivotRsi ?? undefined,
         require_rsi_rising:  requireRsiRising,
         div_types:           [...selectedTypes],
-        limit: 200,
+        limit: 5000,
       });
       setResult(res);
     } catch (e) {
@@ -412,7 +413,7 @@ export function RSIDivergencePage() {
                       : "text-gray-400 hover:bg-gray-800 hover:text-gray-200 border border-transparent"
                   }`}>
                   <div className="font-medium">{u.label}</div>
-                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks</div>
+                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks{u.id === "ALL_STOCKS" ? " · end of day" : ""}</div>
                 </button>
               ))}
             </div>
@@ -457,10 +458,10 @@ export function RSIDivergencePage() {
                     className={`w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-xs transition-colors ${
                       active ? "bg-gray-800" : "text-gray-600 hover:text-gray-400"
                     }`}>
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: active ? cfg.color : "#374151" }} />
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: active ? cfg.color : "rgb(var(--tw-gray-700))" }} />
                     <div className="text-left">
-                      <div style={{ color: active ? "#E2E8F0" : "#6B7280" }}>{cfg.label}</div>
-                      <div className="text-[9px]" style={{ color: active ? "#4B5680" : "#1F2937" }}>{cfg.desc}</div>
+                      <div style={{ color: active ? "rgb(var(--tw-slate-200))" : "rgb(var(--tw-gray-500))" }}>{cfg.label}</div>
+                      <div className="text-[9px]" style={{ color: active ? "var(--t-4b5680)" : "var(--t-1f2937)" }}>{cfg.desc}</div>
                     </div>
                     {active && <span className="ml-auto text-gray-600">✓</span>}
                   </button>
@@ -531,12 +532,12 @@ export function RSIDivergencePage() {
                   <span
                     className="w-3 h-3 rounded border flex items-center justify-center text-[8px]"
                     style={{
-                      background: maxPivotRsi !== null ? "rgba(59,130,246,0.25)" : "transparent",
-                      borderColor: maxPivotRsi !== null ? "#3B82F6" : "#374151",
-                      color: "#93BBFF",
+                      background: maxPivotRsi !== null ? "rgba(var(--r-3b82f6),0.25)" : "transparent",
+                      borderColor: maxPivotRsi !== null ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))",
+                      color: "var(--t-93bbff)",
                     }}
                   >{maxPivotRsi !== null ? "✓" : ""}</span>
-                  <span style={{ color: maxPivotRsi !== null ? "#4ade80" : "#6B7280" }} className="font-medium">
+                  <span style={{ color: maxPivotRsi !== null ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-gray-500))" }} className="font-medium">
                     Bullish: P1 & P2 RSI &lt; {maxPivotRsi ?? "—"}
                   </span>
                 </button>
@@ -560,12 +561,12 @@ export function RSIDivergencePage() {
                   <span
                     className="w-3 h-3 rounded border flex items-center justify-center text-[8px]"
                     style={{
-                      background: minPivotRsi !== null ? "rgba(59,130,246,0.25)" : "transparent",
-                      borderColor: minPivotRsi !== null ? "#3B82F6" : "#374151",
-                      color: "#93BBFF",
+                      background: minPivotRsi !== null ? "rgba(var(--r-3b82f6),0.25)" : "transparent",
+                      borderColor: minPivotRsi !== null ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))",
+                      color: "var(--t-93bbff)",
                     }}
                   >{minPivotRsi !== null ? "✓" : ""}</span>
-                  <span style={{ color: minPivotRsi !== null ? "#f87171" : "#6B7280" }} className="font-medium">
+                  <span style={{ color: minPivotRsi !== null ? "rgb(var(--tw-red-400))" : "rgb(var(--tw-gray-500))" }} className="font-medium">
                     Bearish: P1 & P2 RSI &gt; {minPivotRsi ?? "—"}
                   </span>
                 </button>
@@ -589,9 +590,9 @@ export function RSIDivergencePage() {
               label="RSI rising today (today > yesterday)"
               checked={requireRsiRising}
               onChange={setRequireRsiRising}
-              color="#4ade80"
+              color="rgb(var(--tw-green-400))"
             />
-            <p className="text-[10px]" style={{ color: "#2D3748" }}>
+            <p className="text-[10px]" style={{ color: "var(--t-2d3748)" }}>
               Only show stocks where RSI is currently ticking up
             </p>
           </div>
@@ -618,7 +619,7 @@ export function RSIDivergencePage() {
       <main className="flex-1 overflow-y-auto p-5 space-y-4">
 
         {/* Legend */}
-        <div className="flex flex-wrap gap-3 text-[10px]" style={{ color: "#374151" }}>
+        <div className="flex flex-wrap gap-3 text-[10px]" style={{ color: "var(--t-374151)" }}>
           <span>P1 = first (older) pivot · P2 = second (recent) pivot</span>
           <span className="text-gray-700">·</span>
           <span>Bull Div: P1 price &gt; P2 price · P1 RSI &lt; P2 RSI</span>

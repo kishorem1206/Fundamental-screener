@@ -1,18 +1,23 @@
 // Weinstein stage screener for every stock with prices. Independent of every other score:
 // nothing here reads or feeds Quality, CANSLIM or the decisions.
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Download, RefreshCw, SlidersHorizontal, Star, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleHelp, Download, RefreshCw, SlidersHorizontal, Star } from "lucide-react";
 import { api } from "../api";
 import StageDetail from "./StageDetail";
+import StageGuide from "./StageGuide";
+import SettingsPanel from "./SettingsPanel";
+import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "./trendlineStatus";
+import { QUADRANT, marketTitle, type MarketBrief } from "./marketStatus";
+import { useLiveTick } from "../useLive";
 
 export interface StageRow { stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null; close: number | null; sma30: number | null;
   sma10: number | null; sma_slope_pct: number | null; sma_distance_pct: number | null; rs: number | null; rs_change: number | null; rsi: number | null; volume_ratio: number | null;
   high_52w: number | null; low_52w: number | null; high_distance_pct: number | null; resistance: number | null; support: number | null; confidence: number | null; stage: number | null;
   sub_stage: string | null; reason: string | null; prev_stage: number | null; stage_since: string | null; weeks_in_stage: number | null; weeks_above_sma: number | null;
-  rs_improving: boolean | null; next_stage: number | null; opportunity: boolean; near_breakout: boolean; provisional: boolean; pending: number | null; watched: boolean }
+  rs_improving: boolean | null; next_stage: number | null; opportunity: boolean; near_breakout: boolean; provisional: boolean; pending: number | null; watched: boolean; trendline: TrendlineBrief | null; market: MarketBrief | null }
 export interface StageOverview { total: number; unclassified: number; stages: Record<string, number>; sub_stages: Record<string, number>; new_stage_2: number; stage_2_rs: number;
   opportunities: number; transition_watch: number; as_of: string | null; week_end: string | null; provisional: boolean; computed_at: string | null; new_weeks: number; recalculating: boolean; sectors: string[] }
-export interface StageThreshold { key: string; value: number; default: number; min: number; max: number; group: string; label: string }
+export type { Setting as StageThreshold } from "./SettingsPanel";
 
 type Preset = "" | "opportunities" | "new_stage_2" | "stage_2_rs" | "transition_watch" | "watchlist";
 type SortKey = "symbol" | "company_name" | "sector" | "close" | "stage" | "confidence" | "sma30" | "sma_slope_pct" | "sma_distance_pct" | "rs" | "rsi" | "volume_ratio" | "high_distance_pct" | "weeks_in_stage";
@@ -36,45 +41,6 @@ export function StageChip({ stage, sub }: { stage: number | null; sub?: string |
   );
 }
 
-function Thresholds({ onClose, onRecalculate }: { onClose: () => void; onRecalculate: () => void }) {
-  const [rows, setRows] = useState<StageThreshold[]>([]);
-  const [edits, setEdits] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  useEffect(() => { api.stageThresholds().then((r) => setRows(r.thresholds)).catch((e: Error) => setError(e.message)); }, []);
-  const groups = [...new Set(rows.map((r) => r.group))];
-  const save = async () => {
-    try {
-      await api.saveStageThresholds(Object.fromEntries(Object.entries(edits).map(([k, v]) => [k, Number(v)])));
-      onRecalculate();
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : "Could not save"); }
-  };
-  return (
-    <div className="card-rich p-6 mb-6">
-      <div className="flex items-center justify-between mb-1">
-        <h2 className="text-lg font-semibold">Thresholds</h2>
-        <button aria-label="Close thresholds" onClick={onClose}><X size={16} /></button>
-      </div>
-      <p className="text-xs mb-4" style={{ color: "var(--text-secondary)" }}>Saving replays every stock's whole history with the new values, so past stages change too.</p>
-      {error && <p className="text-sm mb-2" style={{ color: "var(--stage-4)" }}>{error}</p>}
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-4">
-        {groups.map((g) => (
-          <div key={g}>
-            <p className="eyebrow mb-2">{g}</p>
-            {rows.filter((r) => r.group === g).map((r) => (
-              <label key={r.key} className="flex items-center justify-between gap-3 text-xs py-1" style={{ color: "var(--text-secondary)" }}>
-                <span title={`Default ${r.default}, allowed ${r.min} to ${r.max}`}>{r.label}</span>
-                <input type="number" step="any" min={r.min} max={r.max} value={edits[r.key] ?? r.value} onChange={(e) => setEdits({ ...edits, [r.key]: e.target.value })}
-                       className="w-16 rounded-md px-2 py-1 text-right tabular-nums" />
-              </label>
-            ))}
-          </div>
-        ))}
-      </div>
-      <button onClick={save} disabled={!Object.keys(edits).length} className="stage-pill mt-4" aria-pressed="true" style={{ opacity: Object.keys(edits).length ? 1 : 0.4 }}>Save and recalculate</button>
-    </div>
-  );
-}
-
 export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
   const [overview, setOverview] = useState<StageOverview | null>(null);
   const [rows, setRows] = useState<{ total: number; results: StageRow[] } | null>(null);
@@ -82,6 +48,7 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("");
   const [stage, setStage] = useState<number | null>(null);
+  const [rotation, setRotation] = useState("");
   const [sub, setSub] = useState("");
   const [minConfidence, setMinConfidence] = useState("");
   const [minRs, setMinRs] = useState("");
@@ -91,11 +58,13 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [showThresholds, setShowThresholds] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [version, setVersion] = useState(0);
+  const screens = useLiveTick("screens");
 
   const loadOverview = useCallback(() => api.stageOverview().then(setOverview).catch((e: Error) => setError(e.message)), []);
-  useEffect(() => { loadOverview(); }, [loadOverview, version]);
-  useEffect(() => { setPage(0); }, [search, sector, stage, sub, minConfidence, minRs, preset, sortBy, order]);
+  useEffect(() => { loadOverview(); }, [loadOverview, version, screens]);
+  useEffect(() => { setPage(0); }, [search, sector, stage, sub, minConfidence, minRs, preset, sortBy, order, rotation]);
 
   const filters: Record<string, string> = { sort_by: sortBy, order };
   if (search.trim()) filters.q = search.trim();
@@ -104,6 +73,7 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
   if (sub) filters.sub_stage = sub;
   if (minConfidence) filters.min_confidence = minConfidence;
   if (minRs) filters.min_rs = minRs;
+  if (rotation) filters.rotation = rotation;
   if (preset === "watchlist") filters.watchlist = "true";
   else if (preset) filters.preset = preset;
   const key = JSON.stringify(filters);
@@ -115,7 +85,7 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
     }, 200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, page, version]);
+  }, [key, page, version, screens]);
 
   // while a recalculation runs, check every few seconds and reload when it ends
   useEffect(() => {
@@ -166,6 +136,7 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
 
   return (
     <div className="stage-root">
+      {guide && <StageGuide onClose={() => setGuide(false)} />}
       <div className="max-w-[1500px] mx-auto px-4 md:px-10 py-8 fade-in">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <p className="eyebrow">Stage Screener / All stocks</p>
@@ -178,12 +149,14 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
             <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Stan Weinstein's four stages, read from weekly prices. Every stage shows the conditions behind it. This is a separate read: it changes no other score.</p>
           </div>
           <div className="flex gap-2">
+            <button className="stage-pill flex items-center gap-1.5" onClick={() => setGuide(true)}><CircleHelp size={13} /> Explain</button>
             <button className="stage-pill flex items-center gap-1.5" onClick={() => setShowThresholds(!showThresholds)}><SlidersHorizontal size={13} /> Thresholds</button>
             <button className="stage-pill flex items-center gap-1.5" disabled={o?.recalculating} onClick={recalculate}>
               <RefreshCw size={13} className={o?.recalculating ? "animate-spin" : ""} /> {o?.recalculating ? "Recalculating…" : "Recalculate"}</button>
           </div>
         </div>
-        {showThresholds && <Thresholds onClose={() => setShowThresholds(false)} onRecalculate={recalculate} />}
+        {showThresholds && <SettingsPanel title="Thresholds" note="Saving replays every stock's whole history with the new values, so past stages change too."
+          load={() => api.stageThresholds().then((r) => r.thresholds)} save={api.saveStageThresholds} onClose={() => setShowThresholds(false)} onSaved={recalculate} />}
 
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 py-5 mb-6" style={{ borderTop: "1px solid var(--border-subtle)", borderBottom: "1px solid var(--border-subtle)" }}>
           {tiles.map((t, i) => (
@@ -241,6 +214,9 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
           <select aria-label="Stage" value={stage ?? ""} onChange={(e) => setStage(e.target.value === "" ? null : Number(e.target.value))} className="rounded-lg px-3 py-1.5 text-xs">
             <option value="">All stages</option>{[1, 2, 3, 4].map((s) => <option key={s} value={s}>Stage {s}</option>)}<option value={0}>Unclassified</option>
           </select>
+          <select aria-label="Sector rotation" title="From the Market Structure page. It does not change the stage." value={rotation} onChange={(e) => setRotation(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
+            <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <option key={q} value={q}>Sector {QUADRANT[q].label.toLowerCase()}</option>)}
+          </select>
           <select aria-label="Confidence" value={minConfidence} onChange={(e) => setMinConfidence(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
             <option value="">Any confidence</option>{[60, 70, 80, 90].map((v) => <option key={v} value={v}>Confidence {v}+</option>)}
           </select>
@@ -275,12 +251,14 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
                 {head("volume_ratio", "Volume", "This week's daily volume ÷ the 10 weeks before")}
                 {head("high_distance_pct", "From 52W high")}
                 {head("weeks_in_stage", "Stage change", "Previous stage, and weeks in this one")}
+                <th className="text-left py-2 px-2 font-semibold" title="From the Trendline Pressure page. Shown only: it does not change the stage.">Trendline</th>
+                <th className="text-left py-2 px-2 font-semibold" title="From the Market Structure page. Shown only: it does not change the stage.">Sector</th>
               </tr></thead>
               <tbody>
                 {rows.results.map((r) => (
                   <tr key={r.stock_id} className="cursor-pointer" onClick={() => setSelected(r.stock_id)} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                     <td className="pl-1" onClick={(e) => { e.stopPropagation(); toggleWatch(r); }}>
-                      <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`}><Star size={14} fill={r.watched ? "#e0a92a" : "none"} color={r.watched ? "#e0a92a" : "#b9b8b1"} /></button>
+                      <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`}><Star size={14} fill={r.watched ? "var(--stage-3)" : "none"} color={r.watched ? "var(--stage-3)" : "var(--stage-none)"} /></button>
                     </td>
                     <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.symbol}</td>
                     <td className="py-2 px-2 max-w-[190px] truncate" title={r.company_name}>{r.company_name}</td>
@@ -299,9 +277,11 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
                       {r.stage ? <>{r.prev_stage ? `${r.prev_stage} → ${r.stage}` : `${r.stage}`} · {r.weeks_in_stage}w</> : "—"}
                       {r.pending ? <span className="block text-[10.5px]">→ {r.pending} pending</span> : r.next_stage ? <span className="block text-[10.5px]">watch → {r.next_stage}</span> : null}
                     </td>
+                    <td className="py-2 px-2 whitespace-nowrap" style={{ color: r.trendline ? TRENDLINE_STATUS[r.trendline.status].color : "var(--text-dim)" }}><span style={{ color: "var(--text-secondary)" }}>{r.trendline ? trendlineText(r.trendline) : "—"}</span></td>
+                    <td className="py-2 px-2 whitespace-nowrap" title={r.market ? marketTitle(r.market) : "No sector index for this stock"} style={{ color: r.market ? QUADRANT[r.market.quadrant].color : "var(--text-dim)" }}>{r.market ? QUADRANT[r.market.quadrant].label : "—"}</td>
                   </tr>
                 ))}
-                {rows.results.length === 0 && <tr><td colSpan={15} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."}</td></tr>}
+                {rows.results.length === 0 && <tr><td colSpan={17} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."}</td></tr>}
               </tbody>
             </table>
           </div>

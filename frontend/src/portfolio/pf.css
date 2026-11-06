@@ -1,0 +1,75 @@
+/* The portfolio area keeps the earlier Zerodha dashboard's own look (navy cards, emerald
+   accent). Its colours are tokens here, dark exactly as that dashboard had them and a light
+   set for the light theme. Tailwind's slate/emerald/white classes in the pages already follow
+   the theme (tailwind.config.js). */
+.pf-root {
+  --pf-bg: #0D0F1A;
+  --pf-sidebar: #070910;
+  --pf-card: #0F1221;
+  --pf-card-2: #0D1020;
+  --pf-raised: #1E2235;
+  --pf-border: rgba(255, 255, 255, 0.07);
+  --pf-border-strong: rgba(255, 255, 255, 0.12);
+  --pf-line: rgba(255, 255, 255, 0.04);
+  --pf-text: #E2E8F0;
+  --pf-text-2: #94A3B8;
+  --pf-muted: #64748B;
+  --pf-green: #10B981;
+  --pf-green-rgb: 16 185 129;
+  --pf-red: #EF4444;
+  --pf-red-rgb: 239 68 68;
+  --pf-blue: #3B82F6;
+  --pf-blue-rgb: 59 130 246;
+  --pf-amber: #F59E0B;
+  --pf-amber-rgb: 245 158 11;
+  --pf-violet: #8B5CF6;
+  --pf-pink: #EC4899;
+  --pf-teal: #14B8A6;
+  --pf-orange: #F97316;
+  --pf-indigo: #6366F1;
+  --pf-lime: #84CC16;
+  --pf-grid: rgba(255, 255, 255, 0.05);
+  --pf-tile-zero: #1E293B;
+  --pf-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+  background: var(--pf-bg);
+  color: var(--pf-text);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+[data-theme="light"] .pf-root {
+  --pf-bg: #F6F7FB;
+  --pf-sidebar: #FFFFFF;
+  --pf-card: #FFFFFF;
+  --pf-card-2: #FFFFFF;
+  --pf-raised: #FFFFFF;
+  --pf-border: rgba(15, 23, 42, 0.09);
+  --pf-border-strong: rgba(15, 23, 42, 0.16);
+  --pf-line: rgba(15, 23, 42, 0.06);
+  --pf-text: #0F172A;
+  --pf-text-2: #475569;
+  --pf-muted: #64748B;
+  --pf-green: #059669;
+  --pf-green-rgb: 5 150 105;
+  --pf-red: #DC2626;
+  --pf-red-rgb: 220 38 38;
+  --pf-blue: #2563EB;
+  --pf-blue-rgb: 37 99 235;
+  --pf-amber: #D97706;
+  --pf-amber-rgb: 217 119 6;
+  --pf-violet: #7C3AED;
+  --pf-pink: #DB2777;
+  --pf-teal: #0D9488;
+  --pf-orange: #EA580C;
+  --pf-indigo: #4F46E5;
+  --pf-lime: #65A30D;
+  --pf-grid: rgba(15, 23, 42, 0.07);
+  --pf-tile-zero: #94A3B8;
+  --pf-shadow: 0 8px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.pf-root .pf-card { background: var(--pf-card); border: 1px solid var(--pf-border); border-radius: 0.75rem; }
+.pf-root .pf-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.pf-root .pf-scroll::-webkit-scrollbar-thumb { background: var(--pf-border-strong); border-radius: 3px; }
+
+@keyframes pf-fade-in-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.pf-root .pf-enter { animation: pf-fade-in-up 0.18s ease-out both; }

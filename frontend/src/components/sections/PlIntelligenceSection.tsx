@@ -25,10 +25,10 @@ function readable(s: string | null | undefined): string {
 
 function scoreColor(score: number | null): string {
   if (score === null) return "var(--text-dim)";
-  if (score >= 75) return "#4fb3a0";
-  if (score >= 55) return "#c9a227";
-  if (score >= 40) return "#e0793c";
-  return "#d9694f";
+  if (score >= 75) return "var(--accent-green)";
+  if (score >= 55) return "var(--accent-gold)";
+  if (score >= 40) return "var(--accent-yellow)";
+  return "var(--accent-red)";
 }
 
 const FLAG_LABELS: Record<string, string> = {
@@ -57,7 +57,7 @@ function StatBlock({ label, value, sub }: { label: string; value: string; sub?: 
 
 function PlScoreTile({ label, value, color }: { label: string; value: number | null; color: string }) {
   return (
-    <div className="rounded-xl p-3 text-center" style={{ background: `${color}12`, border: `1px solid ${color}30` }}>
+    <div className="rounded-xl p-3 text-center" style={{ background: `color-mix(in srgb, ${color} 7.1%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 18.8%, transparent)` }}>
       <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: "var(--text-dim)" }}>{label}</div>
       <div className="text-xl font-bold" style={{ color: value !== null ? color : "var(--text-dim)" }}>
         {value !== null ? value.toFixed(0) : "—"}
@@ -181,11 +181,11 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
-          <PlScoreTile label="M1 · Sector Margin" value={score.components.M1} color="#c9a227" />
-          <PlScoreTile label="M2 · Margin Headroom" value={score.components.M2} color="#4fb3a0" />
-          <PlScoreTile label="M3 · Doubling Velocity" value={score.components.M3} color="#e0793c" />
-          <PlScoreTile label="M4 · Earnings Quality" value={score.components.M4} color="#e8c766" />
-          <PlScoreTile label="M5 · Structural Ratio" value={score.components.M5} color="#7fb8ff" />
+          <PlScoreTile label="M1 · Sector Margin" value={score.components.M1} color="var(--accent-gold)" />
+          <PlScoreTile label="M2 · Margin Headroom" value={score.components.M2} color="var(--accent-green)" />
+          <PlScoreTile label="M3 · Doubling Velocity" value={score.components.M3} color="var(--accent-yellow)" />
+          <PlScoreTile label="M4 · Earnings Quality" value={score.components.M4} color="var(--accent-gold-bright)" />
+          <PlScoreTile label="M5 · Structural Ratio" value={score.components.M5} color="var(--accent-sky)" />
         </div>
       </div>
 
@@ -293,8 +293,8 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           {pli.earnings_quality.eqi !== null ? (
             <DonutChart
               data={[
-                { name: "Core operating income", value: pli.earnings_quality.eqi, color: "#4fb3a0" },
-                { name: "Non-core / other income", value: 1 - pli.earnings_quality.eqi, color: "#d9694f" },
+                { name: "Core operating income", value: pli.earnings_quality.eqi, color: "var(--accent-green)" },
+                { name: "Non-core / other income", value: 1 - pli.earnings_quality.eqi, color: "var(--accent-red)" },
               ]}
               formatter={(v) => `${(v * 100).toFixed(0)}%`}
             />
@@ -307,7 +307,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           {pli.diagnostic_flags.length ? (
             <ul className="space-y-2.5">
               {pli.diagnostic_flags.map((f) => (
-                <li key={f} className="flex items-center gap-2 text-sm" style={{ color: POSITIVE_FLAGS.has(f) ? "#4fb3a0" : "#e0793c" }}>
+                <li key={f} className="flex items-center gap-2 text-sm" style={{ color: POSITIVE_FLAGS.has(f) ? "var(--accent-green)" : "var(--accent-yellow)" }}>
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "currentColor" }} />
                   {FLAG_LABELS[f] || readable(f)}
                 </li>

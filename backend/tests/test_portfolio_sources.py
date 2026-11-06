@@ -75,22 +75,18 @@ def test_groww_holdings_shape():
 
 
 def test_missing_token_and_refused_token(monkeypatch):
-    monkeypatch.setattr(brokers.config, "dhan_access_token", "")
-    with pytest.raises(brokers.BrokerError, match="DHAN_ACCESS_TOKEN is not set"):
-        brokers.fetch("dhan")
-    monkeypatch.setattr(brokers.config, "upstox_access_token", "t")
+    with pytest.raises(brokers.BrokerError, match="no Dhan access token saved"):
+        brokers.fetch("dhan", None)
     monkeypatch.setattr(brokers.httpx, "get", lambda *a, **k: httpx.Response(401, text="unauthorised"))
     with pytest.raises(brokers.BrokerError, match="refused"):
-        brokers.fetch("upstox")
-    monkeypatch.setattr(brokers.config, "dhan_access_token", "t")
+        brokers.fetch("upstox", "t")
     monkeypatch.setattr(brokers.httpx, "get", lambda *a, **k: httpx.Response(400, text='{"errorMessage":"No holdings available"}'))
-    assert brokers.fetch("dhan") == []
+    assert brokers.fetch("dhan", "t") == []
 
 
 def test_only_holdings_endpoints_are_called(monkeypatch):
     seen = []
-    monkeypatch.setattr(brokers.config, "groww_access_token", "t")
     monkeypatch.setattr(brokers.httpx, "get", lambda url, **k: seen.append(url) or httpx.Response(200, json={"status": "SUCCESS", "payload": {"holdings": []}}))
-    brokers.fetch("groww")
+    brokers.fetch("groww", "t")
     assert seen == ["https://api.groww.in/v1/holdings/user"]
     assert not any(hasattr(brokers, n) for n in ("place_order", "modify_order", "cancel_order"))

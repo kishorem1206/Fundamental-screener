@@ -12,7 +12,7 @@ interface Props {
 }
 
 export default function KpiCard({
-  label, value, sub, icon: Icon, accent = "#c9a227", trend, loading,
+  label, value, sub, icon: Icon, accent = "var(--accent-gold)", trend, loading,
 }: Props) {
   const positive = trend != null && trend.value >= 0;
 
@@ -23,7 +23,7 @@ export default function KpiCard({
         {Icon && (
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: `${accent}17`, border: `1px solid ${accent}30` }}
+            style={{ background: `color-mix(in srgb, ${accent} 9%, transparent)`, border: `1px solid color-mix(in srgb, ${accent} 18.8%, transparent)` }}
           >
             <Icon className="h-3.5 w-3.5" style={{ color: accent }} />
           </div>
@@ -41,7 +41,7 @@ export default function KpiCard({
         {trend != null && (
           <span
             className="flex items-center gap-0.5 text-xs font-semibold"
-            style={{ color: positive ? "#4fb3a0" : "#d9694f" }}
+            style={{ color: positive ? "var(--accent-green)" : "var(--accent-red)" }}
           >
             {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
             {Math.abs(trend.value).toFixed(2)}%

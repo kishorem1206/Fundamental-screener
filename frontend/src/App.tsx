@@ -5,12 +5,17 @@ import TopBar, { type Section } from "./components/TopBar";
 import CanslimPage from "./components/CanslimPage";
 import MacroPage from "./components/MacroPage";
 import StageScreener from "./components/StageScreener";
+import TrendlinePage from "./components/TrendlinePage";
+import AssistantPage from "./components/AssistantPage";
+import MarketStructurePage from "./components/MarketStructurePage";
 import RunningAnalyses from "./components/RunningAnalyses";
 import QuickScreener from "./components/QuickScreener";
 import ExploreView from "./components/ExploreView";
 import AssumptionCenter from "./components/AssumptionCenter";
 import CombinedScore from "./components/CombinedScore";
-import Portfolio from "./components/Portfolio";
+import PortfolioApp from "./portfolio/PortfolioApp";
+import AdminPage from "./components/AdminPage";
+import { setUsageSection, startUsage } from "./usage";
 import TechnicalScreener from "./technical/TechnicalScreener";
 import AnalysisProgress from "./components/AnalysisProgress";
 import AnalysisDashboard from "./components/AnalysisDashboard";
@@ -23,9 +28,13 @@ export default function App() {
   const [recentAnalyses, setRecentAnalyses] = useState<FullAnalysis[]>([]);
   const [allStocks, setAllStocks] = useState<Stock[]>([]);
   const [startError, setStartError] = useState("");
-  const [section, setSection] = useState<Section>("explore");
+  // Zerodha's login sends people back to /?section=portfolio
+  const [section, setSection] = useState<Section>(() => (new URLSearchParams(window.location.search).get("section") === "portfolio" ? "portfolio" : "explore"));
 
   const phase: Phase = analysis ? "result" : analysisId ? "progress" : "explore";
+
+  useEffect(startUsage, []);
+  useEffect(() => setUsageSection(phase === "explore" ? section : "analysis"), [phase, section]);
 
   const loadRecent = useCallback(async () => {
     try {
@@ -118,11 +127,18 @@ export default function App() {
       {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}
       {phase === "explore" && section === "technical" && <TechnicalScreener />}
       {phase === "explore" && section === "stages" && <StageScreener onAnalyse={startFullAnalysis} />}
+      {phase === "explore" && section === "trendlines" && <TrendlinePage />}
+      {phase === "explore" && section === "market" && <MarketStructurePage />}
+      {phase === "explore" && section === "portfolio" && <PortfolioApp />}
+      {/* Always mounted, so a conversation is still there after the assistant opens another page. */}
+      <div style={{ display: phase === "explore" && section === "assistant" ? "block" : "none" }}>
+        <AssistantPage onPage={(next) => { handleBack(); setSection(next); }} onWatch={handleAnalysisStarted} onView={handleViewAnalysis} />
+      </div>
 
-      <main className={`${phase === "explore" && section === "combined" ? "max-w-[1500px]" : "max-w-6xl"} mx-auto px-6 py-8`} style={phase === "explore" && (section === "technical" || section === "stages") ? { display: "none" } : undefined}>
+      <main hidden={phase === "explore" && (section === "assistant" || section === "market" || section === "portfolio")} className={`${phase === "explore" && section === "combined" ? "max-w-[1500px]" : "max-w-6xl"} mx-auto px-6 py-8`} style={phase === "explore" && (section === "technical" || section === "stages" || section === "trendlines") ? { display: "none" } : undefined}>
         {startError && (
           <div className="rounded-lg px-4 py-3 text-sm mb-6"
-               style={{ background: "rgba(217,105,79,0.1)", border: "1px solid rgba(217,105,79,0.3)", color: "#d9694f" }}>
+               style={{ background: "rgba(var(--accent-red-rgb),0.1)", border: "1px solid rgba(var(--accent-red-rgb),0.3)", color: "var(--accent-red)" }}>
             {startError}
           </div>
         )}
@@ -132,7 +148,7 @@ export default function App() {
         {phase === "explore" && section === "assumptions" && <AssumptionCenter />}
         {phase === "explore" && section === "combined" && <CombinedScore onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "canslim" && <CanslimPage onAnalyse={startFullAnalysis} />}
-        {phase === "explore" && section === "portfolio" && <Portfolio />}
+        {phase === "explore" && section === "admin" && <AdminPage />}
         {phase === "explore" && section === "macro" && <MacroPage />}
         {phase === "explore" && section === "explore" && (
           <ExploreView

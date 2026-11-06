@@ -7,7 +7,7 @@ import { STAGE_COLOR } from "./StageScreener";
 export interface StageWeek { week: string; open: number; high: number; low: number; close: number; volume: number; sma30: number | null; sma10: number | null; rs: number | null;
   stage: number | null; sub_stage: string | null; confidence: number | null; event: string | null; provisional: boolean }
 
-const UP = "#17805c", DOWN = "#a8342c", INK = "#55554f", GRID = "#eeeeea";
+const UP = "var(--stage-2)", DOWN = "var(--stage-4)", INK = "var(--text-secondary)", GRID = "var(--glass-hi)";
 const PRICE_H = 340, VOLUME_H = 70, RS_H = 110, GAP = 18, AXIS = 22, RIGHT = 58, LEFT = 6;
 const WINDOWS = [{ label: "1Y", weeks: 52 }, { label: "2Y", weeks: 104 }, { label: "All", weeks: 0 }];
 
@@ -78,8 +78,8 @@ export default function StageChart({ weeks, resistance, support }: { weeks: Stag
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[11px]" style={{ color: INK }}>
         {[1, 2, 3, 4].map((s) => <span key={s} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: STAGE_COLOR[s] }} />Stage {s}</span>)}
-        <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "#1f1f1c" }} />30-week</span>
-        <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "#3b78c9" }} />10-week</span>
+        <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "var(--text-primary)" }} />30-week</span>
+        <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "var(--stage-1)" }} />10-week</span>
         <span>▲ breakout · ▲ dark on volume · ▼ breakdown</span>
         <span className="flex-1" />
         {WINDOWS.map((w) => <button key={w.label} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={span === w.weeks} onClick={() => { setSpan(w.weeks); setHover(null); }}>{w.label}</button>)}
@@ -109,25 +109,25 @@ export default function StageChart({ weeks, resistance, support }: { weeks: Stag
                 <rect x={x(i) - body / 2} y={Math.min(yo, yc)} width={body} height={Math.max(Math.abs(yc - yo), 1)} fill={color} />
                 <rect x={x(i) - body / 2} y={volumeTop + VOLUME_H * (1 - r.volume / maxVolume)} width={body} height={Math.max(VOLUME_H * (r.volume / maxVolume), 1)} fill={color} opacity={0.55} />
                 {r.event === "breakdown" && <text x={x(i)} y={y(r.high) - 5} textAnchor="middle" fontSize={11} fill={DOWN}>▼</text>}
-                {r.event?.startsWith("breakout") && <text x={x(i)} y={y(r.low) + 13} textAnchor="middle" fontSize={11} fill={r.event === "breakout_volume" ? "#1f1f1c" : "#9a9a92"}>▲</text>}
+                {r.event?.startsWith("breakout") && <text x={x(i)} y={y(r.low) + 13} textAnchor="middle" fontSize={11} fill={r.event === "breakout_volume" ? "var(--text-primary)" : "var(--text-dim)"}>▲</text>}
               </g>
             );
           })}
-          <path d={path(rows.map((r) => r.sma30), x, y)} fill="none" stroke="#1f1f1c" strokeWidth={2} />
-          <path d={path(rows.map((r) => r.sma10), x, y)} fill="none" stroke="#3b78c9" strokeWidth={1.5} />
+          <path d={path(rows.map((r) => r.sma30), x, y)} fill="none" stroke="var(--text-primary)" strokeWidth={2} />
+          <path d={path(rows.map((r) => r.sma10), x, y)} fill="none" stroke="var(--stage-1)" strokeWidth={1.5} />
           <text x={LEFT} y={volumeTop - 5} fontSize={10} fill={INK}>Volume</text>
           <text x={LEFT} y={rsTop - 5} fontSize={10} fill={INK}>Relative strength against the Nifty 500 (0 = its own 52-week average)</text>
-          <line x1={LEFT} x2={LEFT + plot} y1={yRs(0)} y2={yRs(0)} stroke="#b9b8b1" />
+          <line x1={LEFT} x2={LEFT + plot} y1={yRs(0)} y2={yRs(0)} stroke="var(--stage-none)" />
           <text x={LEFT + plot + 6} y={yRs(0) + 3} fontSize={10} fill={INK}>0</text>
           <text x={LEFT + plot + 6} y={yRs(rsMax * 0.8) + 3} fontSize={10} fill={INK}>+{(rsMax * 0.8).toFixed(0)}</text>
           <text x={LEFT + plot + 6} y={yRs(-rsMax * 0.8) + 3} fontSize={10} fill={INK}>−{(rsMax * 0.8).toFixed(0)}</text>
-          <path d={path(rows.map((r) => r.rs), x, yRs)} fill="none" stroke="#3b78c9" strokeWidth={2} />
+          <path d={path(rows.map((r) => r.rs), x, yRs)} fill="none" stroke="var(--stage-1)" strokeWidth={2} />
           {months.map((m) => <text key={m.i} x={x(m.i)} y={height - 6} textAnchor="middle" fontSize={10} fill={INK}>{m.label}</text>)}
-          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={height - AXIS} stroke="#1f1f1c" strokeDasharray="2 3" />}
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={height - AXIS} stroke="var(--text-primary)" strokeDasharray="2 3" />}
         </svg>
         {h && (
           <div className="absolute top-3 text-[11px] rounded-lg px-3 py-2 pointer-events-none tabular-nums"
-               style={{ [x(hover!) > width / 2 ? "left" : "right"]: RIGHT + 8, background: "#ffffff", border: "1px solid #e6e5e0", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: "#1f1f1c" } as React.CSSProperties}>
+               style={{ [x(hover!) > width / 2 ? "left" : "right"]: RIGHT + 8, background: "var(--bg-card)", border: "1px solid var(--border-subtle)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: "var(--text-primary)" } as React.CSSProperties}>
             <div className="font-semibold mb-0.5">Week to {h.week}{h.provisional ? " (open)" : ""}</div>
             <div>{h.stage ? `Stage ${h.stage}${h.sub_stage ? ` · ${h.sub_stage}` : ""}, confidence ${h.confidence?.toFixed(0) ?? "—"}` : "Unclassified"}</div>
             <div>O {h.open} · H {h.high} · L {h.low} · C {h.close}</div>

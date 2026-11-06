@@ -7,11 +7,11 @@ interface Props {
 }
 
 function scoreColor(v: number | null | undefined) {
-  if (v === null || v === undefined) return "#6f7c96";
-  if (v >= 75) return "#4fb3a0";
-  if (v >= 55) return "#c9a227";
-  if (v >= 40) return "#e0793c";
-  return "#d9694f";
+  if (v === null || v === undefined) return "var(--text-dim)";
+  if (v >= 75) return "var(--accent-green)";
+  if (v >= 55) return "var(--accent-gold)";
+  if (v >= 40) return "var(--accent-yellow)";
+  return "var(--accent-red)";
 }
 
 export default function ScoreGauge({ value, label = "Overall Score", size = 148 }: Props) {

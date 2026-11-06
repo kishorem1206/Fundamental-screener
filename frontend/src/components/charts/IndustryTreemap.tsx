@@ -7,7 +7,7 @@ interface Props {
   onSelect?: (basicIndustry: string) => void;
 }
 
-const PALETTE = ["#c9a227", "#4fb3a0", "#e8c766", "#e0793c", "#7fb8ff", "#d9694f", "#4fb3a0", "#e0793c", "#e8c766", "#e8c766"];
+const PALETTE = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-gold-bright)", "var(--accent-yellow)", "var(--accent-sky)", "var(--accent-red)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-gold-bright)", "var(--accent-gold-bright)"];
 
 function colorFor(macroSector: string, index: Map<string, number>) {
   if (!index.has(macroSector)) index.set(macroSector, index.size);

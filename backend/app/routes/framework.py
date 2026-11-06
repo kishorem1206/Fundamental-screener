@@ -5,13 +5,16 @@ import io
 import threading
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 
+from app.auth import CurrentUser, current_user
 from app.convergence import runner as convergence_runner
 from app.convergence import settings as convergence_settings
 from app.convergence.score import CLASSES
 from app.framework import sector_rank, store
+from app.market import brief as market_brief
+from app.trendlines import brief as trendline_brief
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CanslimScore, ConvergenceHistory, ConvergenceScore, FrameworkScore, StageHistory, StageScore, Stock
 
@@ -46,7 +49,7 @@ def _with_convergence(row: dict, c: ConvergenceScore | None, st: StageScore | No
             "rs_improving": st.rs_improving if st else None}
 
 
-def _rows(db, q, sector, trend, direction, classification, action, research_class, stage, sort, order) -> tuple[list[dict], dict, list[str]]:
+def _rows(db, q, sector, trend, direction, classification, action, research_class, stage, sort, order, trendline=None, rotation=None) -> tuple[list[dict], dict, list[str]]:
     stocks = {s.id: s for s in db.query(Stock).filter(Stock.is_active.is_(True))}
     latest = [r for r in store.latest_for_all(db) if r.stock_id in stocks]
     reads = {c.stock_id: c for c in db.query(ConvergenceScore)}
@@ -54,8 +57,11 @@ def _rows(db, q, sector, trend, direction, classification, action, research_clas
     rows = [_with_convergence(_row(r, stocks[r.stock_id]), reads.get(r.stock_id), stages.get(r.stock_id)) for r in latest]
     ranked = sector_rank.ranks([(r["stock_id"], stocks[r["stock_id"]].basic_industry, stocks[r["stock_id"]].industry, r["quality"]) for r in rows])
     counts = {name: 0 for name in CLASSES}
+    lines, sectors_read = trendline_brief.for_all(db), market_brief.for_all(db)
     for r in rows:
+        r["market"] = sectors_read.get(r["stock_id"])
         r["sector_rank"] = ranked.get(r["stock_id"])
+        r["trendline"] = lines.get(r["stock_id"])
         if r["research_class"]:
             counts[r["research_class"]] += 1
     if q:
@@ -75,6 +81,10 @@ def _rows(db, q, sector, trend, direction, classification, action, research_clas
         rows = [r for r in rows if r["research_class"] == research_class]
     if stage is not None:
         rows = [r for r in rows if r["stage"] == (stage or None)]
+    if rotation:
+        rows = [r for r in rows if r["market"] and r["market"]["quadrant"] == rotation]
+    if trendline:
+        rows = [r for r in rows if r["trendline"] and (trendline == "ACTIVE" or r["trendline"]["status"] == trendline)]
     key = sort if sort in (*SCORES, "market_cap", "symbol", "quality_change_6m", "quality_change_12m", "combined", "risk_reward", "stage", "cmp") else "quality"
     present = [r for r in rows if r[key] is not None]
     present.sort(key=lambda r: r[key], reverse=order == "desc")
@@ -84,14 +94,14 @@ def _rows(db, q, sector, trend, direction, classification, action, research_clas
 @router.get("/scores")
 def list_scores(
     q: str | None = None, sector: str | None = None, trend: str | None = None, direction: str | None = None,
-    classification: str | None = None, action: str | None = None, research_class: str | None = None, stage: int | None = Query(None, ge=0, le=4),
+    classification: str | None = None, action: str | None = None, research_class: str | None = None, stage: int | None = Query(None, ge=0, le=4), trendline: str | None = None, rotation: str | None = None,
     sort: str = Query("quality"), order: str = Query("desc", pattern="^(asc|desc)$"),
     limit: int = Query(100, ge=1, le=5000), offset: int = Query(0, ge=0),
 ):
     """Latest framework scores for every scored stock, one row each. `stage` 0 means Unclassified."""
     db = get_db()
     try:
-        rows, counts, sectors = _rows(db, q, sector, trend, direction, classification, action, research_class, stage, sort, order)
+        rows, counts, sectors = _rows(db, q, sector, trend, direction, classification, action, research_class, stage, sort, order, trendline, rotation)
         market = db.query(CanslimScore).filter(CanslimScore.m.isnot(None)).first()
         return {"total": len(rows), "scores": rows[offset:offset + limit], "sectors": sectors, "class_counts": counts,
                 "market": (market.detail or {}).get("m") if market else None}
@@ -106,11 +116,11 @@ _EXPORT = (("Symbol", "symbol"), ("Company", "company_name"), ("Sector", "sector
 
 @router.get("/export")
 def export(format: str = "csv", q: str | None = None, sector: str | None = None, trend: str | None = None, direction: str | None = None, classification: str | None = None,
-           research_class: str | None = None, stage: int | None = Query(None, ge=0, le=4), sort: str = "combined", order: str = Query("desc", pattern="^(asc|desc)$")):
+           research_class: str | None = None, stage: int | None = Query(None, ge=0, le=4), trendline: str | None = None, rotation: str | None = None, sort: str = "combined", order: str = Query("desc", pattern="^(asc|desc)$")):
     """The filtered list, every row."""
     db = get_db()
     try:
-        rows = _rows(db, q, sector, trend, direction, classification, None, research_class, stage, sort, order)[0]
+        rows = _rows(db, q, sector, trend, direction, classification, None, research_class, stage, sort, order, trendline, rotation)[0]
     finally:
         db.close()
     table = [[h for h, _ in _EXPORT]] + [[r.get(k) for _, k in _EXPORT] for r in rows]
@@ -230,6 +240,8 @@ def stock_scores(symbol: str):
                "best_alternative": alt, "risk": risk}
         read, stage = db.get(ConvergenceScore, stock.id), db.get(StageScore, stock.id)
         out = _with_convergence(out, read, stage)
+        out["trendline"] = trendline_brief.for_stock(db, stock.id)
+        out["market"] = market_brief.for_stock(db, stock)
         if read:
             history, moves = _timeline(db, stock.id)
             canslim = db.get(CanslimScore, stock.id)
@@ -270,14 +282,14 @@ def explain_stock(symbol: str, model: bool = True):
 
 
 @router.get("/{symbol}/integrated-report.pdf")
-def integrated_report(symbol: str):
+def integrated_report(symbol: str, user: CurrentUser = Depends(current_user)):
     """One PDF: the Stock Quality framework section, the editorial report (when a
     full analysis exists) and the deep report (when built)."""
     from app.reporting.integrated.build import build
 
     db = get_db()
     try:
-        path = build(db, symbol)
+        path = build(db, symbol, user.id)
     except LookupError as exc:
         raise HTTPException(404, str(exc))
     finally:

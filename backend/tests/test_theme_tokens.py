@@ -1,0 +1,48 @@
+"""Both themes read the same colour tokens from frontend/src/index.css. A token missing from
+either theme fails silently: the text falls back to white, or the surface goes clear."""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).parents[2] / "frontend/src"
+_LOCAL = {"--accent", "--surface-2", "--pct", "--header-h"}  # set inline or read with a fallback
+
+
+def _blocks() -> tuple[dict[str, str], dict[str, str]]:
+    css = re.sub(r"/\*.*?\*/", "", (ROOT / "index.css").read_text(), flags=re.S)
+    read = lambda selector: dict(pair for body in re.findall(re.escape(selector) + r"\s*\{(.*?)\n\}", css, re.S)
+                                 for pair in re.findall(r"(--[\w-]+):\s*(.*?);", body, re.S))
+    return read(":root"), read('[data-theme="light"]')
+
+
+def test_no_token_refers_to_itself():
+    dark, light = _blocks()
+    for tokens in (dark, light):
+        assert not [k for k, v in tokens.items() if f"var({k})" in v]
+
+
+def test_every_light_token_has_a_dark_value():
+    dark, light = _blocks()
+    assert not set(light) - set(dark)
+
+
+def test_every_token_a_page_reads_exists_in_dark():
+    dark, _ = _blocks()
+    tailwind = {f"--tw-{n}-{s}" for n in ("gray", "blue", "red", "green", "yellow", "emerald", "purple", "violet", "amber", "orange", "teal", "sky", "indigo", "rose", "cyan", "pink", "slate")
+                for s in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)}
+    technical = set(re.findall(r"(--[\w-]+):", (ROOT / "technical/technical.css").read_text()))
+    technical |= _portfolio()[0].keys()
+    used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
+            for v in re.findall(r"var\((--[\w-]+)", path.read_text())}
+    assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}
+
+
+def _portfolio() -> tuple[dict[str, str], dict[str, str]]:
+    """The portfolio area's own tokens (frontend/src/portfolio/pf.css): dark on .pf-root, light under the light theme."""
+    css = re.sub(r"/\*.*?\*/", "", (ROOT / "portfolio/pf.css").read_text(), flags=re.S)
+    read = lambda selector: dict(re.findall(r"(--[\w-]+):\s*([^;]+);", "".join(re.findall(re.escape(selector) + r"\s*\{(.*?)\n\}", css, re.S))))  # noqa: E731
+    return read(".pf-root"), read('[data-theme="light"] .pf-root')
+
+
+def test_every_portfolio_colour_has_a_light_value():
+    dark, light = _portfolio()
+    assert dark and set(dark) == set(light)

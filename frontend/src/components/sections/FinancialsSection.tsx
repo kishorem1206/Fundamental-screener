@@ -14,9 +14,9 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function trendArrow(trend: string | null | undefined) {
   if (!trend) return { symbol: "→", color: "var(--text-dim)" };
   const t = trend.toUpperCase();
-  if (t === "STRONGLY_IMPROVING" || t === "IMPROVING" || t === "UP") return { symbol: "↑", color: "#4fb3a0" };
+  if (t === "STRONGLY_IMPROVING" || t === "IMPROVING" || t === "UP") return { symbol: "↑", color: "var(--accent-green)" };
   if (t === "STRONGLY_DETERIORATING" || t === "DETERIORATING" || t === "DOWN" || t === "DECLINING") {
-    return { symbol: "↓", color: "#d9694f" };
+    return { symbol: "↓", color: "var(--accent-red)" };
   }
   return { symbol: "→", color: "var(--text-dim)" };
 }
@@ -242,9 +242,9 @@ function CagrBarChart({ m }: { m: FullAnalysis["metrics"] }) {
         <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} width={48} />
         <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`${v.toFixed(1)}%`, ""]} />
         <Legend wrapperStyle={{ fontSize: 11, color: "var(--text-dim)" }} />
-        <Bar dataKey="3Y" fill="#c9a227" radius={[4, 4, 0, 0]} maxBarSize={26} />
-        <Bar dataKey="5Y" fill="#e8c766" radius={[4, 4, 0, 0]} maxBarSize={26} />
-        <Bar dataKey="10Y" fill="#7fb8ff" radius={[4, 4, 0, 0]} maxBarSize={26} />
+        <Bar dataKey="3Y" fill="var(--accent-gold)" radius={[4, 4, 0, 0]} maxBarSize={26} />
+        <Bar dataKey="5Y" fill="var(--accent-gold-bright)" radius={[4, 4, 0, 0]} maxBarSize={26} />
+        <Bar dataKey="10Y" fill="var(--accent-sky)" radius={[4, 4, 0, 0]} maxBarSize={26} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -266,12 +266,12 @@ export default function FinancialsSection({ analysis }: { analysis: FullAnalysis
           <ChartCard
             eyebrow="Cash Generation"
             title="CFO vs Free Cash Flow"
-            legend={<><LegendDot color="#c9a227" label="CFO" /><LegendDot color="#e0793c" label="FCF" /></>}
+            legend={<><LegendDot color="var(--accent-gold)" label="CFO" /><LegendDot color="var(--accent-yellow)" label="FCF" /></>}
           >
             <ComboTrendChart
               barData={m.cfo_series} lineData={m.fcf_series}
               barLabel="CFO" lineLabel="FCF"
-              barColor="#c9a227" lineColor="#e0793c"
+              barColor="var(--accent-gold)" lineColor="var(--accent-yellow)"
               barFormatter={crFmt} lineFormatter={crFmt}
               height={220}
             />
@@ -285,22 +285,22 @@ export default function FinancialsSection({ analysis }: { analysis: FullAnalysis
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {m?.pat_series && (
           <ChartCard eyebrow="Earnings" title="Net Income / PAT (₹)">
-            <TrendChart data={m.pat_series} color="#4fb3a0" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
+            <TrendChart data={m.pat_series} color="var(--accent-green)" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
           </ChartCard>
         )}
         {m?.roce_series && (
           <ChartCard eyebrow="Returns" title="Return on Capital Employed (ROCE %)">
-            <TrendChart data={m.roce_series} color="#e8c766" formatter={(v) => `${v.toFixed(1)}%`} />
+            <TrendChart data={m.roce_series} color="var(--accent-gold-bright)" formatter={(v) => `${v.toFixed(1)}%`} />
           </ChartCard>
         )}
         {m?.fcf_series && (
           <ChartCard eyebrow="Cash Flow" title="Free Cash Flow (₹)">
-            <TrendChart data={m.fcf_series} color="#e0793c" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
+            <TrendChart data={m.fcf_series} color="var(--accent-yellow)" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
           </ChartCard>
         )}
         {m?.roe_series && (
           <ChartCard eyebrow="Returns" title="Return on Equity (ROE %)">
-            <TrendChart data={m.roe_series} color="#7fb8ff" formatter={(v) => `${v.toFixed(1)}%`} />
+            <TrendChart data={m.roe_series} color="var(--accent-sky)" formatter={(v) => `${v.toFixed(1)}%`} />
           </ChartCard>
         )}
       </div>

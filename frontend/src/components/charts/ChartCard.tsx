@@ -55,4 +55,4 @@ export const chartTooltipStyle = {
 };
 
 export const axisTick = { fill: "var(--text-dim)", fontSize: 11 };
-export const gridStroke = "rgba(255,255,255,0.05)";
+export const gridStroke = "rgba(var(--overlay-rgb),0.05)";

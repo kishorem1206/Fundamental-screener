@@ -6,17 +6,17 @@ import ChartCard from "../charts/ChartCard";
 import DonutChart from "../charts/DonutChart";
 import type { DonutSlice } from "../charts/DonutChart";
 
-const SEGMENT_COLORS = ["#c9a227", "#4fb3a0", "#e0793c", "#e8c766", "#7fb8ff", "#d9694f"];
+const SEGMENT_COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-gold-bright)", "var(--accent-sky)", "var(--accent-red)"];
 
 function severityColor(severity: string | undefined) {
   switch (severity?.toUpperCase()) {
     case "HIGH":
     case "CRITICAL":
-      return { bg: "rgba(217,105,79,0.1)", border: "rgba(217,105,79,0.3)", text: "#d9694f" };
+      return { bg: "rgba(var(--accent-red-rgb),0.1)", border: "rgba(var(--accent-red-rgb),0.3)", text: "var(--accent-red)" };
     case "MEDIUM":
-      return { bg: "rgba(224,121,60,0.08)", border: "rgba(224,121,60,0.25)", text: "#e0793c" };
+      return { bg: "rgba(var(--accent-yellow-rgb),0.08)", border: "rgba(var(--accent-yellow-rgb),0.25)", text: "var(--accent-yellow)" };
     default:
-      return { bg: "rgba(111,124,150,0.1)", border: "rgba(111,124,150,0.2)", text: "#a9b3c9" };
+      return { bg: "rgba(var(--text-dim-rgb),0.1)", border: "rgba(var(--text-dim-rgb),0.2)", text: "var(--text-secondary)" };
   }
 }
 
@@ -104,8 +104,8 @@ function clientConcentrationSlices(analysis: FullAnalysis): { label: string; sli
       return {
         label,
         slices: [
-          { name: label, value: pct, color: "#c9a227" },
-          { name: "Other", value: 100 - pct, color: "#2a3550" },
+          { name: label, value: pct, color: "var(--accent-gold)" },
+          { name: "Other", value: 100 - pct, color: "var(--t-2a3550)" },
         ],
       };
     }

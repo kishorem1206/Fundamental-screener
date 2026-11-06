@@ -6,7 +6,7 @@ import type {
 } from "../../types";
 
 const SENTIMENT_COLOR: Record<string, string> = {
-  POSITIVE: "#4fb3a0", NEGATIVE: "#d9694f", NEUTRAL: "#a9b3c9", MIXED: "#e0793c",
+  POSITIVE: "var(--accent-green)", NEGATIVE: "var(--accent-red)", NEUTRAL: "var(--text-secondary)", MIXED: "var(--accent-yellow)",
 };
 
 function TopicGrid({ topics }: { topics: ConcallTopicSentimentItem[] }) {
@@ -61,9 +61,9 @@ function HighlightsBlock({ highlights }: { highlights: ConcallIntelligenceRespon
   );
 }
 
-const TONE_COLOR: Record<string, string> = { positive: "#4fb3a0", negative: "#d9694f", neutral: "#a9b3c9" };
+const TONE_COLOR: Record<string, string> = { positive: "var(--accent-green)", negative: "var(--accent-red)", neutral: "var(--text-secondary)" };
 const STATUS_COLOR: Record<string, string> = {
-  NEW: "#c9a227", REITERATED: "#a9b3c9", UPGRADED: "#4fb3a0", DOWNGRADED: "#d9694f",
+  NEW: "var(--accent-gold)", REITERATED: "var(--text-secondary)", UPGRADED: "var(--accent-green)", DOWNGRADED: "var(--accent-red)",
 };
 
 function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["guidance"] }) {
@@ -104,8 +104,8 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: TONE_COLOR[g.tone || ""] || "var(--text-dim)" }}>{g.tone || "—"}</td>
                   <td style={{ padding: "8px 12px" }}>
                     <span className="badge" style={{
-                      color: STATUS_COLOR[g.status] || "var(--text-dim)", background: `${STATUS_COLOR[g.status] || "#a9b3c9"}18`,
-                      border: `1px solid ${STATUS_COLOR[g.status] || "#a9b3c9"}35`, fontSize: 10,
+                      color: STATUS_COLOR[g.status] || "var(--text-dim)", background: `color-mix(in srgb, ${STATUS_COLOR[g.status] || "var(--text-secondary)"} 9.4%, transparent)`,
+                      border: `1px solid color-mix(in srgb, ${STATUS_COLOR[g.status] || "var(--text-secondary)"} 20.8%, transparent)`, fontSize: 10,
                     }}>{g.status}</span>
                   </td>
                 </tr>

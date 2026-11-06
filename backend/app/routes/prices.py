@@ -20,6 +20,14 @@ def status():
         db.close()
 
 
+@router.get("/live")
+def live_status():
+    """Where today's live candle stands; pages reload when `updated_at` or `recalculated_at` moves."""
+    from app.prices.live import feed
+
+    return feed.state
+
+
 @router.get("/check")
 def check():
     """Stored closes against NSE's official bhavcopy for the latest published day."""

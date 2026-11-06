@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from app.technical.macd.engine import analyze_macd, compute_macd_series
 from app.technical.services.classification_service import classification_service, StockRow
 from app.technical.data.market_data import get_ohlcv
+from app.technical.data.stored_bars import bars_source, cache_scope
 from app.technical.infrastructure.redis.client import cache_get, cache_set
 from app.technical.shared.utils import today_date, now_iso
 from app.logger import logger
@@ -55,8 +56,9 @@ def _fetch_one(
     osc_ma: str, sig_ma: str,
     tf: str,
     crossover_lookback: int,
+    load=get_ohlcv,
 ) -> dict | None:
-    key    = _cache_key(stock.exchange, stock.symbol, source, fast, slow, signal, osc_ma, sig_ma, tf)
+    key    = cache_scope(_cache_key(stock.exchange, stock.symbol, source, fast, slow, signal, osc_ma, sig_ma, tf), load)
     cached = cache_get(key)
     if cached:
         try:
@@ -65,7 +67,7 @@ def _fetch_one(
             pass
 
     try:
-        bars = get_ohlcv(stock.exchange, stock.symbol, tf)
+        bars = load(stock.exchange, stock.symbol, tf)
         if not bars:
             return None
 
@@ -169,7 +171,8 @@ class MACDService:
         hist_filters  = [f for f in (hist_filters  or []) if f in HIST_FILTER_KEYS]
         cross_filters = [f for f in (cross_filters or []) if f in CROSS_FILTER_KEYS]
 
-        stocks = classification_service.get_universe_stocks(universe, limit=2000)
+        load = bars_source(universe, timeframe)
+        stocks = classification_service.get_universe_stocks(universe, limit=5000)
         if not stocks:
             return _empty(universe, now_iso())
 
@@ -182,7 +185,7 @@ class MACDService:
             futures = {
                 pool.submit(
                     _fetch_one, s, source, fast, slow, signal, osc_ma, sig_ma,
-                    timeframe.upper(), crossover_lookback,
+                    timeframe.upper(), crossover_lookback, load,
                 ): s
                 for s in stocks
             }

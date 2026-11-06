@@ -23,7 +23,7 @@ interface Props {
   height?: number;
 }
 
-export default function TrendChart({ data, color = "#c9a227", formatter, height = 140 }: Props) {
+export default function TrendChart({ data, color = "var(--accent-gold)", formatter, height = 140 }: Props) {
   const points = toPoints(data);
 
   if (points.length === 0) {
@@ -46,7 +46,7 @@ export default function TrendChart({ data, color = "#c9a227", formatter, height 
             <stop offset="95%" stopColor={color} stopOpacity={0.02} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+        <CartesianGrid strokeDasharray="3 3" stroke="rgba(var(--overlay-rgb),0.05)" />
         <XAxis dataKey="label" tick={{ fill: "var(--text-dim)", fontSize: 11 }}
                axisLine={false} tickLine={false} />
         <YAxis tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false}

@@ -28,6 +28,7 @@ DEFAULTS: dict[str, tuple[float, float, float, str, str]] = {
     "updown_bull": (1.1, 1, 2, "Volume", "Up-week volume ÷ down-week volume at or above this is bullish"),
     "updown_bear": (0.9, 0.5, 1, "Volume", "At or below this is distribution"),
     "breakout_volume": (1.5, 1, 3, "Breakout", "Volume ratio that confirms a breakout"),
+    "breakdown_pct": (3, 0, 15, "Breakout", "A base has failed when the close is this % under support"),
     "range_weeks": (20, 10, 40, "Breakout", "Resistance and support read over, weeks"),
     "event_gap_weeks": (4, 1, 12, "Breakout", "Weeks before another breakout marker"),
     "near_level_pct": (3, 1, 10, "Breakout", "Within this % of a level counts as at it"),

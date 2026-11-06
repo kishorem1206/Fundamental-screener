@@ -16,7 +16,7 @@ export interface MacroOverview { groups: { group: string; series: MacroSeries[] 
   headlines: { headline: string; url: string; publisher: string; symbols: string[]; published_at: string | null }[];
   not_read: string[]; not_available: string[] }
 
-const UP = "#4fb3a0", DOWN = "#d9694f", LINE = "#c9a227", INK = "var(--text-secondary)", DIM = "var(--text-dim)";
+const UP = "var(--accent-green)", DOWN = "var(--accent-red)", LINE = "var(--accent-gold)", INK = "var(--text-secondary)", DIM = "var(--text-dim)";
 const tip = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", borderRadius: 8, fontSize: 12 },
   labelStyle: { color: "var(--text-dim)" }, itemStyle: { color: "var(--text-primary)" } };
 const cr = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })} cr`;
@@ -38,14 +38,14 @@ function Tile({ s }: { s: MacroSeries }) {
       <div className="text-[11px]" style={{ color: DIM }}>
         {s.date}{s.unit === "% yoy" ? ", yoy" : ""}
         {s.change !== null && s.change !== 0 && !flow && <span style={{ color: INK }}> · {signed(s.change)} on the last reading</span>}
-        {s.stale && <span style={{ color: "#e0793c" }}> · old: source has not updated</span>}
+        {s.stale && <span style={{ color: "var(--accent-yellow)" }}> · old: source has not updated</span>}
       </div>
       {s.history.length > 2 && (
         <div style={{ height: 44, marginTop: 6 }}>
           <ResponsiveContainer width="100%" height="100%">
             {flow ? (
               <BarChart data={s.history} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
-                <Tooltip {...tip} formatter={(v: number) => [cr(v), s.label]} cursor={{ fill: "rgba(255,255,255,0.05)" }} />
+                <Tooltip {...tip} formatter={(v: number) => [cr(v), s.label]} cursor={{ fill: "rgba(var(--overlay-rgb),0.05)" }} />
                 <ReferenceLine y={0} stroke="var(--border-subtle)" />
                 <Bar dataKey="value" radius={[2, 2, 0, 0]}>{s.history.map((p) => <Cell key={p.date} fill={p.value >= 0 ? UP : DOWN} />)}</Bar>
               </BarChart>
@@ -71,9 +71,9 @@ function MonthlyFlows({ s }: { s: MacroSeries }) {
       <div style={{ height: 200 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={s.history} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
-            <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(0, 7)} tick={{ fontSize: 10, fill: "#8d99ad" }} minTickGap={40} axisLine={false} tickLine={false} />
-            <YAxis tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 10, fill: "#8d99ad" }} width={36} axisLine={false} tickLine={false} />
-            <Tooltip {...tip} formatter={(v: number) => [cr(v), "Net equity"]} labelFormatter={(d: string) => d.slice(0, 7)} cursor={{ fill: "rgba(255,255,255,0.05)" }} />
+            <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(0, 7)} tick={{ fontSize: 10, fill: "var(--t-8d99ad)" }} minTickGap={40} axisLine={false} tickLine={false} />
+            <YAxis tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 10, fill: "var(--t-8d99ad)" }} width={36} axisLine={false} tickLine={false} />
+            <Tooltip {...tip} formatter={(v: number) => [cr(v), "Net equity"]} labelFormatter={(d: string) => d.slice(0, 7)} cursor={{ fill: "rgba(var(--overlay-rgb),0.05)" }} />
             <ReferenceLine y={0} stroke="var(--border-subtle)" />
             <Bar dataKey="value" radius={[3, 3, 0, 0]}>{s.history.map((p) => <Cell key={p.date} fill={p.value >= 0 ? UP : DOWN} />)}</Bar>
           </BarChart>
@@ -116,6 +116,62 @@ function SectorFlows({ rows }: { rows: SectorFlow[] }) {
   );
 }
 
+export interface WatchItem { symbol: string; label: string; value: number; previous?: number | null; change_pct: number | null; as_of: string | null;
+  inr_value?: number; note?: string }
+export interface MarketWatch { groups: { group: string; items: WatchItem[] }[]; fetched_at: string; source: string }
+
+const num = (v: number, d = 2) => v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+function WatchRow({ i, group }: { i: WatchItem; group: string }) {
+  const c = i.change_pct;
+  const prefix = group === "Indian ADRs" ? "$" : group === "Currencies" ? "₹" : "";
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1.5 text-xs" style={{ borderTop: "1px solid var(--border-subtle)" }}
+      title={`${i.symbol}${i.as_of ? `, ${i.as_of}` : ""}${i.note ? `. ${i.note}` : ""}`}>
+      <span className="truncate" style={{ color: INK }}>{i.label}</span>
+      <span className="flex items-baseline gap-2 tabular-nums whitespace-nowrap">
+        <span style={{ color: "var(--text-primary)" }}>{prefix}{num(i.value, group === "Currencies" && i.symbol.startsWith("JPY") ? 4 : 2)}</span>
+        {i.inr_value !== undefined && <span style={{ color: DIM }}>₹{num(i.inr_value, 0)}</span>}
+        <span className="w-14 text-right" style={{ color: c === null ? DIM : c > 0 ? UP : c < 0 ? DOWN : INK }}>{c === null ? "—" : `${signed(c)}%`}</span>
+      </span>
+    </div>
+  );
+}
+
+function MarketWatchPanel() {
+  const [w, setW] = useState<MarketWatch | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    const load = () => api.macroWatch().then((r) => { if (live) { setW(r); setErr(""); } })
+      .catch((e: unknown) => { if (live) setErr(e instanceof Error ? e.message : "Could not load"); });
+    load();
+    const t = window.setInterval(load, 60_000);
+    return () => { live = false; window.clearInterval(t); };
+  }, []);
+  return (
+    <section className="space-y-2">
+      <h2 className="text-xs font-semibold uppercase tracking-widest" style={{ color: DIM }}>Market watch</h2>
+      {err && <div className="text-xs" style={{ color: "var(--accent-red)" }}>{err}</div>}
+      {!w && !err && <div className="text-xs" style={{ color: DIM }}>Loading…</div>}
+      {w && (
+        <>
+          <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+            {w.groups.filter((g) => g.items.length > 0).map((g) => (
+              <div key={g.group} className="card-rich p-3">
+                <div className="text-xs font-semibold mb-1" style={{ color: "var(--text-primary)" }}>{g.group}</div>
+                {g.items.map((i) => <WatchRow key={i.symbol} i={i} group={g.group} />)}
+              </div>
+            ))}
+          </div>
+          <div className="text-[11px]" style={{ color: DIM }}>
+            {w.source}. Change is against the previous close. ADRs show the dollar price and its rupee value at today's USD/INR. Refreshes every minute; hover a row for its date.</div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function MacroPage() {
   const [d, setD] = useState<MacroOverview | null>(null);
   const [err, setErr] = useState("");
@@ -132,6 +188,7 @@ export default function MacroPage() {
       </div>
       {err && <div className="text-xs" style={{ color: "var(--accent-red)" }}>{err}</div>}
       {!d && !err && <div className="text-xs" style={{ color: DIM }}>Loading…</div>}
+      <MarketWatchPanel />
       <ResultsCalendar />
       {d && d.groups.map((g) => (
         <section key={g.group} className="space-y-2">
@@ -146,8 +203,8 @@ export default function MacroPage() {
               <div style={{ height: 180 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={d.yield_curve.points} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
-                    <XAxis dataKey="tenor" tick={{ fontSize: 10, fill: "#8d99ad" }} interval="preserveStartEnd" axisLine={false} tickLine={false} />
-                    <YAxis domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#8d99ad" }} width={34} axisLine={false} tickLine={false} />
+                    <XAxis dataKey="tenor" tick={{ fontSize: 10, fill: "var(--t-8d99ad)" }} interval="preserveStartEnd" axisLine={false} tickLine={false} />
+                    <YAxis domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "var(--t-8d99ad)" }} width={34} axisLine={false} tickLine={false} />
                     <Tooltip {...tip} formatter={(v: number) => [`${v.toFixed(2)}%`, "Yield"]} />
                     <Line type="monotone" dataKey="yield" stroke={LINE} strokeWidth={2} dot={{ r: 3, fill: LINE }} isAnimationActive={false} />
                   </LineChart>

@@ -25,14 +25,14 @@ function AnalystRatingCard({ bySource }: { bySource: Record<string, AnalystConse
       {hasDistribution && (
         <div className="mb-3">
           <div className="h-2.5 rounded-full overflow-hidden flex" style={{ background: "var(--bg-input)" }}>
-            <div style={{ width: `${entry.buy_pct}%`, background: "#4fb3a0" }} />
-            <div style={{ width: `${entry.hold_pct}%`, background: "#e0793c" }} />
-            <div style={{ width: `${entry.sell_pct}%`, background: "#d9694f" }} />
+            <div style={{ width: `${entry.buy_pct}%`, background: "var(--accent-green)" }} />
+            <div style={{ width: `${entry.hold_pct}%`, background: "var(--accent-yellow)" }} />
+            <div style={{ width: `${entry.sell_pct}%`, background: "var(--accent-red)" }} />
           </div>
           <div className="flex items-center gap-4 mt-2 text-xs" style={{ color: "var(--text-dim)" }}>
-            <span style={{ color: "#4fb3a0" }}>● Buy {entry.buy_pct}%</span>
-            <span style={{ color: "#e0793c" }}>● Hold {entry.hold_pct}%</span>
-            <span style={{ color: "#d9694f" }}>● Sell {entry.sell_pct}%</span>
+            <span style={{ color: "var(--accent-green)" }}>● Buy {entry.buy_pct}%</span>
+            <span style={{ color: "var(--accent-yellow)" }}>● Hold {entry.hold_pct}%</span>
+            <span style={{ color: "var(--accent-red)" }}>● Sell {entry.sell_pct}%</span>
           </div>
         </div>
       )}
@@ -43,7 +43,7 @@ function AnalystRatingCard({ bySource }: { bySource: Record<string, AnalystConse
             <span style={{ color: "var(--text-dim)" }}> (₹{entry.target_price_low.toFixed(0)}–₹{entry.target_price_high.toFixed(0)})</span>
           )}
           {entry.implied_upside_pct !== null && (
-            <span className="ml-2" style={{ color: entry.implied_upside_pct >= 0 ? "#4fb3a0" : "#d9694f" }}>
+            <span className="ml-2" style={{ color: entry.implied_upside_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
               {entry.implied_upside_pct >= 0 ? "+" : ""}{entry.implied_upside_pct.toFixed(1)}% upside
             </span>
           )}
@@ -56,9 +56,9 @@ function AnalystRatingCard({ bySource }: { bySource: Record<string, AnalystConse
 
 function ratingColor(rating: string | null): string {
   const r = (rating || "").toLowerCase();
-  if (r.includes("buy") || r.includes("accumulate") || r.includes("outperform")) return "#4fb3a0";
-  if (r.includes("sell") || r.includes("reduce") || r.includes("underperform")) return "#d9694f";
-  return "#e0793c"; // hold/neutral/accumulate-adjacent
+  if (r.includes("buy") || r.includes("accumulate") || r.includes("outperform")) return "var(--accent-green)";
+  if (r.includes("sell") || r.includes("reduce") || r.includes("underperform")) return "var(--accent-red)";
+  return "var(--accent-yellow)"; // hold/neutral/accumulate-adjacent
 }
 
 function BrokerReportsTable({ reports }: { reports: BrokerReportItem[] }) {
@@ -90,8 +90,8 @@ function BrokerReportsTable({ reports }: { reports: BrokerReportItem[] }) {
                 <td style={{ padding: "8px 12px" }}>
                   {r.rating && (
                     <span className="badge" style={{
-                      color: ratingColor(r.rating), background: `${ratingColor(r.rating)}18`,
-                      border: `1px solid ${ratingColor(r.rating)}35`, fontSize: 10,
+                      color: ratingColor(r.rating), background: `color-mix(in srgb, ${ratingColor(r.rating)} 9.4%, transparent)`,
+                      border: `1px solid color-mix(in srgb, ${ratingColor(r.rating)} 20.8%, transparent)`, fontSize: 10,
                     }}>{r.rating}</span>
                   )}
                 </td>
@@ -101,12 +101,12 @@ function BrokerReportsTable({ reports }: { reports: BrokerReportItem[] }) {
                 <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
                   {r.price_at_reco !== null ? `₹${r.price_at_reco.toFixed(0)}` : "—"}
                 </td>
-                <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.upside_pct ?? 0) >= 0 ? "#4fb3a0" : "#d9694f" }}>
+                <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.upside_pct ?? 0) >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
                   {r.upside_pct !== null ? `${r.upside_pct >= 0 ? "+" : ""}${r.upside_pct.toFixed(1)}%` : "—"}
                 </td>
                 <td style={{ padding: "8px 12px", textAlign: "right" }}>
                   {r.reco_changed && (
-                    <span title="Recommendation changed"><ArrowUpCircle className="h-3 w-3 inline" style={{ color: "#e8c766" }} /></span>
+                    <span title="Recommendation changed"><ArrowUpCircle className="h-3 w-3 inline" style={{ color: "var(--accent-gold-bright)" }} /></span>
                   )}
                   {!r.reco_changed && r.target_changed && (
                     <span title="Target price changed"><ArrowRightCircle className="h-3 w-3 inline" style={{ color: "var(--text-dim)" }} /></span>
@@ -119,7 +119,7 @@ function BrokerReportsTable({ reports }: { reports: BrokerReportItem[] }) {
       </div>
       <p className="text-[11px] px-4 py-2" style={{ color: "var(--text-dim)", borderTop: "1px solid var(--border-subtle)" }}>
         Third-party broker research metadata, for context only — not part of this platform's own analysis.
-        <ArrowUpCircle className="h-2.5 w-2.5 inline mx-1" style={{ color: "#e8c766" }} /> = recommendation changed since that broker's prior report.
+        <ArrowUpCircle className="h-2.5 w-2.5 inline mx-1" style={{ color: "var(--accent-gold-bright)" }} /> = recommendation changed since that broker's prior report.
       </p>
     </div>
   );
@@ -175,7 +175,7 @@ function EstimateTable({ title, rows, formatter }: {
                 <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
                   {r.num_analysts ?? "—"}
                 </td>
-                <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.growth_pct ?? 0) >= 0 ? "#4fb3a0" : "#d9694f" }}>
+                <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.growth_pct ?? 0) >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
                   {r.growth_pct !== null ? `${r.growth_pct >= 0 ? "+" : ""}${r.growth_pct.toFixed(1)}%` : "—"}
                 </td>
               </tr>
@@ -206,7 +206,7 @@ function DividendChart({ actions }: { actions: CorporateActionItem[] }) {
             <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
             <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${v}`} width={44} />
             <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`₹${v}`, "Dividend"]} />
-            <Bar dataKey="value" fill="#4fb3a0" radius={[4, 4, 0, 0]} maxBarSize={28} />
+            <Bar dataKey="value" fill="var(--accent-green)" radius={[4, 4, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
       )}
@@ -273,19 +273,19 @@ export default function CalendarSection({ analysis }: { analysis: FullAnalysis }
     <div className="space-y-4">
       {calendar && (
         <div className="flex flex-wrap gap-4">
-          <KpiCard label="Next Earnings" value={fmtDate(calendar.next_earnings_date)} icon={CalendarClock} accent="#c9a227" />
-          <KpiCard label="Ex-Dividend Date" value={fmtDate(calendar.ex_dividend_date)} icon={TrendingDown} accent="#e0793c" />
+          <KpiCard label="Next Earnings" value={fmtDate(calendar.next_earnings_date)} icon={CalendarClock} accent="var(--accent-gold)" />
+          <KpiCard label="Ex-Dividend Date" value={fmtDate(calendar.ex_dividend_date)} icon={TrendingDown} accent="var(--accent-yellow)" />
           {calendar.expected_eps_avg !== null && (
             <KpiCard label="Expected EPS (Qtr)" value={`₹${calendar.expected_eps_avg.toFixed(2)}`}
                      sub={calendar.expected_eps_low !== null && calendar.expected_eps_high !== null
                        ? `₹${calendar.expected_eps_low.toFixed(2)}–₹${calendar.expected_eps_high.toFixed(2)}` : undefined}
-                     icon={Target} accent="#e8c766" />
+                     icon={Target} accent="var(--accent-gold-bright)" />
           )}
           {calendar.expected_revenue_avg !== null && (
             <KpiCard label="Expected Revenue (Qtr)" value={crFmt(calendar.expected_revenue_avg)}
                      sub={calendar.expected_revenue_low !== null && calendar.expected_revenue_high !== null
                        ? `${crFmt(calendar.expected_revenue_low)}–${crFmt(calendar.expected_revenue_high)}` : undefined}
-                     icon={Banknote} accent="#7fb8ff" />
+                     icon={Banknote} accent="var(--accent-sky)" />
           )}
         </div>
       )}

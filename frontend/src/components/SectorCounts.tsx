@@ -12,11 +12,11 @@ const CATEGORY_LABEL: Record<string, string> = {
   NANO_CAP: "Nano Cap",
 };
 const CATEGORY_COLOR: Record<string, string> = {
-  LARGE_CAP: "#4fb3a0",
-  MID_CAP: "#c9a227",
-  SMALL_CAP: "#e0793c",
-  MICRO_CAP: "#d9694f",
-  NANO_CAP: "#8b7fd1",
+  LARGE_CAP: "var(--accent-green)",
+  MID_CAP: "var(--accent-gold)",
+  SMALL_CAP: "var(--accent-yellow)",
+  MICRO_CAP: "var(--accent-red)",
+  NANO_CAP: "var(--t-8b7fd1)",
 };
 
 function CategoryBadge({ category }: { category: string | null }) {
@@ -27,7 +27,7 @@ function CategoryBadge({ category }: { category: string | null }) {
   return (
     <span
       className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0"
-      style={{ background: `${color}17`, border: `1px solid ${color}30`, color }}
+      style={{ background: `color-mix(in srgb, ${color} 9%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 18.8%, transparent)`, color }}
     >
       {CATEGORY_LABEL[category] || category}
     </span>
@@ -95,7 +95,7 @@ function MainSectorCard({ group, active, onClick }: { group: MainGroup; active: 
     <button
       onClick={onClick}
       className="card-rich interactive p-3.5 text-left"
-      style={active ? { borderColor: "rgba(201,162,39,0.5)", background: "rgba(201,162,39,0.06)" } : undefined}
+      style={active ? { borderColor: "rgba(var(--accent-gold-rgb),0.5)", background: "rgba(var(--accent-gold-rgb),0.06)" } : undefined}
     >
       <span className="text-[10px] uppercase tracking-wide block truncate" style={{ color: "var(--text-dim)" }}>
         {group.macroSector}
@@ -197,7 +197,7 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
     <div className="space-y-3 fade-in">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <Layers className="h-3.5 w-3.5" style={{ color: "#c9a227" }} />
+          <Layers className="h-3.5 w-3.5" style={{ color: "var(--accent-gold)" }} />
           <span className="eyebrow">Stocks by Sector</span>
         </div>
         <span className="text-xs tabular-nums" style={{ color: "var(--text-dim)" }}>{total} tracked</span>
@@ -234,7 +234,7 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
                   className="text-[11px] px-2.5 py-1 rounded-full"
                   style={
                     d.name === selectedDivision
-                      ? { background: "rgba(201,162,39,0.14)", border: "1px solid rgba(201,162,39,0.5)", color: "var(--text-primary)" }
+                      ? { background: "rgba(var(--accent-gold-rgb),0.14)", border: "1px solid rgba(var(--accent-gold-rgb),0.5)", color: "var(--text-primary)" }
                       : { background: "var(--surface-2)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }
                   }
                 >
@@ -244,7 +244,7 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
             </div>
           )}
 
-          {error && <p className="text-xs mb-2" style={{ color: "#d9694f" }}>{error}</p>}
+          {error && <p className="text-xs mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
 
           {visibleStocks ? (
             <div className="max-h-96 overflow-y-auto space-y-0.5 pr-1">

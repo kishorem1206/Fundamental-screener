@@ -26,7 +26,7 @@ export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: Pric
         <div>
           <p className="eyebrow">Price History</p>
           {changePct !== null && (
-            <p className="text-xs mt-0.5" style={{ color: changePct >= 0 ? "#4fb3a0" : "#d9694f" }}>
+            <p className="text-xs mt-0.5" style={{ color: changePct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
               {changePct >= 0 ? "+" : ""}{changePct.toFixed(1)}% over {window === "1y" ? "1 year" : "5 years"}
             </p>
           )}
@@ -39,7 +39,7 @@ export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: Pric
                 padding: "4px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600,
                 border: "1px solid",
                 borderColor: window === w ? "var(--accent)" : "var(--border-subtle)",
-                background: window === w ? "rgba(201,162,39,0.12)" : "transparent",
+                background: window === w ? "rgba(var(--accent-gold-rgb),0.12)" : "transparent",
                 color: window === w ? "var(--accent)" : "var(--text-secondary)",
                 cursor: "pointer", opacity: (w === "1y" ? oneYear : fiveYear).length < 2 ? 0.4 : 1,
               }}>
@@ -55,15 +55,15 @@ export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: Pric
           <AreaChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#c9a227" stopOpacity={0.25} />
-                <stop offset="100%" stopColor="#c9a227" stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--accent-gold)" stopOpacity={0.25} />
+                <stop offset="100%" stopColor="var(--accent-gold)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
             <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} minTickGap={40} />
             <YAxis tick={axisTick} axisLine={false} tickLine={false} width={52} domain={["auto", "auto"]} tickFormatter={(v) => `₹${v}`} />
             <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`₹${v.toFixed(2)}`, "Close"]} />
-            <Area type="monotone" dataKey="close" stroke="#c9a227" strokeWidth={2} fill="url(#priceFill)" isAnimationActive={false} />
+            <Area type="monotone" dataKey="close" stroke="var(--accent-gold)" strokeWidth={2} fill="url(#priceFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
       )}

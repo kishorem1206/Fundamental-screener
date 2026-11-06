@@ -23,7 +23,7 @@ function RangeSwitcher({ value, onChange, disabledKeys }: {
               padding: "3px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600,
               border: "1px solid",
               borderColor: value === opt.key ? "var(--accent)" : "var(--border-subtle)",
-              background: value === opt.key ? "rgba(201,162,39,0.12)" : "transparent",
+              background: value === opt.key ? "rgba(var(--accent-gold-rgb),0.12)" : "transparent",
               color: value === opt.key ? "var(--accent)" : "var(--text-secondary)",
               cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.35 : 1,
             }}>
@@ -45,7 +45,7 @@ import PriceHistoryChart from "../charts/PriceHistoryChart";
 function ChangeLogCallout({ changeLog }: { changeLog: ChangeLogData | null }) {
   if (!changeLog || !changeLog.has_material_change) return null;
   return (
-    <div className="card-rich p-5" style={{ borderColor: "rgba(201,162,39,0.3)" }}>
+    <div className="card-rich p-5" style={{ borderColor: "rgba(var(--accent-gold-rgb),0.3)" }}>
       <div className="flex items-center gap-2 mb-2">
         <History className="h-4 w-4" style={{ color: "var(--accent-blue)" }} />
         <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>What Changed Since Last Analysis</p>
@@ -57,12 +57,12 @@ function ChangeLogCallout({ changeLog }: { changeLog: ChangeLogData | null }) {
           </li>
         ))}
         {changeLog.new_risks.map((r, i) => (
-          <li key={`nr-${i}`} className="text-sm flex items-start gap-2" style={{ color: "#d9694f" }}>
+          <li key={`nr-${i}`} className="text-sm flex items-start gap-2" style={{ color: "var(--accent-red)" }}>
             <span>•</span>New risk: {r}
           </li>
         ))}
         {changeLog.resolved_risks.map((r, i) => (
-          <li key={`rr-${i}`} className="text-sm flex items-start gap-2" style={{ color: "#4fb3a0" }}>
+          <li key={`rr-${i}`} className="text-sm flex items-start gap-2" style={{ color: "var(--accent-green)" }}>
             <span>•</span>Resolved risk: {r}
           </li>
         ))}
@@ -79,17 +79,17 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function TrendBadge({ trend }: { trend: string | null | undefined }) {
   if (!trend) return null;
   const cfg: Record<string, { label: string; color: string; bg: string }> = {
-    STRONGLY_IMPROVING: { label: "↑↑ Strongly Improving", color: "#4fb3a0", bg: "rgba(79,179,160,0.15)" },
-    IMPROVING: { label: "↑ Improving", color: "#4fb3a0", bg: "rgba(79,179,160,0.12)" },
-    STABLE: { label: "→ Stable", color: "#a9b3c9", bg: "rgba(111,124,150,0.12)" },
-    DETERIORATING: { label: "↓ Deteriorating", color: "#e0793c", bg: "rgba(224,121,60,0.12)" },
-    STRONGLY_DETERIORATING: { label: "↓↓ Deteriorating", color: "#d9694f", bg: "rgba(217,105,79,0.12)" },
-    VOLATILE: { label: "⚡ Volatile", color: "#e8c766", bg: "rgba(232,199,102,0.12)" },
-    INSUFFICIENT_DATA: { label: "N/A", color: "#6f7c96", bg: "rgba(111,124,150,0.12)" },
+    STRONGLY_IMPROVING: { label: "↑↑ Strongly Improving", color: "var(--accent-green)", bg: "rgba(var(--accent-green-rgb),0.15)" },
+    IMPROVING: { label: "↑ Improving", color: "var(--accent-green)", bg: "rgba(var(--accent-green-rgb),0.12)" },
+    STABLE: { label: "→ Stable", color: "var(--text-secondary)", bg: "rgba(var(--text-dim-rgb),0.12)" },
+    DETERIORATING: { label: "↓ Deteriorating", color: "var(--accent-yellow)", bg: "rgba(var(--accent-yellow-rgb),0.12)" },
+    STRONGLY_DETERIORATING: { label: "↓↓ Deteriorating", color: "var(--accent-red)", bg: "rgba(var(--accent-red-rgb),0.12)" },
+    VOLATILE: { label: "⚡ Volatile", color: "var(--accent-gold-bright)", bg: "rgba(var(--accent-gold-bright-rgb),0.12)" },
+    INSUFFICIENT_DATA: { label: "N/A", color: "var(--text-dim)", bg: "rgba(var(--text-dim-rgb),0.12)" },
   };
-  const c = cfg[trend] || { label: trend, color: "#a9b3c9", bg: "rgba(111,124,150,0.12)" };
+  const c = cfg[trend] || { label: trend, color: "var(--text-secondary)", bg: "rgba(var(--text-dim-rgb),0.12)" };
   return (
-    <span className="badge" style={{ color: c.color, background: c.bg, border: `1px solid ${c.color}30`, fontSize: 11 }}>
+    <span className="badge" style={{ color: c.color, background: c.bg, border: `1px solid color-mix(in srgb, ${c.color} 18.8%, transparent)`, fontSize: 11 }}>
       {c.label}
     </span>
   );
@@ -202,12 +202,12 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
             <ChartCard
               eyebrow="Growth & Profitability"
               title="Revenue vs EBITDA Margin"
-              legend={<><LegendDot color="#c9a227" label="Revenue" /><LegendDot color="#e0793c" label="EBITDA %" /></>}
+              legend={<><LegendDot color="var(--accent-gold)" label="Revenue" /><LegendDot color="var(--accent-yellow)" label="EBITDA %" /></>}
             >
               <ComboTrendChart
                 barData={m.revenue_series} lineData={m.ebitda_margin_series || {}}
                 barLabel="Revenue" lineLabel="EBITDA %"
-                barColor="#c9a227" lineColor="#e0793c"
+                barColor="var(--accent-gold)" lineColor="var(--accent-yellow)"
                 barFormatter={crFmt} lineFormatter={(v) => `${v.toFixed(0)}%`}
                 height={220}
               />
@@ -232,9 +232,9 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
             title="Sales & Margins"
             legend={
               <div className="flex items-center gap-4 flex-wrap">
-                <LegendDot color="#c9a227" label="Sales" />
-                <LegendDot color="#e0793c" label="OPM %" />
-                <LegendDot color="#4fb3a0" label="NPM %" />
+                <LegendDot color="var(--accent-gold)" label="Sales" />
+                <LegendDot color="var(--accent-yellow)" label="OPM %" />
+                <LegendDot color="var(--accent-green)" label="NPM %" />
                 <RangeSwitcher value={salesRange} onChange={setSalesRange} disabledKeys={disabledKeys} />
               </div>
             }
@@ -244,7 +244,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
               lineData={toSeries(ranged, "opm")}
               lineData2={toSeries(ranged, "npm")}
               barLabel="Sales" lineLabel="OPM %" line2Label="NPM %"
-              barColor="#c9a227" lineColor="#e0793c" line2Color="#4fb3a0"
+              barColor="var(--accent-gold)" lineColor="var(--accent-yellow)" line2Color="var(--accent-green)"
               barFormatter={(v) => `₹${v.toFixed(0)}Cr`} lineFormatter={(v) => `${v.toFixed(0)}%`}
               height={240}
             />
@@ -265,8 +265,8 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
             title="EPS & P/E Ratio"
             legend={
               <div className="flex items-center gap-4 flex-wrap">
-                <LegendDot color="#c9a227" label="EPS" />
-                <LegendDot color="#e0793c" label="P/E" />
+                <LegendDot color="var(--accent-gold)" label="EPS" />
+                <LegendDot color="var(--accent-yellow)" label="P/E" />
                 <RangeSwitcher value={valuationRange} onChange={setValuationRange} disabledKeys={disabledKeys} />
               </div>
             }
@@ -275,7 +275,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
               barData={toSeries(ranged, "eps")}
               lineData={toSeries(ranged, "pe")}
               barLabel="EPS" lineLabel="P/E"
-              barColor="#c9a227" lineColor="#e0793c"
+              barColor="var(--accent-gold)" lineColor="var(--accent-yellow)"
               barFormatter={(v) => `₹${v.toFixed(1)}`} lineFormatter={(v) => `${v.toFixed(1)}x`}
               height={240}
             />

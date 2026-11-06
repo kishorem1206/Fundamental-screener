@@ -102,17 +102,17 @@ function readable(s: string | null | undefined): string {
 
 function trendColor(direction: string | undefined): string {
   switch (direction) {
-    case "EXPANSION": return "#4fb3a0";
-    case "COMPRESSION": return "#d9694f";
-    case "VOLATILE": return "#e0793c";
-    case "STABLE": return "#7fb8ff";
+    case "EXPANSION": return "var(--accent-green)";
+    case "COMPRESSION": return "var(--accent-red)";
+    case "VOLATILE": return "var(--accent-yellow)";
+    case "STABLE": return "var(--accent-sky)";
     default: return "var(--text-dim)";
   }
 }
 
 function growthColor(v: number | null | undefined): string {
   if (v === null || v === undefined) return "var(--text-dim)";
-  return v >= 0 ? "#4fb3a0" : "#d9694f";
+  return v >= 0 ? "var(--accent-green)" : "var(--accent-red)";
 }
 
 const FLAG_LABELS: Record<string, string> = {
@@ -147,7 +147,7 @@ function SectorKpiCard({ metric }: { metric: QuarterlySectorKpiMetric }) {
   const periods = Object.keys(metric.series).sort();
   const hasHistory = periods.length > 1;
   return (
-    <div className="rounded-xl p-4" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+    <div className="rounded-xl p-4" style={{ background: "rgba(var(--overlay-rgb),0.03)", border: "1px solid rgba(var(--overlay-rgb),0.06)" }}>
       <p className="text-xs" style={{ color: "var(--text-dim)" }}>{metric.label}</p>
       <p className="text-xl font-semibold mt-0.5" style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>
         {fmtSectorKpiValue(metric.latest_value, metric.unit)}
@@ -299,7 +299,7 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
           {qi.flags.length ? (
             <ul className="space-y-2.5">
               {qi.flags.map((f, i) => (
-                <li key={`${f.flag}-${f.period}-${i}`} className="flex items-start gap-2 text-sm" style={{ color: POSITIVE_FLAGS.has(f.flag) ? "#4fb3a0" : "#e0793c" }}>
+                <li key={`${f.flag}-${f.period}-${i}`} className="flex items-start gap-2 text-sm" style={{ color: POSITIVE_FLAGS.has(f.flag) ? "var(--accent-green)" : "var(--accent-yellow)" }}>
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "currentColor" }} />
                   <span>
                     <span className="font-medium">{FLAG_LABELS[f.flag] || readable(f.flag)}</span>

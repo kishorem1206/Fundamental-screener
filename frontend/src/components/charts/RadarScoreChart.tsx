@@ -27,16 +27,16 @@ export default function RadarScoreChart({ scores }: { scores: Scores | null }) {
   return (
     <ResponsiveContainer width="100%" height={420}>
       <RadarChart data={data} outerRadius="78%">
-        <PolarGrid stroke="rgba(255,255,255,0.08)" />
+        <PolarGrid stroke="rgba(var(--overlay-rgb),0.08)" />
         <PolarAngleAxis dataKey="category" tick={{ fill: "var(--text-secondary)", fontSize: 13.5 }} />
         <PolarRadiusAxis domain={[0, 100]} tick={{ fill: "var(--text-dim)", fontSize: 10 }} axisLine={false} tickCount={5} />
         <Radar
           dataKey="score"
-          stroke="#c9a227"
+          stroke="var(--accent-gold)"
           strokeWidth={2.5}
-          fill="#c9a227"
+          fill="var(--accent-gold)"
           fillOpacity={0.22}
-          dot={{ r: 4, fill: "#c9a227", strokeWidth: 0 }}
+          dot={{ r: 4, fill: "var(--accent-gold)", strokeWidth: 0 }}
         />
         <Tooltip
           {...chartTooltipStyle}

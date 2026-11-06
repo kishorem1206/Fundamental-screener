@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import IndexBar, PriceBar
 
+LIVE = ("live_nse", "live_kite")  # sources of a provisional candle; app/prices/live.py
+
 _CHUNK = 5000
 
 
@@ -62,11 +64,12 @@ def index_closes(db: Session, index_name: str, since: date | None = None) -> lis
 
 
 def last_price_dates(db: Session) -> dict[str, date]:
-    return dict(db.query(PriceBar.stock_id, func.max(PriceBar.bar_date)).group_by(PriceBar.stock_id))
+    """Final bars only: a live candle (app/prices/live.py) is still to be read."""
+    return dict(db.query(PriceBar.stock_id, func.max(PriceBar.bar_date)).filter(PriceBar.source.notin_(LIVE)).group_by(PriceBar.stock_id))
 
 
 def index_dates(db: Session) -> set[date]:
-    return {d for (d,) in db.query(IndexBar.bar_date).distinct()}
+    return {d for (d,) in db.query(IndexBar.bar_date).filter(IndexBar.source_url.notin_(LIVE)).distinct()}
 
 
 def coverage(db: Session) -> dict:
@@ -76,7 +79,8 @@ def coverage(db: Session) -> dict:
     indices, ibars, ifirst, ilast = db.query(
         func.count(func.distinct(IndexBar.index_name)), func.count(), func.min(IndexBar.bar_date), func.max(IndexBar.bar_date)
     ).one()
+    latest = db.query(PriceBar.bar_date, func.count()).group_by(PriceBar.bar_date).order_by(PriceBar.bar_date.desc()).limit(2).all()
     return {
-        "stocks": {"count": stocks, "bars": bars_n, "first": first, "last": last},
+        "stocks": {"count": stocks, "bars": bars_n, "first": first, "last": last, "on_latest_days": [{"day": d, "stocks": n} for d, n in latest]},
         "indices": {"count": indices, "bars": ibars, "first": ifirst, "last": ilast},
     }

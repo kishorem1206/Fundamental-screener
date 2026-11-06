@@ -91,9 +91,10 @@ class RSIMomentumPlugin:
 
         above_in_lookback = any(r >= threshold for r in prev_vals)
 
-        # Days since last above threshold (1 = yesterday)
+        # Days since last above threshold (1 = yesterday), over the whole history, not just the lookback:
+        # a fresh breakout is by definition not above inside the lookback
         days_since = 999.0
-        for i, r in enumerate(reversed(prev_vals)):
+        for i, r in enumerate(reversed(rsi_series[:-1])):
             if r >= threshold:
                 days_since = float(i + 1)
                 break

@@ -44,19 +44,19 @@ function simulate(start: Start, p: BankRoeSimParams): { rows: BankRoeYearRow[]; 
 }
 
 function verdictOf(x: number): { text: string; color: string } {
-  if (x < 1.3) return { text: "Dead money", color: "#d9694f" };
-  if (x < 2.0) return { text: "Underwhelming — below a fixed deposit's cousin", color: "#e0793c" };
-  if (x < 3.0) return { text: "Modest compounder", color: "#c9a227" };
-  if (x < 5.0) return { text: "Strong compounder", color: "#4fb3a0" };
-  if (x < 10.0) return { text: "Multibagger territory", color: "#4fb3a0" };
-  return { text: "Rare outcome — check your assumptions twice", color: "#7fb8ff" };
+  if (x < 1.3) return { text: "Dead money", color: "var(--accent-red)" };
+  if (x < 2.0) return { text: "Underwhelming — below a fixed deposit's cousin", color: "var(--accent-yellow)" };
+  if (x < 3.0) return { text: "Modest compounder", color: "var(--accent-gold)" };
+  if (x < 5.0) return { text: "Strong compounder", color: "var(--accent-green)" };
+  if (x < 10.0) return { text: "Multibagger territory", color: "var(--accent-green)" };
+  return { text: "Rare outcome — check your assumptions twice", color: "var(--accent-sky)" };
 }
 
 const fmtRs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const fmtCr = (n: number | null | undefined) => (n == null ? "—" : `₹${Math.round(n).toLocaleString("en-IN")} Cr`);
 const pct = (n: number | null | undefined, d = 1) => (n == null ? "—" : `${n.toFixed(d)}%`);
 const CHART_TEXT = "var(--text-dim)";
-const GRID = "rgba(255,255,255,0.07)";
+const GRID = "rgba(var(--overlay-rgb),0.07)";
 
 function StatBlock({ label, value, sub, color }: { label: string; value: string; sub?: string | null; color?: string }) {
   return (
@@ -97,11 +97,11 @@ function PriceChart({ rows, start }: { rows: BankRoeYearRow[]; start: Start }) {
         </g>
       ))}
       <line x1={L} x2={W - R} y1={Y(start.px0)} y2={Y(start.px0)} stroke="var(--text-dim)" strokeDasharray="5 5" />
-      <path d={`${path(bv)} L ${X(10)} ${T + ih} L ${X(0)} ${T + ih} Z`} fill="rgba(255,255,255,0.08)" />
-      <path d={path(px)} fill="none" stroke="#c9a227" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={`${path(bv)} L ${X(10)} ${T + ih} L ${X(0)} ${T + ih} Z`} fill="rgba(var(--overlay-rgb),0.08)" />
+      <path d={path(px)} fill="none" stroke="var(--accent-gold)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       {[2, 4, 6, 8, 10].map((y) => (
         <g key={y}>
-          <circle cx={X(y)} cy={Y(rows[y - 1].price)} r="5" fill="#c9a227" />
+          <circle cx={X(y)} cy={Y(rows[y - 1].price)} r="5" fill="var(--accent-gold)" />
           <text x={X(y)} y={Y(rows[y - 1].price) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{rows[y - 1].multiple.toFixed(1)}x</text>
         </g>
       ))}
@@ -130,7 +130,7 @@ function RaiseChart({ rows, eq0 }: { rows: BankRoeYearRow[]; eq0: number }) {
         const h = (r.raise / mx) * ih;
         return (
           <g key={r.year}>
-            {h > 0.5 && <rect x={cx - bw / 2} y={T + ih - h} width={bw} height={h} rx="5" fill={r.raise > eq0 * 0.1 ? "#d9694f" : "rgba(255,255,255,0.25)"} />}
+            {h > 0.5 && <rect x={cx - bw / 2} y={T + ih - h} width={bw} height={h} rx="5" fill={r.raise > eq0 * 0.1 ? "var(--accent-red)" : "rgba(var(--overlay-rgb),0.25)"} />}
             <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill={CHART_TEXT}>Y{r.year}</text>
           </g>
         );
@@ -154,11 +154,11 @@ function CrossChart({ p, roe0 }: { p: BankRoeSimParams; roe0: number }) {
           <text x={L - 8} y={Y(g) + 4} textAnchor="end" fontSize="11" fill={CHART_TEXT}>{g}%</text>
         </g>
       ))}
-      <line x1={L} x2={W - R} y1={Y(p.g)} y2={Y(p.g)} stroke="#d9694f" strokeWidth="2.5" />
+      <line x1={L} x2={W - R} y1={Y(p.g)} y2={Y(p.g)} stroke="var(--accent-red)" strokeWidth="2.5" />
       <line x1={X(rMin)} y1={Y(rMin * (1 - pay))} x2={X(rMax)} y2={Y(rMax * (1 - pay))} stroke="var(--text-primary)" strokeWidth="2.5" />
       {cross >= rMin && cross <= rMax && (
         <g>
-          <circle cx={X(cross)} cy={Y(p.g)} r="6" fill="#d9694f" />
+          <circle cx={X(cross)} cy={Y(p.g)} r="6" fill="var(--accent-red)" />
           <text x={X(cross)} y={Y(p.g) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{cross.toFixed(1)}% ROE</text>
         </g>
       )}
@@ -240,7 +240,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
           A good bank and a good investment are two different things. The number that connects them is ROE — and what it does to book value and the price.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5">
-          <StatBlock label="Run-rate ROE" value={pct(s.run_rate_roe)} sub={s.run_rate_source} color="#c9a227" />
+          <StatBlock label="Run-rate ROE" value={pct(s.run_rate_roe)} sub={s.run_rate_source} color="var(--accent-gold)" />
           <StatBlock label="Price / Book" value={`${s.pb.toFixed(2)}x`} sub={`₹${s.price.toFixed(2)} on BV ₹${s.bvps.toFixed(1)}`} />
           <StatBlock label="Market-implied ROE" value={pct(vc?.market_implied_roe)} sub={vc ? `at COE ${vc.coe}% / growth ${vc.long_run_growth}%` : null} />
           <StatBlock label="Payout ratio" value={pct(s.payout_pct)} />
@@ -253,7 +253,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
           <ul className="space-y-2 mt-5">
             {data.insights.map((t, i) => (
               <li key={i} className="flex items-start gap-2 text-sm" style={{ color: "var(--text-muted)" }}>
-                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "#c9a227" }} />
+                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "var(--accent-gold)" }} />
                 <span>{t}</span>
               </li>
             ))}
@@ -272,8 +272,8 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                 onClick={() => { setParams(pr.params); setActivePreset(pr.key ?? null); }}
                 className="text-xs font-semibold rounded-full px-3 py-1.5"
                 style={{
-                  background: activePreset === pr.key ? "#c9a227" : "rgba(255,255,255,0.05)",
-                  color: activePreset === pr.key ? "#1a1a1a" : "var(--text-muted)",
+                  background: activePreset === pr.key ? "var(--accent-gold)" : "rgba(var(--overlay-rgb),0.05)",
+                  color: activePreset === pr.key ? "var(--t-1a1a1a)" : "var(--text-muted)",
                   border: "1px solid var(--border-subtle)",
                 }}
               >
@@ -315,14 +315,14 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
               <StatBlock label="Price CAGR" value={pct(last.cagr * 100)} />
               <StatBlock label="With dividends" value={`${last.total_return_multiple.toFixed(1)}x`} />
             </div>
-            <span className="inline-block mt-4 rounded-full px-4 py-1.5 text-sm font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: verdict.color }}>
+            <span className="inline-block mt-4 rounded-full px-4 py-1.5 text-sm font-semibold" style={{ background: "rgba(var(--overlay-rgb),0.06)", color: verdict.color }}>
               {verdict.text}
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-5">
               {[2, 4, 6, 8, 10].map((y) => {
                 const r = sim.rows[y - 1];
                 return (
-                  <div key={y} className="rounded-xl p-3" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <div key={y} className="rounded-xl p-3" style={{ background: "rgba(var(--overlay-rgb),0.03)", border: "1px solid rgba(var(--overlay-rgb),0.06)" }}>
                     <p className="text-[11px] uppercase" style={{ color: "var(--text-dim)" }}>Year {y}</p>
                     <p className="text-lg font-semibold" style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>{fmtRs(r.price)}</p>
                     <p className="text-xs" style={{ color: "var(--text-muted)" }}>{r.multiple.toFixed(2)}x · {pct(r.cagr * 100)} p.a.</p>
@@ -333,15 +333,15 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
           </div>
 
           <ChartCard eyebrow="Price trajectory" title="Book value per share compounding × the P/B the market pays as ROE improves"
-            legend={<><LegendDot color="#c9a227" label="Projected price" /><LegendDot color="rgba(255,255,255,0.25)" label="Book value / share" /></>}>
+            legend={<><LegendDot color="var(--accent-gold)" label="Projected price" /><LegendDot color="rgba(var(--overlay-rgb),0.25)" label="Book value / share" /></>}>
             <PriceChart rows={sim.rows} start={start} />
           </ChartCard>
 
           <ChartCard eyebrow="Where the return comes from" title="Total multiple = book value compounding × multiple re-rating. Nothing else.">
-            {[["Book value compounding", bvMult, "var(--text-primary)"], ["Multiple re-rating", pbMult, "#c9a227"]].map(([lab, v, col]) => (
+            {[["Book value compounding", bvMult, "var(--text-primary)"], ["Multiple re-rating", pbMult, "var(--accent-gold)"]].map(([lab, v, col]) => (
               <div key={lab as string} className="grid grid-cols-[150px_1fr_60px] gap-3 items-center text-sm mb-2">
                 <span style={{ color: "var(--text-muted)" }}>{lab as string}</span>
-                <span className="h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.08)" }}>
+                <span className="h-3 rounded-full overflow-hidden" style={{ background: "rgba(var(--overlay-rgb),0.08)" }}>
                   <span className="block h-full rounded-full" style={{ width: `${((v as number) / attrMax) * 100}%`, background: col as string }} />
                 </span>
                 <span className="text-right font-semibold" style={{ color: "var(--text-primary)" }}>{(v as number).toFixed(2)}x</span>
@@ -368,11 +368,11 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                 </thead>
                 <tbody>
                   {sim.rows.map((r) => (
-                    <tr key={r.year} style={{ borderTop: "1px solid rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
+                    <tr key={r.year} style={{ borderTop: "1px solid rgba(var(--overlay-rgb),0.06)", color: "var(--text-muted)" }}>
                       <td className="py-1.5">Year {r.year}</td>
                       <td className="text-right tabular-nums">{pct(r.roe * 100)}</td>
                       <td className="text-right tabular-nums">{Math.round(r.pat).toLocaleString("en-IN")}</td>
-                      <td className="text-right tabular-nums" style={{ color: r.raise > s.equity_cr * 0.1 ? "#d9694f" : undefined }}>{r.raise < 1 ? "—" : Math.round(r.raise).toLocaleString("en-IN")}</td>
+                      <td className="text-right tabular-nums" style={{ color: r.raise > s.equity_cr * 0.1 ? "var(--accent-red)" : undefined }}>{r.raise < 1 ? "—" : Math.round(r.raise).toLocaleString("en-IN")}</td>
                       <td className="text-right tabular-nums">{Math.round(r.shares)}</td>
                       <td className="text-right tabular-nums">{r.bvps.toFixed(1)}</td>
                       <td className="text-right tabular-nums">{r.eps.toFixed(1)}</td>
@@ -405,7 +405,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
           </p>
         </div>
         <ChartCard eyebrow="Move ROE, watch the gap close" title="Self-funded growth vs your growth setting"
-          legend={<><LegendDot color="var(--text-primary)" label="Self-funded growth" /><LegendDot color="#d9694f" label="Your growth setting" /></>}>
+          legend={<><LegendDot color="var(--text-primary)" label="Self-funded growth" /><LegendDot color="var(--accent-red)" label="Your growth setting" /></>}>
           <CrossChart p={params} roe0={s.run_rate_roe} />
         </ChartCard>
       </div>
@@ -418,7 +418,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
               <thead><tr style={{ color: "var(--text-dim)" }}>{["FY", "ROE", "ROA", "Leverage", "Equity growth"].map((h, i) => <th key={h} className={`py-2 font-semibold ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {data.dupont.map((d) => (
-                  <tr key={d.fy} style={{ borderTop: "1px solid rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
+                  <tr key={d.fy} style={{ borderTop: "1px solid rgba(var(--overlay-rgb),0.06)", color: "var(--text-muted)" }}>
                     <td className="py-1.5">{d.fy}</td>
                     <td className="text-right tabular-nums" style={{ color: "var(--text-primary)" }}>{pct(d.roe)}</td>
                     <td className="text-right tabular-nums">{pct(d.roa, 2)}</td>
@@ -465,12 +465,12 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
       <ChartCard eyebrow="What to actually check each quarter" title="Not the share price. These seven, in this order.">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.checklist?.map((c, i) => (
-            <div key={c.key} className="rounded-xl p-4 flex gap-3" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
-              <span className="w-6 h-6 rounded-full flex-shrink-0 grid place-items-center text-[11px] font-bold" style={{ background: "#c9a227", color: "#1a1a1a" }}>{i + 1}</span>
+            <div key={c.key} className="rounded-xl p-4 flex gap-3" style={{ background: "rgba(var(--overlay-rgb),0.03)", border: "1px solid rgba(var(--overlay-rgb),0.06)" }}>
+              <span className="w-6 h-6 rounded-full flex-shrink-0 grid place-items-center text-[11px] font-bold" style={{ background: "var(--accent-gold)", color: "var(--t-1a1a1a)" }}>{i + 1}</span>
               <div>
                 <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                   {c.title}
-                  {c.value != null && <span className="ml-2" style={{ color: "#e8c766" }}>{c.value.toFixed(1)} {c.unit}</span>}
+                  {c.value != null && <span className="ml-2" style={{ color: "var(--accent-gold-bright)" }}>{c.value.toFixed(1)} {c.unit}</span>}
                 </p>
                 <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{c.why}</p>
                 {c.series && c.series.length > 1 && (
@@ -485,7 +485,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
         </div>
       </ChartCard>
 
-      <p className="text-xs rounded-xl p-4" style={{ background: "rgba(255,255,255,0.03)", color: "var(--text-dim)" }}>{data.disclaimer}</p>
+      <p className="text-xs rounded-xl p-4" style={{ background: "rgba(var(--overlay-rgb),0.03)", color: "var(--text-dim)" }}>{data.disclaimer}</p>
     </div>
   );
 }

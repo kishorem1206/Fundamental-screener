@@ -114,7 +114,7 @@ def _deep_pdf(db: Session, stock: Stock) -> tuple[str | None, str]:
     return render_report(db, stock.id), "Deep report rendered from the facts on file."
 
 
-def context(db: Session, stock: Stock) -> dict:
+def context(db: Session, stock: Stock, user_id: int | None = None) -> dict:
     row = store.latest(db, stock.id)
     if row is None:
         raise LookupError(f"No framework scores for {stock.symbol} yet")
@@ -130,7 +130,8 @@ def context(db: Session, stock: Stock) -> dict:
     if not explanation:
         from app.framework.explain import fallback, pack
         explanation = fallback(pack(v, detail, alt))
-    holding = db.query(PortfolioHolding).filter(PortfolioHolding.stock_id == stock.id).all()
+    # Only the reader's own holding goes in their copy of the report.
+    holding = db.query(PortfolioHolding).filter(PortfolioHolding.stock_id == stock.id, PortfolioHolding.user_id == user_id).all() if user_id else []
     parts = []
     for key, title in PARTS:
         d = detail.get(key) or {}
@@ -174,18 +175,18 @@ def _render_part_a(ctx: dict, contents: list[dict], out: Path) -> int:
     return len(PdfReader(str(out)).pages)
 
 
-def build(db: Session, symbol: str) -> str:
+def build(db: Session, symbol: str, user_id: int | None = None) -> str:
     from pypdf import PdfReader, PdfWriter
 
     stock = db.query(Stock).filter(Stock.symbol == symbol.upper()).first()
     if stock is None:
         raise LookupError(f"Unknown symbol '{symbol}'")
-    ctx = context(db, stock)
+    ctx = context(db, stock, user_id)
     editorial, editorial_note = _editorial_pdf(db, stock)
     deep, deep_note = _deep_pdf(db, stock)
     reports = Path(config.reports_dir).resolve()
     reports.mkdir(parents=True, exist_ok=True)
-    stem = f"INTEGRATED-{stock.symbol}-{date.today():%Y%m%d}"
+    stem = f"INTEGRATED-{stock.symbol}-{date.today():%Y%m%d}" + (f"-u{user_id}" if user_id else "")
     part_a = reports / f"{stem}-A.pdf"
 
     def contents(a_pages: int) -> list[dict]:

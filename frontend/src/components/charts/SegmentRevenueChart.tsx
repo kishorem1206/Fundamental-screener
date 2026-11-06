@@ -4,7 +4,7 @@ import {
 import { axisTick, gridStroke, ChartEmptyState } from "./ChartCard";
 import type { BusinessSegmentItem } from "../../types";
 
-const PALETTE = ["#c9a227", "#4fb3a0", "#e0793c", "#e8c766", "#7fb8ff", "#d9694f", "#4fb3a0", "#e0793c"];
+const PALETTE = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-gold-bright)", "var(--accent-sky)", "var(--accent-red)", "var(--accent-green)", "var(--accent-yellow)"];
 
 function fyLabel(isoDate: string): string {
   const year = isoDate.slice(0, 4);

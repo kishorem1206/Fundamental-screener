@@ -2,7 +2,6 @@ import { useState, useCallback } from "react";
 import type { Universe, DivergenceScanResult, MACDScanResult } from "./types";
 import { fetchUniverses, scanRSIDivergence, scanMACD } from "./api";
 import { loadRsiDivSettings } from "./components/RSIDivergencePage";
-import ChatPanel from "./components/ChatPanel";
 import { RSIMomentumPage } from "./components/RSIMomentumPage";
 import { RSIDivergencePage } from "./components/RSIDivergencePage";
 import { MACDPage } from "./components/MACDPage";
@@ -14,6 +13,7 @@ const UNIVERSE_LABELS: Record<string, string> = {
   NIFTY_50: "Nifty 50",
   NIFTY_500: "Nifty 500",
   NIFTY_TOTAL_MARKET: "Total Market",
+  ALL_STOCKS: "All Stocks",
 };
 
 const MACD_LS_KEY = "macd_page_settings_v1";
@@ -26,7 +26,7 @@ function loadMacdUniverse(): string {
   return "NIFTY_500";
 }
 
-type Tab = "screen" | "momentum" | "divergence" | "macd" | "tv" | "chat";
+type Tab = "screen" | "momentum" | "divergence" | "macd" | "tv";
 
 // ─── Combined row type ────────────────────────────────────────────────────────
 
@@ -121,7 +121,7 @@ export default function TechnicalScreener() {
                 min_pivot_rsi:      s.minPivotRsi ?? undefined,
                 require_rsi_rising: s.requireRsiRising,
                 div_types:          s.divTypes,
-                limit: 500,
+                limit: 5000,
               });
             })()
           : Promise.resolve(null),
@@ -151,7 +151,7 @@ export default function TechnicalScreener() {
                 hist_filters:       ms.histFilters,
                 cross_filters:      ms.crossFilters,
                 crossover_lookback: ms.crossoverLookback,
-                limit: 500,
+                limit: 5000,
               });
             })()
           : Promise.resolve(null),
@@ -254,7 +254,7 @@ export default function TechnicalScreener() {
       {/* Header */}
       <header
         className="px-5 py-3 flex items-center justify-between shrink-0"
-        style={{ borderBottom: "1px solid var(--border-subtle)", background: "rgba(10,16,32,0.85)", backdropFilter: "blur(12px)" }}
+        style={{ borderBottom: "1px solid var(--border-subtle)", background: "rgba(var(--r-0a1020),0.85)", backdropFilter: "blur(12px)" }}
       >
         <div className="flex items-center gap-3">
           <h1 className="text-sm font-semibold tracking-tight" style={{ color: "var(--text-primary)" }}>
@@ -264,10 +264,10 @@ export default function TechnicalScreener() {
         </div>
         <div
           className="flex items-center gap-1 rounded-xl p-1"
-          style={{ background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)" }}
+          style={{ background: "rgba(var(--overlay-rgb),0.04)", border: "1px solid var(--border-subtle)" }}
         >
-          {(["screen", "momentum", "divergence", "macd", "tv", "chat"] as const).map((t) => {
-            const labels: Record<Tab, string> = { screen: "Screen", momentum: "RSI Momentum", divergence: "RSI Divergence", macd: "MACD", tv: "TradingView", chat: "AI Chat" };
+          {(["screen", "momentum", "divergence", "macd", "tv"] as const).map((t) => {
+            const labels: Record<Tab, string> = { screen: "Screen", momentum: "RSI Momentum", divergence: "RSI Divergence", macd: "MACD", tv: "TradingView" };
             const isActive = tab === t;
             return (
               <button
@@ -313,7 +313,7 @@ export default function TechnicalScreener() {
                         }`}
                       >
                         <div className="font-medium">{UNIVERSE_LABELS[u.id] ?? u.name}</div>
-                        {u.stockCount > 0 && <div className="text-gray-600 mt-0.5">{u.stockCount} stocks</div>}
+                        {u.stockCount > 0 && <div className="text-gray-600 mt-0.5">{u.stockCount.toLocaleString("en-IN")} stocks{u.id === "ALL_STOCKS" ? " · end of day" : ""}</div>}
                       </button>
                     ))}
                   </div>
@@ -511,12 +511,8 @@ export default function TechnicalScreener() {
           <RSIDivergencePage />
         ) : tab === "macd" ? (
           <MACDPage />
-        ) : tab === "tv" ? (
-          <TVScreenerPage />
         ) : (
-          <div className="flex-1 min-h-0">
-            <ChatPanel />
-          </div>
+          <TVScreenerPage />
         )}
       </div>
     </div>

@@ -2,7 +2,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianG
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
 import type { PeerPerformanceSeries } from "../../types";
 
-const COLORS = ["#c9a227", "#4fb3a0", "#e0793c", "#d9694f", "#e8c766", "#a9b3c9"];
+const COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-red)", "var(--accent-gold-bright)", "var(--text-secondary)"];
 
 function fmtDate(d: string) {
   const dt = new Date(d);

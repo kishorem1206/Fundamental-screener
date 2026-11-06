@@ -100,5 +100,7 @@ class ScreenDSL(BaseModel):
     score_by: list[ScoreCriterionSpec] | None = None
     # Indicators to always fetch and include in results (not used for filtering)
     extra_indicators: list[ExtraIndicatorSpec] | None = None
-    limit: int = Field(default=20, ge=1, le=100)
+    # Per-indicator settings over the plugin defaults, e.g. {"rsi_momentum": {"threshold": 63}}
+    indicator_params: dict[str, dict] | None = None
+    limit: int = Field(default=20, ge=1, le=5000)
     offset: int = Field(default=0, ge=0)

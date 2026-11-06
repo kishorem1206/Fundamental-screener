@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
-from sqlalchemy import select, and_
+from sqlalchemy import func, select, and_
 from sqlalchemy.orm import Session
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import Stock, Universe, UniverseMembership
+from app.infrastructure.database.models import PriceBar, Stock, Universe, UniverseMembership
+from app.technical.data.stored_bars import ALL_STOCKS
 from app.technical.shared.errors import NotFoundError
 
 
@@ -43,6 +44,11 @@ class StockListFilters:
     offset: int = 0
 
 
+def _all_stocks():
+    """Not a table of members: a new listing joins as soon as it has prices."""
+    return select(Stock).where(Stock.is_active.is_(True), select(PriceBar.stock_id).where(PriceBar.stock_id == Stock.id).exists())
+
+
 def _to_stock_row(s: Stock) -> StockRow:
     return StockRow(
         id=s.id,
@@ -75,7 +81,8 @@ class ClassificationService:
                     last_synced_at=u.last_synced_at,
                 )
                 for u in rows
-            ]
+            ] + [UniverseRow(id=ALL_STOCKS, name="All Stocks", description="Every active stock with stored prices, on end-of-day data",
+                             is_built_in=True, stock_count=db.execute(select(func.count()).select_from(_all_stocks().subquery())).scalar_one(), last_synced_at=None)]
         finally:
             db.close()
 
@@ -84,6 +91,8 @@ class ClassificationService:
     ) -> list[StockRow]:
         db = get_db()
         try:
+            if universe_id == ALL_STOCKS:
+                return [_to_stock_row(s) for s in db.execute(_all_stocks().order_by(Stock.symbol).limit(limit).offset(offset)).scalars()]
             stmt = (
                 select(Stock)
                 .join(UniverseMembership, Stock.id == UniverseMembership.stock_id)

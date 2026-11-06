@@ -42,6 +42,7 @@ const UNIVERSES = [
   { id: "NIFTY_50",           label: "Nifty 50",    count: 50 },
   { id: "NIFTY_500",          label: "Nifty 500",   count: 500 },
   { id: "NIFTY_TOTAL_MARKET", label: "Total Market", count: "750+" },
+  { id: "ALL_STOCKS",         label: "All Stocks",   count: "2,600+" },
 ];
 
 const SIGNAL_CONFIG: Record<RSIMomentumSignal, { label: string; dot: string; badge: string; desc: string }> = {
@@ -141,7 +142,7 @@ function TimeframeSelect({ value, onChange }: { value: string; onChange: (v: str
   );
 }
 
-function CheckToggle({ label, checked, onChange, color = "#93BBFF" }: {
+function CheckToggle({ label, checked, onChange, color = "var(--t-93bbff)" }: {
   label: string; checked: boolean; onChange: (v: boolean) => void; color?: string;
 }) {
   return (
@@ -152,12 +153,12 @@ function CheckToggle({ label, checked, onChange, color = "#93BBFF" }: {
       <span
         className="w-3.5 h-3.5 rounded border flex items-center justify-center text-[8px] shrink-0"
         style={{
-          background:  checked ? "rgba(59,130,246,0.25)" : "transparent",
-          borderColor: checked ? "#3B82F6" : "#374151",
-          color: "#93BBFF",
+          background:  checked ? "rgba(var(--r-3b82f6),0.25)" : "transparent",
+          borderColor: checked ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))",
+          color: "var(--t-93bbff)",
         }}
       >{checked ? "✓" : ""}</span>
-      <span style={{ color: checked ? color : "#6B7280" }} className="font-medium">{label}</span>
+      <span style={{ color: checked ? color : "rgb(var(--tw-gray-500))" }} className="font-medium">{label}</span>
     </button>
   );
 }
@@ -170,7 +171,7 @@ function FilterOpt<T extends string>({
     <button
       onClick={() => onChange(value)}
       className="w-full flex items-center gap-1.5 text-left text-[11px] py-0.5 px-1 rounded"
-      style={{ color: active ? "#93BBFF" : "#4B5563" }}
+      style={{ color: active ? "var(--t-93bbff)" : "rgb(var(--tw-gray-600))" }}
     >
       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-blue-400" : "bg-gray-700"}`} />
       {label}
@@ -194,14 +195,14 @@ function ExtraFilterBlock({
           <span
             className={`w-3 h-3 rounded border flex items-center justify-center text-[8px]`}
             style={{
-              background: enabled ? "rgba(59,130,246,0.25)" : "transparent",
-              borderColor: enabled ? "#3B82F6" : "#374151",
-              color: "#93BBFF",
+              background: enabled ? "rgba(var(--r-3b82f6),0.25)" : "transparent",
+              borderColor: enabled ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))",
+              color: "var(--t-93bbff)",
             }}
           >
             {enabled ? "✓" : ""}
           </span>
-          <span style={{ color: enabled ? "#E2E8F0" : "#6B7280" }} className="font-medium">{label}</span>
+          <span style={{ color: enabled ? "rgb(var(--tw-slate-200))" : "rgb(var(--tw-gray-500))" }} className="font-medium">{label}</span>
         </button>
         <TimeframeSelect value={tf} onChange={onTf} />
       </div>
@@ -228,10 +229,10 @@ function DualRangeSlider({ low, high, min, max, onChange }: {
     <div>
       <div className="flex items-baseline justify-between mb-3">
         <label className="text-xs font-semibold uppercase tracking-widest text-gray-500">RSI Display Filter</label>
-        <span className="text-sm font-bold tabular-nums leading-none" style={{ color: "#93BBFF" }}>{low} – {high}</span>
+        <span className="text-sm font-bold tabular-nums leading-none" style={{ color: "var(--t-93bbff)" }}>{low} – {high}</span>
       </div>
       <div style={{ position: "relative", height: "20px", display: "flex", alignItems: "center" }}>
-        <div style={{ position: "absolute", left: 0, right: 0, height: "3px", background: "rgba(255,255,255,0.09)", borderRadius: "2px" }} />
+        <div style={{ position: "absolute", left: 0, right: 0, height: "3px", background: "rgba(var(--overlay-rgb),0.09)", borderRadius: "2px" }} />
         <div style={{ position: "absolute", left: `${lowPct}%`, right: `${100 - highPct}%`, height: "3px", background: "var(--accent-blue)", borderRadius: "2px" }} />
         <input type="range" min={min} max={max} step={1} value={low}
           onChange={e => onChange(Math.min(Number(e.target.value), high - 1), high)}
@@ -242,7 +243,7 @@ function DualRangeSlider({ low, high, min, max, onChange }: {
       </div>
       <div className="flex justify-between mt-2">
         {[0, 25, 50, 75, 100].map(n => (
-          <span key={n} className="text-[10px] tabular-nums" style={{ color: "#2D3748" }}>{n}</span>
+          <span key={n} className="text-[10px] tabular-nums" style={{ color: "var(--t-2d3748)" }}>{n}</span>
         ))}
       </div>
     </div>
@@ -259,17 +260,17 @@ function RangeSlider({ label, value, min, max, step, unit = "", onChange, hint }
     <div>
       <div className="flex items-baseline justify-between mb-3">
         <label className="text-xs font-semibold uppercase tracking-widest text-gray-500">{label}</label>
-        <span className="text-xl font-bold tabular-nums leading-none" style={{ color: "#93BBFF" }}>{value}{unit}</span>
+        <span className="text-xl font-bold tabular-nums leading-none" style={{ color: "var(--t-93bbff)" }}>{value}{unit}</span>
       </div>
       <input type="range" min={min} max={max} step={step} value={value}
         onChange={e => onChange(Number(e.target.value))}
         className="range-slider" style={{ "--pct": pct } as React.CSSProperties} />
       <div className="flex justify-between mt-1.5">
         {scaleLabels.map(n => (
-          <span key={n} className="text-[10px] tabular-nums" style={{ color: "#2D3748" }}>{n}</span>
+          <span key={n} className="text-[10px] tabular-nums" style={{ color: "var(--t-2d3748)" }}>{n}</span>
         ))}
       </div>
-      {hint && <p className="text-xs mt-2" style={{ color: "#1E293B" }}>{hint}</p>}
+      {hint && <p className="text-xs mt-2" style={{ color: "var(--t-1e293b)" }}>{hint}</p>}
     </div>
   );
 }
@@ -279,9 +280,9 @@ function FreshnessToggle({ value, onChange, threshold, lookback }: {
   threshold: number; lookback: number;
 }) {
   const opts: { id: FreshnessFilter; label: string; desc: string; color: string }[] = [
-    { id: "any",       label: "Either",     desc: "No filter on prior crossings", color: "#94A3B8" },
-    { id: "fresh",     label: "Fresh only", desc: `RSI NOT above ${threshold} in last ${lookback}d`, color: "#4ade80" },
-    { id: "was_above", label: "Was above",  desc: `RSI WAS above ${threshold} within ${lookback}d`, color: "#facc15" },
+    { id: "any",       label: "Either",     desc: "No filter on prior crossings", color: "rgb(var(--tw-slate-400))" },
+    { id: "fresh",     label: "Fresh only", desc: `RSI NOT above ${threshold} in last ${lookback}d`, color: "rgb(var(--tw-green-400))" },
+    { id: "was_above", label: "Was above",  desc: `RSI WAS above ${threshold} within ${lookback}d`, color: "rgb(var(--tw-yellow-400))" },
   ];
   return (
     <div>
@@ -292,12 +293,12 @@ function FreshnessToggle({ value, onChange, threshold, lookback }: {
           return (
             <button key={id} onClick={() => onChange(id)}
               className="w-full text-left px-3 py-2 rounded-lg text-xs transition-colors border"
-              style={{ background: active ? "rgba(79,124,255,0.1)" : "transparent", borderColor: active ? "rgba(79,124,255,0.35)" : "transparent" }}>
+              style={{ background: active ? "rgba(var(--r-4f7cff),0.1)" : "transparent", borderColor: active ? "rgba(var(--r-4f7cff),0.35)" : "transparent" }}>
               <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: active ? color : "#374151" }} />
-                <span style={{ color: active ? "#E2E8F0" : "#6B7280" }} className="font-medium">{label}</span>
+                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: active ? color : "rgb(var(--tw-gray-700))" }} />
+                <span style={{ color: active ? "rgb(var(--tw-slate-200))" : "rgb(var(--tw-gray-500))" }} className="font-medium">{label}</span>
               </div>
-              <p className="mt-0.5 ml-3.5 text-[10px]" style={{ color: active ? "#4B5680" : "#374151" }}>{desc}</p>
+              <p className="mt-0.5 ml-3.5 text-[10px]" style={{ color: active ? "var(--t-4b5680)" : "var(--t-374151)" }}>{desc}</p>
             </button>
           );
         })}
@@ -331,11 +332,11 @@ function trendColor(t: string): string { return t === "RISING" ? "text-green-400
 function daysSinceLabel(n: number | null): string { return n === null ? "Never" : `${n}d ago`; }
 
 function bbColor(pctB: number): string {
-  if (pctB >= 0.95) return "#FB923C"; // orange — at/above upper
-  if (pctB >= 0.88) return "#FCD34D"; // yellow — near upper
-  if (pctB > 0.5)   return "#93BBFF"; // blue — above middle
-  if (pctB < 0.15)  return "#F87171"; // red — near lower
-  return "#6B7280";
+  if (pctB >= 0.95) return "rgb(var(--tw-orange-400))"; // orange — at/above upper
+  if (pctB >= 0.88) return "rgb(var(--tw-amber-300))"; // yellow — near upper
+  if (pctB > 0.5)   return "var(--t-93bbff)"; // blue — above middle
+  if (pctB < 0.15)  return "rgb(var(--tw-red-400))"; // red — near lower
+  return "rgb(var(--tw-gray-500))";
 }
 
 function macdColor(hist: number): string {
@@ -370,7 +371,8 @@ function mapScreensToMomentum(stocks: StockMatch[]): RSIMomentumStock[] {
       distance_to_60:     Number(rm.distance_to_60 ?? 0),
       rsi_trend:          rsiTrendStr(rm.rsi_trend),
       above_60_in_20d:    Boolean(rm.above_60_in_20d),
-      days_since_above_60: rm.days_since_above_60 != null ? Number(rm.days_since_above_60) : null,
+      // 999 = never above the threshold in the whole history
+      days_since_above_60: rm.days_since_above_60 != null && Number(rm.days_since_above_60) < 999 ? Number(rm.days_since_above_60) : null,
       signal:             ((rm.signal as unknown) as RSIMomentumSignal) ?? "NEUTRAL",
       signal_rank:        Number(rm.signal_rank ?? 1.0),
     }];
@@ -478,7 +480,7 @@ function RSIMomentumTable({
   return (
     <div
       className="overflow-x-auto rounded-lg border border-gray-800 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-gray-900 [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-thumb]:rounded-full"
-      style={{ scrollbarWidth: "thin", scrollbarColor: "#374151 #111827" }}
+      style={{ scrollbarWidth: "thin", scrollbarColor: "rgb(var(--tw-gray-700)) rgb(var(--tw-gray-900))" }}
     >
       <table className="w-full text-xs">
         <thead>
@@ -494,7 +496,7 @@ function RSIMomentumTable({
             {mkTh("right",  `Dist ${threshold}`,"distance_to_60")}
             {mkTh("center", "Trend",            "rsi_trend")}
             {mkTh("center", `>${threshold}/${lookback}D`, "above_60_in_20d")}
-            {mkTh("right",  "Days Since",       "days_since_above_60")}
+            {mkTh("right",  `Last >${threshold}`, "days_since_above_60")}
             {showBB   && mkTh("right", "BB %B", "bb_pct_b")}
             {showMACD && mkTh("right", "MACD",  "macd_hist")}
             {showVol  && mkTh("right", "Vol%",  "vol_ratio")}
@@ -564,7 +566,7 @@ function RSIMomentumTable({
                 {showVol && (
                   <td className="py-1.5 px-2 text-right tabular-nums">
                     {ex?.vol_ratio != null
-                      ? <span style={{ color: ex.vol_ratio > 150 ? "#4ade80" : ex.vol_ratio > 100 ? "#93BBFF" : "#6B7280" }}>
+                      ? <span style={{ color: ex.vol_ratio > 150 ? "rgb(var(--tw-green-400))" : ex.vol_ratio > 100 ? "var(--t-93bbff)" : "rgb(var(--tw-gray-500))" }}>
                           {Math.round(ex.vol_ratio)}%
                         </span>
                       : <span className="text-gray-700">—</span>}
@@ -652,7 +654,8 @@ export function RSIMomentumPage() {
         macdCond:   macdOn ? { ...MACD_MODES[macdMode], tf: macdTf } : undefined,
         volCond:    volOn  ? { ratio: volRatio, tf: volTf }          : undefined,
         displayTfs: { bb: bbTf, macd: macdTf, vol: volTf },
-        limit: 100,
+        rsiSettings: { lookback_days: lookback, threshold },
+        limit: 5000,
       });
 
       const mappedStocks = mapScreensToMomentum(res.stocks);
@@ -704,7 +707,7 @@ export function RSIMomentumPage() {
                       : "text-gray-400 hover:bg-gray-800 hover:text-gray-200 border border-transparent"
                   }`}>
                   <div className="font-medium">{u.label}</div>
-                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks</div>
+                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks{u.id === "ALL_STOCKS" ? " · end of day" : ""}</div>
                 </button>
               ))}
             </div>
@@ -725,7 +728,7 @@ export function RSIMomentumPage() {
               low={rsiLow} high={rsiHigh} min={0} max={100}
               onChange={(lo, hi) => { setRsiLow(lo); setRsiHigh(hi); }}
             />
-            <p className="text-[10px] mt-1" style={{ color: "#4B5680" }}>
+            <p className="text-[10px] mt-1" style={{ color: "var(--t-4b5680)" }}>
               Show only stocks with RSI in this range
             </p>
           </div>
@@ -815,7 +818,7 @@ export function RSIMomentumPage() {
                 <div className="pt-1">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[10px] text-gray-600">Vol / 30d avg</span>
-                    <span className="text-[11px] font-bold tabular-nums" style={{ color: "#93BBFF" }}>{">"}{volRatio}%</span>
+                    <span className="text-[11px] font-bold tabular-nums" style={{ color: "var(--t-93bbff)" }}>{">"}{volRatio}%</span>
                   </div>
                   <input
                     type="range" min={50} max={500} step={10} value={volRatio}
@@ -825,18 +828,13 @@ export function RSIMomentumPage() {
                   />
                   <div className="flex justify-between mt-1">
                     {[50,100,200,350,500].map(n => (
-                      <span key={n} className="text-[9px] tabular-nums" style={{ color: "#2D3748" }}>{n}</span>
+                      <span key={n} className="text-[9px] tabular-nums" style={{ color: "var(--t-2d3748)" }}>{n}</span>
                     ))}
                   </div>
                 </div>
               </ExtraFilterBlock>
             </div>
 
-            {hasExtras && (
-              <p className="text-[10px] mt-2" style={{ color: "#374151" }}>
-                Extra filters use screen endpoint · RSI lookback/threshold use defaults (50d, 60)
-              </p>
-            )}
           </div>
 
           <div className="border-t border-gray-800" />
@@ -849,7 +847,7 @@ export function RSIMomentumPage() {
               checked={requireRsiRising}
               onChange={setRequireRsiRising}
             />
-            <p className="text-[10px] mt-1" style={{ color: "#4B5680" }}>
+            <p className="text-[10px] mt-1" style={{ color: "var(--t-4b5680)" }}>
               Only show stocks where RSI {">"} yesterday
             </p>
           </div>
@@ -926,7 +924,7 @@ export function RSIMomentumPage() {
               })}
               {freshnessFilter !== "any" && (
                 <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium bg-gray-800 text-blue-400 border border-blue-900">
-                  {freshnessFilter === "fresh" ? `Fresh only (not above ${rsiHigh} in ${lookback}d)` : `Was above ${rsiHigh} in ${lookback}d`}
+                  {freshnessFilter === "fresh" ? `Fresh only (not above ${threshold} in ${lookback}d)` : `Was above ${threshold} in ${lookback}d`}
                 </span>
               )}
               {bbOn   && <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium bg-yellow-900/30 text-yellow-400 border border-yellow-800/40">BB: {BB_MODES[bbMode].label} [{bbTf}]</span>}
@@ -982,7 +980,7 @@ export function RSIMomentumPage() {
             </div>
             <RSIMomentumTable
               stocks={displayedStocks}
-              threshold={rsiHigh}
+              threshold={threshold}
               lookback={lookback}
               extras={extraIndicators}
               showBB={extraIndicators !== null}

@@ -1,8 +1,9 @@
 """Portfolio (framework sections 12-14): importers, comparison rule, analysis."""
 import pytest
 
-from app.portfolio import analysis, importers
-from app.portfolio.kite_link import KiteLink
+from app.auth import core
+from app.infrastructure.database.models import AuthUser
+from app.portfolio import analysis, importers, kite_connect
 
 ZERODHA_CSV = """Holdings statement as on 2026-10-05
 Instrument,Qty.,Avg. cost,LTP,Cur. val,P&L,Net chg.,Day chg.
@@ -23,19 +24,20 @@ def test_fund_names_decide_the_asset_class():
 
 
 def test_zerodha_console_csv_is_read_and_matched_to_stocks(db):
-    out = importers.from_csv(db, ZERODHA_CSV, source="CSV_TEST")
+    me = person(db)
+    out = importers.from_csv(db, me, ZERODHA_CSV, source="CSV_TEST")
     assert out["rows"] == 6 and out["matched_stocks"] == 4
     from app.infrastructure.database.models import PortfolioHolding
     gold = db.query(PortfolioHolding).filter_by(source="CSV_TEST", symbol="GOLDBEES").one()
     assert gold.asset_class == "GOLD" and float(gold.value) == 47500.0
     # a second upload from the same source replaces, never duplicates
-    assert importers.from_csv(db, ZERODHA_CSV, source="CSV_TEST")["rows"] == 6
+    assert importers.from_csv(db, me, ZERODHA_CSV, source="CSV_TEST")["rows"] == 6
     assert db.query(PortfolioHolding).filter_by(source="CSV_TEST").count() == 6
 
 
 def test_csv_without_a_symbol_or_isin_column_is_refused(db):
     with pytest.raises(ValueError):
-        importers.from_csv(db, "a,b\n1,2\n")
+        importers.from_csv(db, person(db), "a,b\n1,2\n")
 
 
 def test_candidate_must_be_clearly_better():
@@ -51,22 +53,31 @@ def test_candidate_must_be_clearly_better():
     assert analysis.clearly_better({**held, "quality": 35}, "Replacement Candidate", {**slightly_better, "quality": 60})[0]
 
 
-def test_kite_link_refuses_order_tools():
-    with pytest.raises(PermissionError):
-        KiteLink().call("place_order", {"tradingsymbol": "ITC"})
-    with pytest.raises(PermissionError):
-        KiteLink().call("modify_gtt_order", {})
+def person(db, email="portfolio-test@example.com") -> int:
+    """A throwaway account inside the test's rolled-back transaction."""
+    u = AuthUser(email=email, name="Test", role="member", status="active", can_use_ai=True, signup_method="admin", created_at=core.now())
+    db.add(u)
+    db.flush()
+    return u.id
+
+
+def test_kite_connect_reads_only():
+    k = kite_connect.Kite("key", "token")
+    for path in ("/orders/regular", "/gtt/triggers", "/portfolio/holdings/authorise"):
+        with pytest.raises(kite_connect.KiteError, match="not a read"):
+            k.get(path)
+    assert not any(hasattr(kite_connect.Kite, n) for n in ("place_order", "modify_order", "cancel_order", "orders"))
 
 
 def test_analysis_of_a_sample_portfolio(db):
-    from app.infrastructure.database.models import PortfolioHolding
-
-    db.query(PortfolioHolding).delete()
-    importers.from_csv(db, ZERODHA_CSV, source="CSV_TEST")
-    importers.add_manual(db, "Sovereign gold bonds", "GOLD", 50000)
-    importers.add_manual(db, "PPF", "DEBT", 150000)
-    analysis.save_settings(db, {"targets": {"EQUITY": 60, "DEBT": 25, "GOLD": 10}})
-    out = analysis.analyse(db)
+    me, other = person(db), person(db, "portfolio-test-2@example.com")
+    importers.from_csv(db, me, ZERODHA_CSV, source="CSV_TEST")
+    importers.add_manual(db, me, "Sovereign gold bonds", "GOLD", 50000)
+    importers.add_manual(db, me, "PPF", "DEBT", 150000)
+    importers.add_manual(db, other, "Someone else's gold", "GOLD", 999999)
+    analysis.save_settings(db, me, {"targets": {"EQUITY": 60, "DEBT": 25, "GOLD": 10}})
+    out = analysis.analyse(db, me)
+    assert analysis.analyse(db, other)["total"] == 999999 and analysis.settings(db, other)["targets"] == {}  # nobody sees another's book
     assert out["total"] == pytest.approx(691098.0)
     classes = {a["asset_class"]: a for a in out["allocation"]}
     assert classes["EQUITY"]["target_pct"] == 60 and classes["EQUITY"]["status"] in ("over", "under", "on target")

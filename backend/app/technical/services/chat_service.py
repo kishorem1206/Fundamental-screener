@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import select, desc
+from sqlalchemy import or_, select, desc
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import ChatSession, ChatMessage
 from app.logger import logger
@@ -10,9 +10,14 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _visible(row: ChatSession | None, user) -> bool:
+    """A conversation is its owner's; chats from before accounts are shown to admins."""
+    return row is not None and (row.user_id == user.id or (row.user_id is None and user.is_admin))
+
+
 class ChatService:
 
-    def create_session(self, title: str | None = None) -> dict:
+    def create_session(self, user, title: str | None = None) -> dict:
         session_id = str(uuid.uuid4())
         now = _now()
         db = get_db()
@@ -24,6 +29,7 @@ class ChatService:
                 message_count=0,
                 last_active_at=now,
                 created_at=now,
+                user_id=user.id or None,
             )
             db.add(session)
             db.commit()
@@ -32,19 +38,21 @@ class ChatService:
         finally:
             db.close()
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str, user) -> dict | None:
         db = get_db()
         try:
             row = db.get(ChatSession, session_id)
-            return self._session_dict(row) if row else None
+            return self._session_dict(row) if _visible(row, user) else None
         finally:
             db.close()
 
-    def list_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sessions(self, user, limit: int = 20) -> list[dict]:
         db = get_db()
         try:
+            mine = ChatSession.user_id == user.id
             rows = db.execute(
                 select(ChatSession)
+                .where(or_(mine, ChatSession.user_id.is_(None)) if user.is_admin else mine)
                 .order_by(desc(ChatSession.last_active_at))
                 .limit(limit)
             ).scalars().all()
@@ -97,11 +105,11 @@ class ChatService:
         finally:
             db.close()
 
-    def delete_session(self, session_id: str) -> bool:
+    def delete_session(self, session_id: str, user) -> bool:
         db = get_db()
         try:
             row = db.get(ChatSession, session_id)
-            if not row:
+            if not _visible(row, user):
                 return False
             db.delete(row)
             db.commit()

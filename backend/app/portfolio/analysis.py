@@ -39,17 +39,17 @@ _STEP_DOWN = {"High": "Medium", "Medium": "Small", "Small": "Small", "Tactical o
 _READY = {"Add gradually": 0, "Add on confirmation": 1, "Hold": 2, "Watch": 3, "Reduce": 4, "Replace": 5, "Avoid": 6}
 
 
-def settings(db: Session) -> dict:
-    row = db.get(PortfolioSettings, "default")
+def settings(db: Session, user_id: int) -> dict:
+    row = db.get(PortfolioSettings, user_id)
     return {**DEFAULTS, **(row.settings if row else {})}
 
 
-def save_settings(db: Session, new: dict) -> dict:
+def save_settings(db: Session, user_id: int, new: dict) -> dict:
     allowed = {k: v for k, v in new.items() if k in DEFAULTS}
-    row = db.get(PortfolioSettings, "default")
+    row = db.get(PortfolioSettings, user_id)
     merged = {**(row.settings if row else {}), **allowed}
     if row is None:
-        db.add(PortfolioSettings(id="default", settings=merged, updated_at=datetime.now(timezone.utc)))
+        db.add(PortfolioSettings(user_id=user_id, settings=merged, updated_at=datetime.now(timezone.utc)))
     else:
         row.settings, row.updated_at = merged, datetime.now(timezone.utc)
     db.commit()
@@ -130,9 +130,9 @@ def _turnover(db: Session, sid: str, end: date) -> float | None:
     return statistics.median(float(v) for v in rows) if len(rows) >= 10 else None
 
 
-def analyse(db: Session) -> dict:
-    cfg = settings(db)
-    holdings = db.query(PortfolioHolding).all()
+def analyse(db: Session, user_id: int) -> dict:
+    cfg = settings(db, user_id)
+    holdings = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id).all()
     total = sum(float(h.value) for h in holdings)
     if not holdings or total <= 0:
         return {"holdings": [], "total": 0, "settings": cfg, "empty": True}

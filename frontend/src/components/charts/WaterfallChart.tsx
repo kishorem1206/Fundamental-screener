@@ -13,9 +13,9 @@ interface Props {
   formatter?: (v: number) => string;
 }
 
-const TOTAL_COLOR = "#c9a227";
-const UP_COLOR = "#4fb3a0";
-const DOWN_COLOR = "#e0793c";
+const TOTAL_COLOR = "var(--accent-gold)";
+const UP_COLOR = "var(--accent-green)";
+const DOWN_COLOR = "var(--accent-yellow)";
 
 // Standard bridge-chart construction: each declared `step` is a running total
 // (e.g. Revenue, EBITDA, PAT); a connecting delta bar is synthesized between

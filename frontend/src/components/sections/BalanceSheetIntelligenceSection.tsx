@@ -21,10 +21,10 @@ function readable(s: string | null | undefined): string {
 
 function archetypeColor(classification: string): string {
   switch (classification) {
-    case "STRONG": return "#4fb3a0";
-    case "TRANSFORMING": return "#c9a227";
-    case "MIDDLE": return "#7fb8ff";
-    case "WEAK": return "#d9694f";
+    case "STRONG": return "var(--accent-green)";
+    case "TRANSFORMING": return "var(--accent-gold)";
+    case "MIDDLE": return "var(--accent-sky)";
+    case "WEAK": return "var(--accent-red)";
     default: return "var(--text-dim)";
   }
 }
@@ -48,7 +48,7 @@ function StatBlock({ label, value, sub }: { label: string; value: string; sub?: 
 // funding-vs-deployment story more legibly.
 function BalanceSheetHouse({ house }: { house: BalanceSheetIntelligence["house"] }) {
   const total = Math.max(house.sources_total, house.applications_total, 1);
-  const palette = ["#c9a227", "#e0793c", "#4fb3a0", "#7fb8ff", "#d9694f", "#a9b3c9"];
+  const palette = ["var(--accent-gold)", "var(--accent-yellow)", "var(--accent-green)", "var(--accent-sky)", "var(--accent-red)", "var(--text-secondary)"];
   return (
     <div className="grid grid-cols-2 gap-6">
       <div>
@@ -60,7 +60,7 @@ function BalanceSheetHouse({ house }: { house: BalanceSheetIntelligence["house"]
                 <span style={{ color: "var(--text-muted)" }}>{s.label}</span>
                 <span style={{ color: "var(--text-secondary)" }}>{fmtCr(s.value)}</span>
               </div>
-              <div className="h-2 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }}>
+              <div className="h-2 rounded-full" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
                 <div className="h-2 rounded-full" style={{ width: `${(s.value / total) * 100}%`, background: palette[i % palette.length] }} />
               </div>
             </div>
@@ -76,7 +76,7 @@ function BalanceSheetHouse({ house }: { house: BalanceSheetIntelligence["house"]
                 <span style={{ color: "var(--text-muted)" }}>{a.label}{a.source === "YFINANCE" ? "*" : ""}</span>
                 <span style={{ color: "var(--text-secondary)" }}>{fmtCr(a.value)}</span>
               </div>
-              <div className="h-2 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }}>
+              <div className="h-2 rounded-full" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
                 <div className="h-2 rounded-full" style={{ width: `${(a.value / total) * 100}%`, background: palette[i % palette.length] }} />
               </div>
             </div>
@@ -96,8 +96,8 @@ function CoverageBar({ coverage }: { coverage: BalanceSheetIntelligence["coverag
         <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{fmt(coverage.coverage_pct, "%", 0)} of tracked metrics available</span>
         <span className="text-xs" style={{ color: "var(--text-dim)" }}>{coverage.total_metrics} metrics tracked</span>
       </div>
-      <div className="h-2 rounded-full mb-3" style={{ background: "rgba(255,255,255,0.06)" }}>
-        <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "#4fb3a0" }} />
+      <div className="h-2 rounded-full mb-3" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
+        <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "var(--accent-green)" }} />
       </div>
       <button className="text-xs underline" style={{ color: "var(--text-dim)" }} onClick={() => setExpanded((e) => !e)}>
         {expanded ? "Hide" : "Show"} {gaps.length} data gap(s)
@@ -118,7 +118,7 @@ function CoverageBar({ coverage }: { coverage: BalanceSheetIntelligence["coverag
 function RiskFlagRow({ flag }: { flag: BsRiskFlag }) {
   const isTriggered = flag.status === "TRIGGERED";
   const isSourceRequired = flag.status === "SOURCE_REQUIRED";
-  const color = isTriggered ? (flag.severity === "RED" ? "#d9694f" : "#e0793c") : "var(--text-dim)";
+  const color = isTriggered ? (flag.severity === "RED" ? "var(--accent-red)" : "var(--accent-yellow)") : "var(--text-dim)";
   return (
     <li className="flex items-start gap-2 text-sm" style={{ color, opacity: isSourceRequired ? 0.55 : 1 }}>
       <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "currentColor" }} />
@@ -194,7 +194,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
     return (
       <div className="space-y-4">
         <div className="flex justify-end">{toggle}</div>
-        <div className="card-rich p-6 text-sm" style={{ color: "#d9694f" }}>
+        <div className="card-rich p-6 text-sm" style={{ color: "var(--accent-red)" }}>
           This company's balance sheet failed the accounting-identity check for {bsi.period}
           (Total Assets {fmtCr(bsi.balance_sheet_integrity.total_assets)} vs. Total Liabilities + Equity{" "}
           {fmtCr(bsi.balance_sheet_integrity.total_liabilities_equity)}) — analysis is withheld for this period

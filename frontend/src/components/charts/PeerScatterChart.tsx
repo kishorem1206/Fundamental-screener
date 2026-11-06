@@ -207,9 +207,9 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
               onClick={() => setYKey(o.key)}
               className="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
               style={{
-                background: yKey === o.key ? "rgba(201,162,39,0.16)" : "transparent",
-                color: yKey === o.key ? "#e8c766" : "var(--text-dim)",
-                border: `1px solid ${yKey === o.key ? "rgba(201,162,39,0.35)" : "var(--border-subtle)"}`,
+                background: yKey === o.key ? "rgba(var(--accent-gold-rgb),0.16)" : "transparent",
+                color: yKey === o.key ? "var(--accent-gold-bright)" : "var(--text-dim)",
+                border: `1px solid ${yKey === o.key ? "rgba(var(--accent-gold-rgb),0.35)" : "var(--border-subtle)"}`,
               }}
             >
               {o.label}
@@ -256,12 +256,12 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
                 );
               }}
             />
-            <Scatter data={peerPoints} fill="#c9a227" fillOpacity={0.55} isAnimationActive={false}>
-              {peerPoints.map((_, i) => <Cell key={i} fill="#c9a227" fillOpacity={0.55} />)}
+            <Scatter data={peerPoints} fill="var(--accent-gold)" fillOpacity={0.55} isAnimationActive={false}>
+              {peerPoints.map((_, i) => <Cell key={i} fill="var(--accent-gold)" fillOpacity={0.55} />)}
             </Scatter>
             {hasSubject && (
-              <Scatter data={[subjectPoint]} fill="#e0793c" shape="star" isAnimationActive={false}>
-                <Cell fill="#e0793c" />
+              <Scatter data={[subjectPoint]} fill="var(--accent-yellow)" shape="star" isAnimationActive={false}>
+                <Cell fill="var(--accent-yellow)" />
               </Scatter>
             )}
             <Customized component={PeerLabelsOverlay} />
@@ -269,7 +269,7 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
         </ResponsiveContainer>
       )}
       <p className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>
-        Bubble size = market cap · <span style={{ color: "#e0793c" }}>★</span> = subject company
+        Bubble size = market cap · <span style={{ color: "var(--accent-yellow)" }}>★</span> = subject company
       </p>
     </div>
   );

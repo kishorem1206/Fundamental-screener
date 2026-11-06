@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Minus, Star, X } from "lucide-react";
 import { api } from "../api";
 import StageChart, { type StageWeek } from "./StageChart";
 import { StageChip, STAGE_COLOR, type StageRow } from "./StageScreener";
+import { useLiveTick } from "../useLive";
 
 interface Condition { key: string; label: string; met: boolean | null; weight: number; value: string }
 interface Spell { stage: number; start: string; end: string; weeks: number; first: number; last: number }
@@ -35,7 +36,8 @@ function Conditions({ title, rows, kind }: { title: string; rows: Condition[]; k
 export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: string; onBack: () => void; onAnalyse?: (stockId: string) => void }) {
   const [data, setData] = useState<StageStock | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { api.stageStock(stockId).then(setData).catch((e: Error) => setError(e.message)); }, [stockId]);
+  const prices = useLiveTick("prices");
+  useEffect(() => { api.stageStock(stockId).then(setData).catch((e: Error) => setError(e.message)); }, [stockId, prices]);
   const toggle = async () => {
     if (!data) return;
     const r = await api.stageWatch(stockId, !data.watched);
@@ -67,7 +69,7 @@ export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: s
           </div>
         </div>
         <div className="flex gap-2">
-          <button className="stage-pill flex items-center gap-1.5" onClick={toggle}><Star size={13} fill={data.watched ? "#e0a92a" : "none"} color={data.watched ? "#e0a92a" : "currentColor"} /> {data.watched ? "On watchlist" : "Add to watchlist"}</button>
+          <button className="stage-pill flex items-center gap-1.5" onClick={toggle}><Star size={13} fill={data.watched ? "var(--stage-3)" : "none"} color={data.watched ? "var(--stage-3)" : "currentColor"} /> {data.watched ? "On watchlist" : "Add to watchlist"}</button>
           {onAnalyse && <button className="stage-pill" onClick={() => onAnalyse(data.stock_id)}>Run full analysis</button>}
         </div>
       </div>

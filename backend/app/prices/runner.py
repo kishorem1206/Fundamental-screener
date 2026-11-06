@@ -17,6 +17,9 @@ from app.infrastructure.database.models import Stock
 from app.prices import nse_bhavcopy, nse_indices, store, yahoo
 
 
+_WHOLE_DAY = 0.9        # a day with fewer stocks than this share of the day before was not read in full
+
+
 def run(years: int | None = None, symbols: list[str] | None = None, indices: bool = True, stocks: bool = True) -> dict:
     db = get_db()
     try:
@@ -33,6 +36,9 @@ def run(years: int | None = None, symbols: list[str] | None = None, indices: boo
             progress = lambda done, empty: print(f"  stocks stored {done}, no data {empty}", flush=True)
             out["stocks"] = yahoo.backfill(db, universe, years=years, on_batch=progress) if years else yahoo.update(db, universe)
         out["coverage"] = store.coverage(db)
+        days = out["coverage"]["stocks"]["on_latest_days"]
+        if len(days) == 2 and days[0]["stocks"] < _WHOLE_DAY * days[1]["stocks"]:
+            out["warning"] = f"Only {days[0]['stocks']} stocks have {days[0]['day']}, against {days[1]['stocks']} the day before"
         return out
     finally:
         db.close()

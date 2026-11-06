@@ -105,6 +105,39 @@ def test_base_breakout_goes_1_to_2_and_is_early():
     assert any(r.event == "breakout_volume" for r in readings[85:])
 
 
+def _base():
+    down = [400 * 0.985 ** i for i in range(45)]
+    return down + [down[-1] * (1 + 0.03 * np.sin(i / 1.5)) for i in range(40)]
+
+
+def test_a_clear_base_breakdown_is_stage_4_at_once_with_a_flat_average():
+    closes = _base()
+    level = min(closes[-20:]) * 0.97 * 0.8
+    series, readings = _read(closes + [level])
+    last = readings[-1]
+    assert readings[-2].stage == 1 and last.stage == 4 and last.came_from == 1 and last.pending is None
+    assert abs(series.slope[-1]) <= CFG["flat_slope_pct"]
+
+
+def test_a_small_dip_under_support_leaves_the_base_alone():
+    closes = _base()
+    series, _ = _read(closes)
+    level = float(series.low[-20:].min()) * 0.995
+    assert _read(closes + [level])[1][-1].stage == 1
+
+
+def test_a_breakdown_only_counts_from_a_base():
+    up = [100 * 1.02 ** i for i in range(45)]
+    top = [up[-1] * (1 + 0.03 * np.sin(i / 1.5)) for i in range(40)]
+    assert _read(up + top + [top[-1] * 0.7])[1][-1].stage == 3
+
+
+def test_a_breakdown_threshold_can_be_tightened():
+    closes = _base() + [min(_base()[-20:]) * 0.90]
+    assert _read(closes)[1][-1].stage == 4
+    assert _read(closes, cfg={**CFG, "breakdown_pct": 15.0})[1][-1].stage == 1
+
+
 def test_extended_advance_is_late_stage_2():
     _, readings = _read(_wave(60, 100, 0.005) + [100 * 1.3 * 1.05 ** i for i in range(16)], bench=_bench(76))
     assert readings[-1].stage == 2 and readings[-1].sub_stage == cl.LATE

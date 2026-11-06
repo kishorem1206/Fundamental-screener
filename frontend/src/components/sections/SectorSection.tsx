@@ -1,18 +1,18 @@
 import type { FullAnalysis } from "../../types";
 
 const STATUS_CFG: Record<string, { color: string; label: string; score: number }> = {
-  PASS: { color: "#4fb3a0", label: "Pass", score: 100 },
-  EXCELLENT: { color: "#4fb3a0", label: "Excellent", score: 100 },
-  GOOD: { color: "#4fb3a0", label: "Good", score: 80 },
-  ADEQUATE: { color: "#c9a227", label: "Adequate", score: 60 },
-  FAIR: { color: "#e0793c", label: "Fair", score: 40 },
-  WARN: { color: "#e0793c", label: "Warn", score: 40 },
-  POOR: { color: "#d9694f", label: "Poor", score: 20 },
-  FAIL: { color: "#d9694f", label: "Fail", score: 10 },
+  PASS: { color: "var(--accent-green)", label: "Pass", score: 100 },
+  EXCELLENT: { color: "var(--accent-green)", label: "Excellent", score: 100 },
+  GOOD: { color: "var(--accent-green)", label: "Good", score: 80 },
+  ADEQUATE: { color: "var(--accent-gold)", label: "Adequate", score: 60 },
+  FAIR: { color: "var(--accent-yellow)", label: "Fair", score: 40 },
+  WARN: { color: "var(--accent-yellow)", label: "Warn", score: 40 },
+  POOR: { color: "var(--accent-red)", label: "Poor", score: 20 },
+  FAIL: { color: "var(--accent-red)", label: "Fail", score: 10 },
 };
 
 function StatusDot({ status }: { status: "PASS" | "WARN" | "FAIL" | string }) {
-  const c = STATUS_CFG[status?.toUpperCase()] || { color: "#a9b3c9", label: status, score: 0 };
+  const c = STATUS_CFG[status?.toUpperCase()] || { color: "var(--text-secondary)", label: status, score: 0 };
   return (
     <span className="flex items-center gap-1.5 text-xs font-medium" style={{ color: c.color }}>
       <span className="w-2 h-2 rounded-full inline-block" style={{ background: c.color }} />
@@ -126,12 +126,12 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                 <div key={i} className="rounded-lg p-3"
                      style={{
                        background: rf.severity === "CRITICAL"
-                         ? "rgba(217,105,79,0.1)" : "rgba(224,121,60,0.08)",
+                         ? "rgba(var(--accent-red-rgb),0.1)" : "rgba(var(--accent-yellow-rgb),0.08)",
                        border: `1px solid ${rf.severity === "CRITICAL"
-                         ? "rgba(217,105,79,0.3)" : "rgba(224,121,60,0.25)"}`,
+                         ? "rgba(var(--accent-red-rgb),0.3)" : "rgba(var(--accent-yellow-rgb),0.25)"}`,
                      }}>
                   <div className="flex items-center gap-2 text-sm font-medium"
-                       style={{ color: rf.severity === "CRITICAL" ? "#d9694f" : "#e0793c" }}>
+                       style={{ color: rf.severity === "CRITICAL" ? "var(--accent-red)" : "var(--accent-yellow)" }}>
                     <span>{rf.severity === "CRITICAL" ? "▲" : "⚠"}</span>
                     {rf.name}
                     {rf.severity && (

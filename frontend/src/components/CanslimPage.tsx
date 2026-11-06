@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp } from "lucide-react";
 import { api } from "../api";
 import CanslimGuide from "./CanslimGuide";
+import { useLiveTick } from "../useLive";
 
 type Letter = "c" | "a" | "n" | "s" | "l" | "i" | "m";
 type SortKey = Letter | "canslim" | "peer_quality" | "combined";
@@ -23,7 +24,7 @@ const LETTERS: { key: Letter; name: string; rule: string }[] = [
   { key: "m", name: "Market", rule: "Nifty 50 against its 50- and 200-day averages. The same for every stock." },
 ];
 const PAGE = 100;
-const tone = (v: number | null) => (v === null ? "var(--text-dim)" : v >= 70 ? "#4fb3a0" : v >= 50 ? "#c9a227" : "#d9694f");
+const tone = (v: number | null) => (v === null ? "var(--text-dim)" : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)");
 const cell = (v: number | null) => (v === null ? "—" : v.toFixed(0));
 
 export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
@@ -41,6 +42,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
 
   useEffect(() => { api.getSectors().then((r) => setSectors(r.sectors)).catch(() => setSectors([])); }, []);
   useEffect(() => { setPage(0); }, [search, sector, strong, sortBy, order]);
+  const screens = useLiveTick("screens");
   useEffect(() => {
     const params: Record<string, string> = { sort_by: sortBy, order, limit: String(PAGE), offset: String(page * PAGE) };
     if (search.trim()) params.q = search.trim();
@@ -51,7 +53,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
         .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load"));
     }, 250);
     return () => clearTimeout(t);
-  }, [search, sector, strong, sortBy, order, page]);
+  }, [search, sector, strong, sortBy, order, page, screens]);
 
   const sort = (key: SortKey) => {
     if (sortBy === key) setOrder((o) => (o === "desc" ? "asc" : "desc"));
@@ -76,7 +78,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
             <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Growth leaders, on William O'Neil's seven letters</h1>
           </div>
           <button onClick={() => setGuide(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs flex-shrink-0"
-                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(201,162,39,0.45)" }}><CircleHelp size={14} /> Explain</button>
+                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.45)" }}><CircleHelp size={14} /> Explain</button>
         </div>
         <p className="text-sm max-w-3xl" style={{ color: "var(--text-secondary)" }}>
           Every stock scored on earnings growth, new highs, volume, relative strength, institutions and the market. Combined is 60% CANSLIM and 40% peer quality.
@@ -98,12 +100,12 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
             const on = strong.includes(key);
             return (
               <button key={key} title={name} onClick={() => setStrong(on ? strong.replace(key, "") : strong + key)} className="w-7 h-7 rounded-md text-xs font-semibold"
-                      style={{ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: on ? "rgba(201,162,39,0.14)" : "transparent",
-                               border: `1px solid ${on ? "rgba(201,162,39,0.45)" : "var(--border-subtle)"}` }}>{key.toUpperCase()}</button>
+                      style={{ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: on ? "rgba(var(--accent-gold-rgb),0.14)" : "transparent",
+                               border: `1px solid ${on ? "rgba(var(--accent-gold-rgb),0.45)" : "var(--border-subtle)"}` }}>{key.toUpperCase()}</button>
             );
           })}
         </div>
-        {error && <p className="text-sm mb-2" style={{ color: "#d9694f" }}>{error}</p>}
+        {error && <p className="text-sm mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
         {!data && !error && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>}
         {data && <>
           <p className="text-xs mb-2" style={{ color: "var(--text-dim)" }}>{data.total.toLocaleString("en-IN")} {data.total === 1 ? "company" : "companies"}</p>

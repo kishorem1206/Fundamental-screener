@@ -9,6 +9,7 @@ export default defineConfig({
       "/api": {
         target: "http://localhost:3002",
         changeOrigin: true,
+        xfwd: true,   // the backend's audit log records the visitor's address, not the proxy's
       },
     },
   },

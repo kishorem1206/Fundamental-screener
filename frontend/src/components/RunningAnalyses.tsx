@@ -56,7 +56,7 @@ export default function RunningAnalyses({ openId, onOpenRunning, onOpenFinished 
         </div>
       ))}
       {shownDone.map((f) => (
-        <div key={f.analysis_id} className="flex items-center gap-3 rounded-lg px-3 py-2" style={{ border: `1px solid ${f.ok ? "#4fb3a0" : "#d9694f"}`, background: "var(--glass)", color: "var(--text-secondary)" }}>
+        <div key={f.analysis_id} className="flex items-center gap-3 rounded-lg px-3 py-2" style={{ border: `1px solid ${f.ok ? "var(--accent-green)" : "var(--accent-red)"}`, background: "var(--glass)", color: "var(--text-secondary)" }}>
           <span><b style={{ color: "var(--text-primary)" }}>{f.company_name}</b>: {f.ok ? "full analysis finished." : `full analysis failed${f.error ? `: ${f.error}` : "."}`}</span>
           {f.ok && <button onClick={() => { dismiss(f.analysis_id); onOpenFinished(f.analysis_id); }} className="ml-auto underline" style={link}>Open</button>}
           <button onClick={() => dismiss(f.analysis_id)} className={f.ok ? "underline" : "ml-auto underline"} style={{ color: "var(--text-dim)" }}>Dismiss</button>

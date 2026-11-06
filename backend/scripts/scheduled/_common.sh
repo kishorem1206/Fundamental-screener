@@ -1,5 +1,6 @@
 # Shared by the launchd jobs: move to the backend and make sure the database is up.
 export PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ulimit -n 8192   # launchd starts jobs at 256 open files, far too few for Yahoo's threaded downloads
 cd "$(dirname "$0")/../.." || exit 1
 PY=.venv/bin/python
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB start"

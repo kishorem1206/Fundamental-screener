@@ -15,9 +15,9 @@ export interface Convergence { combined: number | null; classification: string; 
   windows: Record<string, number | null>; as_of: string; method_version: string; history: HistoryRow[]; moves: { on: string; from: string; to: string; direction: string }[]; canslim: number | null }
 interface Setting { key: string; value: number; default: number; min: number; max: number; group: string; label: string }
 
-export const RESEARCH_COLOR: Record<string, string> = { "High Priority": "#4fb3a0", "Strong Candidate": "#7fb8ff", "Early Opportunity": "#e8c766", "Watchlist": "#a9b3c9", "Caution": "#e0793c", "Low Priority": "#d9694f", "Not Rated": "#6f7c96" };
-export const STAGE_DOT: Record<number, string> = { 1: "#7fb8ff", 2: "#4fb3a0", 3: "#e8c766", 4: "#d9694f" };
-const tone = (v: number | null | undefined) => (v === null || v === undefined ? "var(--text-dim)" : v >= 65 ? "#4fb3a0" : v >= 50 ? "#c9a227" : v >= 40 ? "#e0793c" : "#d9694f");
+export const RESEARCH_COLOR: Record<string, string> = { "High Priority": "var(--accent-green)", "Strong Candidate": "var(--accent-sky)", "Early Opportunity": "var(--accent-gold-bright)", "Watchlist": "var(--text-secondary)", "Caution": "var(--accent-yellow)", "Low Priority": "var(--accent-red)", "Not Rated": "var(--text-dim)" };
+export const STAGE_DOT: Record<number, string> = { 1: "var(--accent-sky)", 2: "var(--accent-green)", 3: "var(--accent-gold-bright)", 4: "var(--accent-red)" };
+const tone = (v: number | null | undefined) => (v === null || v === undefined ? "var(--text-dim)" : v >= 65 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : v >= 40 ? "var(--accent-yellow)" : "var(--accent-red)");
 const num = (v: number | null | undefined, digits = 0) => (v === null || v === undefined ? "—" : v.toFixed(digits));
 const rupee = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`);
 export const stageName = (stage: number | null | undefined, sub?: string | null) => sub ?? (stage ? `Stage ${stage}` : "Unclassified");
@@ -48,7 +48,7 @@ export default function ConvergencePanel({ c, row }: { c: Convergence; row: { fu
           <Stat label="Reward/risk" value={rr.ratio === null ? "—" : `${rr.ratio.toFixed(1)} to 1`} />
           <Stat label="CANSLIM (not scored)" value={num(c.canslim)} />
         </div>
-        {c.warnings.length > 0 && <div className="text-xs mt-2" style={{ color: "#e0793c" }}>Warning: {c.warnings.join("; ")}.</div>}
+        {c.warnings.length > 0 && <div className="text-xs mt-2" style={{ color: "var(--accent-yellow)" }}>Warning: {c.warnings.join("; ")}.</div>}
       </div>
 
       <div className="grid gap-2 md:grid-cols-5">
@@ -56,7 +56,7 @@ export default function ConvergencePanel({ c, row }: { c: Convergence; row: { fu
           <div key={d.key} className="rounded-lg p-3" style={{ background: "var(--glass-hi)" }}>
             <div className="flex items-center justify-between gap-1 mb-1">
               <span className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>{d.name}</span>
-              <span className="text-[10px] flex-shrink-0" style={{ color: d.status === "New" ? "#e8c766" : "var(--text-dim)" }}>{d.status.split(",")[0]}</span>
+              <span className="text-[10px] flex-shrink-0" style={{ color: d.status === "New" ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{d.status.split(",")[0]}</span>
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-bold tabular-nums" style={{ color: tone(d.score) }}>{num(d.score)}</span>
@@ -69,7 +69,7 @@ export default function ConvergencePanel({ c, row }: { c: Convergence; row: { fu
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        {([["Why this stock qualifies", c.qualifies, "#4fb3a0", "Nothing stands out in its favour."], ["What could invalidate the thesis", c.invalidates, "#e0793c", "No specific risk read."]] as const).map(([title, items, mark, none]) => (
+        {([["Why this stock qualifies", c.qualifies, "var(--accent-green)", "Nothing stands out in its favour."], ["What could invalidate the thesis", c.invalidates, "var(--accent-yellow)", "No specific risk read."]] as const).map(([title, items, mark, none]) => (
           <div key={title} className="rounded-lg p-3" style={{ border: "1px solid var(--border-subtle)" }}>
             <div className="text-xs font-semibold mb-1.5" style={{ color: "var(--text-primary)" }}>{title}</div>
             {items.length === 0 && <div className="text-xs" style={{ color: "var(--text-dim)" }}>{none}</div>}
@@ -97,7 +97,7 @@ export default function ConvergencePanel({ c, row }: { c: Convergence; row: { fu
           <div className="grid grid-cols-2 gap-x-3">
             {c.high_gates.map((g) => (
               <div key={g.gate} className="flex items-center gap-1.5 py-0.5" style={{ color: g.passed ? "var(--text-primary)" : "var(--text-dim)" }}>
-                {g.passed ? <Check size={12} color="#4fb3a0" /> : <X size={12} color="#d9694f" />}{g.gate}
+                {g.passed ? <Check size={12} color="var(--accent-green)" /> : <X size={12} color="var(--accent-red)" />}{g.gate}
               </div>
             ))}
           </div>
@@ -168,7 +168,7 @@ export function Methodology({ onClose, onSaved }: { onClose: () => void; onSaved
         ))}
       </div>
       <button onClick={save} disabled={!Object.keys(edits).length} className="mt-3 px-3 py-1.5 rounded-lg text-xs"
-              style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(201,162,39,0.45)", opacity: Object.keys(edits).length ? 1 : 0.45 }}>Save and recalculate</button>
+              style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.45)", opacity: Object.keys(edits).length ? 1 : 0.45 }}>Save and recalculate</button>
     </div>
   );
 }

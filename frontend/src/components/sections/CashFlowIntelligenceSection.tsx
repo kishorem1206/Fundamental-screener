@@ -22,12 +22,12 @@ function readable(s: string | null | undefined): string {
 
 function archetypeColor(classification: string): string {
   switch (classification) {
-    case "CASH_COMPOUNDER": return "#4fb3a0";
-    case "CASH_HARVEST": return "#4fb3a0";
-    case "GROWTH_REINVESTMENT": return "#7fb8ff";
-    case "ASSET_LIQUIDATION_SUPPORTED": return "#c9a227";
-    case "WORKING_CAPITAL_TRAP": return "#e0793c";
-    case "DEBT_FUNDED_BUSINESS": return "#d9694f";
+    case "CASH_COMPOUNDER": return "var(--accent-green)";
+    case "CASH_HARVEST": return "var(--accent-green)";
+    case "GROWTH_REINVESTMENT": return "var(--accent-sky)";
+    case "ASSET_LIQUIDATION_SUPPORTED": return "var(--accent-gold)";
+    case "WORKING_CAPITAL_TRAP": return "var(--accent-yellow)";
+    case "DEBT_FUNDED_BUSINESS": return "var(--accent-red)";
     default: return "var(--text-dim)";
   }
 }
@@ -66,20 +66,20 @@ function CfoBridge({ bridge }: { bridge: CashFlowIntelligence["reconciliation"][
         <div key={s.label}>
           <div className="flex justify-between text-xs mb-0.5">
             <span style={{ color: "var(--text-muted)" }}>{s.label}</span>
-            <span style={{ color: (s.value ?? 0) < 0 ? "#d9694f" : "var(--text-secondary)" }}>{fmtCr(s.value)}</span>
+            <span style={{ color: (s.value ?? 0) < 0 ? "var(--accent-red)" : "var(--text-secondary)" }}>{fmtCr(s.value)}</span>
           </div>
-          <div className="h-2 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }}>
+          <div className="h-2 rounded-full" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
             <div
               className="h-2 rounded-full"
               style={{
                 width: `${(Math.abs(s.value ?? 0) / maxAbs) * 100}%`,
-                background: (s.value ?? 0) < 0 ? "#d9694f" : "#4fb3a0",
+                background: (s.value ?? 0) < 0 ? "var(--accent-red)" : "var(--accent-green)",
               }}
             />
           </div>
         </div>
       ))}
-      <div className="pt-2 mt-1 flex justify-between text-sm" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+      <div className="pt-2 mt-1 flex justify-between text-sm" style={{ borderTop: "1px solid rgba(var(--overlay-rgb),0.08)" }}>
         <span style={{ color: "var(--text-secondary)" }}>Computed CFO</span>
         <span className="font-semibold" style={{ color: "var(--text-primary)" }}>{fmtCr(bridge.computed_cfo)}</span>
       </div>
@@ -96,8 +96,8 @@ function CoverageBar({ coverage }: { coverage: CashFlowIntelligence["coverage"] 
         <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{fmt(coverage.coverage_pct, "%", 0)} of tracked metrics available</span>
         <span className="text-xs" style={{ color: "var(--text-dim)" }}>{coverage.total_metrics} metrics tracked</span>
       </div>
-      <div className="h-2 rounded-full mb-3" style={{ background: "rgba(255,255,255,0.06)" }}>
-        <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "#4fb3a0" }} />
+      <div className="h-2 rounded-full mb-3" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
+        <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "var(--accent-green)" }} />
       </div>
       <button className="text-xs underline" style={{ color: "var(--text-dim)" }} onClick={() => setExpanded((e) => !e)}>
         {expanded ? "Hide" : "Show"} {gaps.length} data gap(s)
@@ -117,7 +117,7 @@ function CoverageBar({ coverage }: { coverage: CashFlowIntelligence["coverage"] 
 
 function RiskFlagRow({ flag }: { flag: CfRiskFlag }) {
   const isTriggered = flag.status === "TRIGGERED";
-  const color = isTriggered ? (flag.severity === "RED" ? "#d9694f" : flag.severity === "AMBER" ? "#e0793c" : "#c9a227") : "var(--text-dim)";
+  const color = isTriggered ? (flag.severity === "RED" ? "var(--accent-red)" : flag.severity === "AMBER" ? "var(--accent-yellow)" : "var(--accent-gold)") : "var(--text-dim)";
   return (
     <li className="flex items-start gap-2 text-sm" style={{ color }}>
       <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "currentColor" }} />
@@ -134,7 +134,7 @@ function RiskFlagRow({ flag }: { flag: CfRiskFlag }) {
 function ForensicPatternRow({ pattern }: { pattern: CfForensicPattern }) {
   const isActive = pattern.status === "TRIGGERED" || pattern.status === "OBSERVED";
   return (
-    <li className="flex items-start gap-2 text-sm" style={{ color: isActive ? "#c9a227" : "var(--text-dim)" }}>
+    <li className="flex items-start gap-2 text-sm" style={{ color: isActive ? "var(--accent-gold)" : "var(--text-dim)" }}>
       <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: "currentColor" }} />
       <div>
         <span>{readable(pattern.pattern_id)}</span>
@@ -251,7 +251,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
         <ChartCard eyebrow="CFO Reconciliation" title="Operating Profit → Cash from Operations">
           <CfoBridge bridge={cfi.reconciliation.cfo_bridge} />
           {bridgeCheck.status === "DIVERGENT" && (
-            <p className="text-xs mt-3" style={{ color: "#e0793c" }}>
+            <p className="text-xs mt-3" style={{ color: "var(--accent-yellow)" }}>
               Bridge diverges from reported CFO by {fmt(bridgeCheck.difference_pct, "%")} — likely an exceptional/one-off item outside the standard schedule shape.
             </p>
           )}
@@ -278,7 +278,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
             <StatBlock label="Interest Received" value={fmtCr(cfi.investing.breakdown.interest_received)} />
           </div>
           {cfi.investing.asset_sale_dependency.triggered && (
-            <p className="text-xs mt-3" style={{ color: "#c9a227" }}>Investing cash flow relies materially on asset/investment sales this period.</p>
+            <p className="text-xs mt-3" style={{ color: "var(--accent-gold)" }}>Investing cash flow relies materially on asset/investment sales this period.</p>
           )}
         </ChartCard>
 
@@ -300,7 +300,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
             <StatBlock label="CFO − Capex" value={fmtCr(cfi.free_cash_flow.reconciliation.computed_fcf)} />
           </div>
           {cfi.free_cash_flow.reconciliation.divergent && (
-            <p className="text-xs mt-3" style={{ color: "#e0793c" }}>Reported and computed FCF diverge by {fmt(cfi.free_cash_flow.reconciliation.divergence_pct, "%")}.</p>
+            <p className="text-xs mt-3" style={{ color: "var(--accent-yellow)" }}>Reported and computed FCF diverge by {fmt(cfi.free_cash_flow.reconciliation.divergence_pct, "%")}.</p>
           )}
         </ChartCard>
 
@@ -316,7 +316,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
                 <StatBlock label="Other Adjustment" value={fmtCr(cb.other_adjustment)} />
               </div>
               {cb.status === "CASH_FLOW_RECONCILIATION_ERROR" && (
-                <p className="text-xs mt-3" style={{ color: "#d9694f" }}>Cash bridge residual is beyond rounding-noise tolerance — a line may be missing or misclassified.</p>
+                <p className="text-xs mt-3" style={{ color: "var(--accent-red)" }}>Cash bridge residual is beyond rounding-noise tolerance — a line may be missing or misclassified.</p>
               )}
             </>
           )}

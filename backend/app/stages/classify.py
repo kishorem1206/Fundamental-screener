@@ -8,9 +8,11 @@ that could be read. Missing data drops a condition; it never counts as failed.
 A stock with no possible stage, or none reaching `min_confidence`, stays Unclassified.
 
 A stage is slow by nature, so a running stage is held unless a rival beats it by
-`switch_margin`, and a change must hold `confirm_weeks` in a row. Only a breakout
-on volume into Stage 2 counts at once. Until then the stock keeps its stage and
-`pending` names the change that is waiting.
+`switch_margin`, and a change must hold `confirm_weeks` in a row. Two moves count
+at once: a breakout on volume from a base into Stage 2, and a clear breakdown from
+a base into Stage 4, a close under the 30-week average and `breakdown_pct` under
+support. The 30-week average turns late, so neither waits for it. Otherwise the
+stock keeps its stage and `pending` names the change that is waiting.
 """
 from __future__ import annotations
 
@@ -119,7 +121,7 @@ def _score(conds: list[dict]) -> float | None:
     return round(sum(c["weight"] for c in read if c["met"]) / weight * 100, 1) if weight >= 60 else None
 
 
-def _possible(f: dict, prev: int | None, up_context: bool, down_context: bool, breakout_on_volume: bool, cfg: dict) -> set[int]:
+def _possible(f: dict, prev: int | None, up_context: bool, down_context: bool, breakout_on_volume: bool, base_failed: bool, cfg: dict) -> set[int]:
     slope, tol = f["slope"], cfg["pullback_pct"] / 100
     out: set[int] = set()
     above, c, sma = f["above"], f["close"], f["sma"]
@@ -129,6 +131,8 @@ def _possible(f: dict, prev: int | None, up_context: bool, down_context: bool, b
     if prev == 1 and breakout_on_volume and above and slope >= -cfg["flat_slope_pct"]:
         out.add(2)
     if (f["falling"] and (not above or (prev == 4 and c <= sma * (1 + tol)))) or (prev == 4 and not above and slope < 0):
+        out.add(4)
+    if base_failed:
         out.add(4)
     if down_context and not (above and f["rising"]) and not (not above and f["falling"]):
         out.add(1)
@@ -202,11 +206,14 @@ def replay(s: Series, cfg: dict) -> list[Reading]:
         r.scores = {k: _score(v) for k, v in evidence.items()}
         ratio = f["volume_ratio"]
         breakout = f["resistance"] is not None and f["close"] > f["resistance"] and ratio is not None and ratio >= cfg["breakout_volume"]
-        possible = _possible(f, prev, bool(prior_up), bool(prior_down), breakout, cfg)
+        base_failed = prev == 1 and not f["above"] and f["support"] is not None and f["close"] < f["support"] * (1 - cfg["breakdown_pct"] / 100)
+        possible = _possible(f, prev, bool(prior_up), bool(prior_down), breakout, base_failed, cfg)
         ranked = sorted(((r.scores[k], k == prev, k) for k in possible if r.scores.get(k) is not None), reverse=True)
         best = ranked[0] if ranked else None
         held = r.scores.get(prev) if prev in possible else None
-        if best and held is not None and held >= cfg["min_confidence"] and best[0] < held + cfg["switch_margin"]:
+        if base_failed and r.scores.get(4) is not None:
+            best = (r.scores[4], False, 4)
+        elif best and held is not None and held >= cfg["min_confidence"] and best[0] < held + cfg["switch_margin"]:
             best = (held, True, prev)
         if not best:
             r.reason, pending, waited = "The moving average, price and prior trend do not fit any stage", None, 0
@@ -218,7 +225,7 @@ def replay(s: Series, cfg: dict) -> list[Reading]:
                 pending, waited = None, 0
             else:
                 pending, waited = stage, waited + 1 if stage == pending else 1
-                if waited < cfg["confirm_weeks"] and not (stage == 2 and breakout):
+                if waited < cfg["confirm_weeks"] and not (stage == 2 and breakout) and not (stage == 4 and base_failed):
                     stage = prev
                 else:
                     pending, waited = None, 0

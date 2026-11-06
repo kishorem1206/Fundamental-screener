@@ -242,7 +242,7 @@ def promote_recent_ipos(db: Session, since: date) -> dict:
     company (via `upsert_quick_score`), so a mid-run failure keeps whatever
     already succeeded."""
     from app.data.yfinance_client import fetch_financial_data
-    from app.infrastructure.database.models import Stock
+    from app.infrastructure.database.models import QuickScore as StoredScore, Stock
     from app.quick_analysis.scorer import quick_score as run_quick_score
     from app.quick_analysis.store import upsert_quick_score
 
@@ -291,7 +291,9 @@ def promote_recent_ipos(db: Session, since: date) -> dict:
             issue.stock_id = stock.id
             issue.updated_at = now
 
-            if data and not data.get("error"):
+            # Scored once, on arrival. After that its fundamentals update with
+            # its results, through the results calendar, like every other stock.
+            if data and not data.get("error") and db.query(StoredScore.id).filter(StoredScore.stock_id == stock.id).first() is None:
                 result = run_quick_score(stock.symbol, data, stock.sector, stock.industry, stock.basic_industry,
                                          db=db, company_id=stock.id)
                 if not result.error:

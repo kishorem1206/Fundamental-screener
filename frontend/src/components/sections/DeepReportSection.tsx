@@ -41,7 +41,7 @@ function measure(value: number, unit: string): string {
 }
 const COVERS: Record<string, string> = { level: "Level", quarter: "Quarter", year: "Full year", month: "Month", "half year": "Half year",
                                          "nine months": "Nine months", "year to date": "Year to date" };
-const SEVERITY: Record<string, string> = { HIGH: "#d9694f", MEDIUM: "#c9a227", LOW: "#4fb3a0" };
+const SEVERITY: Record<string, string> = { HIGH: "var(--accent-red)", MEDIUM: "var(--accent-gold)", LOW: "var(--accent-green)" };
 
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 10px", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase",
                                   color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)", fontWeight: 600 };
@@ -146,10 +146,10 @@ export default function DeepReportSection({ analysis }: { analysis: FullAnalysis
                     {(["Bear", "Base", "Bull"] as const).map((name) => {
                       const s = v.scenarios[name];
                       return (
-                        <tr key={name} style={name === "Base" ? { fontWeight: 600, background: "rgba(255,255,255,0.04)" } : undefined}>
+                        <tr key={name} style={name === "Base" ? { fontWeight: 600, background: "rgba(var(--overlay-rgb),0.04)" } : undefined}>
                           <td style={{ ...td, ...left }}>{name}</td><td style={td}>{num(s.dcf)}</td><td style={td}>{num(s.sotp)}</td>
                           <td style={td}>{num(s.relative)}</td><td style={td}>{num(s.average)}</td>
-                          <td style={{ ...td, color: (s.gap ?? 0) >= 0 ? "#4fb3a0" : "#d9694f" }}>{signed(s.gap)}</td>
+                          <td style={{ ...td, color: (s.gap ?? 0) >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>{signed(s.gap)}</td>
                         </tr>
                       );
                     })}

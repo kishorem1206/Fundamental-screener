@@ -12,8 +12,23 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.testclient import TestClient
 
+from app.config import config
 from app.infrastructure.database.client import get_engine
+
+# Every API test runs as the API-token admin, so the sign-in middleware stays on
+# in tests instead of being bypassed. tests/test_auth.py removes the header to test signing in.
+config.api_token = config.api_token or "test-api-token"
+_client_init = TestClient.__init__
+
+
+def _signed_in(self, *args, **kwargs):
+    _client_init(self, *args, **kwargs)
+    self.headers.setdefault("Authorization", f"Bearer {config.api_token}")
+
+
+TestClient.__init__ = _signed_in
 
 
 @pytest.fixture()

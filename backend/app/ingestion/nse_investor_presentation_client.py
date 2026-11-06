@@ -49,7 +49,7 @@ from app.logger import logger
 
 API_URL = "https://www.nseindia.com/api/corporate-announcements"
 _INVESTOR_PRESENTATION_DESC = "Investor Presentation"
-_MISFILED_DECK_TEXT_RE = re.compile(r"about (an? )?(investor|analyst)s?\s+(/\s*analyst\s+)?presentation\b", re.I)
+_MISFILED_DECK_TEXT_RE = re.compile(r"about presentation|about (an? )?(investor|analyst)s?\s+(/\s*analyst\s+)?presentation\b", re.I)
 
 # Below this, a PDF is almost certainly either a bare cover-letter (JSW
 # Steel's pattern) or a pure-graphic deck (UltraTech's pattern) rather than

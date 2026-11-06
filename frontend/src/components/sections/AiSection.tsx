@@ -1,17 +1,17 @@
 import type { FullAnalysis } from "../../types";
 
 const RATING_CFG: Record<string, { color: string; bg: string; label: string }> = {
-  STRONG: { color: "#4fb3a0", bg: "rgba(79,179,160,0.12)", label: "Strong Buy" },
-  GOOD:   { color: "#c9a227", bg: "rgba(201,162,39,0.12)", label: "Good" },
-  FAIR:   { color: "#e0793c", bg: "rgba(224,121,60,0.12)", label: "Fair / Hold" },
-  WEAK:   { color: "#d9694f", bg: "rgba(217,105,79,0.10)", label: "Weak" },
-  POOR:   { color: "#d9694f", bg: "rgba(217,105,79,0.10)", label: "Poor / Avoid" },
+  STRONG: { color: "var(--accent-green)", bg: "rgba(var(--accent-green-rgb),0.12)", label: "Strong Buy" },
+  GOOD:   { color: "var(--accent-gold)", bg: "rgba(var(--accent-gold-rgb),0.12)", label: "Good" },
+  FAIR:   { color: "var(--accent-yellow)", bg: "rgba(var(--accent-yellow-rgb),0.12)", label: "Fair / Hold" },
+  WEAK:   { color: "var(--accent-red)", bg: "rgba(var(--accent-red-rgb),0.10)", label: "Weak" },
+  POOR:   { color: "var(--accent-red)", bg: "rgba(var(--accent-red-rgb),0.10)", label: "Poor / Avoid" },
 };
 
 function Pill({ text, color }: { text: string; color: string }) {
   return (
     <span className="inline-block px-2.5 py-0.5 rounded text-xs font-medium"
-          style={{ background: `${color}18`, color, border: `1px solid ${color}30` }}>
+          style={{ background: `color-mix(in srgb, ${color} 9.4%, transparent)`, color, border: `1px solid color-mix(in srgb, ${color} 18.8%, transparent)` }}>
       {text}
     </span>
   );
@@ -51,7 +51,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
       {rc && (
         <div className="card p-5 flex items-center gap-5">
           <div className="rounded-2xl p-4 text-center flex-shrink-0"
-               style={{ background: rc.bg, border: `1px solid ${rc.color}30`, minWidth: 90 }}>
+               style={{ background: rc.bg, border: `1px solid color-mix(in srgb, ${rc.color} 18.8%, transparent)`, minWidth: 90 }}>
             <div className="text-xs uppercase tracking-widest mb-1" style={{ color: "var(--text-dim)" }}>
               AI Rating
             </div>
@@ -116,14 +116,14 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {ai.bull_case && (
             <div className="card p-4"
-                 style={{ border: "1px solid rgba(79,179,160,0.25)" }}>
+                 style={{ border: "1px solid rgba(var(--accent-green-rgb),0.25)" }}>
               <Section title="Bull Case">
                 {Array.isArray(ai.bull_case) ? (
                   <ul className="space-y-1">
                     {ai.bull_case.map((item: string, i: number) => (
                       <li key={i} className="flex gap-2 text-sm"
                           style={{ color: "var(--text-secondary)" }}>
-                        <span style={{ color: "#4fb3a0", flexShrink: 0 }}>↑</span>
+                        <span style={{ color: "var(--accent-green)", flexShrink: 0 }}>↑</span>
                         {item}
                       </li>
                     ))}
@@ -136,14 +136,14 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           )}
           {ai.bear_case && (
             <div className="card p-4"
-                 style={{ border: "1px solid rgba(217,105,79,0.2)" }}>
+                 style={{ border: "1px solid rgba(var(--accent-red-rgb),0.2)" }}>
               <Section title="Bear Case">
                 {Array.isArray(ai.bear_case) ? (
                   <ul className="space-y-1">
                     {ai.bear_case.map((item: string, i: number) => (
                       <li key={i} className="flex gap-2 text-sm"
                           style={{ color: "var(--text-secondary)" }}>
-                        <span style={{ color: "#d9694f", flexShrink: 0 }}>↓</span>
+                        <span style={{ color: "var(--accent-red)", flexShrink: 0 }}>↓</span>
                         {item}
                       </li>
                     ))}
@@ -165,7 +165,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
               {ai.investment_thesis.map((point: string, i: number) => (
                 <li key={i} className="flex gap-2 text-sm"
                     style={{ color: "var(--text-secondary)" }}>
-                  <span style={{ color: "#c9a227", flexShrink: 0, marginTop: 1 }}>•</span>
+                  <span style={{ color: "var(--accent-gold)", flexShrink: 0, marginTop: 1 }}>•</span>
                   {point}
                 </li>
               ))}
@@ -180,7 +180,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           <Section title="Key Risks (AI Assessment)">
             <div className="flex flex-wrap gap-2 mt-1">
               {ai.key_risks.map((risk: string, i: number) => (
-                <Pill key={i} text={risk} color="#d9694f" />
+                <Pill key={i} text={risk} color="var(--accent-red)" />
               ))}
             </div>
           </Section>
@@ -196,7 +196,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
             <Section title="Key Catalysts (AI Assessment)">
               <div className="flex flex-wrap gap-2 mt-1">
                 {cats.map((cat: string, i: number) => (
-                  <Pill key={i} text={cat} color="#4fb3a0" />
+                  <Pill key={i} text={cat} color="var(--accent-green)" />
                 ))}
               </div>
             </Section>
@@ -206,7 +206,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
 
       {/* Model disclaimer */}
       <div className="text-xs leading-relaxed p-4 rounded-xl"
-           style={{ background: "rgba(111,124,150,0.08)", color: "var(--text-dim)",
+           style={{ background: "rgba(var(--text-dim-rgb),0.08)", color: "var(--text-dim)",
                     border: "1px solid var(--border-subtle)" }}>
         AI analysis generated by {analysis.ai_analysis?.model || "GPT-OSS 20B via Groq"}.
         This is not financial advice. All calculations are deterministic; LLM provides qualitative interpretation only.

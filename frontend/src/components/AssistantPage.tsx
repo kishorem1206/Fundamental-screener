@@ -1,12 +1,18 @@
+// The assistant's own screen. It answers from the app's scores, runs scans and full analyses,
+// and opens pages, by typing or speaking. Conversations are saved on the backend.
 import { useState, useEffect, useRef, useCallback } from "react";
-import type { ChatSession, ChatMessage } from "../types";
+import { Loader2, Mic, Square } from "lucide-react";
+import type { AssistantAction, ChatSession, ChatMessage } from "../technical/types";
 import {
   createChatSession,
   listChatSessions,
   getChatMessages,
   sendChatMessage,
   deleteChatSession,
-} from "../api";
+} from "../technical/api";
+import { useVoiceInput } from "../useVoiceInput";
+import type { Section } from "./TopBar";
+import "../technical/technical.css";
 
 // ─── Cinematic mountain background ───────────────────────────────────────────
 
@@ -27,19 +33,19 @@ function MountainBackground() {
     >
       <defs>
         <radialGradient id="cg-sky" cx="50%" cy="22%" r="55%">
-          <stop offset="0%" stopColor="#4F7CFF" stopOpacity="0.09" />
-          <stop offset="50%" stopColor="#8B5CF6" stopOpacity="0.05" />
-          <stop offset="100%" stopColor="#030712" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--t-4f7cff)" stopOpacity="0.09" />
+          <stop offset="50%" stopColor="rgb(var(--tw-violet-500))" stopOpacity="0.05" />
+          <stop offset="100%" stopColor="rgb(var(--tw-gray-950))" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="cg-ridge" cx="50%" cy="68%" r="42%">
-          <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.22" />
-          <stop offset="55%" stopColor="#4F7CFF" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#030712" stopOpacity="0" />
+          <stop offset="0%" stopColor="rgb(var(--tw-violet-500))" stopOpacity="0.22" />
+          <stop offset="55%" stopColor="var(--t-4f7cff)" stopOpacity="0.07" />
+          <stop offset="100%" stopColor="rgb(var(--tw-gray-950))" stopOpacity="0" />
         </radialGradient>
       </defs>
 
       {/* Base */}
-      <rect width="1440" height="900" fill="#030712" />
+      <rect width="1440" height="900" fill="rgb(var(--tw-gray-950))" />
       {/* Sky glow */}
       <rect width="1440" height="900" fill="url(#cg-sky)" />
       {/* Ridge glow */}
@@ -60,22 +66,22 @@ function MountainBackground() {
       {/* Far mountains — blue-purple tint */}
       <path
         d="M0,635 L55,558 L120,592 L195,512 L280,555 L365,468 L445,515 L535,442 L615,488 L705,408 L788,455 L875,385 L958,430 L1045,365 L1135,412 L1222,375 L1308,408 L1440,382 L1440,900 L0,900Z"
-        fill="rgba(16,26,65,0.52)"
+        fill="rgba(var(--r-101a41),0.52)"
       />
       {/* Mid mountains — darker */}
       <path
         d="M0,682 L88,622 L175,655 L262,592 L352,632 L442,562 L532,600 L622,530 L712,572 L802,505 L892,548 L982,478 L1072,524 L1162,485 L1252,518 L1342,490 L1440,512 L1440,900 L0,900Z"
-        fill="rgba(6,10,26,0.82)"
+        fill="rgba(var(--r-060a1a),0.82)"
       />
       {/* Near mountains — nearly black */}
       <path
         d="M0,748 L105,695 L205,718 L308,672 L418,702 L512,655 L615,682 L722,635 L825,668 L925,622 L1025,655 L1132,615 L1235,648 L1332,622 L1440,640 L1440,900 L0,900Z"
-        fill="rgba(3,6,15,0.94)"
+        fill="rgba(var(--r-03060f),0.94)"
       />
       {/* Foreground ridge */}
       <path
         d="M0,808 L175,792 L355,800 L535,788 L715,796 L895,782 L1075,792 L1255,784 L1440,788 L1440,900 L0,900Z"
-        fill="#030712"
+        fill="rgb(var(--tw-gray-950))"
       />
     </svg>
   );
@@ -96,7 +102,7 @@ function renderContent(text: string) {
             <code
               key={k}
               className="px-1.5 py-0.5 rounded text-xs font-mono"
-              style={{ background: "rgba(79,124,255,0.15)", color: "#93BBFF" }}
+              style={{ background: "rgba(var(--r-4f7cff),0.15)", color: "var(--t-93bbff)" }}
             >
               {chunk.slice(1, -1)}
             </code>
@@ -107,26 +113,29 @@ function renderContent(text: string) {
     });
 
     if (line.startsWith("## "))
-      return <p key={i} className="font-semibold mt-3" style={{ color: "#CBD5E1" }}>{line.slice(3)}</p>;
+      return <p key={i} className="font-semibold mt-3" style={{ color: "rgb(var(--tw-slate-300))" }}>{line.slice(3)}</p>;
     if (line.startsWith("# "))
-      return <p key={i} className="font-bold mt-3 text-base" style={{ color: "#F1F5F9" }}>{line.slice(2)}</p>;
-    if (line.match(/^\d+\.\s/) || line.startsWith("- ") || line.startsWith("* "))
-      return <li key={i} className="ml-4 list-disc list-inside" style={{ color: "#CBD5E1" }}>{parts}</li>;
+      return <p key={i} className="font-bold mt-3 text-base" style={{ color: "rgb(var(--tw-slate-100))" }}>{line.slice(2)}</p>;
+    if (line.match(/^\d+\.\s/) || line.startsWith("- ") || line.startsWith("* ")) {
+      const bullet = !/^\d/.test(line);
+      if (bullet && Array.isArray(parts[0]) && typeof parts[0][0] === "string") parts[0][0] = parts[0][0].slice(2);
+      return <li key={i} className={`ml-4 list-inside ${bullet ? "list-disc" : "list-none"}`} style={{ color: "rgb(var(--tw-slate-300))" }}>{parts}</li>;
+    }
     if (line.trim() === "") return <br key={i} />;
-    return <p key={i} style={{ color: "#CBD5E1" }}>{parts}</p>;
+    return <p key={i} style={{ color: "rgb(var(--tw-slate-300))" }}>{parts}</p>;
   });
 }
 
 // ─── Message bubble ────────────────────────────────────────────────────────────
 
-function Bubble({ msg }: { msg: ChatMessage }) {
+function Bubble({ msg, onAction }: { msg: ChatMessage; onAction: (action: AssistantAction) => void }) {
   const isUser = msg.role === "user";
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-4`}>
       {!isUser && (
         <div
           className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mr-2.5 mt-0.5 text-xs"
-          style={{ background: "linear-gradient(135deg, #4F7CFF 0%, #8B5CF6 100%)" }}
+          style={{ background: "linear-gradient(135deg, var(--t-4f7cff) 0%, rgb(var(--tw-violet-500)) 100%)" }}
         >
           ✦
         </div>
@@ -135,19 +144,16 @@ function Bubble({ msg }: { msg: ChatMessage }) {
         className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser ? "bubble-user rounded-br-sm" : "bubble-ai rounded-bl-sm"
         }`}
-        style={isUser ? { color: "#FFFFFF" } : { color: "#CBD5E1" }}
+        style={isUser ? { color: "#FFFFFF" } : { color: "rgb(var(--tw-slate-300))" }}
       >
         {isUser ? (
           <span className="whitespace-pre-wrap">{msg.content}</span>
         ) : (
           <div className="space-y-0.5">{renderContent(msg.content)}</div>
         )}
-        {msg.llm_intent_type && msg.llm_intent_type !== "GENERAL" && (
-          <span className="mt-1.5 block text-[10px] font-mono tracking-wide"
-            style={{ color: "rgba(148,163,184,0.45)" }}>
-            intent: {msg.llm_intent_type}
-          </span>
-        )}
+        {msg.actions?.filter((a) => a.type !== "page" && !a.go).map((a) => (
+          <button key={a.label} onClick={() => onAction(a)} className="mt-2 block text-xs font-semibold underline" style={{ color: "var(--accent-gold-bright)" }}>{a.label}</button>
+        ))}
       </div>
     </div>
   );
@@ -166,17 +172,17 @@ function SessionItem({
       className={`group session-item flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer truncate ${active ? "active" : ""}`}
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">
-        <span className="text-xs shrink-0" style={{ color: active ? "#4F7CFF" : "rgba(148,163,184,0.4)" }}>◈</span>
-        <span className="truncate text-xs font-medium" style={{ color: active ? "#93BBFF" : "#94A3B8" }}>
+        <span className="text-xs shrink-0" style={{ color: active ? "var(--t-4f7cff)" : "rgba(var(--r-94a3b8),0.4)" }}>◈</span>
+        <span className="truncate text-xs font-medium" style={{ color: active ? "var(--t-93bbff)" : "rgb(var(--tw-slate-400))" }}>
           {session.title ?? "New chat"}
         </span>
       </div>
       <button
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
         className="ml-2 text-xs opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-        style={{ color: "#64748B" }}
-        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#F87171"; }}
-        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#64748B"; }}
+        style={{ color: "rgb(var(--tw-slate-500))" }}
+        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "rgb(var(--tw-red-400))"; }}
+        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "rgb(var(--tw-slate-500))"; }}
         title="Delete"
       >
         ×
@@ -192,7 +198,7 @@ function TypingIndicator() {
     <div className="flex justify-start mb-4">
       <div
         className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mr-2.5 text-xs"
-        style={{ background: "linear-gradient(135deg, #4F7CFF 0%, #8B5CF6 100%)" }}
+        style={{ background: "linear-gradient(135deg, var(--t-4f7cff) 0%, rgb(var(--tw-violet-500)) 100%)" }}
       >
         ✦
       </div>
@@ -201,7 +207,7 @@ function TypingIndicator() {
           <span
             key={i}
             className="typing-dot w-1.5 h-1.5 rounded-full"
-            style={{ background: "#4F7CFF", animationDelay: `${i * 0.2}s` }}
+            style={{ background: "var(--t-4f7cff)", animationDelay: `${i * 0.2}s` }}
           />
         ))}
       </div>
@@ -212,22 +218,22 @@ function TypingIndicator() {
 // ─── Welcome screen ────────────────────────────────────────────────────────────
 
 const EXAMPLE_PROMPTS = [
+  { icon: "🔬", text: "Try full analysis of HCL Tech" },
+  { icon: "🧭", text: "How does Petronet look?" },
+  { icon: "📈", text: "Show the top Pre-Breakout stocks" },
   { icon: "📉", text: "Show me oversold stocks in Nifty 50" },
-  { icon: "💹", text: "What's the current price of INFY?" },
-  { icon: "🏢", text: "Give me RELIANCE fundamentals" },
-  { icon: "📊", text: "Find large cap stocks near lower Bollinger Band" },
 ];
 
 function WelcomeScreen({ onPrompt }: { onPrompt: (text: string) => void }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center px-8 h-full"
+    <div className="flex flex-col items-center justify-center text-center px-8 h-full w-full"
       style={{ position: "relative", zIndex: 1 }}>
       {/* Icon */}
       <div
         className="icon-glow w-14 h-14 rounded-2xl flex items-center justify-center mb-6"
         style={{
-          background: "linear-gradient(135deg, rgba(79,124,255,0.18) 0%, rgba(139,92,246,0.15) 100%)",
-          border: "1px solid rgba(79,124,255,0.28)",
+          background: "linear-gradient(135deg, rgba(var(--r-4f7cff),0.18) 0%, rgba(var(--r-8b5cf6),0.15) 100%)",
+          border: "1px solid rgba(var(--r-4f7cff),0.28)",
           fontSize: "26px",
         }}
       >
@@ -238,18 +244,18 @@ function WelcomeScreen({ onPrompt }: { onPrompt: (text: string) => void }) {
       <h2
         className="text-2xl font-semibold mb-2 tracking-tight"
         style={{
-          background: "linear-gradient(135deg, #93BBFF 0%, #C4B5FD 100%)",
+          background: "linear-gradient(135deg, var(--t-93bbff) 0%, rgb(var(--tw-violet-300)) 100%)",
           WebkitBackgroundClip: "text",
           WebkitTextFillColor: "transparent",
           backgroundClip: "text",
         }}
       >
-        Ask me about Indian stocks
+        Tell me what to do
       </h2>
 
       {/* Subtitle */}
-      <p className="text-sm mb-8" style={{ color: "#3D4F72" }}>
-        Your AI assistant for NSE · BSE · technicals &amp; market intelligence
+      <p className="text-sm mb-8" style={{ color: "var(--t-3d4f72)" }}>
+        Run analyses, read scores, scan stocks and open pages. Type, or click the mic and speak.
       </p>
 
       {/* Prompt chips */}
@@ -261,7 +267,7 @@ function WelcomeScreen({ onPrompt }: { onPrompt: (text: string) => void }) {
             className="prompt-chip text-left rounded-xl px-4 py-3 flex items-center gap-3"
           >
             <span className="text-base shrink-0">{icon}</span>
-            <span className="text-xs leading-snug" style={{ color: "#94A3B8" }}>{text}</span>
+            <span className="text-xs leading-snug" style={{ color: "rgb(var(--tw-slate-400))" }}>{text}</span>
           </button>
         ))}
       </div>
@@ -269,9 +275,9 @@ function WelcomeScreen({ onPrompt }: { onPrompt: (text: string) => void }) {
   );
 }
 
-// ─── Main ChatPanel ────────────────────────────────────────────────────────────
+// ─── The page ────────────────────────────────────────────────────────────────
 
-export default function ChatPanel() {
+export default function AssistantPage({ onPage, onWatch, onView }: { onPage: (page: Section) => void; onWatch: (id: string) => void; onView: (id: string) => void }) {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -282,6 +288,12 @@ export default function ChatPanel() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const scrollBottom = () => bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+
+  const follow = (a: AssistantAction) => {
+    if (a.type === "page" && a.page) onPage(a.page);
+    else if (a.type === "watch" && a.analysis_id) onWatch(a.analysis_id);
+    else if (a.type === "view" && a.analysis_id) onView(a.analysis_id);
+  };
 
   useEffect(() => {
     listChatSessions().then(setSessions).catch(() => setSessions([]));
@@ -341,6 +353,7 @@ export default function ChatPanel() {
     try {
       const reply = await sendChatMessage(sessionId, text);
       setMessages((prev) => [...prev.filter((m) => m.id !== tempUser.id), tempUser, reply]);
+      reply.actions?.filter((a) => a.type === "page" || a.go).forEach(follow);
       setSessions((prev) =>
         prev.map((s) => (s.id === sessionId ? { ...s, message_count: s.message_count + 2 } : s)),
       );
@@ -353,6 +366,12 @@ export default function ChatPanel() {
     }
   };
 
+  // what was said sends itself, using this render's conversation rather than the one it began in
+  const sendLatest = useRef(handleSend);
+  sendLatest.current = handleSend;
+  const voice = useVoiceInput(useCallback((text: string) => void sendLatest.current(text), []));
+  const listening = voice.state === "listening", reading = voice.state === "working";
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   };
@@ -360,8 +379,7 @@ export default function ChatPanel() {
   const showWelcome = !activeId && messages.length === 0;
 
   return (
-    /* Outer wrapper: fills the parent (h-full set by App.tsx flex child) */
-    <div style={{ display: "flex", height: "100%", overflow: "hidden", background: "var(--bg-base)" }}>
+    <div className="technical-root" style={{ display: "flex", height: "calc(100vh - var(--header-h, 65px))", overflow: "hidden", background: "var(--bg-base)" }}>
 
       {/* ── Sidebar (never scrolls) ──────────────────────────────────────── */}
       <aside
@@ -401,7 +419,7 @@ export default function ChatPanel() {
         </div>
 
         <p className="text-[10px] px-1 pb-0.5 leading-relaxed" style={{ color: "var(--text-dim)" }}>
-          Powered by GPT-OSS via Ollama
+          Speech by Whisper, on Groq
         </p>
       </aside>
 
@@ -419,15 +437,15 @@ export default function ChatPanel() {
             </div>
           ) : (
             <div className="px-6 py-5 max-w-3xl mx-auto">
-              {messages.map((m) => <Bubble key={m.id} msg={m} />)}
+              {messages.map((m, i) => <Bubble key={m.id ?? i} msg={m} onAction={follow} />)}
               {sending && <TypingIndicator />}
               {error && (
                 <div
                   className="text-xs text-center py-2 px-4 rounded-lg mt-2"
                   style={{
-                    background: "rgba(248,113,113,0.08)",
-                    border: "1px solid rgba(248,113,113,0.2)",
-                    color: "#F87171",
+                    background: "rgba(var(--r-f87171),0.08)",
+                    border: "1px solid rgba(var(--r-f87171),0.2)",
+                    color: "rgb(var(--tw-red-400))",
                   }}
                 >
                   {error}
@@ -444,7 +462,7 @@ export default function ChatPanel() {
             flexShrink: 0,
             padding: "16px 20px",
             borderTop: "1px solid var(--border-subtle)",
-            background: "rgba(3,7,18,0.82)",
+            background: "rgba(var(--r-030712),0.82)",
             backdropFilter: "blur(14px)",
             position: "relative",
             zIndex: 2,
@@ -452,13 +470,20 @@ export default function ChatPanel() {
         >
           <div className="max-w-3xl mx-auto">
             <div className="input-glass rounded-2xl px-4 py-3 flex gap-3 items-end">
+              {voice.supported && (
+                <button type="button" onClick={voice.toggle} disabled={reading || sending} aria-label={listening ? "Stop listening" : "Speak"} title={listening ? "Stop listening" : "Speak"}
+                        className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center" style={{ color: listening ? "var(--accent-red)" : "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}>
+                  {listening ? <Square className="h-3.5 w-3.5 animate-pulse" fill="currentColor" /> : reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+                </button>
+              )}
               <textarea
                 ref={inputRef}
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about stocks… (Enter to send, Shift+Enter for newline)"
+                aria-label="Message"
+                placeholder={listening ? "Listening…" : reading ? "Reading what you said…" : "Ask, or tell me what to do… (Enter to send)"}
                 className="flex-1 resize-none bg-transparent text-sm outline-none max-h-32 overflow-y-auto"
                 style={{ color: "var(--text-primary)", caretColor: "var(--accent-blue)" }}
                 onInput={(e) => {
@@ -476,7 +501,7 @@ export default function ChatPanel() {
               </button>
             </div>
             <p className="text-[10px] text-center mt-2 tracking-wide" style={{ color: "var(--text-dim)" }}>
-              Read-only — no order execution
+              {voice.error || "It can run analyses and open pages. It cannot place orders."}
             </p>
           </div>
         </div>

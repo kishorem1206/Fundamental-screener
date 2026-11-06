@@ -8,6 +8,7 @@ const UNIVERSES = [
   { id: "NIFTY_50",           label: "Nifty 50",     count: 50 },
   { id: "NIFTY_500",          label: "Nifty 500",    count: 500 },
   { id: "NIFTY_TOTAL_MARKET", label: "Total Market", count: "750+" },
+  { id: "ALL_STOCKS",         label: "All Stocks",   count: "2,600+" },
 ];
 
 const SOURCES = ["Close", "Open", "High", "Low", "HL2", "HLC3", "OHLC4"] as const;
@@ -63,11 +64,11 @@ function macdStateBadge(s: string): string {
 
 // Histogram bar colors for SVG chart
 function histBarColor(state: string): string {
-  if (state === "STRONG_BULLISH") return "#26a69a";
-  if (state === "BULLISH_FADING") return "#80cbc4";
-  if (state === "STRONG_BEARISH") return "#ef5350";
-  if (state === "BEARISH_FADING") return "#ef9a9a";
-  return "#6b7280";
+  if (state === "STRONG_BULLISH") return "var(--t-26a69a)";
+  if (state === "BULLISH_FADING") return "var(--t-80cbc4)";
+  if (state === "STRONG_BEARISH") return "var(--t-ef5350)";
+  if (state === "BEARISH_FADING") return "var(--t-ef9a9a)";
+  return "rgb(var(--tw-gray-500))";
 }
 
 // ─── localStorage persistence ─────────────────────────────────────────────────
@@ -118,16 +119,16 @@ function saveSettings(s: MACDSettings) {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function CheckToggle({ label, checked, onChange, color = "#93BBFF" }: {
+function CheckToggle({ label, checked, onChange, color = "var(--t-93bbff)" }: {
   label: string; checked: boolean; onChange: (v: boolean) => void; color?: string;
 }) {
   return (
     <button onClick={() => onChange(!checked)} className="w-full flex items-center gap-2 text-xs text-left py-1">
       <span
         className="w-3.5 h-3.5 rounded border flex items-center justify-center text-[8px] shrink-0"
-        style={{ background: checked ? "rgba(59,130,246,0.25)" : "transparent", borderColor: checked ? "#3B82F6" : "#374151", color: "#93BBFF" }}
+        style={{ background: checked ? "rgba(var(--r-3b82f6),0.25)" : "transparent", borderColor: checked ? "rgb(var(--tw-blue-500))" : "rgb(var(--tw-gray-700))", color: "var(--t-93bbff)" }}
       >{checked ? "✓" : ""}</span>
-      <span style={{ color: checked ? color : "#6B7280" }} className="font-medium">{label}</span>
+      <span style={{ color: checked ? color : "rgb(var(--tw-gray-500))" }} className="font-medium">{label}</span>
     </button>
   );
 }
@@ -196,9 +197,9 @@ function MACDChart({ data }: { data: MACDChartData }) {
   const signalPts = bars.map((b, i) => `${toX(i)},${toY(b.signal)}`).join(" ");
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ background: "#0d1117", borderRadius: 6 }}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ background: "var(--t-0d1117)", borderRadius: 6 }}>
       {/* Zero line */}
-      <line x1={PAD.left} y1={zeroY} x2={W - PAD.right} y2={zeroY} stroke="#374151" strokeWidth={1} strokeDasharray="4 2" />
+      <line x1={PAD.left} y1={zeroY} x2={W - PAD.right} y2={zeroY} stroke="rgb(var(--tw-gray-700))" strokeWidth={1} strokeDasharray="4 2" />
 
       {/* Histogram bars */}
       {bars.map((b, i) => {
@@ -213,15 +214,15 @@ function MACDChart({ data }: { data: MACDChartData }) {
       })}
 
       {/* MACD line */}
-      <polyline points={macdPts} fill="none" stroke="#3B82F6" strokeWidth={1.5} />
+      <polyline points={macdPts} fill="none" stroke="rgb(var(--tw-blue-500))" strokeWidth={1.5} />
       {/* Signal line */}
-      <polyline points={signalPts} fill="none" stroke="#F97316" strokeWidth={1.5} />
+      <polyline points={signalPts} fill="none" stroke="rgb(var(--tw-orange-500))" strokeWidth={1.5} />
 
       {/* Legend */}
-      <rect x={PAD.left} y={PAD.top} width={8} height={8} fill="#3B82F6" />
-      <text x={PAD.left + 11} y={PAD.top + 7} fill="#93BBFF" fontSize={9}>MACD</text>
-      <rect x={PAD.left + 50} y={PAD.top} width={8} height={8} fill="#F97316" />
-      <text x={PAD.left + 61} y={PAD.top + 7} fill="#FDBA74" fontSize={9}>Signal</text>
+      <rect x={PAD.left} y={PAD.top} width={8} height={8} fill="rgb(var(--tw-blue-500))" />
+      <text x={PAD.left + 11} y={PAD.top + 7} fill="var(--t-93bbff)" fontSize={9}>MACD</text>
+      <rect x={PAD.left + 50} y={PAD.top} width={8} height={8} fill="rgb(var(--tw-orange-500))" />
+      <text x={PAD.left + 61} y={PAD.top + 7} fill="rgb(var(--tw-orange-300))" fontSize={9}>Signal</text>
     </svg>
   );
 }
@@ -285,7 +286,7 @@ function MACDTable({
   return (
     <div
       className="overflow-x-auto rounded-lg border border-gray-800 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-gray-900 [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-thumb]:rounded-full"
-      style={{ scrollbarWidth: "thin", scrollbarColor: "#374151 #111827" }}
+      style={{ scrollbarWidth: "thin", scrollbarColor: "rgb(var(--tw-gray-700)) rgb(var(--tw-gray-900))" }}
     >
       <table className="w-full text-xs">
         <thead>
@@ -336,7 +337,7 @@ function MACDTable({
                   {r.signal_line > 0 ? "+" : ""}{r.signal_line.toFixed(3)}
                 </td>
                 <td className="py-1.5 px-2 text-right tabular-nums font-semibold"
-                  style={{ color: r.histogram > 0 ? "#4ade80" : r.histogram < 0 ? "#f87171" : "#6b7280" }}>
+                  style={{ color: r.histogram > 0 ? "rgb(var(--tw-green-400))" : r.histogram < 0 ? "rgb(var(--tw-red-400))" : "rgb(var(--tw-gray-500))" }}>
                   {r.histogram > 0 ? "+" : ""}{r.histogram.toFixed(3)}
                 </td>
                 <td className="py-1.5 px-2 text-center">
@@ -345,7 +346,7 @@ function MACDTable({
                     : <span className="text-gray-600">→</span>}
                 </td>
                 <td className="py-1.5 px-2 text-center text-[10px]"
-                  style={{ color: r.zero_line_status === "ABOVE" ? "#4ade80" : r.zero_line_status === "BELOW" ? "#f87171" : "#6b7280" }}>
+                  style={{ color: r.zero_line_status === "ABOVE" ? "rgb(var(--tw-green-400))" : r.zero_line_status === "BELOW" ? "rgb(var(--tw-red-400))" : "rgb(var(--tw-gray-500))" }}>
                   {r.zero_line_status === "ABOVE" ? "▲" : r.zero_line_status === "BELOW" ? "▼" : "—"}
                 </td>
                 <td className="py-1.5 px-2">
@@ -356,7 +357,7 @@ function MACDTable({
                 </td>
                 <td className="py-1.5 px-2 text-[10px] tabular-nums whitespace-nowrap">
                   {r.last_crossover_type ? (
-                    <span style={{ color: r.last_crossover_type.startsWith("BULLISH") ? "#4ade80" : "#f87171" }}>
+                    <span style={{ color: r.last_crossover_type.startsWith("BULLISH") ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>
                       {r.last_crossover_type.startsWith("BULLISH") ? "↑" : "↓"}{" "}
                       {r.last_crossover_type.includes("BELOW") ? "< 0" : "> 0"}
                     </span>
@@ -381,32 +382,32 @@ function SummaryCards({ results }: { results: MACDResult[] }) {
     {
       label: "Strong Bullish",
       count: results.filter(r => r.macd_state === "STRONG_BULLISH").length,
-      color: "#4ade80", bg: "rgba(74,222,128,0.08)",
+      color: "rgb(var(--tw-green-400))", bg: "rgba(var(--r-4ade80),0.08)",
     },
     {
       label: "Bullish Fading",
       count: results.filter(r => r.macd_state === "BULLISH_FADING").length,
-      color: "#2dd4bf", bg: "rgba(45,212,191,0.08)",
+      color: "rgb(var(--tw-teal-400))", bg: "rgba(var(--r-2dd4bf),0.08)",
     },
     {
       label: "Bull Cross",
       count: results.filter(r => r.last_crossover_type?.startsWith("BULLISH") && (r.last_crossover_bars_ago ?? 999) <= 5).length,
-      color: "#86efac", bg: "rgba(134,239,172,0.08)",
+      color: "rgb(var(--tw-green-300))", bg: "rgba(var(--r-86efac),0.08)",
     },
     {
       label: "Strong Bearish",
       count: results.filter(r => r.macd_state === "STRONG_BEARISH").length,
-      color: "#f87171", bg: "rgba(248,113,113,0.08)",
+      color: "rgb(var(--tw-red-400))", bg: "rgba(var(--r-f87171),0.08)",
     },
     {
       label: "Bearish Fading",
       count: results.filter(r => r.macd_state === "BEARISH_FADING").length,
-      color: "#fb923c", bg: "rgba(251,146,60,0.08)",
+      color: "rgb(var(--tw-orange-400))", bg: "rgba(var(--r-fb923c),0.08)",
     },
     {
       label: "Bear Cross",
       count: results.filter(r => r.last_crossover_type?.startsWith("BEARISH") && (r.last_crossover_bars_ago ?? 999) <= 5).length,
-      color: "#fca5a5", bg: "rgba(252,165,165,0.08)",
+      color: "rgb(var(--tw-red-300))", bg: "rgba(var(--r-fca5a5),0.08)",
     },
   ];
 
@@ -433,14 +434,14 @@ type Preset = {
 };
 
 const PRESETS: Preset[] = [
-  { label: "Strong Bullish",      histFilters: ["STRONG_BULLISH"],              crossFilters: [], color: "#4ade80" },
-  { label: "Bullish Fading",      histFilters: ["BULLISH_FADING"],              crossFilters: [], color: "#2dd4bf" },
-  { label: "↑ Cross Below 0",     histFilters: [],                              crossFilters: ["BULLISH_BELOW_ZERO"], color: "#86efac" },
-  { label: "↑ Cross Above 0",     histFilters: [],                              crossFilters: ["BULLISH_ABOVE_ZERO"], color: "#6ee7b7" },
-  { label: "Bearish Fading",      histFilters: ["BEARISH_FADING"],              crossFilters: [], color: "#fb923c" },
-  { label: "Strong Bearish",      histFilters: ["STRONG_BEARISH"],              crossFilters: [], color: "#f87171" },
-  { label: "↓ Cross Above 0",     histFilters: [],                              crossFilters: ["BEARISH_ABOVE_ZERO"], color: "#fca5a5" },
-  { label: "↓ Cross Below 0",     histFilters: [],                              crossFilters: ["BEARISH_BELOW_ZERO"], color: "#fda4af" },
+  { label: "Strong Bullish",      histFilters: ["STRONG_BULLISH"],              crossFilters: [], color: "rgb(var(--tw-green-400))" },
+  { label: "Bullish Fading",      histFilters: ["BULLISH_FADING"],              crossFilters: [], color: "rgb(var(--tw-teal-400))" },
+  { label: "↑ Cross Below 0",     histFilters: [],                              crossFilters: ["BULLISH_BELOW_ZERO"], color: "rgb(var(--tw-green-300))" },
+  { label: "↑ Cross Above 0",     histFilters: [],                              crossFilters: ["BULLISH_ABOVE_ZERO"], color: "rgb(var(--tw-emerald-300))" },
+  { label: "Bearish Fading",      histFilters: ["BEARISH_FADING"],              crossFilters: [], color: "rgb(var(--tw-orange-400))" },
+  { label: "Strong Bearish",      histFilters: ["STRONG_BEARISH"],              crossFilters: [], color: "rgb(var(--tw-red-400))" },
+  { label: "↓ Cross Above 0",     histFilters: [],                              crossFilters: ["BEARISH_ABOVE_ZERO"], color: "rgb(var(--tw-red-300))" },
+  { label: "↓ Cross Below 0",     histFilters: [],                              crossFilters: ["BEARISH_BELOW_ZERO"], color: "rgb(var(--tw-rose-300))" },
 ];
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -493,7 +494,7 @@ export function MACDPage() {
         cross_filters: crossFilters,
         cross_bars: crossoverLookback,
         crossover_lookback: crossoverLookback,
-        limit: 500,
+        limit: 5000,
       });
       setScanResult(res);
     } catch (e) {
@@ -582,7 +583,7 @@ export function MACDPage() {
                       : "text-gray-400 hover:bg-gray-800 hover:text-gray-200 border border-transparent"
                   }`}>
                   <div className="font-medium">{u.label}</div>
-                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks</div>
+                  <div className="text-gray-600 text-xs mt-0.5">{u.count} stocks{u.id === "ALL_STOCKS" ? " · end of day" : ""}</div>
                 </button>
               ))}
             </div>
@@ -629,12 +630,12 @@ export function MACDPage() {
           <div>
             <label className="block text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">Histogram Filter</label>
             <div className="space-y-0.5">
-              <CheckToggle label="Strong Bullish"   checked={histFilters.includes("STRONG_BULLISH")} onChange={() => toggleHist("STRONG_BULLISH")} color="#4ade80" />
-              <CheckToggle label="Bullish Fading"   checked={histFilters.includes("BULLISH_FADING")} onChange={() => toggleHist("BULLISH_FADING")} color="#2dd4bf" />
-              <CheckToggle label="Strong Bearish"   checked={histFilters.includes("STRONG_BEARISH")} onChange={() => toggleHist("STRONG_BEARISH")} color="#f87171" />
-              <CheckToggle label="Bearish Fading"   checked={histFilters.includes("BEARISH_FADING")} onChange={() => toggleHist("BEARISH_FADING")} color="#fb923c" />
-              <CheckToggle label="Positive Histogram" checked={histFilters.includes("POSITIVE")}     onChange={() => toggleHist("POSITIVE")}       color="#86efac" />
-              <CheckToggle label="Negative Histogram" checked={histFilters.includes("NEGATIVE")}     onChange={() => toggleHist("NEGATIVE")}       color="#fca5a5" />
+              <CheckToggle label="Strong Bullish"   checked={histFilters.includes("STRONG_BULLISH")} onChange={() => toggleHist("STRONG_BULLISH")} color="rgb(var(--tw-green-400))" />
+              <CheckToggle label="Bullish Fading"   checked={histFilters.includes("BULLISH_FADING")} onChange={() => toggleHist("BULLISH_FADING")} color="rgb(var(--tw-teal-400))" />
+              <CheckToggle label="Strong Bearish"   checked={histFilters.includes("STRONG_BEARISH")} onChange={() => toggleHist("STRONG_BEARISH")} color="rgb(var(--tw-red-400))" />
+              <CheckToggle label="Bearish Fading"   checked={histFilters.includes("BEARISH_FADING")} onChange={() => toggleHist("BEARISH_FADING")} color="rgb(var(--tw-orange-400))" />
+              <CheckToggle label="Positive Histogram" checked={histFilters.includes("POSITIVE")}     onChange={() => toggleHist("POSITIVE")}       color="rgb(var(--tw-green-300))" />
+              <CheckToggle label="Negative Histogram" checked={histFilters.includes("NEGATIVE")}     onChange={() => toggleHist("NEGATIVE")}       color="rgb(var(--tw-red-300))" />
             </div>
           </div>
 
@@ -663,12 +664,12 @@ export function MACDPage() {
             </div>
 
             <div className="space-y-0.5">
-              <CheckToggle label="Bullish Crossover"   checked={crossFilters.includes("BULLISH")}          onChange={() => toggleCross("BULLISH")}          color="#4ade80" />
-              <CheckToggle label="Bearish Crossover"   checked={crossFilters.includes("BEARISH")}          onChange={() => toggleCross("BEARISH")}          color="#f87171" />
-              <CheckToggle label="↑ Cross Below Zero"  checked={crossFilters.includes("BULLISH_BELOW_ZERO")} onChange={() => toggleCross("BULLISH_BELOW_ZERO")} color="#86efac" />
-              <CheckToggle label="↑ Cross Above Zero"  checked={crossFilters.includes("BULLISH_ABOVE_ZERO")} onChange={() => toggleCross("BULLISH_ABOVE_ZERO")} color="#6ee7b7" />
-              <CheckToggle label="↓ Cross Above Zero"  checked={crossFilters.includes("BEARISH_ABOVE_ZERO")} onChange={() => toggleCross("BEARISH_ABOVE_ZERO")} color="#fca5a5" />
-              <CheckToggle label="↓ Cross Below Zero"  checked={crossFilters.includes("BEARISH_BELOW_ZERO")} onChange={() => toggleCross("BEARISH_BELOW_ZERO")} color="#fda4af" />
+              <CheckToggle label="Bullish Crossover"   checked={crossFilters.includes("BULLISH")}          onChange={() => toggleCross("BULLISH")}          color="rgb(var(--tw-green-400))" />
+              <CheckToggle label="Bearish Crossover"   checked={crossFilters.includes("BEARISH")}          onChange={() => toggleCross("BEARISH")}          color="rgb(var(--tw-red-400))" />
+              <CheckToggle label="↑ Cross Below Zero"  checked={crossFilters.includes("BULLISH_BELOW_ZERO")} onChange={() => toggleCross("BULLISH_BELOW_ZERO")} color="rgb(var(--tw-green-300))" />
+              <CheckToggle label="↑ Cross Above Zero"  checked={crossFilters.includes("BULLISH_ABOVE_ZERO")} onChange={() => toggleCross("BULLISH_ABOVE_ZERO")} color="rgb(var(--tw-emerald-300))" />
+              <CheckToggle label="↓ Cross Above Zero"  checked={crossFilters.includes("BEARISH_ABOVE_ZERO")} onChange={() => toggleCross("BEARISH_ABOVE_ZERO")} color="rgb(var(--tw-red-300))" />
+              <CheckToggle label="↓ Cross Below Zero"  checked={crossFilters.includes("BEARISH_BELOW_ZERO")} onChange={() => toggleCross("BEARISH_BELOW_ZERO")} color="rgb(var(--tw-rose-300))" />
             </div>
           </div>
 
@@ -742,8 +743,8 @@ export function MACDPage() {
                 <div className="flex gap-6 text-xs">
                   <span>MACD <span className={selectedRow.macd >= 0 ? "text-green-400" : "text-red-400"}>{selectedRow.macd > 0 ? "+" : ""}{selectedRow.macd.toFixed(4)}</span></span>
                   <span>Signal <span className={selectedRow.signal_line >= 0 ? "text-teal-400" : "text-orange-400"}>{selectedRow.signal_line > 0 ? "+" : ""}{selectedRow.signal_line.toFixed(4)}</span></span>
-                  <span>Hist <span style={{ color: selectedRow.histogram > 0 ? "#4ade80" : "#f87171" }}>{selectedRow.histogram > 0 ? "+" : ""}{selectedRow.histogram.toFixed(4)}</span></span>
-                  <span className="text-gray-500">Zero: <span style={{ color: selectedRow.zero_line_status === "ABOVE" ? "#4ade80" : "#f87171" }}>{selectedRow.zero_line_status}</span></span>
+                  <span>Hist <span style={{ color: selectedRow.histogram > 0 ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>{selectedRow.histogram > 0 ? "+" : ""}{selectedRow.histogram.toFixed(4)}</span></span>
+                  <span className="text-gray-500">Zero: <span style={{ color: selectedRow.zero_line_status === "ABOVE" ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>{selectedRow.zero_line_status}</span></span>
                 </div>
                 {chartLoading && <div className="text-gray-600 text-xs py-4 text-center animate-pulse">Loading chart…</div>}
                 {chartData && <MACDChart data={chartData} />}

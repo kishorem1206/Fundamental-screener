@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.technical.services.classification_service import classification_service, StockRow
 from app.technical.data.market_data import get_ohlcv
+from app.technical.data.stored_bars import bars_source, cache_scope
 from app.technical.indicators.plugins.rsi_momentum import rsi_momentum_plugin
 from app.technical.infrastructure.redis.client import cache_get, cache_set
 from app.technical.shared.utils import today_date, now_iso
@@ -24,12 +25,12 @@ _SIGNAL_PRIORITY = {
 
 
 def _cache_key(exchange: str, symbol: str, lookback: int, threshold: float) -> str:
-    # v3 — trend changed to today-vs-yesterday RSI (was 3-period); invalidates v2
-    return f"rsi_mom:v3:{exchange.lower()}:{symbol.lower()}:{lookback}:{threshold:.0f}:{today_date()}"
+    # v4 — days since last above threshold now searches the whole history
+    return f"rsi_mom:v4:{exchange.lower()}:{symbol.lower()}:{lookback}:{threshold:.0f}:{today_date()}"
 
 
-def _fetch_one(stock: StockRow, lookback: int, threshold: float) -> dict | None:
-    key = _cache_key(stock.exchange, stock.symbol, lookback, threshold)
+def _fetch_one(stock: StockRow, lookback: int, threshold: float, load=get_ohlcv) -> dict | None:
+    key = cache_scope(_cache_key(stock.exchange, stock.symbol, lookback, threshold), load)
     cached = cache_get(key)
     if cached:
         try:
@@ -38,7 +39,7 @@ def _fetch_one(stock: StockRow, lookback: int, threshold: float) -> dict | None:
             pass
 
     try:
-        bars = get_ohlcv(stock.exchange, stock.symbol, "1D")
+        bars = load(stock.exchange, stock.symbol, "1D")
         if not bars:
             return None
         result = rsi_momentum_plugin.calculate(bars, {
@@ -86,7 +87,8 @@ class RSIMomentumService:
         offset: int = 0,
     ) -> dict:
         start = time.time()
-        stocks = classification_service.get_universe_stocks(universe, limit=2000)
+        load = bars_source(universe, "1D")
+        stocks = classification_service.get_universe_stocks(universe, limit=5000)
 
         if not stocks:
             return {
@@ -102,7 +104,7 @@ class RSIMomentumService:
 
         results: list[dict] = []
         with ThreadPoolExecutor(max_workers=5) as pool:
-            futures = {pool.submit(_fetch_one, s, lookback_days, threshold): s for s in stocks}
+            futures = {pool.submit(_fetch_one, s, lookback_days, threshold, load): s for s in stocks}
             for fut in as_completed(futures):
                 try:
                     data = fut.result(timeout=60)

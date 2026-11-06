@@ -93,3 +93,56 @@ def test_sector_benchmark_says_when_it_is_not_an_official_sector_index():
     assert benchmarks.sector_benchmark("Power", "Power")["kind"] == "closest"
     assert benchmarks.sector_benchmark("Textiles", "Textiles & Apparels") == {"index": None, "kind": "peers", "sector": "Textiles"}
     assert benchmarks.sector_benchmark(None)["kind"] == "peers"
+
+
+def test_a_holiday_placeholder_is_dropped_but_a_real_quiet_day_stays():
+    from datetime import date as d
+    rows = [{"bar_date": d(2026, 5, 27), "volume": 900}, {"bar_date": d(2026, 5, 28), "volume": 0}, {"bar_date": d(2026, 5, 29), "volume": 0}, {"bar_date": d(2026, 5, 30), "volume": None}]
+    kept = yahoo.finished_days(rows, {d(2026, 5, 27), d(2026, 5, 29)})
+    assert [r["bar_date"].day for r in kept] == [27, 29]
+
+
+def test_a_run_during_market_hours_stops_at_yesterday(monkeypatch):
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    class Morning(dt):
+        @classmethod
+        def now(cls, tz=None):
+            return dt(2026, 11, 2, 11, 30, tzinfo=ZoneInfo("Asia/Kolkata"))
+
+    class Evening(Morning):
+        @classmethod
+        def now(cls, tz=None):
+            return dt(2026, 11, 2, 20, 30, tzinfo=ZoneInfo("Asia/Kolkata"))
+
+    monkeypatch.setattr(yahoo, "datetime", Morning)
+    assert yahoo._through() == "2026-11-02"     # Yahoo leaves out the end date
+    monkeypatch.setattr(yahoo, "datetime", Evening)
+    assert yahoo._through() == "2026-11-03"
+
+
+def test_a_batch_that_fails_is_read_again_and_what_stays_empty_is_reported(monkeypatch):
+    from datetime import date as d, timedelta
+    from types import SimpleNamespace as N
+
+    stocks = [N(id="A", symbol="A"), N(id="B", symbol="B"), N(id="C", symbol="C")]
+    calls = []
+
+    def download(batch, **window):
+        calls.append([s.id for s in batch])
+        return {s.id: ([{"bar_date": d(2026, 10, 30), "adj_close": 1.0, "volume": 5}] if s.id == "A" or (s.id == "B" and len(calls) > 1) else []) for s in batch}
+
+    class Query:
+        def filter(self, *a): return self
+        def __iter__(self): return iter(())
+
+    db = N(query=lambda *a: Query(), commit=lambda: None)
+    monkeypatch.setattr(yahoo, "download", download)
+    monkeypatch.setattr(yahoo.time, "sleep", lambda s: None)
+    monkeypatch.setattr(yahoo.store, "last_price_dates", lambda db: {s.id: d(2026, 10, 29) for s in stocks})
+    monkeypatch.setattr(yahoo.store, "index_dates", lambda db: {d(2026, 10, 30)})
+    monkeypatch.setattr(yahoo.store, "upsert_price_bars", lambda db, rows: len(rows))
+    out = yahoo.update(db, stocks)
+    assert calls == [["A", "B", "C"], ["B", "C"]] and out["no_data"] == 1 and out["no_data_symbols"] == ["C"] and out["bars_added"] == 2
+

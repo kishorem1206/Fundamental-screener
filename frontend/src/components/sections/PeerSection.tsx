@@ -205,7 +205,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                 <thead>
                   <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                     <th style={{ ...thBase, textAlign: "left" }}>Metric</th>
-                    <th style={{ ...thBase, textAlign: "right", color: "#e8c766" }}>{subject?.company_name || "This company"}</th>
+                    <th style={{ ...thBase, textAlign: "right", color: "var(--accent-gold-bright)" }}>{subject?.company_name || "This company"}</th>
                     {peers.map((p) => (
                       <th key={p.stock_id || p.symbol} style={thBase}>{p.symbol}</th>
                     ))}
@@ -221,7 +221,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                         <td style={{ padding: "8px 12px", fontSize: 13, color: "var(--text-secondary)" }}>
                           {m.label || m.name}
                         </td>
-                        <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontWeight: 600, color: "#e8c766", fontVariantNumeric: "tabular-nums" }}>
+                        <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontWeight: 600, color: "var(--accent-gold-bright)", fontVariantNumeric: "tabular-nums" }}>
                           {fmtSectorVal(companyVal as number | null, m.unit)}
                         </td>
                         {peers.map((p) => (
@@ -260,7 +260,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 600,
               border: "1px solid",
               borderColor: tab === t ? "var(--accent)" : "var(--border-subtle)",
-              background: tab === t ? "rgba(201,162,39,0.12)" : "transparent",
+              background: tab === t ? "rgba(var(--accent-gold-rgb),0.12)" : "transparent",
               color: tab === t ? "var(--accent)" : "var(--text-secondary)",
               cursor: "pointer",
             }}>
@@ -297,9 +297,9 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                     <tr key={i} style={{
                       borderBottom: "1px solid var(--border-subtle)",
                       background: isSubject
-                        ? "rgba(201,162,39,0.07)"
+                        ? "rgba(var(--accent-gold-rgb),0.07)"
                         : isMedian
-                        ? "rgba(232,199,102,0.05)"
+                        ? "rgba(var(--accent-gold-bright-rgb),0.05)"
                         : "transparent",
                     }}>
                       {peerCols.map((c) => {
@@ -309,7 +309,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                           return (
                             <td key={c.key} style={{
                               padding: "8px 12px", fontSize: 13, fontWeight: 500,
-                              color: isSubject ? "#e8c766" : isMedian ? "#e8c766" : "var(--text-primary)",
+                              color: isSubject ? "var(--accent-gold-bright)" : isMedian ? "var(--accent-gold-bright)" : "var(--text-primary)",
                               whiteSpace: "nowrap",
                             }}>
                               {isSubject && <span style={{ marginRight: 6, fontSize: 11 }}>★</span>}
@@ -380,7 +380,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                       {row.label}
                     </td>
                     <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right",
-                                  fontVariantNumeric: "tabular-nums", color: "#e8c766", fontWeight: 600 }}>
+                                  fontVariantNumeric: "tabular-nums", color: "var(--accent-gold-bright)", fontWeight: 600 }}>
                       {row.company}
                     </td>
                     <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right",

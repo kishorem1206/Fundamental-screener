@@ -77,11 +77,12 @@ def fetch(day: date, client: httpx.Client) -> list[dict] | None:
 
 
 def ingest(db: Session, since: date, until: date | None = None) -> dict:
-    """Fetches every weekday in the range that is not stored yet."""
+    """Fetches every day in the range that is not stored yet. Weekends are tried too: NSE
+    opens for special sessions, such as Budget day on Saturday 1 Feb 2025."""
     until = until or date.today()
     have = store.index_dates(db)
     days = [since + timedelta(n) for n in range((until - since).days + 1)]
-    days = [d for d in days if d.weekday() < 5 and d not in have]
+    days = [d for d in days if d not in have]
     stored = holidays = failed = 0
     with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
         for day in days:

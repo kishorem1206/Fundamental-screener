@@ -31,7 +31,7 @@ Each week is read in order and sees only that week and earlier.
 
 1. **Is the stage possible?** This uses the 30-week average's direction, which side of it the price is on, and what came before. Stage 1 must follow a decline; Stage 3 must follow an advance.
 2. **Confidence** is the weight of that stage's conditions that are met, out of those that could be read. Missing data drops a condition; it never counts as failed.
-3. **Stability.** A running stage holds unless a rival beats it by 10 points, and a change must hold 2 weeks in a row. Only a breakout on volume into Stage 2 counts at once.
+3. **Stability.** A running stage holds unless a rival beats it by 10 points, and a change must hold 2 weeks in a row. Two moves count at once: a breakout on volume from a base into Stage 2, and a clear breakdown from a base into Stage 4. A clear breakdown is a close under the 30-week average and at least 3% under support. Neither waits for the 30-week average, which turns late. Added on 31 Oct 2026 after AvenuesAI sat Unclassified with a failed base.
 4. **Unclassified** when a stock has under 35 weeks of prices, no possible stage, a best confidence under 50, or no trade for 10 days.
 
 | Stage | Conditions and weights |
@@ -83,6 +83,7 @@ Real timelines were read for BEL, ITC, Adani Ports, Reliance, Trent and Coforge.
 
 ## Limits
 
+- The clear-breakdown rule covers bases only. A top that breaks down still needs the 30-week average to turn, so some stocks that have fallen out of Stage 3 stay Unclassified meanwhile.
 - Recent listings need 35 weeks of prices. Stocks with no stored prices are left out.
 - 160 weeks of prices, so the first 34 weeks of each stock have no stage, and the first stage has no earlier stage to follow.
 - Adjusted prices are restated on a split or dividend, so history is replayed on every run. Changing a threshold also rewrites past stages.

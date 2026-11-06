@@ -57,6 +57,7 @@ _SYMBOL_BLOCKLIST = {
 
 # Order matters: more specific patterns first; use word boundaries so "nifty 50" ≠ "nifty 500"
 _UNIVERSE_PATTERNS = [
+    (re.compile(r'\b(all|every)\s*(the\s*)?stocks?\b', re.IGNORECASE), "ALL_STOCKS"),
     (re.compile(r'\bnifty\s*total\s*market\b', re.IGNORECASE), "NIFTY_TOTAL_MARKET"),
     (re.compile(r'\btotal\s*market\b', re.IGNORECASE),          "NIFTY_TOTAL_MARKET"),
     (re.compile(r'\bnifty\s*total\b', re.IGNORECASE),           "NIFTY_TOTAL_MARKET"),
@@ -281,7 +282,7 @@ def _extract_bb_condition(lower: str) -> tuple[str, float]:
 _FILTER_EXTRACTION_SYSTEM = """You are a stock screening filter extractor for Indian markets (NSE/BSE).
 Given a natural language screening request, output ONLY a JSON object with filter conditions. No explanation, no markdown, just raw JSON.
 
-UNIVERSES: NIFTY_50 (50 stocks), NIFTY_500 (500 stocks), NIFTY_TOTAL_MARKET (1750+ stocks)
+UNIVERSES: NIFTY_50 (50 stocks), NIFTY_500 (500 stocks), NIFTY_TOTAL_MARKET (750+ stocks), ALL_STOCKS (2,600+ stocks, end-of-day data, no 1H or 4H)
 
 TIMEFRAMES — every filter condition has a "timeframe" field (default "1D"):
   "1H"  — 1-hour candles  (intraday / short-term)
@@ -857,6 +858,7 @@ class LLMChatAgent:
                     "op": "in", "value": [cap_filter],
                 })
 
+        universe = (task.payload or {}).get("universe") or universe    # a caller that already knows the universe decides it
         filters = {"and": conditions} if conditions else None
         payload = {"universe": universe, "filters": filters, "limit": 20}
         if rank_by:
@@ -878,6 +880,13 @@ class LLMChatAgent:
             )
         err = result.errors[0].message if result.errors else "unknown error"
         return f"Screen failed: {err}"
+
+    def screen(self, message: str, universe: str) -> str:
+        """The screen's own results and the filters it applied, with no language model rewording them."""
+        return self._do_screen(AgentTask(from_agent="assistant", to_agent=self.agent_id, task_type="CHAT_TURN", payload={"universe": universe}), message)
+
+    def quote(self, symbol: str) -> str | None:
+        return self._do_quote(AgentTask(from_agent="assistant", to_agent=self.agent_id, task_type="CHAT_TURN", payload={}), symbol)
 
     def _do_quote(self, task: AgentTask, symbol: str) -> str | None:
         result = agent_message_bus.dispatch(AgentTask(

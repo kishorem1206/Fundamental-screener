@@ -10,7 +10,8 @@ export interface ResultsStock { symbol: string; company_name: string; basic_indu
   fundamental: number | null; quality: number | null; classification: string | null; status: string; quarter: string | null;
   eps_estimate: number | null; eps_low: number | null; eps_high: number | null; eps_year_ago: number | null; eps_analysts: number | null;
   revenue_estimate_cr: number | null; revenue_year_ago_cr: number | null; revenue_analysts: number | null;
-  actual_eps: number | null; actual_sales_cr: number | null; eps_surprise_pct: number | null; revenue_surprise_pct: number | null }
+  actual_eps: number | null; actual_sales_cr: number | null; eps_doubtful: boolean; eps_actual_yahoo: number | null; eps_different_basis: boolean;
+  eps_surprise_pct: number | null; revenue_surprise_pct: number | null }
 export interface ResultsDay { date: string; stocks: ResultsStock[] }
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -18,7 +19,7 @@ const GROUPS: { key: ResultsStock["group"]; title: string }[] = [
   { key: "held", title: "In your holdings" }, { key: "strong", title: "Strong fundamentals (70+)" }, { key: "other", title: "Everything else" },
 ];
 const DIM = "var(--text-dim)", INK = "var(--text-secondary)", TOP = "var(--text-primary)", BORDER = "1px solid var(--border-subtle)";
-const tone = (v: number | null) => (v === null ? DIM : v >= 70 ? "#4fb3a0" : v >= 50 ? "#c9a227" : "#d9694f");
+const tone = (v: number | null) => (v === null ? DIM : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)");
 const money = (v: number | null) => (v === null ? "—" : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`);
 const crore = (v: number | null) => (v === null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")} cr`);
 const growth = (now: number | null, then: number | null) => {
@@ -36,7 +37,7 @@ const shift = (m: string, by: number) => {
 
 function Surprise({ pct }: { pct: number | null }) {
   if (pct === null) return null;
-  return <span style={{ color: pct >= 0 ? "#4fb3a0" : "#d9694f" }}> {pct >= 0 ? "beat" : "missed"} {Math.abs(pct).toFixed(1)}%</span>;
+  return <span style={{ color: pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}> {pct >= 0 ? "beat" : "missed"} {Math.abs(pct).toFixed(1)}%</span>;
 }
 
 function StockRow({ s, past }: { s: ResultsStock; past: boolean }) {
@@ -49,12 +50,14 @@ function StockRow({ s, past }: { s: ResultsStock; past: boolean }) {
       </td>
       <td className="text-right px-2 tabular-nums font-semibold" style={{ color: tone(s.fundamental) }}>{s.fundamental === null ? "—" : s.fundamental.toFixed(0)}</td>
       <td className="text-right px-2 tabular-nums" style={{ color: tone(s.quality) }}>{s.quality === null ? "—" : s.quality.toFixed(0)}</td>
-      <td className="text-right px-2 tabular-nums whitespace-nowrap" style={{ color: INK }} title={s.eps_low !== null ? `Analysts' range ${money(s.eps_low)} to ${money(s.eps_high)}` : undefined}>
-        {money(s.eps_estimate)}<span style={{ color: DIM }}>{growth(s.eps_estimate, s.eps_year_ago)}</span></td>
+      <td className="text-right px-2 tabular-nums whitespace-nowrap" style={{ color: INK }} title={s.eps_low !== null ? `Analysts' range ${money(s.eps_low)} to ${money(s.eps_high)}${s.eps_doubtful ? ". One figure looks wrong, so the average is not used." : ""}` : undefined}>
+        {s.eps_doubtful ? <span style={{ color: DIM }}>Unreliable</span> : <>{money(s.eps_estimate)}<span style={{ color: DIM }}>{growth(s.eps_estimate, s.eps_year_ago)}</span></>}</td>
       <td className="text-right px-2 tabular-nums whitespace-nowrap" style={{ color: INK }}>{crore(s.revenue_estimate_cr)}<span style={{ color: DIM }}>{growth(s.revenue_estimate_cr, s.revenue_year_ago_cr)}</span></td>
       <td className="text-right px-2 tabular-nums" style={{ color: DIM }}>{s.eps_analysts ?? s.revenue_analysts ?? "—"}</td>
       <td className="text-right pl-2 whitespace-nowrap" style={{ color: INK }}>
-        {reported ? <>EPS {money(s.actual_eps)}<Surprise pct={s.eps_surprise_pct} /></> : !past ? null : s.status === "PENDING" ? <span style={{ color: DIM }}>Waiting</span> : s.status === "GAVE_UP" ? <span style={{ color: DIM }}>Not found</span> : "—"}
+        {reported ? <>EPS {money(s.actual_eps)}{s.eps_different_basis
+          ? <span style={{ color: DIM }} title={`Yahoo has ${money(s.eps_actual_yahoo)} for this quarter, on the estimate's basis. Screener's figure likely includes one-off items, so the two cannot be compared.`}> different basis</span>
+          : <Surprise pct={s.eps_surprise_pct} />}</> :!past ? null : s.status === "PENDING" ? <span style={{ color: DIM }}>Waiting</span> : s.status === "GAVE_UP" ? <span style={{ color: DIM }}>Not found</span> : "—"}
       </td>
     </tr>
   );
@@ -93,7 +96,7 @@ function DayPanel({ on }: { on: string }) {
           </table>
         </div>
       )}
-      <p className="text-[11px] mt-2" style={{ color: DIM }}>Expected figures are analysts' consensus from Yahoo Finance, for context only, and not every stock has them. Actual EPS is from Screener and can differ slightly in basis from the estimate.</p>
+      <p className="text-[11px] mt-2" style={{ color: DIM }}>Expected figures are analysts' consensus from Yahoo Finance, for context only, and not every stock has them. Meetings before 31 October 2026 were filled in afterwards from Yahoo's earnings history, which keeps the expected EPS but not revenue or the number of analysts. Actual EPS is from Screener. Where it differs by more than 10% from Yahoo's own actual for the quarter, usually because of one-off items, no beat or miss is shown.</p>
     </div>
   );
 }
@@ -140,8 +143,8 @@ export default function ResultsCalendar() {
             return (
               <button key={date} disabled={!d} onClick={() => setPicked(date)} aria-pressed={selected} aria-label={d ? `${date}: ${d.count} results` : date}
                       className="rounded-lg p-2 text-left" style={{ minHeight: 68, cursor: d ? "pointer" : "default",
-                        background: d ? `rgba(201,162,39,${(0.05 + 0.3 * d.count / peak).toFixed(3)})` : "transparent",
-                        border: selected ? "1px solid var(--accent-gold-bright)" : today ? "1px solid rgba(201,162,39,0.5)" : BORDER }}>
+                        background: d ? `rgba(var(--accent-gold-rgb),${(0.05 + 0.3 * d.count / peak).toFixed(3)})` : "transparent",
+                        border: selected ? "1px solid var(--accent-gold-bright)" : today ? "1px solid rgba(var(--accent-gold-rgb),0.5)" : BORDER }}>
                 <div className="text-[11px]" style={{ color: today ? "var(--accent-gold-bright)" : DIM }}>{i + 1}{today ? " · Today" : ""}</div>
                 {d && <div className="text-sm font-semibold tabular-nums" style={{ color: TOP }}>{d.count} <span className="text-[10px] font-normal" style={{ color: INK }}>{d.count === 1 ? "stock" : "stocks"}</span></div>}
                 {d && d.held > 0 && <div className="text-[10px] font-semibold" style={{ color: "var(--accent-gold-bright)" }}>{d.held} held</div>}

@@ -11,7 +11,7 @@ class RSIMomentumScanRequest(BaseModel):
     lookback_days: int = Field(default=20, ge=5, le=100)
     threshold: float = Field(default=60.0, ge=30.0, le=90.0)
     signals: list[str] = []   # empty = return all signals
-    limit: int = Field(default=200, ge=1, le=500)
+    limit: int = Field(default=200, ge=1, le=5000)
     offset: int = Field(default=0, ge=0)
 
 

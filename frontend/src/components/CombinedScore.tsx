@@ -1,7 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, SlidersHorizontal } from "lucide-react";
 import { api } from "../api";
+import CompanyKpis from "./CompanyKpis";
+import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "./trendlineStatus";
+import { QUADRANT, marketTitle, type MarketBrief } from "./marketStatus";
 import ConvergencePanel, { Methodology, RESEARCH_COLOR, STAGE_DOT, stageName, type Convergence } from "./ConvergencePanel";
+import { useLiveTick } from "../useLive";
 
 // Combined Score: the framework's scores side by side with the convergence read. The
 // combined number only ranks; eligibility gates set the research class, so no decision
@@ -42,6 +46,8 @@ export interface FrameworkScoreRow {
   sub_stage?: string | null;
   cmp?: number | null;
   rs_improving?: boolean | null;
+  trendline?: TrendlineBrief | null;
+  market?: MarketBrief | null;
 }
 
 type Part = { score: number | null; weight?: number; reason?: string; note?: string; source?: string; basis?: string; [k: string]: unknown };
@@ -50,8 +56,8 @@ type Alt = { symbol: string; company_name: string; classification: string; actio
   fundamental: number | null; relative_strength: number | null; technical: number | null; valuation: number | null; valuation_view: string | null };
 
 const CLASS_COLOR: Record<string, string> = {
-  "Core Quality": "#4fb3a0", "Investable": "#7fb8ff", "Improving / Watch": "#e8c766", "Recovery Candidate": "#e8c766",
-  "Tactical Only": "#e0793c", "Replacement Candidate": "#d9694f", "Avoid": "#d9694f",
+  "Core Quality": "var(--accent-green)", "Investable": "var(--accent-sky)", "Improving / Watch": "var(--accent-gold-bright)", "Recovery Candidate": "var(--accent-gold-bright)",
+  "Tactical Only": "var(--accent-yellow)", "Replacement Candidate": "var(--accent-red)", "Avoid": "var(--accent-red)",
 };
 
 export interface SebiOrderItem { date: string; title: string; kind: string; outcome: string | null; penalty_rs: number | null; role: string;
@@ -111,16 +117,16 @@ const SCORES: { key: ScoreKey; label: string; question: string; pending?: string
 ];
 
 const TRENDS: Record<string, { label: string; color: string }> = {
-  IMPROVING: { label: "Improving", color: "#4fb3a0" },
-  STABLE: { label: "Stable", color: "#a9b3c9" },
-  CYCLICAL: { label: "Cyclical", color: "#e8c766" },
-  DECLINING: { label: "Declining", color: "#d9694f" },
-  INSUFFICIENT_DATA: { label: "Not enough data", color: "#6f7c96" },
+  IMPROVING: { label: "Improving", color: "var(--accent-green)" },
+  STABLE: { label: "Stable", color: "var(--text-secondary)" },
+  CYCLICAL: { label: "Cyclical", color: "var(--accent-gold-bright)" },
+  DECLINING: { label: "Declining", color: "var(--accent-red)" },
+  INSUFFICIENT_DATA: { label: "Not enough data", color: "var(--text-dim)" },
 };
 
 // The framework's own bands (section 2): 65+ strong, 50 the practical gate, below 40 weak.
 const scoreColor = (v: number | null) =>
-  v === null ? "var(--text-dim)" : v >= 65 ? "#4fb3a0" : v >= 50 ? "#c9a227" : v >= 40 ? "#e0793c" : "#d9694f";
+  v === null ? "var(--text-dim)" : v >= 65 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : v >= 40 ? "var(--accent-yellow)" : "var(--accent-red)";
 
 const PAGE = 50;
 const RESEARCH = ["High Priority", "Strong Candidate", "Early Opportunity", "Watchlist", "Caution", "Low Priority", "Not Rated"];
@@ -138,15 +144,18 @@ export default function CombinedScore({ onAnalyse }: Props) {
   const [sort, setSort] = useState<SortKey>("combined");
   const [research, setResearch] = useState("");
   const [stage, setStage] = useState("");
+  const [trendline, setTrendline] = useState("");
+  const [rotation, setRotation] = useState("");
   const [method, setMethod] = useState(false);
   const [reload, setReload] = useState(0);
+  const screens = useLiveTick("screens");
   const [direction, setDirection] = useState("");
   const [cls, setCls] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(0);
 
-  useEffect(() => { setPage(0); }, [q, sector, trend, direction, cls, research, stage, sort, order]);
+  useEffect(() => { setPage(0); }, [q, sector, trend, direction, cls, research, stage, trendline, rotation, sort, order]);
 
   const filters: Record<string, string> = { sort, order };
   if (q.trim()) filters.q = q.trim();
@@ -156,6 +165,8 @@ export default function CombinedScore({ onAnalyse }: Props) {
   if (cls) filters.classification = cls;
   if (research) filters.research_class = research;
   if (stage) filters.stage = stage;
+  if (trendline) filters.trendline = trendline;
+  if (rotation) filters.rotation = rotation;
 
   useEffect(() => {
     const params: Record<string, string> = { ...filters, limit: String(PAGE), offset: String(page * PAGE) };
@@ -165,7 +176,7 @@ export default function CombinedScore({ onAnalyse }: Props) {
     }, 200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, sector, trend, direction, cls, research, stage, sort, order, page, reload]);
+  }, [q, sector, trend, direction, cls, research, stage, trendline, rotation, sort, order, page, reload, screens]);
 
   const sortBy = (key: SortKey) => {
     if (sort === key) setOrder(order === "desc" ? "asc" : "desc");
@@ -183,7 +194,7 @@ export default function CombinedScore({ onAnalyse }: Props) {
             <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Where quality, trend, strength, price and risk line up</h1>
           </div>
           <button onClick={() => setMethod(!method)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs flex-shrink-0"
-                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(201,162,39,0.45)" }}><SlidersHorizontal size={13} /> Method</button>
+                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.45)" }}><SlidersHorizontal size={13} /> Method</button>
         </div>
         <p className="text-sm max-w-3xl" style={{ color: "var(--text-secondary)" }}>
           Five dimensions make the Combined number, which only ranks stocks. The class comes from gates, so a high number
@@ -226,6 +237,15 @@ export default function CombinedScore({ onAnalyse }: Props) {
             {[1, 2, 3, 4].map((s) => <option key={s} value={s}>Stage {s}</option>)}
             <option value="0">Unclassified</option>
           </select>
+          <select aria-label="Sector rotation" title="From the Market Structure page. It does not change any score." value={rotation} onChange={(e) => setRotation(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
+            <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((v) => <option key={v} value={v}>Sector {QUADRANT[v].label.toLowerCase()}</option>)}
+          </select>
+          <select aria-label="Trendline" title="From the Trendline Pressure page. It does not change any score." value={trendline} onChange={(e) => setTrendline(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
+            <option value="">Any trendline</option>
+            <option value="ACTIVE">Under or at a trendline</option>
+            <option value="PRE_BREAKOUT">Pre-Breakout</option>
+            <option value="CONFIRMED">Breakout Confirmed</option>
+          </select>
           <select value={direction} onChange={(e) => setDirection(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
             <option value="">Any quality momentum</option>
             <option value="IMPROVING">Quality improving</option>
@@ -258,6 +278,8 @@ export default function CombinedScore({ onAnalyse }: Props) {
                 <th className="text-left py-2 px-2 text-xs font-medium">
                   <button onClick={() => sortBy("stage")} className="inline-flex items-center gap-1" style={{ color: sort === "stage" ? "var(--accent-gold-bright)" : "inherit" }}>Stage{sort === "stage" && <Arrow className="h-3 w-3" />}</button>
                 </th>
+                <th className="text-left py-2 px-2 text-xs font-medium" title="From the Trendline Pressure page. Shown only: it changes no score.">Trendline</th>
+                <th className="text-left py-2 px-2 text-xs font-medium" title="From the Market Structure page. Shown only: it changes no score.">Sector</th>
                 <th className="text-right py-2 px-2 text-xs font-medium" title="Upside to the target ÷ downside to the invalidation level, from chart levels">
                   <button onClick={() => sortBy("risk_reward")} className="inline-flex items-center gap-1" style={{ color: sort === "risk_reward" ? "var(--accent-gold-bright)" : "inherit" }}>Reward/risk{sort === "risk_reward" && <Arrow className="h-3 w-3" />}</button>
                 </th>
@@ -320,6 +342,8 @@ export default function CombinedScore({ onAnalyse }: Props) {
                       <span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ background: r.stage ? STAGE_DOT[r.stage] : "var(--text-dim)" }} />
                       {stageName(r.stage, r.sub_stage)}{r.rs_improving === true ? " ↑" : r.rs_improving === false ? " ↓" : ""}
                     </td>
+                    <td className="py-2 px-2 text-xs whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.trendline ? <><span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ background: TRENDLINE_STATUS[r.trendline.status].color }} />{trendlineText(r.trendline)}</> : "—"}</td>
+                    <td className="py-2 px-2 text-xs whitespace-nowrap" title={r.market ? marketTitle(r.market) : "No sector index for this stock"} style={{ color: r.market ? QUADRANT[r.market.quadrant].color : "var(--text-dim)" }}>{r.market ? QUADRANT[r.market.quadrant].label : "—"}</td>
                     <td className="py-2 px-2 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>{r.risk_reward == null ? "—" : r.risk_reward.toFixed(1)}</td>
                     <td className="py-2 px-2 text-xs">
                       <div style={{ color: r.classification ? CLASS_COLOR[r.classification] : "var(--text-dim)" }}>{r.classification ?? "—"}</div>
@@ -339,7 +363,7 @@ export default function CombinedScore({ onAnalyse }: Props) {
                       </td>
                     ))}
                     <td className="py-2 px-2 text-right text-xs tabular-nums"
-                        style={{ color: r.quality_direction === "IMPROVING" ? "#4fb3a0" : r.quality_direction === "DECLINING" ? "#d9694f" : "var(--text-secondary)" }}>
+                        style={{ color: r.quality_direction === "IMPROVING" ? "var(--accent-green)" : r.quality_direction === "DECLINING" ? "var(--accent-red)" : "var(--text-secondary)" }}>
                       {r.quality_change_12m === null ? "—" : `${r.quality_change_12m > 0 ? "+" : ""}${r.quality_change_12m.toFixed(1)}`}
                       {r.quality_change_6m !== null && <span style={{ color: "var(--text-dim)" }}> ({r.quality_change_6m > 0 ? "+" : ""}{r.quality_change_6m.toFixed(1)})</span>}
                     </td>
@@ -356,7 +380,7 @@ export default function CombinedScore({ onAnalyse }: Props) {
                     </td>
                   </tr>
                   {isOpen && (
-                    <tr><td colSpan={SCORES.length + 12} className="p-0">
+                    <tr><td colSpan={SCORES.length + 14} className="p-0">
                       {/* The table scrolls sideways; this stays the width of the card and in view. */}
                       <div className="sticky left-0" style={{ maxWidth: "min(1420px, calc(100vw - 82px))" }}>
                         <StockDetail symbol={r.symbol} showConvergence onAnalyse={onAnalyse ? () => onAnalyse(r.stock_id) : undefined} />
@@ -472,7 +496,7 @@ function OpenInBar({ symbol, name }: { symbol: string; name: string }) {
   );
 }
 
-const GRADE_COLOR: Record<string, string> = { SERIOUS: "var(--accent-red)", PENALTY: "#d9694f", MATTER: "#d9a34f", SETTLED: "#d9a34f", NOTE: "var(--text-dim)" };
+const GRADE_COLOR: Record<string, string> = { SERIOUS: "var(--accent-red)", PENALTY: "var(--accent-red)", MATTER: "var(--t-d9a34f)", SETTLED: "var(--t-d9a34f)", NOTE: "var(--text-dim)" };
 
 function RiskPanel({ risk }: { risk: RiskRecord }) {
   const { regulatory: rg } = risk;
@@ -507,13 +531,15 @@ function RiskPanel({ risk }: { risk: RiskRecord }) {
 export function StockDetail({ symbol, onAnalyse, showConvergence }: { symbol: string; onAnalyse?: () => void; showConvergence?: boolean }) {
   const [d, setD] = useState<FrameworkStockDetail | null>(null);
   const [err, setErr] = useState("");
+  const screens = useLiveTick("screens");
   useEffect(() => {
     api.getFrameworkStock(symbol).then(setD).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load"));
-  }, [symbol]);
+  }, [symbol, screens]);
   const [why, setWhy] = useState<{ summary: string; major_risks?: string[]; what_would_change_it?: string | null; author: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [live, setLive] = useState<{ last_price: number | null; change_pct: number | null; as_of: string | null } | null>(null);
-  useEffect(() => { api.nseQuote(symbol).then(setLive).catch(() => setLive(null)); }, [symbol]);
+  const prices = useLiveTick("prices");
+  useEffect(() => { api.nseQuote(symbol).then(setLive).catch(() => setLive(null)); }, [symbol, prices]);
   if (err) return <div className="p-4 text-xs" style={{ color: "var(--accent-red)" }}>{err}</div>;
   if (!d) return <div className="p-4 text-xs" style={{ color: "var(--text-dim)" }}>Loading…</div>;
   const { quality, business_quality: bq, fundamental: f, trend, quantitative: qn, relative_strength: rs, technical: tc, valuation: vl, momentum: mo, decision: dc } = d.detail;
@@ -531,7 +557,7 @@ export function StockDetail({ symbol, onAnalyse, showConvergence }: { symbol: st
         {trend && <> Business trend: <b>{trend.trend.toLowerCase().replace("_", " ")}</b>{trend.reason ? ` — ${trend.reason}` : ""}.</>}
         {live?.last_price != null && (
           <span className="ml-1" title={`NSE live quote${live.as_of ? `, ${live.as_of}` : ""}`}> Price <b style={{ color: "var(--text-primary)" }}>₹{live.last_price.toLocaleString("en-IN")}</b>
-            {live.change_pct != null && <span style={{ color: live.change_pct >= 0 ? "#4fb3a0" : "#d9694f" }}> {live.change_pct >= 0 ? "+" : ""}{live.change_pct.toFixed(2)}%</span>}
+            {live.change_pct != null && <span style={{ color: live.change_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}> {live.change_pct >= 0 ? "+" : ""}{live.change_pct.toFixed(2)}%</span>}
             <span style={{ color: "var(--text-dim)" }}> (NSE{live.as_of ? `, ${live.as_of.slice(11, 16)}` : ""})</span>.</span>
         )}
         {onAnalyse && <button onClick={onAnalyse} className="ml-3 underline" style={{ color: "var(--accent-gold-bright)" }}>Run full analysis</button>}
@@ -628,7 +654,10 @@ export function StockDetail({ symbol, onAnalyse, showConvergence }: { symbol: st
           <span style={{ color: "var(--text-dim)" }}>{d.estimates.source}, {d.estimates.as_of}; for context, not part of any score.</span>
         </div>
       )}
+      {d.market && <div className="text-xs" style={{ color: "var(--text-secondary)" }}><b style={{ color: "var(--text-primary)" }}>Sector:</b> {d.market.index} is {QUADRANT[d.market.quadrant].label.toLowerCase()} against the Nifty 50, price state {d.market.price_state?.toLowerCase() ?? "unknown"}. <span style={{ color: "var(--text-dim)" }}>From the Market Structure page; it changes no score.</span></div>}
+      {d.trendline && <div className="text-xs" style={{ color: "var(--text-secondary)" }}><b style={{ color: "var(--text-primary)" }}>Trendline:</b> {trendlineText(d.trendline)}, {Math.abs(d.trendline.distance_pct).toFixed(1)}% {d.trendline.distance_pct >= 0 ? "under" : "above"} the line. <span style={{ color: "var(--text-dim)" }}>From the Trendline Pressure page; it changes no score.</span></div>}
       {d.risk && <RiskPanel risk={d.risk} />}
+      {showConvergence && <CompanyKpis symbol={d.symbol} />}
       <div className="text-[11px] space-y-1" style={{ color: "var(--text-dim)" }}>
         {f?.double_in && <div>Doubling: {facts(f.double_in as Part)} · rates {JSON.stringify((f.double_in as Record<string, unknown>).growth_pct_per_year)}</div>}
         {bq && <div>Business quality from {bq.source ?? "no Screener history"} ({bq.years_on_record} years). Not measured: {bq.not_measured.join(", ")}.</div>}

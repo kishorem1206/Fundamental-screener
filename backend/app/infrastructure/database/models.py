@@ -2,7 +2,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     Date,
     String, Boolean, Integer, SmallInteger, BigInteger, Numeric, Text,
-    DateTime, JSON, ForeignKey, Index, UniqueConstraint,
+    DateTime, Float, JSON, ForeignKey, Index, UniqueConstraint,
     PrimaryKeyConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -1390,6 +1390,8 @@ class ChatSession(Base):
     message_count: Mapped[int] = mapped_column("message_count", Integer, default=0, nullable=False)
     last_active_at: Mapped[datetime] = mapped_column("last_active_at", DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column("created_at", DateTime(timezone=True), nullable=False)
+    # Whose conversation it is. Chats from before accounts have none and are shown to admins only.
+    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=True, index=True)
 
 
 class ChatMessage(Base):
@@ -1674,12 +1676,14 @@ class FrameworkScore(Base):
 class PortfolioHolding(Base):
     """One holding as last read from its source. A sync from Kite (or a CSV
     upload) replaces that source's rows; MANUAL rows are only changed by hand.
-    `asset_class` is EQUITY, EQUITY_FUND, DEBT, GOLD, CASH, INTERNATIONAL or OTHER."""
+    `asset_class` is EQUITY, EQUITY_FUND, DEBT, GOLD, CASH, INTERNATIONAL, CRYPTO or OTHER.
+    GLOBAL rows are US shares and crypto (app/portfolio/global_assets.py), priced from Yahoo."""
 
     __tablename__ = "pf_holdings"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | DHAN_CSV | CSV | MANUAL
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | DHAN | UPSTOX | GROWW | *_CSV | CSV | MANUAL | GLOBAL
     stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
     symbol: Mapped[str | None] = mapped_column(String, nullable=True)
     isin: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -1693,18 +1697,92 @@ class PortfolioHolding(Base):
     as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     raw: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
-    __table_args__ = (Index("pf_holdings_source_idx", "source"),)
+    __table_args__ = (Index("pf_holdings_user_source_idx", "user_id", "source"),)
 
 
 class PortfolioSettings(Base):
-    """The user's own limits and targets (one row, id 'default'). Nothing is
-    judged against a target the user has not set."""
+    """A person's own limits and targets. Nothing is judged against a target they have not set."""
 
     __tablename__ = "pf_settings"
 
-    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
     settings: Mapped[dict] = mapped_column(JSON, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioConnection(Base):
+    """How one person reaches one source of their holdings: their own Kite Connect app (key,
+    secret and the day's session), a Dhan / Upstox / Groww token, or a Google Sheet tradebook.
+    Every secret is sealed by app/auth/vault.py; only its last characters are ever shown."""
+
+    __tablename__ = "pf_connections"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String, primary_key=True)   # KITE | DHAN | UPSTOX | GROWW | GSHEET
+    api_key: Mapped[str | None] = mapped_column(String, nullable=True)        # sealed
+    api_secret: Mapped[str | None] = mapped_column(String, nullable=True)     # sealed
+    token: Mapped[str | None] = mapped_column(String, nullable=True)          # sealed: Kite's day session, or the broker's access token
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    account_id: Mapped[str | None] = mapped_column(String, nullable=True)     # e.g. the Zerodha client ID
+    account_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    url: Mapped[str | None] = mapped_column(String, nullable=True)            # Google Sheet link
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_import_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_import: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class PortfolioTrade(Base):
+    """One executed trade from a person's tradebook (Zerodha console CSV, their Google Sheet,
+    Kite's day trades, or the old dashboard). The trade analytics are built from these."""
+
+    __tablename__ = "pf_trades"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
+    symbol: Mapped[str] = mapped_column(String, nullable=False)
+    isin: Mapped[str | None] = mapped_column(String, nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String, nullable=True)
+    segment: Mapped[str | None] = mapped_column(String, nullable=True)
+    series: Mapped[str | None] = mapped_column(String, nullable=True)
+    trade_date: Mapped[date] = mapped_column(Date, nullable=False)
+    trade_type: Mapped[str] = mapped_column(String, nullable=False)   # BUY | SELL
+    quantity: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    price: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    trade_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    order_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source: Mapped[str] = mapped_column(String, nullable=False)       # TRADEBOOK_CSV | GSHEET | KITE | OLD_DASHBOARD
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("pf_trades_user_date_idx", "user_id", "trade_date"),)
+
+
+class PortfolioPosition(Base):
+    """A person's open positions as Kite last reported them (day and overnight); replaced on every import."""
+
+    __tablename__ = "pf_positions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
+    symbol: Mapped[str] = mapped_column(String, nullable=False)
+    exchange: Mapped[str | None] = mapped_column(String, nullable=True)
+    product: Mapped[str | None] = mapped_column(String, nullable=True)   # CNC | MIS | NRML
+    quantity: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    overnight_quantity: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    average_price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    last_price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    close_price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    pnl: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    realised: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    unrealised: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    day_buy_quantity: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    day_sell_quantity: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    raw: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 # ── NSE MCP ──────────────────────────────────────────────────────────────────
@@ -1952,6 +2030,9 @@ class ResultsCalendar(Base):
     revenue_year_ago_cr: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
     revenue_analysts: Mapped[int | None] = mapped_column(Integer, nullable=True)
     estimate_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Yahoo's earnings history after the meeting: its actual EPS, on the estimate's basis
+    eps_actual_yahoo: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
+    history_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (PrimaryKeyConstraint("stock_id", "board_date"),)
 
@@ -2095,3 +2176,366 @@ class ConvergenceSetting(Base):
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[float] = mapped_column(Numeric(10, 3), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# ── Company KPIs (app/company_kpis/) ─────────────────────────────────────────
+
+class CompanyDeck(Base):
+    """One company's quarterly filing and how reading it went, one row a quarter, so
+    each quarter is read once. Reference data: nothing here feeds a score."""
+
+    __tablename__ = "company_decks"
+    __table_args__ = (UniqueConstraint("stock_id", "quarter", name="company_decks_stock_quarter_uniq"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False, index=True)
+    quarter: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, index=True)  # READ NO_TEXT NO_KPIS NO_FILING FAILED
+    kind: Mapped[str | None] = mapped_column(String, nullable=True)          # DECK or PRESS_RELEASE
+    filed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    url: Mapped[str | None] = mapped_column(String, nullable=True)
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pages_read: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kept: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    note: Mapped[str | None] = mapped_column(String, nullable=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CompanyKpi(Base):
+    """One number the company published. `value` was found on page `page` of the filing."""
+
+    __tablename__ = "company_kpis"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    deck_id: Mapped[int] = mapped_column(Integer, ForeignKey("company_decks.id", ondelete="CASCADE"), nullable=False, index=True)
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False, index=True)
+    section: Mapped[str] = mapped_column(String, nullable=False)
+    segment: Mapped[str] = mapped_column(String, nullable=False)
+    metric: Mapped[str] = mapped_column(String, nullable=False)
+    unit: Mapped[str | None] = mapped_column(String, nullable=True)
+    period: Mapped[str] = mapped_column(String, nullable=False)
+    value: Mapped[float] = mapped_column(Numeric(22, 4), nullable=False)
+    page: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class CompanyPlan(Base):
+    """A future plan the company stated. `quote` was found word for word on page `page`."""
+
+    __tablename__ = "company_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    deck_id: Mapped[int] = mapped_column(Integer, ForeignKey("company_decks.id", ondelete="CASCADE"), nullable=False, index=True)
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic: Mapped[str] = mapped_column(String, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    page: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+# ── Trendline Pressure (app/trendlines/) ─────────────────────────────────────
+
+class TrendlineScore(Base):
+    """A stock's best falling resistance line on one timeframe, and the setup around it.
+    Its own screen: nothing here feeds another score. `detail` holds the line, its touches
+    and the reasons."""
+
+    __tablename__ = "trendline_scores"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String, primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    pressure: Mapped[float | None] = mapped_column(Numeric(5, 1), nullable=True, index=True)
+    quality: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+    touches: Mapped[int] = mapped_column(Integer, nullable=False)
+    close: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    resistance: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    distance_pct: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    proximity: Mapped[str] = mapped_column(String, nullable=False)
+    support: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
+    prior_advance_pct: Mapped[float | None] = mapped_column(Numeric(10, 1), nullable=True)
+    volume_ratio: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    dry_up: Mapped[float | None] = mapped_column(Numeric(5, 1), nullable=True)
+    dried_up: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    accumulation: Mapped[float | None] = mapped_column(Numeric(5, 1), nullable=True)
+    accumulating: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    improving: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    contraction: Mapped[float | None] = mapped_column(Numeric(5, 1), nullable=True)
+    tightening: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    rsi: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    rs: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    stage: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    sub_stage: Mapped[str | None] = mapped_column(String, nullable=True)
+    newly_near: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    nifty_500: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    vcp: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TrendlineSetting(Base):
+    """An override of one default in app/trendlines/settings.py."""
+
+    __tablename__ = "trendline_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[float] = mapped_column(Numeric(10, 3), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TrendlineLine(Base):
+    """A line in a stock's sequence, as it stands after the latest scan: active, a candidate, or
+    history. `number` is the Trendline 1, 2, 3 on the chart; a re-drawn line keeps its number,
+    and `lead` marks the line that number stands for."""
+
+    __tablename__ = "trendline_lines"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String, primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    lead: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    state: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str | None] = mapped_column(String, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    start_price: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    second_date: Mapped[date] = mapped_column(Date, nullable=False)
+    second_price: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    slope: Mapped[float] = mapped_column(Float, nullable=False)
+    touches: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_on: Mapped[date] = mapped_column(Date, nullable=False)
+    activated_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    resistance: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    distance_pct: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    quality: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    pokes: Mapped[int] = mapped_column(Integer, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TrendlineManual(Base):
+    """A line the user drew on a stock's chart. Shown beside the detected line; it never
+    changes the stock's status or score."""
+
+    __tablename__ = "trendline_manual"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String, primary_key=True)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    start_price: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_price: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TrendlineSignal(Base):
+    """One past setup, as it looked on the day, and what happened next. Replaced whole by each
+    backtest. `reached` is False while too few bars have passed to judge the full period."""
+
+    __tablename__ = "trendline_signals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False, index=True)
+    timeframe: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    detected_on: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    close: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    resistance: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
+    distance_pct: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    quality: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+    pressure: Mapped[float | None] = mapped_column(Numeric(5, 1), nullable=True)
+    touches: Mapped[int] = mapped_column(Integer, nullable=False)
+    dried_up: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    accumulating: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    tightening: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    vcp: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    market: Mapped[str] = mapped_column(String, nullable=False)   # RISING or FALLING: Nifty 500 against its 200-day average
+    nifty_500: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    broke_out: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    bars_to_break: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    failed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    best_pct: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)    # maximum favourable excursion
+    worst_pct: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)   # maximum adverse excursion
+    return_pct: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    excess_pct: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    reached: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class TrendlineBaseline(Base):
+    """How an ordinary stock did over the same period: what a setup has to beat."""
+
+    __tablename__ = "trendline_baseline"
+
+    market: Mapped[str] = mapped_column(String, primary_key=True)
+    nifty_500: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    readings: Mapped[int] = mapped_column(Integer, nullable=False)
+    mean_excess: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    median_excess: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    beat_share: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+
+
+# ── Market structure and breadth (app/market/) ───────────────────────────────
+
+class MarketIndex(Base):
+    """An index on the market structure page. Switching one off leaves it out of every reading."""
+
+    __tablename__ = "market_universe"
+
+    index_name: Mapped[str] = mapped_column(String, primary_key=True)
+    label: Mapped[str] = mapped_column(String, nullable=False)
+    group_name: Mapped[str] = mapped_column(String, nullable=False)
+    members_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sort: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class MarketReading(Base):
+    """An index against a benchmark on one date and timeframe, kept for every date so rotation
+    trails and transitions read directly from here. Rebuilt whole by `app.market.runner`."""
+
+    __tablename__ = "market_index_daily"
+
+    index_name: Mapped[str] = mapped_column(String, primary_key=True)
+    benchmark: Mapped[str] = mapped_column(String, primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String, primary_key=True)
+    bar_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    close: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
+    rs_ratio: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    rs_momentum: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    quadrant: Mapped[str] = mapped_column(String, nullable=False)
+    rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rel_1m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rel_3m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rel_6m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rel_12m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    abs_1m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    abs_3m: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    price_state: Mapped[str | None] = mapped_column(String, nullable=True)
+    opportunity: Mapped[str] = mapped_column(String, nullable=False)
+    weakening: Mapped[str | None] = mapped_column(String, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MarketBreadth(Base):
+    """How many stocks in a universe took part on a day. `universe` is `all` or an index's id."""
+
+    __tablename__ = "market_breadth_daily"
+
+    universe: Mapped[str] = mapped_column(String, primary_key=True)
+    bar_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    stocks: Mapped[int] = mapped_column(Integer, nullable=False)
+    advances: Mapped[int] = mapped_column(Integer, nullable=False)
+    declines: Mapped[int] = mapped_column(Integer, nullable=False)
+    unchanged: Mapped[int] = mapped_column(Integer, nullable=False)
+    above_20: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    above_50: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    above_150: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    above_200: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    new_highs: Mapped[int] = mapped_column(Integer, nullable=False)
+    new_lows: Mapped[int] = mapped_column(Integer, nullable=False)
+    bullish: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    bearish: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MarketRegime(Base):
+    """The market's condition on a day, with the facts that decided it."""
+
+    __tablename__ = "market_regime_daily"
+
+    bar_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    condition: Mapped[str] = mapped_column(String, nullable=False)
+    reasons: Mapped[list] = mapped_column(JSON, nullable=False)
+
+
+class MarketSetting(Base):
+    """A page override of a default in app/market/settings.py."""
+
+    __tablename__ = "market_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+
+class AuthUser(Base):
+    """An account. Everyone signs in; nobody uses the app until an admin approves them (app/auth)."""
+
+    __tablename__ = "auth_users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String, nullable=False, unique=True)   # always lower case
+    name: Mapped[str | None] = mapped_column(String, nullable=True)
+    password_hash: Mapped[str | None] = mapped_column(String, nullable=True)   # argon2; None for Google-only accounts
+    google_sub: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+    avatar_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    role: Mapped[str] = mapped_column(String, nullable=False, default="member")   # admin | member
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending")   # pending | active | disabled | rejected
+    can_use_ai: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)   # full analyses, deep reports, assistant, voice
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    signup_method: Mapped[str] = mapped_column(String, nullable=False)   # google | password | admin
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approved_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(Base):
+    """A signed-in browser. Only a hash of the cookie is stored, so a database copy cannot sign anyone in."""
+
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ip: Mapped[str | None] = mapped_column(String, nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class AuthEvent(Base):
+    """Audit log: sign-ins, failed attempts, sign-ups and every admin action."""
+
+    __tablename__ = "auth_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    event: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)   # whom it is about
+    actor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)   # who did it, for admin actions
+    email: Mapped[str | None] = mapped_column(String, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String, nullable=True)
+    detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class AuthSetting(Base):
+    """App-wide access switches: lockdown (the kill switch) and whether sign-ups are open."""
+
+    __tablename__ = "auth_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuthUsage(Base):
+    """Time a person actively used the app: seconds per day, hour (IST) and page.
+    Counted by the browser only while the tab is visible and the person has moved,
+    typed or scrolled in the last two minutes, so an open but idle tab adds nothing."""
+
+    __tablename__ = "auth_usage"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    hour: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    section: Mapped[str] = mapped_column(String, primary_key=True)
+    seconds: Mapped[int] = mapped_column(Integer, nullable=False)

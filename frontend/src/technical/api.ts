@@ -48,7 +48,7 @@ export async function runScreen(
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<ScreenResult>;
 }
@@ -90,7 +90,7 @@ export async function sendChatMessage(
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<ChatMessage>;
 }
@@ -110,6 +110,7 @@ export async function runScreenWithRSIMomentum(params: {
   macdCond?: { field: string; op: string; value: number; tf: string };
   volCond?: { ratio: number; tf: string };
   displayTfs?: { bb: string; macd: string; vol: string };
+  rsiSettings?: { lookback_days: number; threshold: number };
   limit?: number;
 }): Promise<ScreenResult> {
   const and: object[] = [];
@@ -155,6 +156,7 @@ export async function runScreenWithRSIMomentum(params: {
     filters: and.length > 0 ? { and } : null,
     extra_indicators: extraIndicators,
     rank_by: { indicator: "rsi_momentum", field: "signal_rank", timeframe: "1D", order: "desc" },
+    indicator_params: params.rsiSettings ? { rsi_momentum: params.rsiSettings } : null,
     limit: params.limit ?? 100,
     offset: 0,
   };
@@ -166,7 +168,7 @@ export async function runScreenWithRSIMomentum(params: {
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<ScreenResult>;
 }
@@ -197,7 +199,7 @@ export async function scanRSIDivergence(params: {
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<DivergenceScanResult>;
 }
@@ -229,7 +231,7 @@ export async function scanMACD(params: {
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<MACDScanResult>;
 }
@@ -253,7 +255,7 @@ export async function getMACDChart(params: {
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<MACDChartData>;
 }
@@ -273,7 +275,7 @@ export async function scanRSIMomentum(params: {
   });
   if (!r.ok) {
     const detail = await r.json().catch(() => ({}));
-    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${r.status}`);
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<RSIMomentumResult>;
 }

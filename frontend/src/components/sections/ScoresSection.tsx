@@ -7,7 +7,7 @@ import RadarScoreChart from "../charts/RadarScoreChart";
 import DonutChart from "../charts/DonutChart";
 import type { DonutSlice } from "../charts/DonutChart";
 
-const TIER_COLOR: Record<number, string> = { 1: "#4fb3a0", 2: "#c9a227", 3: "#a9b3c9" };
+const TIER_COLOR: Record<number, string> = { 1: "var(--accent-green)", 2: "var(--accent-gold)", 3: "var(--text-secondary)" };
 
 function SourceLedgerTable({ ledger }: { ledger: SourceLedgerEntry[] }) {
   if (ledger.length === 0) return null;
@@ -38,8 +38,8 @@ function SourceLedgerTable({ ledger }: { ledger: SourceLedgerEntry[] }) {
                 <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{e.used_for}</td>
                 <td style={{ padding: "8px 12px" }}>
                   <span className="badge" style={{
-                    color: TIER_COLOR[e.tier] || "var(--text-dim)", background: `${TIER_COLOR[e.tier] || "#a9b3c9"}18`,
-                    border: `1px solid ${TIER_COLOR[e.tier] || "#a9b3c9"}35`, fontSize: 10,
+                    color: TIER_COLOR[e.tier] || "var(--text-dim)", background: `color-mix(in srgb, ${TIER_COLOR[e.tier] || "var(--text-secondary)"} 9.4%, transparent)`,
+                    border: `1px solid color-mix(in srgb, ${TIER_COLOR[e.tier] || "var(--text-secondary)"} 20.8%, transparent)`, fontSize: 10,
                   }}>Tier {e.tier}</span>
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 12, color: "var(--text-dim)" }}>
@@ -63,7 +63,7 @@ function PiotroskiCard({ piotroski }: { piotroski: PiotroskiScore }) {
       </div>
     );
   }
-  const color = piotroski.score >= 7 ? "#4fb3a0" : piotroski.score >= 4 ? "#e0793c" : "#d9694f";
+  const color = piotroski.score >= 7 ? "var(--accent-green)" : piotroski.score >= 4 ? "var(--accent-yellow)" : "var(--accent-red)";
   return (
     <div className="card-rich p-5">
       <div className="flex items-start justify-between gap-4 mb-4">
@@ -82,8 +82,8 @@ function PiotroskiCard({ piotroski }: { piotroski: PiotroskiScore }) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2">
         {piotroski.components.map((c) => (
           <div key={c.key} className="flex items-start gap-2 py-1" title={c.detail}>
-            {c.passed === true && <Check className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "#4fb3a0" }} />}
-            {c.passed === false && <X className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "#d9694f" }} />}
+            {c.passed === true && <Check className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--accent-green)" }} />}
+            {c.passed === false && <X className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--accent-red)" }} />}
             {c.passed === null && <MinusCircle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--text-dim)" }} />}
             <span className="text-xs leading-snug" style={{ color: c.passed === null ? "var(--text-dim)" : "var(--text-secondary)" }}>
               {c.label}
@@ -100,7 +100,7 @@ function ScoreTile({ label, value, sub, color }: {
 }) {
   return (
     <div className="rounded-xl p-4 text-center"
-         style={{ background: `${color}12`, border: `1px solid ${color}30` }}>
+         style={{ background: `color-mix(in srgb, ${color} 7.1%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 18.8%, transparent)` }}>
       <div className="text-xs uppercase tracking-widest mb-1" style={{ color: "var(--text-dim)" }}>
         {label}
       </div>
@@ -111,8 +111,8 @@ function ScoreTile({ label, value, sub, color }: {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  growth: "#c9a227", profitability: "#4fb3a0", cash_flow: "#e0793c",
-  balance_sheet: "#e8c766", efficiency: "#7fb8ff", valuation: "#d9694f",
+  growth: "var(--accent-gold)", profitability: "var(--accent-green)", cash_flow: "var(--accent-yellow)",
+  balance_sheet: "var(--accent-gold-bright)", efficiency: "var(--accent-sky)", valuation: "var(--accent-red)",
 };
 const CATEGORY_LABELS: Record<string, string> = {
   growth: "Growth", profitability: "Profitability", cash_flow: "Cash Flow",
@@ -135,11 +135,11 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
   }, [companyId]);
 
   const scoreColor = (v: number | null | undefined) => {
-    if (v === null || v === undefined) return "#6f7c96";
-    if (v >= 75) return "#4fb3a0";
-    if (v >= 55) return "#c9a227";
-    if (v >= 40) return "#e0793c";
-    return "#d9694f";
+    if (v === null || v === undefined) return "var(--text-dim)";
+    if (v >= 75) return "var(--accent-green)";
+    if (v >= 55) return "var(--accent-gold)";
+    if (v >= 40) return "var(--accent-yellow)";
+    return "var(--accent-red)";
   };
 
   const weightSlices: DonutSlice[] = s?.weights
@@ -148,7 +148,7 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
         .map(([key, w]) => ({
           name: CATEGORY_LABELS[key] || key.replace(/_/g, " "),
           value: w as number,
-          color: CATEGORY_COLORS[key] || "#6f7c96",
+          color: CATEGORY_COLORS[key] || "var(--text-dim)",
         }))
     : [];
 
@@ -166,20 +166,20 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
           label="Confidence"
           value={confidence !== null && confidence !== undefined ? `${confidence.toFixed(0)}%` : "—"}
           sub="analysis quality"
-          color="#e8c766"
+          color="var(--accent-gold-bright)"
         />
         <ScoreTile
           label="Data Quality"
           value={dq !== null && dq !== undefined ? `${dq.toFixed(0)}%` : "—"}
           sub="data completeness"
-          color="#7fb8ff"
+          color="var(--accent-sky)"
         />
         {s?.sector_matched !== undefined && (
           <ScoreTile
             label="Sector Match"
             value={s.sector_matched ? "Yes" : "Generic"}
             sub={analysis.sector_analysis?.framework || undefined}
-            color={s.sector_matched ? "#4fb3a0" : "#e0793c"}
+            color={s.sector_matched ? "var(--accent-green)" : "var(--accent-yellow)"}
           />
         )}
       </div>
@@ -192,7 +192,7 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
             {s?.profitability_direction && s.profitability_direction.adjustment !== 0 && (
               <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
                 Profitability includes{" "}
-                <b style={{ color: s.profitability_direction.adjustment < 0 ? "#d9694f" : "#4fb3a0" }}>
+                <b style={{ color: s.profitability_direction.adjustment < 0 ? "var(--accent-red)" : "var(--accent-green)" }}>
                   {s.profitability_direction.adjustment > 0 ? "+" : ""}{s.profitability_direction.adjustment.toFixed(1)} points
                 </b>{" "}
                 for direction: {Object.entries(s.profitability_direction.signals)
@@ -221,8 +221,8 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
           <div className="space-y-2">
             {s.red_flags.map((flag: string, i: number) => (
               <div key={i} className="flex items-start gap-2 text-sm"
-                   style={{ color: "#f2c9bd" }}>
-                <span className="mt-0.5" style={{ color: "#d9694f", flexShrink: 0 }}>▲</span>
+                   style={{ color: "var(--t-f2c9bd)" }}>
+                <span className="mt-0.5" style={{ color: "var(--accent-red)", flexShrink: 0 }}>▲</span>
                 {flag}
               </div>
             ))}

@@ -7,8 +7,10 @@ nothing already scored).
     cd backend && .venv/bin/python -m app.quick_analysis.runner --limit 40 --no-store --csv out.csv
 
 Resumable: stocks scored within `--fresh-days` (default 7) are skipped, and
-Yahoo responses are Redis-cached for 24h. Fundamentals only change when a
-quarter is reported, so weekly refreshes are plenty.
+Yahoo responses are Redis-cached for 24h. Fundamentals change only when a
+quarter is reported, so the scheduler runs this only through app.results.runner,
+for stocks past their result date. A manual run reads Screener only for a
+company with nothing on file.
 """
 from __future__ import annotations
 
@@ -82,6 +84,10 @@ def _is_throttled(data: dict) -> bool:
     return bool(err) and any(m in err for m in _RATE_LIMIT_MARKERS)
 
 
+def needs_screener_read(screener_first: bool, force_screener: bool, last_read) -> bool:
+    return screener_first and (force_screener or last_read is None)
+
+
 def _one(stock: Stock, pacer: _Pacer, screener_pacer: _Pacer, store_framework: bool = True,
          screener_first: bool = True, force_screener: bool = False) -> tuple[Stock, QuickScore, float]:
     from app.ingestion.screener_pages import prefetched
@@ -104,11 +110,12 @@ def _one(stock: Stock, pacer: _Pacer, screener_pacer: _Pacer, store_framework: b
     session = get_db()
     try:
         # Screener first: one read of the company's two Screener pages fills its
-        # annual, quarterly and shareholding rows (skipped when read within the
-        # last week), and the quarterly-growth fallback inside quick_score()
-        # reuses the same pages instead of loading them again.
+        # annual, quarterly and shareholding rows, and the quarterly-growth
+        # fallback inside quick_score() reuses the same pages instead of loading
+        # them again. Fundamentals change once a quarter: only the results job
+        # (force_screener) re-reads a company already on file.
         seen = screener_annual.last_read(session, stock.id) if screener_first else None
-        stale = screener_first and (force_screener or not (seen and seen > datetime.now(timezone.utc) - timedelta(days=screener_annual.FRESH_DAYS)))
+        stale = needs_screener_read(screener_first, force_screener, seen)
         with prefetched(stock.symbol) if stale else nullcontext():
             if stale:
                 screener_annual.refresh(session, stock, max_age_days=0)

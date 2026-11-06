@@ -11,6 +11,7 @@ from dataclasses import asdict
 
 from app.technical.services.classification_service import classification_service, StockRow
 from app.technical.data.market_data import get_ohlcv
+from app.technical.data.stored_bars import bars_source, cache_scope
 from app.technical.divergence.engine import (
     DivergenceConfig,
     DivergenceType,
@@ -49,6 +50,7 @@ def _fetch_one(
     cfg: DivergenceConfig,
     div_types: list[DivergenceType],
     timeframe: str,
+    load=get_ohlcv,
 ) -> list[dict] | None:
     """Fetch OHLCV bars for one stock and run divergence detection. Returns list of raw dicts."""
     dt_key = "-".join(sorted(div_types))
@@ -68,7 +70,7 @@ def _fetch_one(
 
     try:
         import math
-        bars = get_ohlcv(stock.exchange, stock.symbol, timeframe)
+        bars = load(stock.exchange, stock.symbol, timeframe)
         if not bars:
             return None
 
@@ -147,7 +149,8 @@ class RSIDivergenceService:
         if div_types is None:
             div_types = ["REGULAR_BULLISH"]
 
-        stocks = classification_service.get_universe_stocks(universe, limit=2000)
+        load = bars_source(universe, timeframe)
+        stocks = classification_service.get_universe_stocks(universe, limit=5000)
         if not stocks:
             return {
                 "executed_at": now_iso(),
@@ -174,7 +177,7 @@ class RSIDivergenceService:
 
         all_divs: list[dict] = []
         with ThreadPoolExecutor(max_workers=5) as pool:
-            futures = {pool.submit(_fetch_one, s, cfg, div_types, timeframe): s for s in stocks}
+            futures = {pool.submit(_fetch_one, s, cfg, div_types, timeframe, load): s for s in stocks}
             for fut in as_completed(futures):
                 try:
                     rows = fut.result(timeout=60)

@@ -15,6 +15,7 @@ class IndicatorEngine:
         timeframe: str,
         source: str,
         data_range: str,
+        params: dict[str, dict] | None = None,
     ) -> TechnicalSnapshot:
         last_bar = bars[-1] if bars else None
         results: dict[str, dict] = {}
@@ -23,7 +24,7 @@ class IndicatorEngine:
             name = name.lower().strip()
             try:
                 plugin = indicator_registry.get(name)
-                result: IndicatorResult = plugin.calculate(bars, plugin.default_params)
+                result: IndicatorResult = plugin.calculate(bars, {**plugin.default_params, **(params or {}).get(name, {})})
                 results[name] = {
                     "params": result.params,
                     "signal": result.signal,

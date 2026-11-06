@@ -54,7 +54,7 @@ export default function DeepReportButton({ symbol, onBuilt }: { symbol: string; 
 
   const failed = status.job?.state === "failed";
   const missing = status.job?.state === "done" ? Object.keys(status.job.errors).length : 0;
-  const primary = { background: "var(--accent-blue)", color: "#10182b" };
+  const primary = { background: "var(--accent-blue)", color: "var(--on-accent)" };
 
   if (running) {
     return (

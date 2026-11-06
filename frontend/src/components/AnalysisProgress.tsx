@@ -101,8 +101,8 @@ export default function AnalysisProgress({ analysisId, onComplete }: Props) {
                 .map((level, i, all) => (
                   <span key={`${i}-${level}`} className="flex items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded-md" style={{
-                      color: i === all.length - 1 ? "#e8c766" : "var(--text-secondary)",
-                      background: i === all.length - 1 ? "rgba(201,162,39,0.14)" : "rgba(255,255,255,0.05)",
+                      color: i === all.length - 1 ? "var(--accent-gold-bright)" : "var(--text-secondary)",
+                      background: i === all.length - 1 ? "rgba(var(--accent-gold-rgb),0.14)" : "rgba(var(--overlay-rgb),0.05)",
                       border: "1px solid var(--border-subtle)",
                     }}>{level}</span>
                     {i < all.length - 1 && <span style={{ color: "var(--text-dim)" }}>›</span>}
@@ -112,7 +112,7 @@ export default function AnalysisProgress({ analysisId, onComplete }: Props) {
           </>
         )}
         <p className="text-sm pt-1" style={{ color: "var(--text-secondary)" }}>
-          Analysis ID: <span className="font-mono" style={{ color: "#e8c766" }}>{analysisId}</span>
+          Analysis ID: <span className="font-mono" style={{ color: "var(--accent-gold-bright)" }}>{analysisId}</span>
         </p>
       </div>
 
@@ -152,7 +152,7 @@ export default function AnalysisProgress({ analysisId, onComplete }: Props) {
                     style={{
                       color: st === "active" ? "var(--text-primary)"
                         : st === "done" ? "var(--text-secondary)"
-                        : st === "failed" ? "#d9694f" : "var(--text-dim)",
+                        : st === "failed" ? "var(--accent-red)" : "var(--text-dim)",
                     }}
                   >
                     {label}
@@ -168,9 +168,9 @@ export default function AnalysisProgress({ analysisId, onComplete }: Props) {
       </div>
 
       {status?.status === "FAILED" && (
-        <div className="rounded-xl p-4" style={{ background: "rgba(217,105,79,0.1)", border: "1px solid rgba(217,105,79,0.3)" }}>
-          <div className="font-semibold text-sm" style={{ color: "#d9694f" }}>Analysis Failed</div>
-          <div className="text-xs mt-1" style={{ color: "#f2c9bd" }}>{status.error_message}</div>
+        <div className="rounded-xl p-4" style={{ background: "rgba(var(--accent-red-rgb),0.1)", border: "1px solid rgba(var(--accent-red-rgb),0.3)" }}>
+          <div className="font-semibold text-sm" style={{ color: "var(--accent-red)" }}>Analysis Failed</div>
+          <div className="text-xs mt-1" style={{ color: "var(--t-f2c9bd)" }}>{status.error_message}</div>
         </div>
       )}
     </div>
@@ -181,22 +181,22 @@ function StageIcon({ status }: { status: "done" | "active" | "pending" | "failed
   const base = "w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0";
   if (status === "done") {
     return (
-      <div className={base} style={{ background: "rgba(79,179,160,0.15)", border: "1.5px solid #4fb3a0" }}>
-        <Check className="h-3.5 w-3.5" style={{ color: "#4fb3a0" }} />
+      <div className={base} style={{ background: "rgba(var(--accent-green-rgb),0.15)", border: "1.5px solid var(--accent-green)" }}>
+        <Check className="h-3.5 w-3.5" style={{ color: "var(--accent-green)" }} />
       </div>
     );
   }
   if (status === "active") {
     return (
-      <div className={base} style={{ background: "rgba(201,162,39,0.15)", border: "1.5px solid #c9a227" }}>
-        <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: "#c9a227" }} />
+      <div className={base} style={{ background: "rgba(var(--accent-gold-rgb),0.15)", border: "1.5px solid var(--accent-gold)" }}>
+        <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: "var(--accent-gold)" }} />
       </div>
     );
   }
   if (status === "failed") {
     return (
-      <div className={base} style={{ background: "rgba(217,105,79,0.15)", border: "1.5px solid #d9694f" }}>
-        <X className="h-3.5 w-3.5" style={{ color: "#d9694f" }} />
+      <div className={base} style={{ background: "rgba(var(--accent-red-rgb),0.15)", border: "1.5px solid var(--accent-red)" }}>
+        <X className="h-3.5 w-3.5" style={{ color: "var(--accent-red)" }} />
       </div>
     );
   }

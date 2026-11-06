@@ -5,7 +5,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import config
 from app.logger import logger
-from app.routes import health, stocks, fundamental, banking_data, screening, governance, valuation, sectors, sources, analyst_consensus, documents, company_summary, yfinance_extended, segments, market_movers, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, company_scores, quick_scores, ipo_issues, bie, prices, framework, portfolio, nse, macro, canslim, stages
+from app.routes import admin, auth, health, stocks, fundamental, banking_data, screening, governance, valuation, sectors, sources, analyst_consensus, documents, company_summary, yfinance_extended, segments, market_movers, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, company_scores, quick_scores, ipo_issues, bie, prices, framework, portfolio, portfolio_analytics, nse, macro, canslim, stages, company_kpis, trendlines, voice, market
+from app.auth.middleware import AuthMiddleware
 from app.mcp.server import mcp_asgi_app, mcp_server
 from app.infrastructure.database.client import close_database
 from app.infrastructure.redis.client import close_redis
@@ -22,6 +23,10 @@ async def lifespan(app: FastAPI):
 
     interrupted = fail_interrupted()
     logger.info("Kishore Stock Screener API started", port=config.api_port, env=config.node_env, interrupted_analyses=interrupted)
+    from app.prices.live import feed
+
+    if config.live_prices:
+        feed.start()
     # The MCP session manager runs its own task group for the life of the
     # process — app.mount() does NOT auto-start a mounted sub-app's lifespan,
     # so without this every MCP request fails with "Task group is not
@@ -29,11 +34,10 @@ async def lifespan(app: FastAPI):
     async with mcp_server.session_manager.run():
         yield
     logger.info("Shutting down")
+    feed.stop()
     close_database()
     close_redis()
     close_technical_redis()
-    from app.portfolio.kite_link import kite
-    kite.close()
 
 
 app = FastAPI(
@@ -43,6 +47,10 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+# Innermost of the three: every /api, /mcp and docs request must come from a signed-in,
+# approved account (app/auth/policy.py says which need an admin or AI access).
+app.add_middleware(AuthMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,6 +85,8 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
 
 
 app.include_router(health.router)
+app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(stocks.router)
 app.include_router(fundamental.router)
 app.include_router(banking_data.router)
@@ -108,10 +118,15 @@ app.include_router(bie.router)
 app.include_router(prices.router)
 app.include_router(framework.router)
 app.include_router(portfolio.router)
+app.include_router(portfolio_analytics.router)
 app.include_router(nse.router)
 app.include_router(macro.router)
 app.include_router(canslim.router)
 app.include_router(stages.router)
+app.include_router(company_kpis.router)
+app.include_router(trendlines.router)
+app.include_router(voice.router)
+app.include_router(market.router)
 app.include_router(technical_router)
 
 # Architecture v2 Stage 1: MCP interface layer, mounted here rather than run

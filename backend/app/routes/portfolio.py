@@ -1,98 +1,289 @@
-"""Portfolio: holdings, analysis, Kite connection (read-only), Dhan / Upstox / Groww holdings
-(read-only, tokens from backend/.env), CSV upload, manual entries, settings, AMFI NAVs."""
-from fastapi import APIRouter, Body, HTTPException, Request
+"""Portfolio, per person: holdings, analysis, Broker settings (their own Kite Connect app with
+the day's session, Dhan / Upstox / Groww tokens, a Google Sheet tradebook), tradebook CSV,
+holdings CSV, manual entries, settings. Read only towards every broker."""
+import secrets
+from datetime import datetime, timezone
 
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from app.auth import CurrentUser, current_user
+from app.auth.vault import VaultError
+from app.config import config
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import PortfolioHolding
-from app.portfolio import analysis, importers
-from app.portfolio.kite_link import kite
+from app.infrastructure.database.models import PortfolioHolding, PortfolioPosition, PortfolioTrade
+from app.portfolio import analysis, connections, importers, tradebook
+from app.portfolio.brokers import BROKERS
 
 router = APIRouter(prefix="/api/portfolio")
 
+_KITE_STATE = "kss_kite_state"
+
+
+class KiteKeys(BaseModel):
+    api_key: str | None = Field(None, max_length=100)
+    api_secret: str | None = Field(None, max_length=200)
+
+
+class Token(BaseModel):
+    token: str = Field(..., min_length=8, max_length=4000)
+
+
+class Sheet(BaseModel):
+    url: str = Field(..., max_length=500)
+    tab: str | None = Field(None, max_length=100)
+
+
+def _fail(exc: Exception) -> HTTPException:
+    if isinstance(exc, VaultError):
+        return HTTPException(500, f"Saved keys cannot be read: {exc}")
+    return HTTPException(400, str(exc))
+
 
 @router.get("")
-def get_portfolio():
+def get_portfolio(user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
-        return analysis.analyse(db)
+        return analysis.analyse(db, user.id)
     finally:
         db.close()
 
 
-@router.get("/kite/status")
-def kite_status():
-    profile = kite.logged_in()
-    return {"connected": profile is not None, "user": profile and {k: profile.get(k) for k in ("user_name", "user_id", "broker")}}
+# ── Broker settings ───────────────────────────────────────────────────────────
+
+def kite_redirect_url() -> str:
+    return f"{config.public_url.rstrip('/')}/api/portfolio/broker/kite/callback"
 
 
-@router.post("/kite/login")
-def kite_login():
-    try:
-        return {"login_url": kite.login_url()}
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"Could not reach Kite: {exc}")
-
-
-@router.post("/kite/sync")
-def kite_sync():
-    """Reads holdings, mutual funds and the cash margin from Kite and replaces the Kite rows."""
-    try:
-        holdings = kite.call_json("get_holdings")
-        mf = kite.call_json("get_mf_holdings")
-        margins = kite.call_json("get_margins")
-    except LookupError as exc:
-        raise HTTPException(401, f"Kite is not logged in: {exc}. Use 'Connect Kite' first.")
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"Kite read failed: {exc}")
-    holdings = holdings.get("data", holdings) if isinstance(holdings, dict) else holdings
-    mf = mf.get("data", mf) if isinstance(mf, dict) else mf
+@router.get("/connections")
+def get_connections(user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
-        from app.portfolio import amfi
-
-        try:
-            amfi.ensure_fresh(db)
-        except Exception:  # noqa: BLE001 — funds then fall back to the name
-            db.rollback()
-        return importers.from_kite(db, holdings, mf, margins if isinstance(margins, dict) else None)
+        return {"connections": connections.overview(db, user.id), "kite_redirect_url": kite_redirect_url(),
+                "brokers": {k: b for k, b in BROKERS.items()}}
+    except VaultError as exc:
+        raise _fail(exc)
     finally:
         db.close()
 
 
-@router.get("/brokers")
-def brokers_status():
-    """Which broker tokens are set in backend/.env (never the tokens themselves)."""
-    from app.portfolio.brokers import BROKERS, configured
-
-    have = configured()
-    return [{"broker": k, "label": b["label"], "configured": have[k], "env": b["env"]} for k, b in BROKERS.items()]
-
-
-@router.post("/broker/{broker}/sync")
-def broker_sync(broker: str):
-    """Reads that broker's holdings (read-only) and replaces its rows."""
-    from app.portfolio.brokers import BrokerError, fetch
-
+@router.put("/broker/kite/keys")
+def save_kite_keys(body: KiteKeys, user: CurrentUser = Depends(current_user)):
+    db = get_db()
     try:
-        holdings = fetch(broker)
-    except BrokerError as exc:
+        connections.save_kite_keys(db, user.id, (body.api_key or "").strip() or None, (body.api_secret or "").strip() or None)
+        return connections.describe(connections.get(db, user.id, "KITE"), "KITE")
+    except (connections.ConnectError, VaultError) as exc:
+        raise _fail(exc)
+    finally:
+        db.close()
+
+
+@router.get("/broker/kite/login")
+def kite_login(user: CurrentUser = Depends(current_user)):
+    """Sends the browser to Zerodha's own login page for the person's app."""
+    state = secrets.token_urlsafe(24)
+    db = get_db()
+    try:
+        url = connections.kite_login_url(db, user.id, state)
+    except (connections.ConnectError, VaultError) as exc:
+        return _back("kite_failed", str(exc))
+    finally:
+        db.close()
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(_KITE_STATE, state, max_age=600, httponly=True, secure=config.public_url.startswith("https://"),
+                        samesite="lax", path="/api/portfolio/broker/kite")
+    return response
+
+
+def _back(outcome: str, message: str | None = None) -> RedirectResponse:
+    from urllib.parse import urlencode
+
+    query = {"section": "portfolio", "broker": outcome, **({"message": message[:200]} if message else {})}
+    return RedirectResponse(f"{config.public_url.rstrip('/')}/?{urlencode(query)}", status_code=303)
+
+
+@router.get("/broker/kite/callback")
+def kite_callback(request: Request, request_token: str | None = None, status: str | None = None, state: str | None = None,
+                  user: CurrentUser = Depends(current_user)):
+    """Zerodha sends the person back here after they log in: swap the one-time token for the day's session, then import."""
+    expected = request.cookies.get(_KITE_STATE)
+    if status != "success" or not request_token:
+        return _back("kite_failed", "Zerodha did not complete the login")
+    if not state or not expected or not secrets.compare_digest(state, expected):
+        return _back("kite_failed", "That login link expired; press Login with Kite again")
+    db = get_db()
+    try:
+        summary = connections.finish_kite_login(db, user.id, request_token)
+    except Exception as exc:  # noqa: BLE001 — every failure goes back to the page with its reason
+        return _back("kite_failed", str(exc))
+    finally:
+        db.close()
+    response = _back("kite_ok", f"Imported {summary['holdings']} holdings, {summary['funds']} funds, {summary['positions']} positions "
+                                f"and {summary['trades_today']} of today's trades")
+    response.delete_cookie(_KITE_STATE, path="/api/portfolio/broker/kite")
+    return response
+
+
+@router.post("/broker/kite/import")
+def kite_import(user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        return connections.import_kite(db, user.id)
+    except (connections.ConnectError, VaultError) as exc:
+        raise _fail(exc)
+    finally:
+        db.close()
+
+
+@router.delete("/broker/kite/session")
+def kite_logout(user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        return {"ended": connections.end_kite_session(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.put("/broker/{kind}/token")
+def save_broker_token(kind: str, body: Token, user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        connections.save_token(db, user.id, kind.upper(), body.token)
+        return connections.describe(connections.get(db, user.id, kind.upper()), kind.upper())
+    except (connections.ConnectError, VaultError) as exc:
+        raise _fail(exc)
+    finally:
+        db.close()
+
+
+@router.put("/broker/gsheet")
+def save_sheet(body: Sheet, user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        connections.save_sheet(db, user.id, body.url, body.tab)
+        return connections.describe(connections.get(db, user.id, "GSHEET"), "GSHEET")
+    except tradebook.TradebookError as exc:
         raise HTTPException(400, str(exc))
-    db = get_db()
-    try:
-        from app.portfolio import amfi
-
-        try:
-            amfi.ensure_fresh(db)
-        except Exception:  # noqa: BLE001 — funds then fall back to the name
-            db.rollback()
-        return importers.from_broker(db, broker.upper(), holdings)
     finally:
         db.close()
 
+
+@router.post("/broker/{kind}/import")
+def broker_import(kind: str, user: CurrentUser = Depends(current_user)):
+    kind = kind.upper()
+    db = get_db()
+    try:
+        if kind == "GSHEET":
+            return connections.import_sheet(db, user.id)
+        if kind in BROKERS:
+            return connections.import_broker(db, user.id, kind)
+        raise HTTPException(404, f"unknown source {kind}")
+    except (connections.ConnectError, VaultError) as exc:
+        raise _fail(exc)
+    finally:
+        db.close()
+
+
+@router.delete("/broker/{kind}")
+def remove_connection(kind: str, user: CurrentUser = Depends(current_user)):
+    """Forgets the saved key, secret, token or sheet link (and ends a Kite session)."""
+    db = get_db()
+    try:
+        return {"removed": connections.remove(db, user.id, kind.upper())}
+    finally:
+        db.close()
+
+
+# ── Tradebook ─────────────────────────────────────────────────────────────────
+
+@router.post("/tradebook/csv")
+async def tradebook_csv(request: Request, user: CurrentUser = Depends(current_user)):
+    """Body: Zerodha console's tradebook CSV (Console → Reports → Tradebook). Adds trades not already stored."""
+    text = (await request.body()).decode("utf-8", "replace")
+    db = get_db()
+    try:
+        rows, unreadable = tradebook.parse_csv(text)
+        return {**tradebook.store(db, user.id, rows, "TRADEBOOK_CSV"), "unreadable": unreadable}
+    except tradebook.TradebookError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.get("/tradebook")
+def tradebook_summary(user: CurrentUser = Depends(current_user)):
+    from sqlalchemy import func
+
+    db = get_db()
+    try:
+        n, first, last, symbols = db.query(func.count(), func.min(PortfolioTrade.trade_date), func.max(PortfolioTrade.trade_date),
+                                           func.count(func.distinct(PortfolioTrade.symbol))).filter(PortfolioTrade.user_id == user.id).one()
+        by_source = dict(db.query(PortfolioTrade.source, func.count()).filter(PortfolioTrade.user_id == user.id).group_by(PortfolioTrade.source).all())
+        return {"trades": n, "symbols": symbols, "first": first.isoformat() if first else None, "last": last.isoformat() if last else None,
+                "by_source": by_source}
+    finally:
+        db.close()
+
+
+@router.delete("/tradebook")
+def tradebook_clear(user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        n = db.query(PortfolioTrade).filter(PortfolioTrade.user_id == user.id).delete()
+        db.commit()
+        return {"deleted": n}
+    finally:
+        db.close()
+
+
+@router.get("/funds")
+def funds(user: CurrentUser = Depends(current_user)):
+    """Mutual funds held (Kite's Coin holdings and any fund from another broker or a CSV), valued at the latest price."""
+    db = get_db()
+    try:
+        rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user.id, PortfolioHolding.stock_id.is_(None),
+                                                 PortfolioHolding.source.in_(("KITE_MF", "DHAN", "UPSTOX", "GROWW", "CSV", "DHAN_CSV", "ZERODHA_CSV"))).all()
+        out = []
+        for h in rows:
+            if h.source != "KITE_MF" and h.asset_class == "EQUITY":
+                continue
+            qty, avg, last = (float(v) if v is not None else None for v in (h.quantity, h.avg_price, h.last_price))
+            invested = qty * avg if qty and avg else None
+            out.append({"name": h.name, "isin": h.isin, "source": h.source, "asset_class": h.asset_class, "quantity": qty, "avg_price": avg,
+                        "last_price": last, "invested": invested, "value": float(h.value),
+                        "pnl": float(h.value) - invested if invested else None, "as_of": h.as_of.isoformat(),
+                        "nav_date": (h.raw or {}).get("last_price_date")})
+        out.sort(key=lambda r: -r["value"])
+        invested = sum(r["invested"] or 0 for r in out)
+        value = sum(r["value"] for r in out)
+        return {"funds": out, "invested": invested, "value": value, "pnl": value - invested if invested else None}
+    finally:
+        db.close()
+
+
+@router.get("/positions")
+def positions(user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        rows = db.query(PortfolioPosition).filter(PortfolioPosition.user_id == user.id).order_by(PortfolioPosition.symbol).all()
+        num = lambda v: float(v) if v is not None else None  # noqa: E731
+        day = lambda p: (float(p.last_price) - float(p.close_price)) / float(p.close_price) * 100 if p.last_price and p.close_price else None  # noqa: E731
+        return {"positions": [{"symbol": p.symbol, "exchange": p.exchange, "product": p.product, "quantity": num(p.quantity),
+                               "average_price": num(p.average_price), "last_price": num(p.last_price), "close_price": num(p.close_price),
+                               "day_change_pct": day(p), "pnl": num(p.pnl), "realised": num(p.realised), "unrealised": num(p.unrealised),
+                               "day_buy_quantity": num(p.day_buy_quantity), "day_sell_quantity": num(p.day_sell_quantity),
+                               "as_of": p.as_of.isoformat()} for p in rows]}
+    finally:
+        db.close()
+
+
+# ── Holdings by hand or CSV ───────────────────────────────────────────────────
 
 @router.post("/amfi/refresh")
 def amfi_refresh():
-    """Download AMFI's NAV file now (also done by Kite and broker syncs when older than a day)."""
+    """Download AMFI's NAV file now (also done by every import when older than a day). Admins only (shared data)."""
     from app.portfolio import amfi
 
     db = get_db()
@@ -105,12 +296,12 @@ def amfi_refresh():
 
 
 @router.post("/import/csv")
-async def import_csv(request: Request, source: str = "CSV"):
-    """Body: the CSV text. `source` names the broker (e.g. DHAN_CSV) so a later upload replaces only that broker's rows."""
+async def import_csv(request: Request, source: str = "CSV", user: CurrentUser = Depends(current_user)):
+    """Body: a holdings CSV. `source` names the broker (e.g. DHAN_CSV) so a later upload replaces only that broker's rows."""
     text = (await request.body()).decode("utf-8", "replace")
     db = get_db()
     try:
-        return importers.from_csv(db, text, source=source.upper())
+        return importers.from_csv(db, user.id, text, source=source.upper())
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     finally:
@@ -118,10 +309,11 @@ async def import_csv(request: Request, source: str = "CSV"):
 
 
 @router.post("/manual")
-def add_manual(name: str = Body(...), asset_class: str = Body(...), value: float = Body(...), symbol: str | None = Body(None)):
+def add_manual(name: str = Body(...), asset_class: str = Body(...), value: float = Body(...), symbol: str | None = Body(None),
+               user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
-        row = importers.add_manual(db, name, asset_class.upper(), value, symbol)
+        row = importers.add_manual(db, user.id, name, asset_class.upper(), value, symbol)
         return {"id": row.id}
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -129,11 +321,53 @@ def add_manual(name: str = Body(...), asset_class: str = Body(...), value: float
         db.close()
 
 
-@router.delete("/holdings/{holding_id}")
-def delete_holding(holding_id: str):
+@router.get("/global")
+def global_holdings(user: CurrentUser = Depends(current_user)):
+    """US-listed shares and crypto, priced from Yahoo in dollars and rupees."""
+    from app.portfolio import global_assets
+
     db = get_db()
     try:
-        n = db.query(PortfolioHolding).filter(PortfolioHolding.id == holding_id).delete()
+        return global_assets.view(db, user.id)
+    finally:
+        db.close()
+
+
+@router.post("/global")
+def add_global(kind: str = Body(...), ticker: str = Body(...), quantity: float = Body(...), avg_cost: float = Body(...),
+               cost_currency: str | None = Body(None), name: str | None = Body(None), user: CurrentUser = Depends(current_user)):
+    from app.portfolio import global_assets
+
+    db = get_db()
+    try:
+        h = global_assets.add(db, user.id, kind, ticker, quantity, avg_cost, cost_currency, name)
+        return {"id": h.id, "symbol": h.symbol}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.post("/global/csv")
+async def global_csv(request: Request, user: CurrentUser = Depends(current_user)):
+    """Body: a CSV with kind, ticker, quantity, avg_cost and optionally cost_currency and name."""
+    from app.portfolio import global_assets
+
+    text = (await request.body()).decode("utf-8", "replace")
+    db = get_db()
+    try:
+        return global_assets.from_csv(db, user.id, text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/holdings/{holding_id}")
+def delete_holding(holding_id: str, user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        n = db.query(PortfolioHolding).filter(PortfolioHolding.id == holding_id, PortfolioHolding.user_id == user.id).delete()
         db.commit()
         return {"deleted": n}
     finally:
@@ -141,36 +375,34 @@ def delete_holding(holding_id: str):
 
 
 @router.get("/settings")
-def get_settings():
+def get_settings(user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
-        return analysis.settings(db)
+        return analysis.settings(db, user.id)
     finally:
         db.close()
 
 
 @router.put("/settings")
-def put_settings(body: dict = Body(...)):
+def put_settings(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
-        return analysis.save_settings(db, body)
+        return analysis.save_settings(db, user.id, body)
     finally:
         db.close()
 
 
 @router.post("/reprice")
-def reprice():
-    """Latest NSE close for every listed stock held, from NSE's bhavcopy server, and the latest
-    AMFI NAV for every fund held by ISIN — for holdings that came from a CSV, a broker without a
-    price feed, or were entered by hand."""
-    from datetime import datetime, timezone
-
+def reprice(user: CurrentUser = Depends(current_user)):
+    """Latest NSE close for every listed stock the person holds, from NSE's bhavcopy server, and the latest
+    AMFI NAV for every fund they hold by ISIN: for holdings from a CSV, a broker without a price feed, or entered by hand."""
     from app.infrastructure.database.models import Stock
     from app.nse_mcp.client import NseMcpError, bhavcopy
 
     db = get_db()
     try:
-        rows = [h for h in db.query(PortfolioHolding).all() if h.stock_id and h.quantity]
+        mine = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user.id).all()
+        rows = [h for h in mine if h.stock_id and h.quantity]
         symbols = sorted({db.get(Stock, h.stock_id).symbol for h in rows})
         prices = {}
         try:
@@ -191,7 +423,7 @@ def reprice():
         nav_date = None
         try:
             amfi.ensure_fresh(db)
-            funds = [h for h in db.query(PortfolioHolding).all() if not h.stock_id and h.isin and h.quantity]
+            funds = [h for h in mine if not h.stock_id and h.isin and h.quantity]
             for h in funds:
                 f = amfi.lookup(db, h.isin)
                 if f and f.nav is not None and not amfi.stale(f.nav_date):
@@ -203,7 +435,15 @@ def reprice():
             db.rollback()
             funds = []
         db.commit()
-        return {"updated": updated, "of": len(rows) + len(funds), "price_date": next((q.get("date") for q in prices.values()), None),
+        from app.portfolio import global_assets
+
+        try:
+            abroad = global_assets.refresh(db, user.id)
+        except Exception:  # noqa: BLE001 — Indian holdings are already repriced
+            db.rollback()
+            abroad = 0
+        updated += abroad
+        return {"updated": updated, "of": len(rows) + len(funds) + abroad, "price_date": next((q.get("date") for q in prices.values()), None),
                 "nav_date": nav_date.isoformat() if nav_date else None}
     finally:
         db.close()

@@ -61,6 +61,7 @@ _INITIAL_INDICES = [
     # (id/slug, name, category_id, csv_filename)
     ("nifty-50",               "Nifty 50",                    "BROAD_MARKET", "ind_nifty50list.csv"),
     ("nifty-next-50",          "Nifty Next 50",               "BROAD_MARKET", "ind_niftynext50list.csv"),
+    ("nifty-200",              "Nifty 200",                   "BROAD_MARKET", "ind_nifty200list.csv"),
     ("nifty-100",              "Nifty 100",                   "BROAD_MARKET", "ind_nifty100list.csv"),
     ("nifty-midcap-150",       "Nifty Midcap 150",            "BROAD_MARKET", "ind_niftymidcap150list.csv"),
     ("nifty-smallcap-250",     "Nifty Smallcap 250",          "BROAD_MARKET", "ind_niftysmallcap250list.csv"),
@@ -94,6 +95,7 @@ _INITIAL_INDICES = [
     ("nifty-capital-markets",  "Nifty Capital Markets",       "SECTORAL",     "ind_niftycapitalmarkets_list.csv"),
     ("nifty-infrastructure",   "Nifty Infrastructure",        "THEMATIC",     "ind_niftyinfralist.csv"),
     ("nifty-india-consumption","Nifty India Consumption",     "THEMATIC",     "ind_niftyconsumptionlist.csv"),
+    ("nifty-cpse",             "Nifty CPSE",                  "THEMATIC",     "ind_niftycpselist.csv"),
     ("nifty-transportation-logistics", "Nifty Transportation & Logistics", "THEMATIC", "ind_niftytransportationandlogistics_list.csv"),
 ]
 

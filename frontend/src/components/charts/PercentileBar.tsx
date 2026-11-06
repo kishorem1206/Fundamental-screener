@@ -4,9 +4,9 @@
 export default function PercentileBar({ value }: { value: number | null | undefined }) {
   if (value === null || value === undefined) return <span style={{ color: "var(--text-dim)" }}>—</span>;
   const color =
-    value >= 75 ? "#4fb3a0" :
-    value >= 50 ? "#e8c766" :
-    value >= 25 ? "#e0793c" : "#d9694f";
+    value >= 75 ? "var(--accent-green)" :
+    value >= 50 ? "var(--accent-gold-bright)" :
+    value >= 25 ? "var(--accent-yellow)" : "var(--accent-red)";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
       <div style={{ width: 56, height: 5, borderRadius: 3, background: "var(--border-subtle)", overflow: "hidden" }}>

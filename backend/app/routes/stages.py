@@ -13,6 +13,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore, StageWatch, Stock
 from app.stages import classify, runner, settings
+from app.market import brief as market_brief
+from app.trendlines import brief as trendline_brief
 
 router = APIRouter(prefix="/api/stages")
 
@@ -63,12 +65,12 @@ def _ordered(query, sort_by, order, preset):
     return query.order_by(StageScore.near_breakout.desc(), primary, Stock.symbol) if preset == "opportunities" and sort_by == "confidence" else query.order_by(primary, Stock.symbol)
 
 
-def _row(c: StageScore, s: Stock, watched: set[str]) -> dict:
+def _row(c: StageScore, s: Stock, watched: set[str], lines: dict | None = None, sectors: dict | None = None) -> dict:
     return {"stock_id": s.id, "symbol": s.symbol, "company_name": s.company_name, "sector": s.sector, "basic_industry": s.basic_industry,
             **{k: _num(getattr(c, k)) for k in _NUMBERS}, "stage": c.stage, "sub_stage": c.sub_stage, "reason": c.reason, "prev_stage": c.prev_stage,
             "stage_since": c.stage_since.isoformat() if c.stage_since else None, "weeks_in_stage": c.weeks_in_stage, "weeks_above_sma": c.weeks_above_sma,
             "rs_improving": c.rs_improving, "next_stage": c.next_stage, "opportunity": c.opportunity, "near_breakout": c.near_breakout, "provisional": c.provisional,
-            "pending": (c.detail or {}).get("pending"), "watched": s.id in watched}
+            "pending": (c.detail or {}).get("pending"), "watched": s.id in watched, "trendline": (lines or {}).get(s.id), "market": (sectors or {}).get(s.id)}
 
 
 @router.get("/overview")
@@ -96,17 +98,21 @@ def overview():
 @router.get("/scores")
 def scores(q: str | None = None, sector: str | None = None, stage: int | None = Query(None, ge=0, le=4), sub_stage: str | None = None, min_confidence: float = 0,
            min_rs: float | None = None, preset: str | None = None, watchlist: bool = False, sort_by: str = "confidence", order: str = "desc",
-           limit: int = Query(100, ge=1, le=500), offset: int = 0):
+           limit: int = Query(100, ge=1, le=500), offset: int = 0, rotation: str | None = None):
     """`stage` 0 means Unclassified."""
     if preset and preset not in _PRESETS:
         raise HTTPException(400, f"preset must be one of {', '.join(_PRESETS)}")
     db = get_db()
     try:
         query = _filtered(db, q, sector, stage, sub_stage, min_confidence, min_rs, preset, watchlist)
+        sectors = market_brief.for_all(db)
+        if rotation:
+            query = query.filter(Stock.id.in_(market_brief.in_quadrant(sectors, rotation)))
         total = query.count()
         watched = {r[0] for r in db.query(StageWatch.stock_id)}
         rows = _ordered(query, sort_by, order, preset).offset(offset).limit(limit).all()
-        return {"total": total, "results": [_row(c, s, watched) for c, s in rows]}
+        lines = trendline_brief.for_all(db)
+        return {"total": total, "results": [_row(c, s, watched, lines, sectors) for c, s in rows]}
     finally:
         db.close()
 
@@ -118,11 +124,14 @@ _EXPORT = (("Symbol", "symbol"), ("Company", "company_name"), ("Sector", "sector
 
 @router.get("/export")
 def export(format: str = "csv", q: str | None = None, sector: str | None = None, stage: int | None = Query(None, ge=0, le=4), sub_stage: str | None = None, min_confidence: float = 0,
-           min_rs: float | None = None, preset: str | None = None, watchlist: bool = False, sort_by: str = "confidence", order: str = "desc"):
+           min_rs: float | None = None, preset: str | None = None, watchlist: bool = False, sort_by: str = "confidence", order: str = "desc", rotation: str | None = None):
     """The filtered list, every row."""
     db = get_db()
     try:
-        rows = _ordered(_filtered(db, q, sector, stage, sub_stage, min_confidence, min_rs, preset, watchlist), sort_by, order, preset).all()
+        query = _filtered(db, q, sector, stage, sub_stage, min_confidence, min_rs, preset, watchlist)
+        if rotation:
+            query = query.filter(Stock.id.in_(market_brief.in_quadrant(market_brief.for_all(db), rotation)))
+        rows = _ordered(query, sort_by, order, preset).all()
         table = [[h for h, _ in _EXPORT]] + [[_row(c, s, set()).get(k) for _, k in _EXPORT] for c, s in rows]
     finally:
         db.close()

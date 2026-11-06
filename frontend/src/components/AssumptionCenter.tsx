@@ -30,7 +30,7 @@ const rupee = (v: number | null) => (v == null ? "–" : Math.round(v).toLocaleS
 const fy = (y: number) => `FY${String(y).slice(2)}`;
 
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 10px", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" };
-const td: React.CSSProperties = { textAlign: "right", padding: "8px 10px", borderBottom: "1px solid rgba(255,255,255,0.06)", fontVariantNumeric: "tabular-nums" };
+const td: React.CSSProperties = { textAlign: "right", padding: "8px 10px", borderBottom: "1px solid rgba(var(--overlay-rgb),0.06)", fontVariantNumeric: "tabular-nums" };
 const left: React.CSSProperties = { textAlign: "left" };
 
 export default function AssumptionCenter() {
@@ -114,7 +114,7 @@ export default function AssumptionCenter() {
   );
 
   const lensRow = (name: string, l: Lenses, strong = false) => (
-    <tr style={strong ? { fontWeight: 600, background: "rgba(255,255,255,0.04)" } : undefined}>
+    <tr style={strong ? { fontWeight: 600, background: "rgba(var(--overlay-rgb),0.04)" } : undefined}>
       <td style={{ ...td, ...left }}>{name}</td><td style={td}>{crore(l.revenue)}</td><td style={td}>{crore(l.profit_after_tax)}</td>
       <td style={td}>{crore(l.free_cash_flow)}</td><td style={td}>{rupee(l.dcf)}</td><td style={td}>{rupee(l.sotp)}</td>
       <td style={td}>{rupee(l.peer_multiple)}</td><td style={td}>{rupee(l.average)}</td>
@@ -133,7 +133,7 @@ export default function AssumptionCenter() {
         <form className="flex items-center gap-3 flex-wrap" onSubmit={(e) => { e.preventDefault(); setSymbol(input.trim().toUpperCase()); }}>
           <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="NSE symbol" className="px-3 py-2 rounded-md text-sm"
                  style={{ background: "var(--bg-input)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)", width: 160 }} />
-          <button type="submit" className="px-3 py-2 rounded-md text-sm font-semibold" style={{ background: "var(--accent-blue)", color: "#10182b" }}>Load</button>
+          <button type="submit" className="px-3 py-2 rounded-md text-sm font-semibold" style={{ background: "var(--accent-blue)", color: "var(--on-accent)" }}>Load</button>
           <select value={scenario} onChange={(e) => setScenario(e.target.value)} className="px-3 py-2 rounded-md text-sm"
                   style={{ background: "var(--bg-input)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}>
             {["Bear", "Base", "Bull"].map((s) => <option key={s} value={s}>{s} case</option>)}
@@ -233,7 +233,7 @@ export default function AssumptionCenter() {
                      className="w-full px-3 py-2 rounded-md text-sm mb-3" style={{ background: "var(--bg-input)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }} />
               <div className="flex gap-3">
                 <button onClick={save} disabled={saving || form.reason.trim().length < 10 || parsed() === null} className="px-3 py-2 rounded-md text-sm font-semibold"
-                        style={{ background: "var(--accent-blue)", color: "#10182b", opacity: saving || form.reason.trim().length < 10 ? 0.5 : 1 }}>Save override</button>
+                        style={{ background: "var(--accent-blue)", color: "var(--on-accent)", opacity: saving || form.reason.trim().length < 10 ? 0.5 : 1 }}>Save override</button>
                 <button onClick={tryRange} className="px-3 py-2 rounded-md text-sm" style={{ border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}>Test a range first</button>
                 <button onClick={() => setTarget(null)} className="px-3 py-2 rounded-md text-sm" style={{ color: "var(--text-muted)" }}>Cancel</button>
               </div>

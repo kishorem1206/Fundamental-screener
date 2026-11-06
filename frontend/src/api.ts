@@ -1,5 +1,14 @@
 const BASE = "/api";
 
+/** One source of a person's holdings, as the backend may show it: never a secret, only its last characters. */
+export type BrokerConnection = {
+  kind: string; saved: boolean; saved_at?: string; last_import_at?: string | null; last_import?: Record<string, unknown> | null; last_error?: string | null;
+  api_key?: string | null; secret_saved?: boolean; session_live?: boolean; session_ends_at?: string | null; account_id?: string | null;
+  account_name?: string | null; connected_at?: string | null; url?: string | null; tab?: string | null; token?: string | null;
+};
+export type Connections = { connections: BrokerConnection[]; kite_redirect_url: string; brokers: Record<string, { label: string; help: string }> };
+export type TradebookSummary = { trades: number; symbols: number; first: string | null; last: string | null; by_source: Record<string, number> };
+
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
   // Standalone export build: every GET the dashboard needs was pre-fetched
   // and embedded by html_export_service.py, keyed by this exact path string.
@@ -22,6 +31,27 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  marketOverview: (benchmark: string) => req<import("./components/MarketStructurePage").MarketOverview>(`/market/overview?${new URLSearchParams({ benchmark })}`),
+  marketRotation: (benchmark: string, timeframe: string, period: string) => req<import("./components/MarketStructurePage").MarketRotation>(`/market/rotation?${new URLSearchParams({ benchmark, timeframe, period })}`),
+  marketBreadth: (universes: string, days: number) => req<Record<string, import("./components/MarketStructurePage").BreadthDay[]>>(`/market/breadth?${new URLSearchParams({ universes, days: String(days) })}`),
+  marketIndex: (name: string, benchmark: string) => req<import("./components/MarketIndexDetail").MarketIndexPage>(`/market/index?${new URLSearchParams({ name, benchmark })}`),
+  marketHistory: (benchmark: string) => req<import("./components/MarketStructurePage").MarketHistory>(`/market/history?${new URLSearchParams({ benchmark })}`),
+  marketResearch: (preset: string) => req<{ total: number; results: import("./components/MarketStructurePage").ResearchRow[] }>(`/market/research?${new URLSearchParams({ preset })}`),
+  marketUniverse: () => req<{ index_name: string; label: string; group: string; enabled: boolean }[]>("/market/universe"),
+  saveMarketUniverse: (index_name: string, enabled: boolean) => req<{ saved: boolean }>("/market/universe", { method: "PUT", body: JSON.stringify({ index_name, enabled }) }),
+  marketSettings: () => req<{ recalculating: boolean; settings: import("./components/SettingsPanel").Setting[] }>("/market/settings"),
+  saveMarketSettings: (changes: Record<string, number>) => req<Record<string, number>>("/market/settings", { method: "PUT", body: JSON.stringify(changes) }),
+  rebuildMarket: () => req<{ started: boolean }>("/market/recalculate", { method: "POST" }),
+  transcribeAudio: async (audio: Blob) => {
+    const form = new FormData();
+    form.append("audio", audio, audio.type.includes("mp4") ? "speech.m4a" : "speech.webm");
+    const res = await fetch(`${BASE}/voice/transcribe`, { method: "POST", body: form });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Could not read that recording");
+    }
+    return res.json() as Promise<{ text: string }>;
+  },
   bieSummary: (symbol: string) =>
     req<import("./components/sections/DeepReportSection").DeepReportSummary>(`/bie/${encodeURIComponent(symbol)}/summary`),
   bieStatus: (symbol: string) =>
@@ -142,31 +172,42 @@ export const api = {
     req<Record<string, number>>("/framework/convergence/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) }),
   recalculateConvergence: () => req<{ started: boolean }>("/framework/convergence/recalculate", { method: "POST" }),
   frameworkExportUrl: (params: Record<string, string>, format: "csv" | "xlsx") => `${BASE}/framework/export?${new URLSearchParams({ ...params, format })}`,
+  companyKpis: (symbol: string) => req<import("./components/CompanyKpis").CompanyKpiData>(`/company-kpis/${encodeURIComponent(symbol)}`),
+  readCompanyKpis: (symbol: string) => req<{ started: boolean }>(`/company-kpis/${encodeURIComponent(symbol)}/read`, { method: "POST" }),
+  trendlineOverview: (params: Record<string, string>) => req<import("./components/TrendlinePage").TrendlineOverview>(`/trendlines/overview?${new URLSearchParams(params)}`),
+  trendlineScores: (params: Record<string, string>) => req<{ total: number; results: import("./components/TrendlinePage").TrendlineRow[] }>(`/trendlines/scores?${new URLSearchParams(params)}`),
+  trendlineStock: (stockId: string, timeframe: string) => req<import("./components/TrendlineChart").TrendlineStock>(`/trendlines/stock?${new URLSearchParams({ stock_id: stockId, timeframe })}`),
+  trendlineEvidence: (timeframe: string, nifty: boolean) => req<import("./components/TrendlineEvidence").TrendlineEvidenceData>(`/trendlines/evidence?${new URLSearchParams({ timeframe, nifty_500: String(nifty) })}`),
+  trendlineSettings: () => req<{ recalculating: boolean; settings: import("./components/SettingsPanel").Setting[] }>("/trendlines/settings"),
+  saveTrendlineSettings: (changes: Record<string, number>) => req<Record<string, number>>("/trendlines/settings", { method: "PUT", body: JSON.stringify(changes) }),
+  rescanTrendlines: () => req<{ started: boolean }>("/trendlines/recalculate", { method: "POST" }),
+  trendlineExportUrl: (params: Record<string, string>) => `${BASE}/trendlines/export?${new URLSearchParams(params)}`,
+  saveTrendlineManual: (line: { stock_id: string; timeframe: string; start_date: string; start_price: number; end_date: string; end_price: number }) => req<{ saved: boolean }>("/trendlines/manual", { method: "PUT", body: JSON.stringify(line) }),
+  deleteTrendlineManual: (stockId: string, timeframe: string) => req<{ deleted: boolean }>(`/trendlines/manual?${new URLSearchParams({ stock_id: stockId, timeframe })}`, { method: "DELETE" }),
   canslimScores: (params: Record<string, string>) =>
     req<import("./components/CanslimPage").CanslimResponse>(`/canslim/scores?${new URLSearchParams(params)}`),
   resultsCalendar: (month?: string) => req<import("./components/ResultsCalendar").ResultsMonth>(`/macro/results-calendar${month ? `?month=${month}` : ""}`),
   resultsDay: (on: string) => req<import("./components/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
   macroOverview: () => req<import("./components/MacroPage").MacroOverview>(`/macro/overview`),
+  macroWatch: () => req<import("./components/MacroPage").MarketWatch>(`/macro/watch`),
   getCreditRatings: (companyId: string) =>
     req<import("./components/CombinedScore").CreditRatings>(`/governance/${companyId}/credit-ratings`),
   getFrameworkStock: (symbol: string) =>
     req<import("./components/CombinedScore").FrameworkStockDetail>(`/framework/${encodeURIComponent(symbol)}`),
-  getPortfolio: () => req<import("./components/Portfolio").PortfolioResponse>(`/portfolio`),
-  kiteStatus: () => req<{ connected: boolean; user: { user_name?: string } | null }>(`/portfolio/kite/status`),
-  kiteLogin: () => req<{ login_url: string }>(`/portfolio/kite/login`, { method: "POST" }),
-  kiteSync: () => req<{ rows: number; unmatched: string[] }>(`/portfolio/kite/sync`, { method: "POST" }),
-  importCsv: (csv: string, source: string) =>
-    req<{ rows: number; skipped: number; matched_stocks: number }>(`/portfolio/import/csv?source=${encodeURIComponent(source)}`,
-      { method: "POST", body: csv, headers: { "Content-Type": "text/csv" } }),
-  addManualHolding: (body: { name: string; asset_class: string; value: number }) =>
-    req<{ id: string }>(`/portfolio/manual`, { method: "POST", body: JSON.stringify(body) }),
-  deleteHolding: (id: string) => req<{ deleted: number }>(`/portfolio/holdings/${id}`, { method: "DELETE" }),
-  savePortfolioSettings: (settings: object) => req<object>(`/portfolio/settings`, { method: "PUT", body: JSON.stringify(settings) }),
+  connections: () => req<Connections>(`/portfolio/connections`),
+  saveKiteKeys: (body: { api_key?: string; api_secret?: string }) => req<BrokerConnection>(`/portfolio/broker/kite/keys`, { method: "PUT", body: JSON.stringify(body) }),
+  kiteImport: () => req<{ holdings: number; funds: number; positions: number; trades_today: number; trades_added: number }>(`/portfolio/broker/kite/import`, { method: "POST" }),
+  kiteLogout: () => req<{ ended: boolean }>(`/portfolio/broker/kite/session`, { method: "DELETE" }),
+  saveBrokerToken: (kind: string, token: string) => req<BrokerConnection>(`/portfolio/broker/${kind}/token`, { method: "PUT", body: JSON.stringify({ token }) }),
+  saveSheet: (url: string, tab?: string) => req<BrokerConnection>(`/portfolio/broker/gsheet`, { method: "PUT", body: JSON.stringify({ url, tab }) }),
+  importSource: (kind: string) => req<{ rows: number; added: number; already_stored: number; total_trades: number; unreadable: number; trades_read?: number; trades_added?: number; history_from?: string }>(`/portfolio/broker/${kind}/import`, { method: "POST" }),
+  removeConnection: (kind: string) => req<{ removed: boolean }>(`/portfolio/broker/${kind}`, { method: "DELETE" }),
+  tradebook: () => req<TradebookSummary>(`/portfolio/tradebook`),
+  uploadTradebook: (csv: string) => req<{ added: number; already_stored: number; total_trades: number; unreadable: number }>(`/portfolio/tradebook/csv`,
+    { method: "POST", body: csv, headers: { "Content-Type": "text/csv" } }),
+  clearTradebook: () => req<{ deleted: number }>(`/portfolio/tradebook`, { method: "DELETE" }),
   nseQuote: (symbol: string) =>
     req<{ last_price: number | null; change_pct: number | null; as_of: string | null; previous_close: number | null }>(`/nse/quote/${encodeURIComponent(symbol)}`),
-  repricePortfolio: () => req<{ updated: number; of: number; price_date: string | null; nav_date?: string | null }>(`/portfolio/reprice`, { method: "POST" }),
-  brokers: () => req<{ broker: string; label: string; configured: boolean; env: string }[]>(`/portfolio/brokers`),
-  brokerSync: (broker: string) => req<{ rows: number; matched_stocks: number; no_price: string[] }>(`/portfolio/broker/${broker}/sync`, { method: "POST" }),
   explainFramework: (symbol: string) =>
     req<{ summary: string; major_risks?: string[]; what_would_change_it?: string | null; author: string }>(`/framework/${encodeURIComponent(symbol)}/explain`, { method: "POST" }),
   getFrameworkScores: (params: Record<string, string>) =>

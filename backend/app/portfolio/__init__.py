@@ -1,8 +1,9 @@
 """Portfolio — framework sections 12 (comparison with what is owned), 13
 (position sizing in portfolio context) and 14 (asset allocation).
 
-Holdings come from Zerodha Kite through Kite's own MCP server (read-only:
-`kite_link.py`), from a holdings CSV (Dhan, Zerodha console, or any broker
-with symbol/ISIN, quantity and price columns), or are entered by hand (gold,
-debt, cash, international, property — anything not in a broker account).
+Every person has their own holdings. They come from that person's own Kite
+Connect app (`kite_connect.py`, read only, the day's session kept sealed by
+`connections.py`), their Dhan / Upstox / Groww token (`brokers.py`), a holdings
+CSV, or are entered by hand (gold, debt, cash, international, property). Their
+executed trades (`tradebook.py`) feed the trade analytics.
 """

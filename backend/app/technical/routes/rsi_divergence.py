@@ -24,7 +24,7 @@ class RSIDivergenceScanRequest(BaseModel):
     min_pivot_rsi:      float | None              = Field(default=None, ge=0.0, le=100.0)
     require_rsi_rising: bool                      = False
     div_types:          list[DivergenceTypeParam] = ["REGULAR_BULLISH"]
-    limit:              int                       = Field(default=100,  ge=1,   le=500)
+    limit:              int                       = Field(default=100,  ge=1,   le=5000)
     offset:             int                       = Field(default=0,    ge=0)
 
 

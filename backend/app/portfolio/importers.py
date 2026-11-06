@@ -1,4 +1,4 @@
-"""Turning a broker's holdings into `pf_holdings` rows.
+"""Turning a person's holdings from a broker into their `pf_holdings` rows.
 
 A stock is matched to the app's `stocks` table by ISIN first, then by symbol.
 A fund or ETF is looked up by ISIN in AMFI's daily NAV file
@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import PortfolioHolding, Stock
 
-ASSET_CLASSES = ("EQUITY", "EQUITY_FUND", "DEBT", "GOLD", "CASH", "INTERNATIONAL", "OTHER")
+ASSET_CLASSES = ("EQUITY", "EQUITY_FUND", "DEBT", "GOLD", "CASH", "INTERNATIONAL", "CRYPTO", "OTHER")
 _GOLD = re.compile(r"\bGOLD|SILVER\b", re.I)
 _DEBT = re.compile(r"LIQUID|DEBT|GILT|BOND|MONEY MARKET|OVERNIGHT|CORPORATE|BANKING (&|AND) PSU|CREDIT RISK|DURATION|"
                    r"FIXED|TREASURY|SDL|ARBITRAGE|FLOATER|CPSE BOND|BHARAT BOND|LIQUIDBEES", re.I)
@@ -58,7 +58,7 @@ def _latest_close(db: Session, stock_id: str) -> float | None:
     return float(bar.close) if bar else None
 
 
-def _row(db: Session, source: str, *, symbol=None, isin=None, name=None, qty=None, avg=None, last=None, value=None,
+def _row(db: Session, user_id: int, source: str, *, symbol=None, isin=None, name=None, qty=None, avg=None, last=None, value=None,
          asset_class: str | None = None, raw=None, now=None) -> PortfolioHolding | None:
     from app.portfolio import amfi
 
@@ -87,32 +87,32 @@ def _row(db: Session, source: str, *, symbol=None, isin=None, name=None, qty=Non
     if priced:
         basis = f"{basis}; valued at the {priced}"
     return PortfolioHolding(
-        id=str(uuid.uuid4()), source=source, stock_id=stock.id if stock else None, symbol=(symbol or (stock and stock.symbol)),
+        id=str(uuid.uuid4()), user_id=user_id, source=source, stock_id=stock.id if stock else None, symbol=(symbol or (stock and stock.symbol)),
         isin=isin, name=(stock.company_name if stock and (not name or name == symbol) else name or symbol) or "unnamed", asset_class=asset_class,
         class_basis=basis, quantity=qty, avg_price=float(avg) if avg not in (None, "") else None, last_price=last,
         value=round(value, 2), as_of=now or datetime.now(timezone.utc), raw=raw,
     )
 
 
-def replace_source(db: Session, sources: tuple[str, ...], rows: list[PortfolioHolding]) -> int:
-    db.query(PortfolioHolding).filter(PortfolioHolding.source.in_(sources)).delete(synchronize_session=False)
+def replace_source(db: Session, user_id: int, sources: tuple[str, ...], rows: list[PortfolioHolding]) -> int:
+    db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(sources)).delete(synchronize_session=False)
     db.add_all(rows)
     db.commit()
     return len(rows)
 
 
-def from_kite(db: Session, holdings: list[dict], mf: list[dict] | None, margins: dict | None) -> dict:
+def from_kite(db: Session, user_id: int, holdings: list[dict], mf: list[dict] | None, margins: dict | None) -> dict:
     now = datetime.now(timezone.utc)
     rows = []
     for h in holdings or []:
         qty = (h.get("quantity") or 0) + (h.get("t1_quantity") or 0)
-        r = _row(db, "KITE", symbol=h.get("tradingsymbol"), isin=h.get("isin"), name=h.get("tradingsymbol"), qty=qty,
+        r = _row(db, user_id, "KITE", symbol=h.get("tradingsymbol"), isin=h.get("isin"), name=h.get("tradingsymbol"), qty=qty,
                  avg=h.get("average_price"), last=h.get("last_price") or h.get("close_price"), raw=h, now=now)
         if r:
             rows.append(r)
     for f in mf or []:
         # Kite's tradingsymbol for a mutual fund is its ISIN
-        r = _row(db, "KITE_MF", symbol=f.get("tradingsymbol"), isin=f.get("tradingsymbol"), name=f.get("fund"),
+        r = _row(db, user_id, "KITE_MF", symbol=f.get("tradingsymbol"), isin=f.get("tradingsymbol"), name=f.get("fund"),
                  qty=f.get("quantity"), avg=f.get("average_price"), last=f.get("last_price"), raw=f, now=now)
         if r:
             r.stock_id = None  # a fund is never a listed stock, even if a symbol happened to match
@@ -122,9 +122,9 @@ def from_kite(db: Session, holdings: list[dict], mf: list[dict] | None, margins:
         eq = margins.get("equity") or margins
         cash = ((eq.get("available") or {}).get("live_balance") if isinstance(eq.get("available"), dict) else None) or eq.get("net")
     if cash:
-        rows.append(PortfolioHolding(id=str(uuid.uuid4()), source="KITE_CASH", name="Kite equity margin (cash)", asset_class="CASH",
+        rows.append(PortfolioHolding(id=str(uuid.uuid4()), user_id=user_id, source="KITE_CASH", name="Kite equity margin (cash)", asset_class="CASH",
                                      class_basis="broker cash balance", value=round(float(cash), 2), as_of=now, raw=None))
-    n = replace_source(db, ("KITE", "KITE_MF", "KITE_CASH"), rows)
+    n = replace_source(db, user_id, ("KITE", "KITE_MF", "KITE_CASH"), rows)
     return {"rows": n, "unmatched": [r.name for r in rows if r.asset_class == "EQUITY_FUND" and r.source == "KITE"]}
 
 
@@ -138,7 +138,7 @@ _ALIASES = {
 }
 
 
-def from_csv(db: Session, text: str, source: str = "CSV") -> dict:
+def from_csv(db: Session, user_id: int, text: str, source: str = "CSV") -> dict:
     """Any holdings CSV with a symbol or ISIN column and either quantity and
     price or a value column (Dhan, Zerodha console, most brokers)."""
     lines = text.lstrip("﻿").splitlines()
@@ -161,7 +161,7 @@ def from_csv(db: Session, text: str, source: str = "CSV") -> dict:
         return v or None
 
     for r in reader:
-        row = _row(db, source, symbol=(r.get(cols["symbol"]) or "").strip() if "symbol" in cols else None,
+        row = _row(db, user_id, source, symbol=(r.get(cols["symbol"]) or "").strip() if "symbol" in cols else None,
                    isin=(r.get(cols["isin"]) or "").strip() if "isin" in cols else None,
                    name=(r.get(cols["symbol"]) or "").strip() if "symbol" in cols else None,
                    qty=num(r, "qty"), avg=num(r, "avg"), last=num(r, "last"), value=num(r, "value"), raw=dict(r), now=now)
@@ -169,31 +169,31 @@ def from_csv(db: Session, text: str, source: str = "CSV") -> dict:
             rows.append(row)
         else:
             skipped += 1
-    n = replace_source(db, (source,), rows)
+    n = replace_source(db, user_id, (source,), rows)
     return {"rows": n, "skipped": skipped, "matched_stocks": sum(1 for r in rows if r.stock_id)}
 
 
-def from_broker(db: Session, source: str, holdings: list[dict]) -> dict:
+def from_broker(db: Session, user_id: int, source: str, holdings: list[dict]) -> dict:
     """Rows from app/portfolio/brokers.py (already in the common shape:
     symbol, isin, name, qty, avg, last). Replaces that broker's rows."""
     now = datetime.now(timezone.utc)
     rows, skipped = [], []
     for h in holdings:
-        r = _row(db, source, symbol=h.get("symbol"), isin=h.get("isin"), name=h.get("name") or h.get("symbol"),
+        r = _row(db, user_id, source, symbol=h.get("symbol"), isin=h.get("isin"), name=h.get("name") or h.get("symbol"),
                  qty=h.get("qty"), avg=h.get("avg"), last=h.get("last"), raw=h.get("raw"), now=now)
         if r:
             rows.append(r)
         else:
             skipped.append(h.get("symbol") or h.get("isin"))
-    n = replace_source(db, (source,), rows)
+    n = replace_source(db, user_id, (source,), rows)
     return {"rows": n, "matched_stocks": sum(1 for r in rows if r.stock_id), "no_price": skipped}
 
 
-def add_manual(db: Session, name: str, asset_class: str, value: float, symbol: str | None = None) -> PortfolioHolding:
+def add_manual(db: Session, user_id: int, name: str, asset_class: str, value: float, symbol: str | None = None) -> PortfolioHolding:
     if asset_class not in ASSET_CLASSES:
         raise ValueError(f"asset class must be one of {', '.join(ASSET_CLASSES)}")
     stock = _match(db, None, symbol) if symbol and asset_class == "EQUITY" else None
-    row = PortfolioHolding(id=str(uuid.uuid4()), source="MANUAL", stock_id=stock.id if stock else None, symbol=symbol,
+    row = PortfolioHolding(id=str(uuid.uuid4()), user_id=user_id, source="MANUAL", stock_id=stock.id if stock else None, symbol=symbol,
                            name=name, asset_class=asset_class, class_basis="stated", value=round(float(value), 2),
                            as_of=datetime.now(timezone.utc))
     db.add(row)

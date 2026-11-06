@@ -121,6 +121,50 @@ Open: **http://localhost:5174**
 
 ---
 
+## Step 6b — Accounts (sign-in is required)
+
+Every page needs an approved account. Research data (scores, screens, reports) is shared;
+each person's chats, holdings, trades, broker keys and settings are private to them.
+
+**First admin** — once, in a terminal (the password is typed at a hidden prompt):
+
+```bash
+cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
+uv run python -m app.auth.cli create-admin you@example.com "Your name"
+```
+
+**Everyone else** asks for an account on the sign-in page (Google or email and password)
+and waits until an admin approves them in **avatar menu → Accounts and access**. There an
+admin can also create accounts (with a one-time password to hand over), switch people off,
+take away AI features (full analyses, deep reports, explanations, assistant, voice), reset
+passwords, sign people out, and delete accounts. Every sign-in and admin action is in the audit log.
+
+**Kill switches** (same page): *Lock the app* stops every non-admin on their next click;
+*Sign-ups* can be paused; *Sign out everyone* ends every session but yours.
+Locked out of your own admin account? `uv run python -m app.auth.cli reset-password you@example.com`
+or `... cli unlock`.
+
+**Google sign-in (optional).** In Google Cloud Console create an OAuth client of type
+"Web application" with the redirect URI `http://localhost:5174/api/auth/google/callback`,
+then set in `backend/.env`:
+
+```
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+ADMIN_EMAILS=you@gmail.com        # this Google address becomes an admin on first sign-in
+```
+
+**Opening the app from another address** (another machine, a Tailscale name): set
+`PUBLIC_URL` in `backend/.env` to that address (for example `https://name.tailnet.ts.net`).
+Requests that change data are refused when they come from any other site, and Google
+redirects back to this address. With `https://`, the session cookie is marked secure.
+
+**Scripts and MCP clients** use `API_TOKEN=<long random string>` in `backend/.env` and send
+`Authorization: Bearer <token>`; they act as the first admin. Blank turns this off. The MCP
+endpoint `/mcp` and the API docs `/docs` are admin-only.
+
+---
+
 ## Step 7 — Run an Analysis
 
 1. Open http://localhost:5174
@@ -207,9 +251,7 @@ LLM_MODEL=openai/gpt-oss-20b
 LLM_API_KEY=gsk_...           # Groq API key
 LLM_API_BASE_URL=https://api.groq.com/openai/v1
 REPORTS_DIR=./reports
-DHAN_ACCESS_TOKEN=            # optional, Portfolio → Sync from Dhan (read only)
-UPSTOX_ACCESS_TOKEN=          # optional, Portfolio → Sync from Upstox
-GROWW_ACCESS_TOKEN=           # optional, Portfolio → Sync from Groww (paid API)
+APP_ENCRYPTION_KEY=...        # seals everyone's broker keys and sessions; back it up (losing it = everyone re-enters keys)
 ```
 
 ---
@@ -361,6 +403,23 @@ Which index each stock is measured against: `backend/app/prices/benchmarks.py`.
 Index constituents (33 indices) are loaded by the technical screener's Nifty
 ingestion: `curl -X POST "http://localhost:3002/api/technical/admin/nifty/ingest?dry_run=false"`.
 
+**All Stocks** in the Technical Screener scans every active stock with stored prices. It reads the price store, not Yahoo, so a scan takes seconds and includes today's live candle while the market is open (below). It offers daily, weekly and monthly bars; hourly bars are not stored, so use Total Market for those. The other universes still fetch live from Yahoo.
+
+### Live prices during market hours
+
+While the backend runs, `app/prices/live.py` adds today's candle for every stock and index:
+
+- **How often:** every minute while NSE is open, and until 16:15 after the close.
+- **Sources:**
+  - Kite is used if an admin has logged in to Kite in Portfolio → Broker settings that day and their Kite plan includes quotes.
+  - Otherwise NSE's website gives the last price and volume for every stock, Yahoo's daily bar fills in the open, high and low every 5 minutes, and NSE gives every index.
+- **Storage:** the candle goes into the same two tables, with `source` (or `source_url`) set to `live_nse` or `live_kite`. That is how charts, scans and screens all read it without changes.
+- **Recalculation:** after an update, the price-based screens are recalculated in the background, at most every 5 minutes. A full pass takes about 2½ minutes: price scores, CANSLIM, stages, trendlines, market structure and convergence.
+- **Nightly replacement:** the candle is provisional. At 20:30 the nightly price job treats live rows as not yet stored and replaces them with the final bars.
+- **Stocks held back:** a stock whose previous close at NSE differs from the stored one by more than 2% gets no live candle (a split, bonus or big dividend went ex that day, or its stored prices are stale).
+
+The top bar shows **Live · HH:MM** while the market is open; hover it for the source and the last recalculation. Status: `GET /api/prices/live`. To turn the feed off, set `LIVE_PRICES=false` in `backend/.env`.
+
 
 ---
 
@@ -384,13 +443,66 @@ cd backend
 The quick runner re-decides every stock at the end of the run so sector ranks
 compare whole sectors. A full analysis writes its own framework row when it finishes.
 
-**Portfolio:** Portfolio page → "Connect Kite" (log in on the page that opens) →
-"Sync from Kite". The Kite session lasts until the backend restarts. Dhan, Upstox,
-Groww: set `DHAN_ACCESS_TOKEN` / `UPSTOX_ACCESS_TOKEN` / `GROWW_ACCESS_TOKEN` in
-`backend/.env`, restart the backend, then "Sync from Dhan" (etc.) — read only,
-holdings only. Any other broker: "Upload holdings CSV". Funds are valued and
-classed by ISIN from AMFI's daily NAV file. Gold, debt, cash, international: "Add a
-holding by hand". Set limits and asset-allocation targets on the same page.
+**Portfolio** is per person. Portfolio → **Broker settings**:
+
+- **Kite:** each person uses their own Kite Connect app (developers.kite.trade). Its
+  redirect URL must be exactly `{PUBLIC_URL}/api/portfolio/broker/kite/callback`
+  (locally `http://localhost:5174/api/portfolio/broker/kite/callback`). Save the app's
+  API key and secret (sealed with `APP_ENCRYPTION_KEY`, never sent back to the browser),
+  then "Login with Kite & import holdings". That imports holdings, mutual funds, cash,
+  open positions and the day's trades. The Kite session is kept, sealed, until Kite ends
+  it at 6 am, so "Import again" needs no new login that day. Read only: the client
+  (`app/portfolio/kite_connect.py`) has no order calls at all.
+- **Dhan, Upstox, Groww:** paste your own access token; read only. Dhan sends holdings and
+  the whole trade history, Upstox holdings and three financial years of trades, Groww
+  holdings only (its API has no trade history).
+- **Trades** (for the trade analytics) come from the broker first. Kite's API keeps only the
+  day's trades, so they are read at every import and every night (`app.portfolio.nightly`,
+  first step of the daily job) for everyone logged in to Kite that day. Zerodha trades from
+  before you connected come once from Console's tradebook CSV (Reports → Tradebook, one file
+  per financial year, several at once). A Google Sheet shared as "Anyone with the link can
+  view" is the backup. The same exchange trade is stored once, and the broker's own record
+  replaces a file's or the sheet's copy.
+
+**Trade analytics** (`/api/portfolio/analytics/*`, `app/portfolio/trade_engine.py`,
+`trade_analytics.py`, `trade_reports.py`): the earlier Zerodha dashboard's numbers on this
+app's data. P&L and the journal use weighted average cost (as Kite shows it); the tax centre
+matches sales to purchases first in, first out, at the rate in force on the sale date
+(15% / 10% before 23 July 2024, 20% / 12.5% after), with set-off and the yearly LTCG
+exemption. Trades are restated for every split and bonus NSE recorded. The daily value is
+rebuilt from the trades and the stored closes for every trading day; where a stored close is
+more than 25% from the price actually paid that day (a rename onto another history, a
+demerger's cost split), that stock is valued on the trades' basis and listed. Sharpe,
+Sortino, drawdown and the time-weighted return come from those daily values; benchmarks put
+the same cash on the same dates into each Nifty index. Charges use Zerodha's published rates;
+dividends are estimated from NSE's ex-dates.
+- Any other broker: "Upload holdings CSV" on the Allocation page. Gold, debt, cash, property:
+  "Holdings no broker reports" on the same page, with your limits and allocation targets.
+- US shares and crypto: the US & Crypto page. Enter ticker, quantity and average cost (in $ or ₹),
+  or upload a CSV (`kind,ticker,quantity,avg_cost,cost_currency,name`; kind is US or CRYPTO).
+  Priced from Yahoo Finance in dollars and in rupees at today's USD/INR, repriced when the page
+  opens, on "Refresh prices" and nightly. A cost in rupees keeps the currency move in the P&L;
+  a cost in dollars is converted at today's rate. They count in Allocation and Review.
+
+Admins see which sources each person has linked (never the keys), can end one person's
+Kite session or everyone's ("End all Kite sessions"), and switching off or deleting an
+account ends its Kite session too. Deleting an account deletes its portfolio data.
+
+**Portfolio area** (`frontend/src/portfolio/`): the earlier Zerodha dashboard's sidebar, top bar
+(date range, symbol filter, hide-values toggle) and pages, with its own navy/emerald look in
+`pf.css` (dark exactly as before, plus a light set). Pages: Overview, Holdings, Holding Analytics,
+Heatmap, Review and Allocation (this app's quality review of what is owned), US & Crypto, Positions,
+Performance, Trade Journal, P&L Report, Intraday, Stock Analytics, Alpha Analysis, Benchmarks,
+Projections, Daily Log, Tax Center, Anomalies, Behaviour, Strategy Lab and Broker settings. Values
+follow the live prices during market hours. A banner says when the stored trades stop well before
+the broker's holdings (the trade-based pages then miss the gap). The old dashboard's Insights
+page is the "What your trades show" panel on Overview and the AI Assistant's portfolio tool; its
+Market and Market Watch pages are the Market watch section of Market & Macro.
+
+**Usage** (Accounts and access → Usage): active time per person today, this week, over
+7/30/90 days and all time, active days, and the hours and pages they use. Time counts
+only while the app is on screen and the person has moved, typed, clicked or scrolled
+in the last two minutes; the server never credits more than the time that has passed.
 
 **Integrated report:** "Integrated report (PDF)" on a full analysis, or in an
 opened Combined Score row, or
@@ -449,6 +561,12 @@ cd backend
 RBI's page shows only today's rates and the news feeds hold about a day, so run this
 daily. It also reads the Economic Times and Mint headlines.
 
+**Market watch** (top of the page, `app/macro/watch.py`, `GET /api/macro/watch`): Nifty 50,
+GIFT Nifty, Sensex, Nifty Bank, India VIX; world indices; the rupee against USD, EUR, GBP and
+JPY; gold, silver, Brent and WTI; and the ADRs of Indian companies with their rupee value.
+Yahoo Finance, plus GIFT Nifty from NSE's market status. Read on demand, kept a minute in
+Redis, and refreshed every minute while the page is open; nothing to schedule.
+
 Earnings estimates (weekly, about an hour; shown on the stock, not scored):
 
 ```bash
@@ -457,6 +575,52 @@ cd backend
 ```
 
 ---
+
+## Dark and light theme
+
+The button at the right of the top bar switches every page, and the browser remembers the choice. Dark is the default. All colours are tokens in `frontend/src/index.css`: `:root` holds dark, `[data-theme="light"]` holds light, so a new colour belongs there rather than in a component. Tailwind colours are tokens too (`frontend/tailwind.config.js`): restart Vite after changing that file. The Editorial Report, the deep report's exhibits and the CANSLIM book are paper documents and look the same in both themes. PDFs and HTML exports stay as they were.
+
+## Fundamentals update once a quarter
+
+The daily job re-reads a company only after its result date on the results calendar, and stops once that quarter is in. Prices, and scores built on them, still update daily. The only other refresh is your own click on **Run full analysis**.
+
+## Company KPIs
+
+The operating numbers, segments and future plans each company publishes, read from its quarterly investor presentation, or its results press release when it has no deck. Found on the Combined Score page's stock rows and in the Full Analysis **Company KPIs** tab. Every number was found printed on the page it links to. Nothing here feeds a score.
+
+```bash
+cd backend && .venv/bin/python -m app.company_kpis.runner --symbols RAINBOW,TCS   # one company now
+cd backend && .venv/bin/python -m app.company_kpis.runner                         # what is due, for an hour at most
+```
+
+It uses Gemini (`GEMINI_API_KEY`, model `company_kpi_model` in `app/config.py`), which reads the PDF itself. Each quarter is read once, holdings first, then the largest companies. When the day's Gemini allowance runs out, the rest stay due for the next night.
+
+## Market Structure & Breadth
+
+Markets > Market Structure & Breadth shows the market's condition, sector rotation, breadth and how leadership has behaved. Method: `Important md files/market_structure_audit_and_plan.md`.
+
+```bash
+cd backend && .venv/bin/python -m app.market.runner   # rebuilds every reading from stored prices in about 15 seconds; runs nightly
+```
+
+Windows, thresholds and the list of indices can be changed under Method on the page. The readings show on the Stage, Trendline and Combined pages and can be filtered, but feed no score. US is not built: no US data is stored.
+
+## AI Assistant
+
+AI Assistant in the top bar is a chat that can act: "Try full analysis of HCL Tech", "How does Petronet look?", "Show the top Pre-Breakout stocks", "Show me oversold stocks in Nifty 50", "Open Market & Macro", "What do my trades show?". Type, or click the mic, speak and pause: it sends itself. Conversations are saved and listed on the left.
+
+It runs on Groq (`LLM_MODEL`, then `ASSISTANT_FALLBACK_MODEL` on a rate limit) and the mic uses `whisper-large-v3` (`VOICE_MODEL`), all on `LLM_API_KEY`, so the key never reaches the browser. Audio is not stored. The model can only call the tools listed in `backend/app/assistant/tools.py`: it has no database access, and no tool can place an order. One message can start at most 2 full analyses, and a stock analysed today is not repeated unless you ask. Questions about your own trading go to the portfolio insights tool, which reads only the signed-in person's own closed trades (the person comes from the session, never from the model) and shows the rule-based result word for word.
+
+## Trendline Pressure
+
+Stocks under a falling resistance line, before the breakout. Design: `Important md files/trendline_pressure_design.md`.
+
+```bash
+cd backend && .venv/bin/python -m app.trendlines.runner   # scans every stock's stored prices in under a minute
+cd backend && .venv/bin/python -m app.trendlines.backtest # replays past dates for the Does it work? table; also runs on Sundays
+```
+
+Phase 1 is built. It has not been backtested: Phase 2 covers that, VCP detection, editable weights, manual line adjustment and links into other pages.
 
 ## Stage Screener
 
@@ -483,7 +647,7 @@ Weights and gates are on the page under Method. Saving rebuilds today's read; ea
 
 Two `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
 
-- **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; convergence; macro, FPI, news; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
+- **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; trendlines; convergence; macro, FPI, news; company KPIs from new filings; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
 - **Weekly, Sunday 09:00:** SEBI orders, rating letters, decisions, estimates, corporate actions, new IPOs, NSE's index lists. Log: `backend/cache/scheduled_weekly.log`
 
 They start Docker if it is off. A Mac that is asleep runs the job when it wakes; one

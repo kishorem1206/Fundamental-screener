@@ -25,9 +25,9 @@ interface Props {
 
 export default function ComboTrendChart({
   barData, lineData, barLabel, lineLabel,
-  barColor = "#c9a227", lineColor = "#e0793c",
+  barColor = "var(--accent-gold)", lineColor = "var(--accent-yellow)",
   barFormatter, lineFormatter, height = 240,
-  lineData2, line2Label, line2Color = "#4fb3a0",
+  lineData2, line2Label, line2Color = "var(--accent-green)",
 }: Props) {
   const years = Array.from(
     new Set([...Object.keys(barData || {}), ...Object.keys(lineData || {}), ...Object.keys(lineData2 || {})])

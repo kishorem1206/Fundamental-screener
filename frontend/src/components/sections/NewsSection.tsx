@@ -53,8 +53,8 @@ export default function NewsSection({ analysis }: { analysis: FullAnalysis }) {
           style={{ textDecoration: "none", cursor: n.url ? "pointer" : "default" }}
         >
           <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
-               style={{ background: "rgba(201,162,39,0.12)", border: "1px solid rgba(201,162,39,0.25)" }}>
-            <Newspaper className="h-3.5 w-3.5" style={{ color: "#e8c766" }} />
+               style={{ background: "rgba(var(--accent-gold-rgb),0.12)", border: "1px solid rgba(var(--accent-gold-rgb),0.25)" }}>
+            <Newspaper className="h-3.5 w-3.5" style={{ color: "var(--accent-gold-bright)" }} />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3">

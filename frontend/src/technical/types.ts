@@ -49,6 +49,8 @@ export interface ChatSession {
   created_at: string;
 }
 
+export interface AssistantAction { type: "page" | "watch" | "view"; label: string; page?: import("../components/TopBar").Section; analysis_id?: string; go?: boolean }
+
 export interface ChatMessage {
   id: string;
   session_id: string;
@@ -56,6 +58,7 @@ export interface ChatMessage {
   content: string;
   llm_intent_type: string | null;
   created_at: string;
+  actions?: AssistantAction[];
 }
 
 // ─── RSI Divergence ───────────────────────────────────────────────────────────

@@ -28,6 +28,29 @@
   --glass: rgba(255, 255, 255, 0.055);
   --glass-hi: rgba(255, 255, 255, 0.09);
   --glass-border: rgba(255, 255, 255, 0.14);
+  --accent-gold: #c9a227;
+  --on-accent: #10182b;
+  --overlay-rgb: 255,255,255;      /* white washes on dark become ink washes on light */
+  --accent-gold-rgb: 201,162,39;
+  --accent-gold-bright-rgb: 232,199,102;
+  --accent-green-rgb: 79,179,160;
+  --accent-red-rgb: 217,105,79;
+  --accent-yellow-rgb: 224,121,60;
+  --accent-sky-rgb: 127,184,255;
+  --text-dim-rgb: 111,124,150;
+  --bar-bg: rgba(7,15,31,0.92);
+  --t-374151: #374151;
+  --t-1f2937: #1f2937;
+  --t-1e293b: #1e293b;
+  --stage-1: #7fb8ff;
+  --stage-2: #4fb3a0;
+  --stage-3: #e8c766;
+  --stage-4: #d9694f;
+  --stage-none: #6f7c96;
+  --page-bg:
+    radial-gradient(1200px 600px at 15% -10%, rgba(201, 162, 39, 0.08), transparent 60%),
+    radial-gradient(1000px 700px at 110% 10%, rgba(79, 179, 160, 0.06), transparent 55%),
+    linear-gradient(180deg, var(--bg-base), #0b1830 45%, var(--bg-base));
   --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
@@ -35,10 +58,7 @@
 * { box-sizing: border-box; }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 15% -10%, rgba(201, 162, 39, 0.08), transparent 60%),
-    radial-gradient(1000px 700px at 110% 10%, rgba(79, 179, 160, 0.06), transparent 55%),
-    linear-gradient(180deg, var(--bg-base), #0b1830 45%, var(--bg-base));
+  background: var(--page-bg);
   background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-body);
@@ -75,7 +95,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   border: 1px solid var(--glass-border);
   border-radius: 18px;
   backdrop-filter: blur(18px);
-  box-shadow: 0 10px 30px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.04);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.25), inset 0 1px 0 rgba(var(--overlay-rgb),0.04);
   transition: box-shadow 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
 }
 .card-rich.interactive:hover {
@@ -128,11 +148,11 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   letter-spacing: 0.03em;
 }
 
-.badge-green { background: rgba(79,179,160,0.15); color: #4fb3a0; border: 1px solid rgba(79,179,160,0.3); }
-.badge-red { background: rgba(217,105,79,0.15); color: #d9694f; border: 1px solid rgba(217,105,79,0.3); }
-.badge-yellow { background: rgba(224,121,60,0.15); color: #e0793c; border: 1px solid rgba(224,121,60,0.3); }
-.badge-blue { background: rgba(201,162,39,0.15); color: #c9a227; border: 1px solid rgba(201,162,39,0.3); }
-.badge-gray { background: rgba(111,124,150,0.15); color: #a9b3c9; border: 1px solid rgba(111,124,150,0.3); }
+.badge-green { background: rgba(var(--accent-green-rgb),0.15); color: var(--accent-green); border: 1px solid rgba(var(--accent-green-rgb),0.3); }
+.badge-red { background: rgba(var(--accent-red-rgb),0.15); color: var(--accent-red); border: 1px solid rgba(var(--accent-red-rgb),0.3); }
+.badge-yellow { background: rgba(var(--accent-yellow-rgb),0.15); color: var(--accent-yellow); border: 1px solid rgba(var(--accent-yellow-rgb),0.3); }
+.badge-blue { background: rgba(var(--accent-gold-rgb),0.15); color: var(--accent-gold); border: 1px solid rgba(var(--accent-gold-rgb),0.3); }
+.badge-gray { background: rgba(var(--text-dim-rgb),0.15); color: var(--text-secondary); border: 1px solid rgba(var(--text-dim-rgb),0.3); }
 
 .progress-bar {
   height: 6px;
@@ -142,7 +162,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 }
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #c9a227, #e8c766);
+  background: linear-gradient(90deg, var(--accent-gold), var(--accent-gold-bright));
   border-radius: 9999px;
   transition: width 0.5s ease;
 }
@@ -159,7 +179,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   transition: all 0.15s;
 }
 .tab-btn:hover { color: var(--text-primary); background: var(--glass-hi); }
-.tab-btn.active { background: rgba(201,162,39,0.2); color: #e8c766; }
+.tab-btn.active { background: rgba(var(--accent-gold-rgb),0.2); color: var(--accent-gold-bright); }
 
 .metric-row {
   display: flex;
@@ -184,7 +204,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   width: 20px;
   height: 20px;
   border: 2px solid var(--border-subtle);
-  border-top-color: #c9a227;
+  border-top-color: var(--accent-gold);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -199,7 +219,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
    inputs; only the thumbs receive pointer events so both stay draggable. */
 .dual-range { position: relative; height: 22px; }
 .dual-range-track, .dual-range-fill { position: absolute; top: 9px; height: 4px; border-radius: 2px; }
-.dual-range-track { left: 0; right: 0; background: rgba(255, 255, 255, 0.14); }
+.dual-range-track { left: 0; right: 0; background: rgba(var(--overlay-rgb),0.14); }
 .dual-range-fill { background: var(--accent-blue); }
 .dual-range input[type="range"] {
   position: absolute; left: 0; top: 0; width: 100%; height: 22px; margin: 0;
@@ -217,35 +237,135 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .dual-range input[type="range"]::-webkit-slider-runnable-track { background: transparent; }
 .dual-range input[type="range"]::-moz-range-track { background: transparent; }
 
-/* Stage Screener: its own light theme. Every token is redefined here, so the page's
-   cards and text follow it and no other page is touched. */
-.stage-root {
+/* Stage Screener layout. Its colours are the app's tokens, so it follows the theme. */
+.stage-root { background: var(--bg-base); color: var(--text-primary); min-height: calc(100vh - var(--header-h, 65px)); }
+.stage-root h1, .stage-root h2, .stage-root h3 { font-family: var(--font-body); letter-spacing: -0.03em; }
+.stage-root .eyebrow { color: var(--text-secondary); letter-spacing: 0.14em; }
+.stage-root .card-rich { box-shadow: none; backdrop-filter: none; border-radius: 24px; }
+.stage-root .card-white { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; }
+.stage-root input, .stage-root select { background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+.stage-root table tbody tr:hover { background: var(--bg-card-hover); }
+.stage-pill { padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border-subtle); }
+.stage-pill[aria-pressed="true"] { color: var(--bg-base); background: var(--text-primary); border-color: var(--text-primary); }
+
+/* Colours used only in a few places, named by their dark value. The light block below overrides them, so this must stay above it. */
+:root {
+  --t-0b1830: #0b1830;
+  --t-0d1117: #0d1117;
+  --t-1a1a1a: #1a1a1a;
+  --t-26a69a: #26a69a;
+  --t-2a3550: #2a3550;
+  --t-2d3748: #2d3748;
+  --t-3d4f72: #3d4f72;
+  --t-4b5680: #4b5680;
+  --t-4f7cff: #4f7cff;
+  --t-6d6aff: #6d6aff;
+  --t-80cbc4: #80cbc4;
+  --t-8b7fd1: #8b7fd1;
+  --t-8d99ad: #8d99ad;
+  --t-93bbff: #93bbff;
+  --t-d9a34f: #d9a34f;
+  --t-ef5350: #ef5350;
+  --t-ef9a9a: #ef9a9a;
+  --t-f2c9bd: #f2c9bd;
+  --r-03060f: 3,6,15;
+  --r-030712: 3,7,18;
+  --r-060a1a: 6,10,26;
+  --r-070f1f: 7,15,31;
+  --r-0a1020: 10,16,32;
+  --r-101a41: 16,26,65;
+  --r-2dd4bf: 45,212,191;
+  --r-3b82f6: 59,130,246;
+  --r-4ade80: 74,222,128;
+  --r-4f7cff: 79,124,255;
+  --r-86efac: 134,239,172;
+  --r-8b5cf6: 139,92,246;
+  --r-94a3b8: 148,163,184;
+  --r-f87171: 248,113,113;
+  --r-fb923c: 251,146,60;
+  --r-fca5a5: 252,165,165;
+}
+
+/* Light theme. Set on <html> by theme.ts; every page reads these tokens, so this
+   block is the whole theme. White page, off-white cards, Inter headings. */
+[data-theme="light"] {
   --bg-base: #ffffff;
   --bg-card: #ffffff;
   --bg-card-hover: #f6f6f3;
   --bg-input: #ffffff;
   --border-subtle: #e6e5e0;
-  --glass: #f6f6f3;
-  --glass-hi: #eeeeea;
-  --glass-border: #f6f6f3;
+  --border-accent: #8a6a10;
   --text-primary: #1f1f1c;
   --text-secondary: #55554f;
-  --text-muted: #77776f;
-  --text-dim: #77776f;
+  --text-muted: #6b6b63;
+  --text-dim: #6b6b63;
+  --accent-blue: #8a6a10;
+  --accent-gold: #8a6a10;
+  --accent-gold-bright: #7a5d0c;
+  --accent-green: #17805c;
+  --accent-red: #a8342c;
+  --accent-yellow: #b4551b;
+  --accent-purple: #7a5d0c;
+  --accent-sky: #2f6fc0;
+  --on-accent: #ffffff;
+  --glass: #f6f6f3;
+  --glass-hi: #eeeeea;
+  --glass-border: #eeede8;
+  --overlay-rgb: 31,31,28;
+  --accent-gold-rgb: 138,106,16;
+  --accent-gold-bright-rgb: 122,93,12;
+  --accent-green-rgb: 23,128,92;
+  --accent-red-rgb: 168,52,44;
+  --accent-yellow-rgb: 180,85,27;
+  --accent-sky-rgb: 47,111,192;
+  --text-dim-rgb: 107,107,99;
+  --bar-bg: rgba(255,255,255,0.92);
   --stage-1: #3b78c9;
   --stage-2: #17805c;
   --stage-3: #e0a92a;
   --stage-4: #a8342c;
   --stage-none: #b9b8b1;
-  background: #ffffff;
-  color: var(--text-primary);
-  min-height: calc(100vh - var(--header-h, 65px));
+  --page-bg: #ffffff;
+  --font-display: var(--font-body);
+  --t-374151: #6b6b63;
+  --t-1f2937: #6b6b63;
+  --t-1e293b: #6b6b63;
+  --t-0b1830: #d6e1f5;
+  --t-0d1117: #e8ecf2;
+  --t-1a1a1a: #e6e6e6;
+  --t-26a69a: #1d8177;
+  --t-2a3550: #dee2ed;
+  --t-2d3748: #6b6b63;
+  --t-3d4f72: #5b75a7;
+  --t-4b5680: #6572a5;
+  --t-4f7cff: #002db0;
+  --t-6d6aff: #030095;
+  --t-80cbc4: #347f78;
+  --t-8b7fd1: #3a2e80;
+  --t-8d99ad: #525e72;
+  --t-93bbff: #00286c;
+  --t-d9a34f: #9b6b21;
+  --t-ef5350: #af1310;
+  --t-ef9a9a: #651010;
+  --t-f2c9bd: #42190d;
+  --r-03060f: 240,243,252;
+  --r-030712: 237,241,252;
+  --r-060a1a: 229,233,249;
+  --r-070f1f: 246,246,243;
+  --r-0a1020: 246,246,243;
+  --r-101a41: 246,246,243;
+  --r-2dd4bf: 27,130,117;
+  --r-3b82f6: 9,80,196;
+  --r-4ade80: 24,134,64;
+  --r-4f7cff: 0,45,176;
+  --r-86efac: 16,121,54;
+  --r-8b5cf6: 56,9,163;
+  --r-94a3b8: 71,86,107;
+  --r-f87171: 142,7,7;
+  --r-fb923c: 190,88,4;
+  --r-fca5a5: 90,3,3;
 }
-.stage-root h1, .stage-root h2, .stage-root h3 { font-family: var(--font-body); letter-spacing: -0.03em; }
-.stage-root .eyebrow { color: var(--text-secondary); letter-spacing: 0.14em; }
-.stage-root .card-rich { box-shadow: none; backdrop-filter: none; border-radius: 24px; }
-.stage-root .card-white { background: #ffffff; border: 1px solid var(--border-subtle); border-radius: 16px; }
-.stage-root input, .stage-root select { background: #ffffff; border: 1px solid var(--border-subtle); color: var(--text-primary); }
-.stage-root table tbody tr:hover { background: var(--bg-card-hover); }
-.stage-pill { padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: #ffffff; border: 1px solid var(--border-subtle); }
-.stage-pill[aria-pressed="true"] { color: #ffffff; background: #1f1f1c; border-color: #1f1f1c; }
+[data-theme="light"] h1, [data-theme="light"] h2, [data-theme="light"] h3, [data-theme="light"] .font-display { letter-spacing: -0.03em; }
+[data-theme="light"] .eyebrow { color: var(--text-secondary); letter-spacing: 0.14em; }
+[data-theme="light"] .card-rich, [data-theme="light"] .card { box-shadow: none; backdrop-filter: none; }
+[data-theme="light"] .card-rich { border-radius: 24px; }
