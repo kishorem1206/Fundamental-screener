@@ -190,6 +190,9 @@ export const api = {
   resultsDay: (on: string) => req<import("./components/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
   macroOverview: () => req<import("./components/MacroPage").MacroOverview>(`/macro/overview`),
   stockGlance: (key: string) => req<import("./components/StockGlance").Glance>(`/stocks/glance/${encodeURIComponent(key)}`),
+  dailySession: (on?: string) => req<import("./components/daily/types").DailySession>(`/daily/session${on ? `?on=${on}` : ""}`),
+  dailyResearch: () => req<import("./components/daily/types").Research>(`/daily/research`),
+  dailySessions: () => req<{ sessions: string[] }>(`/daily/sessions`),
   macroWatch: () => req<import("./components/MacroPage").MarketWatch>(`/macro/watch`),
   getCreditRatings: (companyId: string) =>
     req<import("./components/CombinedScore").CreditRatings>(`/governance/${companyId}/credit-ratings`),

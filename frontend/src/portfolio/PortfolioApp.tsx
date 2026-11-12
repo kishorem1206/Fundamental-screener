@@ -87,6 +87,7 @@ function Shell() {
   const prices = useLiveTick("prices");
   useEffect(() => { try { localStorage.setItem(KEY, page); } catch { /* private window */ } }, [page]);
   useEffect(() => { if (prices) invalidatePortfolio(); }, [prices]);   // today's live candle moved: reload values
+  const kite = useKiteFresh();
   const Current = (PAGES.find((p) => p.id === page) ?? PAGES[0]).component;
   return (
     <div className="pf-root flex overflow-hidden" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>
@@ -127,6 +128,7 @@ function Shell() {
       </aside>
       <div className="flex-1 flex flex-col h-full min-w-0">
         <TopBar />
+        {kite?.login_needed && <KiteLoginReminder />}
         <TradeGap onFix={() => setPage("brokers")} />
         <main className="flex-1 overflow-y-auto px-5 py-5 pf-scroll" key={page}>
           <Current />
@@ -246,16 +248,46 @@ function SymbolSelect() {
 
 // The trade-based pages (P&L, journal, tax, daily log) can only be as complete as the stored trades.
 // When the broker's holdings are newer than the last stored trade by more than a few days, say so.
-function TradeGap({ onFix }: { onFix: () => void }) {
-  const { data: book } = usePf<{ trades: number; last: string | null }>("/tradebook");
-  const { data: held } = usePf<HoldingsResponse>("/analytics/holdings");
-  if (!book?.last || !held?.as_of || held.source !== "broker") return null;
-  const gapDays = (new Date(held.as_of).getTime() - new Date(`${book.last}T00:00:00`).getTime()) / 86400000;
-  if (gapDays <= 5) return null;
+type KiteFresh = { keys_saved: boolean; session_live: boolean; login_needed: boolean; imported: boolean; trades_added?: number; last_import_at: string | null };
+
+// Kite's API gives only the current day's trades. While the portfolio is open and the person is logged
+// in to Kite, ask the server every 10 minutes; it imports again when the last import is over 30 minutes
+// old, so the day's trades are kept even if the nightly run is missed.
+function useKiteFresh(): KiteFresh | null {
+  const [state, setState] = useState<KiteFresh | null>(null);
+  useEffect(() => {
+    let live = true;
+    const check = () => fetch("/api/portfolio/broker/kite/refresh", { method: "POST" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: KiteFresh | null) => { if (!live || !d) return; setState(d); if (d.imported) invalidatePortfolio(); })
+      .catch(() => undefined);
+    check();
+    const t = window.setInterval(check, 10 * 60_000);
+    return () => { live = false; window.clearInterval(t); };
+  }, []);
+  return state;
+}
+
+function KiteLoginReminder() {
   return (
-    <div className="px-5 py-2 text-xs flex items-center gap-2 shrink-0" role="status" style={{ background: tint("amber", 0.08), borderBottom: `1px solid ${tint("amber", 0.2)}`, color: "var(--pf-amber)" }}>
-      Your stored trades stop on {book.last}, but your broker's holdings are from {held.as_of.slice(0, 10)}. P&amp;L, journal, tax and the daily log miss the trades in between.
-      <button onClick={onFix} className="underline font-medium">Load them in Broker settings</button>
+    <div className="px-5 py-2 text-xs flex items-center gap-2 shrink-0" role="status" style={{ background: tint("blue", 0.08), borderBottom: `1px solid ${tint("blue", 0.2)}`, color: "var(--pf-blue)" }}>
+      Not logged in to Kite today. Kite gives each day's trades only on that day, so log in once on any day you trade (Zerodha asks for a login every day).
+      <a href="/api/portfolio/broker/kite/login" className="underline font-medium">Log in with Kite</a>
+    </div>
+  );
+}
+
+function TradeGap({ onFix }: { onFix: () => void }) {
+  const { data: book } = usePf<{ trades: number; missing?: { count: number; days: string[]; first: string | null; last: string | null } }>("/tradebook");
+  const m = book?.missing;
+  if (!book?.trades || !m?.count) return null;
+  const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const which = m.count <= 4 ? m.days.map(fmt).join(", ") : `${fmt(m.first!)} to ${fmt(m.last!)}`;
+  return (
+    <div className="px-5 py-2 text-xs flex flex-wrap items-center gap-x-2 gap-y-1 shrink-0" role="status" style={{ background: tint("amber", 0.08), borderBottom: `1px solid ${tint("amber", 0.2)}`, color: "var(--pf-amber)" }}>
+      Trades missing for {m.count} trading day{m.count === 1 ? "" : "s"} ({which}): not logged in to Kite then, and no tradebook uploaded. P&amp;L, journal, tax and
+      the daily log leave them out. Kite cannot send past days: download Console → Reports → Tradebook (Equity) for those dates and upload it.
+      <button onClick={onFix} className="underline font-medium">Upload in Broker settings</button>
     </div>
   );
 }

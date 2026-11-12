@@ -1760,6 +1760,44 @@ class PortfolioTrade(Base):
     __table_args__ = (Index("pf_trades_user_date_idx", "user_id", "trade_date"),)
 
 
+class NseBhavcopy(Base):
+    """One symbol's session from NSE's full bhavcopy (sec_bhavdata_full): official prices, traded
+    quantity, turnover, trades and delivery. Unadjusted, as NSE publishes it; prev_close is NSE's own
+    (adjusted on an ex-date). Read by app/daily/ for the Daily Market Intelligence page."""
+
+    __tablename__ = "nse_bhavcopy_daily"
+
+    bar_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String, primary_key=True)
+    series: Mapped[str] = mapped_column(String, primary_key=True)
+    stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
+    prev_close: Mapped[float | None] = mapped_column(Numeric(16, 4), nullable=True)
+    open: Mapped[float | None] = mapped_column(Numeric(16, 4), nullable=True)
+    high: Mapped[float | None] = mapped_column(Numeric(16, 4), nullable=True)
+    low: Mapped[float | None] = mapped_column(Numeric(16, 4), nullable=True)
+    close: Mapped[float] = mapped_column(Numeric(16, 4), nullable=False)
+    avg_price: Mapped[float | None] = mapped_column(Numeric(16, 4), nullable=True)
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    turnover_lacs: Mapped[float | None] = mapped_column(Numeric(18, 4), nullable=True)
+    trades: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deliv_qty: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deliv_pct: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioKiteDay(Base):
+    """A trading day whose trades were read from Kite (the person was logged in that day). Kite's API
+    gives only the current day's trades, so these days, plus what uploaded tradebooks cover, are the
+    days the trade history is complete for."""
+
+    __tablename__ = "pf_kite_days"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    trades: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class PortfolioPosition(Base):
     """A person's open positions as Kite last reported them (day and overnight); replaced on every import."""
 

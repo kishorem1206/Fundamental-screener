@@ -138,6 +138,18 @@ def kite_import(user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+@router.post("/broker/kite/refresh")
+def kite_refresh(user: CurrentUser = Depends(current_user)):
+    """While the portfolio is open: import again if logged in to Kite and the last import is over 30 minutes old."""
+    db = get_db()
+    try:
+        return connections.keep_kite_fresh(db, user.id)
+    except VaultError as exc:
+        raise _fail(exc)
+    finally:
+        db.close()
+
+
 @router.delete("/broker/kite/session")
 def kite_logout(user: CurrentUser = Depends(current_user)):
     db = get_db()
@@ -277,7 +289,7 @@ def tradebook_summary(user: CurrentUser = Depends(current_user)):
                                            func.count(func.distinct(PortfolioTrade.symbol))).filter(PortfolioTrade.user_id == user.id).one()
         by_source = dict(db.query(PortfolioTrade.source, func.count()).filter(PortfolioTrade.user_id == user.id).group_by(PortfolioTrade.source).all())
         return {"trades": n, "symbols": symbols, "first": first.isoformat() if first else None, "last": last.isoformat() if last else None,
-                "by_source": by_source}
+                "by_source": by_source, "missing": connections.missing_trade_days(db, user.id)}
     finally:
         db.close()
 

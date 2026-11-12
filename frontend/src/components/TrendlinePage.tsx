@@ -135,7 +135,7 @@ function Detail({ row, onBack, timeframe: first }: { row: TrendlineRow; onBack: 
   );
 }
 
-export default function TrendlinePage() {
+export default function TrendlinePage({ initialStock = null }: { initialStock?: { stock_id: string; symbol: string; company_name: string; sector: string | null } | null } = {}) {
   const [timeframe, setTimeframe] = useState("1W");
   const [nifty, setNifty] = useState(false);
   const [overview, setOverview] = useState<TrendlineOverview | null>(null);
@@ -152,7 +152,8 @@ export default function TrendlinePage() {
   const [sortBy, setSortBy] = useState<SortKey>("pressure");
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(0);
-  const [picked, setPicked] = useState<TrendlineRow | null>(null);
+  // the detail reads only the stock's id, symbol, name and sector, so a stock opened from elsewhere needs no list row
+  const [picked, setPicked] = useState<TrendlineRow | null>(initialStock as TrendlineRow | null);
   const [guide, setGuide] = useState(false);
   const [method, setMethod] = useState(false);
   const [evidence, setEvidence] = useState(false);

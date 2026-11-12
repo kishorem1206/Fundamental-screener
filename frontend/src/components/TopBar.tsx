@@ -6,7 +6,7 @@ import { liveTime, useLive } from "../useLive";
 import { findStocks } from "../stockSearch";
 import type { Stock } from "../types";
 
-export type Section = "combined" | "explore" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "assistant" | "portfolio" | "market" | "macro" | "assumptions" | "admin";
+export type Section = "combined" | "explore" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "assistant" | "portfolio" | "market" | "macro" | "daily" | "assumptions" | "admin";
 
 interface Props {
   allStocks: Stock[];
@@ -156,7 +156,7 @@ export default function TopBar({ allStocks, showBack, onBack, onPick, section, o
         ]).map(({ key, label, Icon }) => {
           const active = !showBack && section === key;
           if (key === "macro") {
-            const inside = !showBack && (section === "macro" || section === "market");
+            const inside = !showBack && (section === "macro" || section === "market" || section === "daily");
             return (
               <div key={key} ref={marketsRef} className="relative">
                 <button onClick={() => setMarkets(!markets)} aria-haspopup="menu" aria-expanded={markets} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg"
@@ -165,7 +165,7 @@ export default function TopBar({ allStocks, showBack, onBack, onPick, section, o
                 </button>
                 {markets && (
                   <div role="menu" className="absolute top-full left-0 mt-1 rounded-lg overflow-hidden z-50 min-w-[200px]" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", boxShadow: "0 12px 32px rgba(0,0,0,0.4)" }}>
-                    {([["market", "Market Structure & Breadth"], ["macro", "Market & Macro"]] as [Section, string][]).map(([k, name]) => (
+                    {([["daily", "Daily Market Intelligence"], ["market", "Market Structure & Breadth"], ["macro", "Market & Macro"]] as [Section, string][]).map(([k, name]) => (
                       <button key={k} role="menuitem" onClick={() => { setMarkets(false); onSection(k); }} className="w-full text-left px-3 py-2 text-xs" style={{ color: section === k && !showBack ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>{name}</button>
                     ))}
                   </div>

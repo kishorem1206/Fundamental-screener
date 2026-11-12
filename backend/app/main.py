@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import config
 from app.logger import logger
-from app.routes import admin, auth, health, stocks, fundamental, banking_data, screening, governance, valuation, sectors, sources, analyst_consensus, documents, company_summary, yfinance_extended, segments, market_movers, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, company_scores, quick_scores, ipo_issues, bie, prices, framework, portfolio, portfolio_analytics, nse, macro, canslim, stages, company_kpis, trendlines, voice, market
+from app.routes import admin, auth, health, stocks, fundamental, banking_data, screening, governance, valuation, sectors, sources, analyst_consensus, documents, company_summary, yfinance_extended, segments, market_movers, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, company_scores, quick_scores, ipo_issues, bie, prices, framework, portfolio, portfolio_analytics, nse, macro, canslim, stages, company_kpis, trendlines, voice, market, daily
 from app.auth.middleware import AuthMiddleware
 from app.mcp.server import mcp_asgi_app, mcp_server
 from app.infrastructure.database.client import close_database
@@ -85,6 +85,7 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
 
 
 app.include_router(health.router)
+app.include_router(daily.router)
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(stocks.router)

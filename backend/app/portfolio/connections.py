@@ -8,7 +8,7 @@ the last four characters of a key, account IDs, times and import counts.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -207,9 +207,53 @@ def import_kite(db: Session, user_id: int) -> dict:
     held = importers.from_kite(db, user_id, holdings, mf, margins if isinstance(margins, dict) else None)
     open_positions = _store_positions(db, user_id, positions)
     traded = tradebook.store(db, user_id, tradebook.from_kite(trades), "KITE")
+    _covered(db, user_id, traded["read"])
     summary = {"holdings": len(holdings), "funds": len(mf or []), "positions": open_positions, "trades_today": traded["read"],
                "trades_added": traded["added"], "unmatched": held["unmatched"]}
     return _done(db, get(db, user_id, "KITE"), summary)
+
+
+def kite_day(now: datetime | None = None) -> date:
+    """The trading day Kite's trades belong to: before 6 am IST (when Kite ends sessions) it is still yesterday's."""
+    from zoneinfo import ZoneInfo
+
+    ist = (now or _now()).astimezone(ZoneInfo("Asia/Kolkata"))
+    return (ist - timedelta(hours=6)).date()
+
+
+def _covered(db: Session, user_id: int, trades: int) -> None:
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.infrastructure.database.models import PortfolioKiteDay
+
+    stmt = insert(PortfolioKiteDay).values(user_id=user_id, day=kite_day(), trades=trades, read_at=_now())
+    db.execute(stmt.on_conflict_do_update(index_elements=["user_id", "day"], set_={"trades": stmt.excluded.trades, "read_at": stmt.excluded.read_at}))
+
+
+def missing_trade_days(db: Session, user_id: int, limit: int = 400) -> dict:
+    """Past trading days whose trades the app does not have: after the last day an uploaded tradebook
+    (Console CSV, Google Sheet, the earlier dashboard) reaches, not read from Kite, up to yesterday.
+    Trading days are the days NSE prices were stored. Days before the person's first stored trade are
+    not counted."""
+    from sqlalchemy import func, text
+
+    from app.infrastructure.database.models import PortfolioKiteDay, PortfolioTrade
+
+    files_to = db.query(func.max(PortfolioTrade.trade_date)).filter(PortfolioTrade.user_id == user_id,
+                                                                    PortfolioTrade.source.notin_(tradebook.BROKER_SOURCES)).scalar()
+    first = db.query(func.min(PortfolioTrade.trade_date)).filter(PortfolioTrade.user_id == user_id).scalar()
+    start = files_to or first
+    if start is None:
+        return {"count": 0, "days": [], "files_to": None}
+    today = kite_day()
+    trading = [r[0] for r in db.execute(text("select distinct bar_date from price_bars_daily where stock_id = 'NSE:RELIANCE' "
+                                             "and bar_date > :s and bar_date < :t order by bar_date"), {"s": start, "t": today})]
+    kite = {d for (d,) in db.query(PortfolioKiteDay.day).filter(PortfolioKiteDay.user_id == user_id, PortfolioKiteDay.day > start)}
+    broker = {d for (d,) in db.query(PortfolioTrade.trade_date).filter(PortfolioTrade.user_id == user_id, PortfolioTrade.trade_date > start,
+                                                                     PortfolioTrade.source.in_(tradebook.BROKER_SOURCES)).distinct()}
+    missing = [d for d in trading if d not in kite and d not in broker]
+    return {"count": len(missing), "days": [d.isoformat() for d in missing[:limit]], "files_to": start.isoformat(),
+            "first": missing[0].isoformat() if missing else None, "last": missing[-1].isoformat() if missing else None}
 
 
 def _store_positions(db: Session, user_id: int, positions: dict) -> int:
@@ -255,6 +299,30 @@ def import_broker(db: Session, user_id: int, kind: str) -> dict:
         stored = tradebook.store(db, user_id, trades, kind)
         summary.update(trades_read=stored["read"], trades_added=stored["added"], history_from=since.isoformat() if since else "the start")
     return _done(db, row, summary)
+
+
+def keep_kite_fresh(db: Session, user_id: int, stale_minutes: int = 30) -> dict:
+    """Called while the person has the portfolio open: if they are logged in to Kite today and the
+    last import is older than `stale_minutes`, import again, so the day's trades are kept even if the
+    nightly run misses (Mac off at 20:30). Kite's API gives only the current day's trades, so a trading
+    day without a login loses them: `login_needed` tells the page to ask for one."""
+    from zoneinfo import ZoneInfo
+
+    row = get(db, user_id, "KITE")
+    keys = bool(row and row.api_key and row.api_secret)
+    live = session_live(row)
+    out = {"keys_saved": keys, "session_live": live, "imported": False,
+           "weekday": datetime.now(ZoneInfo("Asia/Kolkata")).weekday() < 5,
+           "last_import_at": row.last_import_at.isoformat() if row and row.last_import_at else None}
+    out["login_needed"] = keys and not live and out["weekday"]
+    if live and (row.last_import_at is None or row.last_import_at < _now() - timedelta(minutes=stale_minutes)):
+        try:
+            summary = import_kite(db, user_id)
+            out.update(imported=True, trades_today=summary.get("trades_today"), trades_added=summary.get("trades_added"),
+                       last_import_at=_now().isoformat())
+        except ConnectError as exc:
+            out.update(error=str(exc), session_live=session_live(get(db, user_id, "KITE")))
+    return out
 
 
 def import_every_live_session(db: Session) -> dict:

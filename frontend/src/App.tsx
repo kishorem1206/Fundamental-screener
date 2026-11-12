@@ -1,4 +1,5 @@
-import { GlanceDrawer } from "./components/StockGlance";
+import DailyPage from "./components/daily/DailyPage";
+import { GlanceDrawer, useOpenOnPage, type PageFocus } from "./components/StockGlance";
 import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
@@ -92,6 +93,11 @@ export default function App() {
     loadRecent();
   };
 
+  // a stock opened on its own page from the "across the app" drawer
+  const [focus, setFocus] = useState<PageFocus | null>(null);
+  const onOpenOnPage = useCallback((f: PageFocus) => { handleBack(); setFocus(f); setSection(f.section); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenOnPage(onOpenOnPage);
+
   const startFullAnalysis = async (stockId: string) => {
     setStartError("");
     try {
@@ -128,16 +134,19 @@ export default function App() {
 
       {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}
       {phase === "explore" && section === "technical" && <TechnicalScreener />}
-      {phase === "explore" && section === "stages" && <StageScreener onAnalyse={startFullAnalysis} />}
-      {phase === "explore" && section === "trendlines" && <TrendlinePage />}
+      {phase === "explore" && section === "stages" && (
+        <StageScreener key={focus?.section === "stages" ? focus.n : 0} onAnalyse={startFullAnalysis} initialStock={focus?.section === "stages" ? focus.stock_id : null} />)}
+      {phase === "explore" && section === "trendlines" && (
+        <TrendlinePage key={focus?.section === "trendlines" ? focus.n : 0} initialStock={focus?.section === "trendlines" ? focus : null} />)}
       {phase === "explore" && section === "market" && <MarketStructurePage />}
+      {phase === "explore" && section === "daily" && <DailyPage />}
       {phase === "explore" && section === "portfolio" && <PortfolioApp />}
       {/* Always mounted, so a conversation is still there after the assistant opens another page. */}
       <div style={{ display: phase === "explore" && section === "assistant" ? "block" : "none" }}>
         <AssistantPage onPage={(next) => { handleBack(); setSection(next); }} onWatch={handleAnalysisStarted} onView={handleViewAnalysis} />
       </div>
 
-      <main hidden={phase === "explore" && (section === "assistant" || section === "market" || section === "portfolio")} className={`${phase === "explore" && section === "combined" ? "max-w-[1500px]" : "max-w-6xl"} mx-auto px-6 py-8`} style={phase === "explore" && (section === "technical" || section === "stages" || section === "trendlines") ? { display: "none" } : undefined}>
+      <main hidden={phase === "explore" && (section === "assistant" || section === "market" || section === "daily" || section === "portfolio")} className={`${phase === "explore" && section === "combined" ? "max-w-[1500px]" : "max-w-6xl"} mx-auto px-6 py-8`} style={phase === "explore" && (section === "technical" || section === "stages" || section === "trendlines") ? { display: "none" } : undefined}>
         {startError && (
           <div className="rounded-lg px-4 py-3 text-sm mb-6"
                style={{ background: "rgba(var(--accent-red-rgb),0.1)", border: "1px solid rgba(var(--accent-red-rgb),0.3)", color: "var(--accent-red)" }}>

@@ -41,7 +41,7 @@ export function StageChip({ stage, sub }: { stage: number | null; sub?: string |
   );
 }
 
-export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
+export default function StageScreener({ onAnalyse, initialStock = null }: { onAnalyse?: (stockId: string) => void; initialStock?: string | null }) {
   const [overview, setOverview] = useState<StageOverview | null>(null);
   const [rows, setRows] = useState<{ total: number; results: StageRow[] } | null>(null);
   const [error, setError] = useState("");
@@ -56,7 +56,7 @@ export default function StageScreener({ onAnalyse }: { onAnalyse?: (stockId: str
   const [sortBy, setSortBy] = useState<SortKey>("confidence");
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialStock);
   const [showThresholds, setShowThresholds] = useState(false);
   const [guide, setGuide] = useState(false);
   const [version, setVersion] = useState(0);

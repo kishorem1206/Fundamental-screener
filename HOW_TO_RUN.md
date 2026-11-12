@@ -463,6 +463,16 @@ compare whole sectors. A full analysis writes its own framework row when it fini
   per financial year, several at once). A Google Sheet shared as "Anyone with the link can
   view" is the backup. The same exchange trade is stored once, and the broker's own record
   replaces a file's or the sheet's copy.
+- **Keeping Kite trades every day:** Zerodha asks for a login every day (sessions end at 6 am), and
+  Kite's API gives only that day's trades, so log in once on any day you trade. Automating the login
+  would mean storing your password and 2FA secret, which Zerodha does not allow. The app makes the rest
+  automatic:
+  - While the Portfolio area is open and you are logged in, it imports again every 30 minutes
+    (`POST /api/portfolio/broker/kite/refresh`). The nightly job also imports for everyone logged in.
+  - On a weekday without a Kite login, a blue banner offers "Log in with Kite".
+  - Each day Kite was read is recorded (`pf_kite_days`). The amber banner lists the past trading days
+    whose trades the app does not have: after the last uploaded tradebook, not read from Kite.
+    Upload Console's tradebook for those dates.
 
 **Trade analytics** (`/api/portfolio/analytics/*`, `app/portfolio/trade_engine.py`,
 `trade_analytics.py`, `trade_reports.py`): the earlier Zerodha dashboard's numbers on this
@@ -610,6 +620,65 @@ cd backend && .venv/bin/python -m app.market.runner   # rebuilds every reading f
 ```
 
 Windows, thresholds and the list of indices can be changed under Method on the page. The readings show on the Stage, Trendline and Combined pages and can be filtered, but feed no score. US is not built: no US data is stored.
+
+## Daily Market Intelligence
+
+Markets → Daily Market Intelligence (`backend/app/daily/`, `GET /api/daily/session`). A daily discovery layer
+that ranks and points and feeds no score. It shows the last **completed** session, from NSE's own full
+bhavcopy (`sec_bhavdata_full_DDMMYYYY.csv`), which has official prices, volume, turnover, trades, and
+delivery quantity and %.
+
+```bash
+cd backend
+uv run python -m app.daily.runner                 # nightly (daily job): new sessions + missing NSE index closes
+uv run python -m app.daily.runner --sessions 300  # how many sessions to keep covered (first run fills ~a year)
+```
+
+- **Holidays:** on a holiday NSE's archive serves the previous day's file again. The date inside the file
+  decides the session, and weekends are tried for special sessions (Muhurat, a Budget Sunday).
+- **Formulas:**
+  - change % = close ÷ NSE's previous close − 1.
+  - Average volume over 20/50 sessions leaves the session out and is adjusted for splits and bonuses
+    (`nse_corporate_actions`).
+  - RVOL = volume ÷ the 20-session average.
+  - Delivery change is in percentage points against the previous session.
+  - RSI 14 is Wilder's, on adjusted closes.
+  - RS = 20-session return − Nifty 500's.
+- **Reused, not recomputed:** % above the 20/50/200-day averages and the 52-week highs and lows come
+  from Market Structure's breadth (simple averages).
+- **Display:** delivery is never labelled institutional buying. The session table is cached in Redis
+  and sent gzipped (about 450 KB), and filters and sorting run in the browser.
+- **Watchlist:** the star uses the Stage watchlist.
+- **Phase 2 sections** (Unusual volume, Price & volume expansion, Highs & lows, Closing strength):
+  - CLV = ((close − low) − (high − close)) ÷ (high − low), blank when high = low.
+  - Volume trend = mean volume of the last 5 sessions ÷ the 20-session average.
+  - "Near resistance" = within 3% below the highest high of the 20 sessions before.
+  - Consolidating = 10-day range ≤ 8% of the close.
+  - 52-week highs and lows use Market Structure's rule (the 251 sessions before, at least 200 traded), on
+    the official session. The overview counts them from the same lists, so the overview and the tables agree.
+  - The stored-history high is from the app's price store (since Sep 2023), not an all-time high.
+  - Weekly and monthly expansion use rolling blocks of 5 and 21 completed sessions.
+  - When Market Structure's breadth read too few stocks that day (the nightly job has not run), the
+    overview marks it incomplete.
+- **Phase 3 sections** (Accumulation, Delivery activity; `backend/app/daily/accumulation.py` holds every formula):
+  - OBV and the A/D line change over 20 sessions, in days of average volume. Up/down volume and up- and
+    down-day volume trends are also measured, along with delivery trend (last 10 sessions against the
+    40 before), delivery against its usual level (60 sessions), support (50-session average and higher
+    lows), ATR contraction and volume dry-up.
+  - The early-accumulation score (0–100) is given only to *consolidating* shares: 20-session range
+    ≤ 15%, net move at most 60% of that range, and a 20-session move between −8% and +15%. It counts
+    the signs present, with points per sign, rescaled when delivery data is missing, and each row
+    lists which signs are met. It is not a forecast and has not been tested against later returns.
+  - ETFs come from NSE's list (`nse_etfs`, refreshed nightly). They are shown only with "Including ETFs"
+    and never scored.
+- **Phase 4:**
+  - **Sector rotation:** a table by sector, with Market Structure's rotation class.
+  - **Research shortlist:** seven checks, each reading one engine's own stored number (`GET /api/daily/research`):
+    Combined Score quality, sector rotation, RS, accumulation, tightening, trendline and stage. Nothing is
+    blended into a score.
+  - **Drawer links:** "Open Stage chart / Trendline chart" in the stock drawer jumps to that stock's own page.
+- **Full reference:** pages, endpoints, sources, formulas, refresh times and limits are in
+  `Important md files/daily_market_intelligence.md`.
 
 ## One stock across every page
 
