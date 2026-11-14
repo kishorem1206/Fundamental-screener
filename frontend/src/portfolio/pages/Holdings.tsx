@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, Responsiv
 import { ChevronDown, ChevronUp, ChevronsUpDown, Download, Radio, Search } from "lucide-react";
 import { liveTime, useLive } from "../../useLive";
 import {
-  AMBER, BORDER, CARD_BG, GREEN, LoadingDot, MUTED, PALETTE, PageHeader, RED, SymbolBadge, ThemedPage, axisTick, downloadCsv,
+  AMBER, AccountMark, BORDER, OpeningMark, CARD_BG, GREEN, LoadingDot, MUTED, PALETTE, PageHeader, RED, SymbolBadge, ThemedPage, axisTick, downloadCsv,
   fmtCurrency, fmtRupees, tint, usePf, usePrivacy, useSymbolFilter,
 } from "../shared";
 import type { Holding, HoldingsResponse } from "../types";
@@ -163,7 +163,7 @@ export default function Holdings() {
               <tbody>
                 {sorted.map((h) => (
                   <tr key={h.symbol} className="transition-colors hover:bg-white/[0.02]" style={{ borderBottom: "1px solid var(--pf-line)" }}>
-                    <td className="px-2 py-2 whitespace-nowrap" title={h.name}><SymbolBadge symbol={h.symbol} /></td>
+                    <td className="px-2 py-2 whitespace-nowrap" title={h.name}><SymbolBadge symbol={h.symbol} /><AccountMark accounts={h.accounts} /><OpeningMark qty={h.opening_qty} pending={h.pending_cost_qty} /></td>
                     <td className="px-2 py-2 whitespace-nowrap max-w-[120px] truncate text-slate-400" title={h.industry ?? h.sector}>{h.sector}</td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-300">{h.quantity.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-300 text-xs">{hidden ? "•••••" : fmtRupees(h.avg_cost)}</td>

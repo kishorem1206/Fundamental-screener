@@ -208,8 +208,6 @@ export const api = {
   indmoneyImport: () => req<{ us_shares: number; crypto: number; value: number; not_priced_by_yahoo: string[] }>(`/portfolio/broker/indmoney/import`, { method: "POST" }),
   removeConnection: (kind: string) => req<{ removed: boolean }>(`/portfolio/broker/${kind}`, { method: "DELETE" }),
   tradebook: () => req<TradebookSummary>(`/portfolio/tradebook`),
-  uploadTradebook: (csv: string) => req<{ added: number; already_stored: number; total_trades: number; unreadable: number }>(`/portfolio/tradebook/csv`,
-    { method: "POST", body: csv, headers: { "Content-Type": "text/csv" } }),
   clearTradebook: () => req<{ deleted: number }>(`/portfolio/tradebook`, { method: "DELETE" }),
   nseQuote: (symbol: string) =>
     req<{ last_price: number | null; change_pct: number | null; as_of: string | null; previous_close: number | null }>(`/nse/quote/${encodeURIComponent(symbol)}`),

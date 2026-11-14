@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { AlertCircle, Download, FileText, TrendingDown, TrendingUp } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { AMBER, BLUE, BORDER, CARD_BG, GREEN, LoadingDot, RED, SymbolBadge, clr, downloadCsv, fmtCurrency, tint, usePf, usePrivacy } from "../shared";
+import { AMBER, BLUE, BORDER, CARD_BG, GREEN, LoadingDot, RED, SymbolBadge, clr, downloadCsv, fmtCurrency, openPfPage, tint, usePf, usePrivacy } from "../shared";
 import type { TaxData, TaxEntry } from "../types";
 
 function Card({ label, value, sub, color, icon }: { label: string; value: string; sub?: string; color?: string; icon?: React.ReactNode }) {
@@ -40,6 +40,11 @@ export default function Tax() {
     Quantity: e.quantity, BuyValue: e.buy_value.toFixed(2), SellValue: e.sell_value.toFixed(2), Gain: e.profit.toFixed(2), "Rate%": e.rate })));
   return (
     <div className="space-y-6 pf-enter" style={{ color: "var(--pf-text)" }}>
+      {!!d.pending_cost?.length && (
+        <div role="note" className="rounded-lg px-4 py-2.5 text-xs" style={{ background: tint("amber", 0.08), border: `1px solid ${tint("amber", 0.25)}`, color: AMBER }}>
+          {d.pending_cost.length} sale{d.pending_cost.length === 1 ? "" : "s"} ({d.pending_cost.map((p) => p.symbol).filter((v, i, a) => a.indexOf(v) === i).join(", ")}) came from opening lots whose cost is not entered yet, so they are left out of these figures.{" "}
+          <button onClick={() => openPfPage("reconciliation")} className="underline font-semibold">Enter the cost on the Reconciliation page</button>
+        </div>)}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <p className="text-xs uppercase tracking-widest text-slate-500 mb-1">Capital gains</p>

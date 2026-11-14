@@ -1,11 +1,12 @@
 // Overview: value, today's and overall P&L, XIRR, today against Nifty, top and worst performers,
-// sector allocation, market cap, mutual funds, and what the closed trades show (the old Insights page).
+// the holdings through the day (DayCurve), sector allocation, market cap, mutual funds, and what the closed trades show (the old Insights page).
 import { useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
-  AMBER, BLUE, CAP_COLORS, Card, GREEN, KpiCard, LoadingDot, MUTED, PALETTE, RED, ThemedPage, clr, fmtCurrency, fmtPct, rangeQuery, tint,
+  AMBER, AccountMark, BLUE, CAP_COLORS, Card, GREEN, KpiCard, LoadingDot, MUTED, PALETTE, RED, ThemedPage, clr, fmtCurrency, fmtPct, rangeQuery, tint,
   useDateRange, usePf, usePrivacy, useSymbolFilter,
 } from "../shared";
+import DayCurve from "./DayCurve";
 import type { Funds, HoldingsResponse, Insight, Insights, OverviewData, StockRow } from "../types";
 
 export default function Overview() {
@@ -41,7 +42,7 @@ export default function Overview() {
         <KpiCard label="Overall Gain / Loss" value={<span style={{ color: clr(overall) }}>{mask(fmtCurrency(overall))}</span>}
                  subtitle={invested > 0 ? fmtPct((overall / invested) * 100) : undefined} subtitleColor={clr(overall)} />
         <KpiCard label="Portfolio XIRR" value={ov?.xirr != null ? <span style={{ color: clr(ov.xirr) }}>{fmtPct(ov.xirr)}</span> : <span className="text-slate-500">—</span>}
-                 subtitle={`Annualised return · ${range.label}`} />
+                 subtitle={`Annualised return · ${range.label}${ov?.xirr_left_out && Object.keys(ov.xirr_left_out).length ? ` · leaves out unreconciled sales of ${Object.keys(ov.xirr_left_out).join(", ")}` : ""}`} />
       </div>
 
       {todayPct != null && niftyPct != null && <BeatNifty mine={todayPct} nifty={niftyPct} />}
@@ -49,6 +50,8 @@ export default function Overview() {
       <Card title={<span className="flex items-center gap-2"><span className="h-px w-5" style={{ background: tint("green", 0.5) }} />Top &amp; Worst Performers</span>}>
         <Performers holdings={holdings} stocks={(st?.stocks ?? []).filter((s) => !symbol || s.symbol === symbol)} hidden={hidden} />
       </Card>
+
+      <DayCurve />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Sector Allocation"><Sectors rows={holdings} hidden={hidden} /></Card>
@@ -234,7 +237,7 @@ function MutualFunds({ hidden }: { hidden: boolean }) {
           return (
             <div key={`${f.isin}-${f.source}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-white/[0.03] transition-colors" style={{ border: "1px solid var(--pf-line)" }}>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold truncate" style={{ color: "var(--pf-text)" }}>{f.name}</div>
+                <div className="text-xs font-semibold truncate" style={{ color: "var(--pf-text)" }}>{f.name}<AccountMark source={f.source} /></div>
                 <div className="text-[10px] text-slate-500 mt-0.5">{f.quantity?.toFixed(3)} units · NAV {hidden ? "•••" : f.last_price != null ? `₹${f.last_price.toFixed(2)}` : "—"}{f.nav_date ? ` · ${f.nav_date}` : ""}</div>
               </div>
               <div className="text-right shrink-0">

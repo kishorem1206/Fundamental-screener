@@ -2,6 +2,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: screener-postgres
+    restart: unless-stopped   # back up whenever Docker starts (e.g. after a Docker Desktop restart)
     environment:
       POSTGRES_USER: screener
       POSTGRES_PASSWORD: screener
@@ -19,6 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: screener-redis
+    restart: unless-stopped   # back up whenever Docker starts (e.g. after a Docker Desktop restart)
     command: redis-server --save 60 1 --loglevel warning
     ports:
       - "6380:6379"
@@ -33,6 +35,7 @@ services:
   minio:
     image: minio/minio:latest
     container_name: screener-minio
+    restart: unless-stopped   # back up whenever Docker starts (e.g. after a Docker Desktop restart)
     command: server /data --console-address ":9091"
     environment:
       MINIO_ROOT_USER: screener

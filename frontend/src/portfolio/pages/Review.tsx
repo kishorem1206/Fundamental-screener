@@ -4,7 +4,7 @@
 import { StockGlance } from "../../components/StockGlance";
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { AMBER, BORDER, Card, GREEN, LoadingDot, MUTED, PageHeader, RED, SymbolBadge, ThemedPage, fmtCurrency, tint, usePf, usePrivacy } from "../shared";
+import { AMBER, AccountMark, BORDER, Card, GREEN, LoadingDot, MUTED, PageHeader, RED, SymbolBadge, ThemedPage, fmtCurrency, tint, usePf, usePrivacy } from "../shared";
 import type { PortfolioResponse } from "../types";
 import { Empty } from "./Overview";
 
@@ -43,7 +43,7 @@ export default function Review() {
                   <tr className="hover:bg-white/[0.02] cursor-pointer" style={{ borderBottom: "1px solid var(--pf-line)" }} onClick={() => setOpen(open === h.id ? null : h.id)} aria-expanded={open === h.id}>
                     <td className="py-2 px-3">
                       <div className="flex items-center gap-1.5">{open === h.id ? <ChevronDown className="h-3 w-3 text-slate-500" /> : <ChevronRight className="h-3 w-3 text-slate-500" />}
-                        {h.symbol ? <SymbolBadge symbol={h.symbol} /> : <span className="font-semibold">{h.name}</span>}</div>
+                        {h.symbol ? <SymbolBadge symbol={h.symbol} /> : <span className="font-semibold">{h.name}</span>}<AccountMark source={h.source} /></div>
                       <div className="text-[11px] text-slate-500 ml-[18px]">{h.sector ?? CLASS_LABEL[h.asset_class]}</div>
                     </td>
                     <td className="py-2 px-2 text-right font-mono tabular-nums">{mask(fmtCurrency(h.value))}</td>

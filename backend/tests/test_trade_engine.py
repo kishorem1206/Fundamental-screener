@@ -12,21 +12,34 @@ def T(i, sym, d, side, qty, price):
     return te.Trade(i, sym, date.fromisoformat(d), side, qty, price)
 
 
-def test_weighted_average_cost_matches_the_earlier_dashboard():
+def test_realised_profit_is_first_in_first_out():
     trades = [T(1, "ITC", "2024-01-01", "BUY", 10, 100), T(2, "ITC", "2024-01-11", "BUY", 10, 200),
               T(3, "ITC", "2024-02-01", "SELL", 5, 180), T(4, "ITC", "2024-03-01", "BUY", 5, 120)]
-    w = te.run_wac(trades)
+    w = te.realise(trades)
     m = w.matches[0]
-    assert m.buy_price == 150 and m.qty == 5 and m.profit == 150 and m.return_pct == 20
-    assert m.buy_date == date(2024, 1, 6) and m.holding_days == 26        # weighted average buy date
+    assert m.buy_price == 100 and m.qty == 5 and m.profit == 400 and m.return_pct == 80     # the earliest lot, not an average
+    assert m.buy_date == date(2024, 1, 1) and m.holding_days == 31
     lot = w.open_lots[0]
-    assert lot.qty == 20 and lot.avg_price == pytest.approx((15 * 150 + 5 * 120) / 20)   # a sale leaves the average unchanged
-    neg = te.run_wac([T(1, "X", "2024-01-01", "SELL", 3, 10)])
-    assert neg.negative_inventory == ["X"] and neg.unmatched_sells[0].qty == 3
+    assert lot.qty == 20 and lot.avg_price == pytest.approx((5 * 100 + 10 * 200 + 5 * 120) / 20)   # what is left of each lot
+    neg = te.realise([T(1, "X", "2024-01-01", "SELL", 3, 10)])
+    assert neg.negative_inventory == ["X"] and neg.unmatched_sells[0].qty == 3 and not neg.matches
+
+
+def test_a_sale_across_two_lots_is_one_match_at_their_combined_cost():
+    w = te.realise([T(1, "A", "2024-01-01", "BUY", 10, 100), T(2, "A", "2024-02-01", "BUY", 10, 200), T(3, "A", "2024-03-01", "SELL", 15, 300)])
+    assert len(w.matches) == 1 and w.matches[0].qty == 15 and w.matches[0].invested == 2000 and w.matches[0].profit == 2500
+
+
+def test_a_lot_of_unknown_cost_gives_no_profit_and_no_loss():
+    opening = te.Trade(-7, "P", date(2024, 1, 1), "BUY", 10, 0.0, kind="OPENING", pending=True)
+    w = te.realise([opening, T(1, "P", "2024-01-05", "BUY", 5, 100), T(2, "P", "2024-02-01", "SELL", 12, 150)])
+    assert [(t.id, q) for t, q in w.pending_cost] == [(2, 10)]            # ten came from the lot of unknown cost
+    assert w.matches[0].qty == 2 and w.matches[0].profit == 100           # only the two bought shares are realised
+    assert not w.unmatched_sells and w.open_lots[0].qty == 3 and w.pending_held == {}
 
 
 def test_same_day_buy_is_matched_before_the_sale():
-    w = te.run_wac([T(2, "A", "2024-01-01", "SELL", 5, 11), T(1, "A", "2024-01-01", "BUY", 5, 10)])
+    w = te.realise([T(2, "A", "2024-01-01", "SELL", 5, 11), T(1, "A", "2024-01-01", "BUY", 5, 10)])
     assert len(w.matches) == 1 and w.matches[0].holding_days == 0 and w.matches[0].profit == 5
 
 
@@ -69,13 +82,13 @@ def test_risk_of_ruin_needs_enough_trades_and_reads_payoffs():
 
 
 def test_insights_and_anomalies():
-    w = te.run_wac([T(1, "A", "2024-01-01", "BUY", 1, 100), T(2, "A", "2024-01-02", "SELL", 1, 90),
+    w = te.realise([T(1, "A", "2024-01-01", "BUY", 1, 100), T(2, "A", "2024-01-02", "SELL", 1, 90),
                     T(3, "B", "2024-01-01", "BUY", 1, 100), T(4, "B", "2024-06-01", "SELL", 1, 150)])
     out = te.insights(w.matches, [])
     titles = [i["title"] for i in out["insights"]]
     assert "B is your top performer" in titles and any("win rate is 50.0%" in t for t in titles)
     assert out["warnings"][0]["title"].startswith("Short-term trading")
-    jump = te.anomalies([T(1, "C", "2024-01-01", "BUY", 1, 1000), T(2, "C", "2024-03-01", "BUY", 1, 90)], te.run_wac([]))
+    jump = te.anomalies([T(1, "C", "2024-01-01", "BUY", 1, 1000), T(2, "C", "2024-03-01", "BUY", 1, 90)], te.realise([]))
     assert jump[0]["type"] == "stock_split"
 
 

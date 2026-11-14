@@ -1,24 +1,14 @@
 // Anomalies: problems in the trades themselves (sells with no buy behind them, price jumps no split or
-// bonus explains). A missing buy can be added here; splits and bonuses NSE recorded are already applied.
+// bonus explains). A sale with no purchase is resolved on the Reconciliation page with an opening lot
+// (never a made-up trade); splits and bonuses NSE recorded are already applied.
 import { useState } from "react";
-import { AMBER, BLUE, BORDER, CARD_BG, GREEN, LoadingDot, RED, invalidatePortfolio, pfPost, tint, usePf } from "../shared";
+import { AMBER, BLUE, BORDER, CARD_BG, GREEN, LoadingDot, RED, openPfPage, tint, usePf } from "../shared";
 import type { Anomaly } from "../types";
 
 const SEVERITY = { critical: { c: RED, t: "red" }, warning: { c: AMBER, t: "amber" }, info: { c: BLUE, t: "blue" } } as const;
-const field = { background: "var(--pf-bg)", border: `1px solid ${BORDER}`, color: "var(--pf-text)" };
 
 function AnomalyCard({ a }: { a: Anomaly }) {
   const s = SEVERITY[a.severity] ?? SEVERITY.info;
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ trade_date: "", trade_type: a.type === "negative_inventory" ? "BUY" : "BUY", quantity: "", price: "" });
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const save = async () => {
-    try {
-      const r = await pfPost<{ added: number }>("/analytics/anomalies/fix", { symbol: a.symbol, trades: [{ ...f, quantity: Number(f.quantity), price: Number(f.price) }] });
-      setMsg({ ok: true, text: `Added ${r.added} trade. The analytics now include it.` });
-      invalidatePortfolio();
-    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
-  };
   return (
     <div className="rounded-xl p-5 space-y-3" style={{ background: CARD_BG, border: `1px solid ${tint(s.t, 0.25)}`, borderLeft: `3px solid ${s.c}` }}>
       <div className="flex items-center gap-2 flex-wrap">
@@ -34,19 +24,11 @@ function AnomalyCard({ a }: { a: Anomaly }) {
         <div><div className="text-xs uppercase tracking-widest text-slate-500 mb-0.5">Impact</div><p className="text-sm text-slate-300">{a.impact}</p></div>
         <div><div className="text-xs uppercase tracking-widest text-slate-500 mb-0.5">What to do</div><p className="text-sm text-slate-200 font-medium">{a.action}</p></div>
       </div>
-      <div className="pt-2" style={{ borderTop: "1px solid var(--pf-line)" }}>
-        {!open ? <button onClick={() => setOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ background: tint("green", 0.12), color: GREEN, border: `1px solid ${tint("green", 0.25)}` }}>Add the missing trade</button> : (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[11px] text-slate-500">Date<input type="date" value={f.trade_date} onChange={(e) => setF({ ...f, trade_date: e.target.value })} className="block mt-1 rounded-md px-2 py-1 text-xs" style={field} /></label>
-            <label className="text-[11px] text-slate-500">Side<select value={f.trade_type} onChange={(e) => setF({ ...f, trade_type: e.target.value })} className="block mt-1 rounded-md px-2 py-1 text-xs" style={field}><option>BUY</option><option>SELL</option></select></label>
-            <label className="text-[11px] text-slate-500">Quantity<input type="number" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} className="block mt-1 rounded-md px-2 py-1 text-xs w-24" style={field} /></label>
-            <label className="text-[11px] text-slate-500">Price ₹<input type="number" step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} className="block mt-1 rounded-md px-2 py-1 text-xs w-28" style={field} /></label>
-            <button disabled={!f.trade_date || !Number(f.quantity) || !Number(f.price)} onClick={save} className="px-3 py-1.5 rounded-md text-xs font-medium disabled:opacity-40" style={{ background: tint("green", 0.15), color: GREEN, border: `1px solid ${tint("green", 0.25)}` }}>Save</button>
-            <button onClick={() => setOpen(false)} className="text-xs text-slate-500 underline">Cancel</button>
-          </div>
-        )}
-        {msg && <p className="text-xs mt-2" style={{ color: msg.ok ? GREEN : RED }}>{msg.text}</p>}
-      </div>
+      {a.type === "negative_inventory" && (
+        <div className="pt-2" style={{ borderTop: "1px solid var(--pf-line)" }}>
+          <button onClick={() => openPfPage("reconciliation")} className="px-3 py-1.5 rounded-lg text-xs font-medium"
+                  style={{ background: tint("green", 0.12), color: GREEN, border: `1px solid ${tint("green", 0.25)}` }}>Resolve on the Reconciliation page</button>
+        </div>)}
     </div>
   );
 }

@@ -4,19 +4,20 @@ export type OverviewData = {
   empty: boolean; realised_pnl: number; unrealised_pnl: number; total_pnl: number; open_positions: number; invested: number;
   current_value: number; today_pnl: number; win_rate: number; profit_factor: number; xirr: number | null; total_trades: number;
   total_symbols: number; avg_holding_days: number; largest_win: number; largest_loss: number; first_trade: string; last_trade: string;
+  xirr_left_out?: Record<string, number>; opening_lots?: number; pending_cost_sales?: number;
 };
 
 export type Holding = {
-  symbol: string; name: string; isin: string | null; stock_id: string | null; quantity: number; avg_cost: number; invested_value: number;
+  symbol: string; name: string; isin: string | null; stock_id: string | null; accounts?: Record<string, number> | null; quantity: number; avg_cost: number; invested_value: number;
   current_value: number; ltp: number | null; day_change_pct: number | null; today_pnl: number | null; total_pnl: number; pnl_pct: number;
   cagr: number | null; sector: string; industry: string | null; market_cap: string; kind: string | null; buy_date: string | null; priced: boolean;
-  weight: number; weight_now: number;
+  weight: number; weight_now: number; opening_qty?: number; pending_cost_qty?: number;
 };
 export type Slice = { label: string; invested_value: number; current_value: number; weight: number; weight_now: number };
 export type HoldingsResponse = { holdings: Holding[]; source: "broker" | "tradebook"; as_of: string | null; distribution: { by_sector: Slice[]; by_market_cap: Slice[] } };
 
 export type StockRow = {
-  symbol: string; name: string; isin: string | null; stock_id: string | null; sector: string | null; bought_qty: number; sold_qty: number;
+  symbol: string; name: string; isin: string | null; stock_id: string | null; sector: string | null; bought_qty: number; opening_qty?: number; opening_value?: number; sold_qty: number;
   remaining_qty: number; buy_value: number; sell_value: number; realised_pnl: number; unrealised_pnl: number; total_pnl: number; turnover: number;
   avg_holding_days: number; win_rate: number; trade_count: number; closed: number; return_pct: number; avg_buy_price: number | null;
   first_trade: string; last_trade: string;
@@ -46,6 +47,7 @@ export type TaxData = {
   financial_years: string[]; financial_year: string | null; stcg_profit: number; stcg_loss: number; net_stcg: number; stcg_rate: number;
   ltcg_profit: number; ltcg_loss: number; net_ltcg: number; ltcg_rate: number; short_term_loss_set_off: number; ltcg_exemption: number;
   taxable_stcg: number; taxable_ltcg: number; tax: number; carried_forward_loss: { short_term: number; long_term: number }; entries: TaxEntry[];
+  pending_cost?: { symbol: string; sell_date: string; quantity: number; sell_value: number }[];
 };
 
 export type Anomaly = { type: string; severity: "critical" | "warning" | "info"; symbol: string; description: string; confidence: number; impact: string; action: string };

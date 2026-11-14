@@ -19,19 +19,19 @@ def _period(matches: list[te.Match], start: date | None, end: date | None) -> li
 
 
 def _match(m: te.Match, n: int | None = None) -> dict:
-    intraday = m.holding_days == 0
-    c = te.charges(m.invested, m.exit_value, intraday)
+    intraday = m.holding_days == 0 and m.trade_cost >= m.invested - 0.005
+    c = te.charges(m.trade_cost, m.exit_value, intraday)   # no buy-side charges on shares from an opening lot
     return {**({"id": n} if n is not None else {}), "symbol": m.symbol, "buy_date": m.buy_date.isoformat(), "sell_date": m.sell_date.isoformat(),
             "holding_days": m.holding_days, "quantity": m.qty, "buy_price": m.buy_price, "sell_price": m.sell_price, "invested_value": m.invested,
             "exit_value": m.exit_value, "profit": m.profit, "return_pct": m.return_pct, "intraday": intraday, "charges": c["total"],
-            "net_profit": m.profit - c["total"], "reference": f"WAC-SELL-{m.sell_trade_id}"}
+            "net_profit": m.profit - c["total"], "from_opening_lot": m.trade_cost < m.invested - 0.005, "reference": f"FIFO-SELL-{m.sell_trade_id}"}
 
 
 def overview(db: Session, user_id: int, start: date | None = None, end: date | None = None, symbol: str | None = None) -> dict:
     trades = ta.load(db, user_id, symbol)
     if not trades:
         return {"empty": True, "total_trades": 0}
-    wac = te.run_wac(trades)
+    wac = ta.realised(db, user_id, symbol)
     matches = _period(wac.matches, start, end)
     prices, held = ta.current_prices(db, user_id)
     if symbol:
@@ -39,14 +39,15 @@ def overview(db: Session, user_id: int, start: date | None = None, end: date | N
     realised = sum(m.profit for m in matches)
     unreal = ta.unrealised(held) if end is None or end >= ta.today() else 0.0
     x = te.windowed_xirr(trades, start, end or ta.today(), prices)
-    period_trades = [t for t in trades if ta.in_range(t.day, start, end)]
+    period_trades = [t for t in trades if ta.in_range(t.day, start, end) and t.kind == "TRADE"]
     wins = [m for m in matches if m.profit > 0]
     return {
         "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal,
         "open_positions": len(held) if held else len(wac.open_lots), "invested": sum(h["invested_value"] for h in held),
         "current_value": sum(h["current_value"] for h in held), "today_pnl": sum(h["today_pnl"] or 0 for h in held),
         "win_rate": len(wins) / len(matches) * 100 if matches else 0.0, "profit_factor": te.profit_factor(matches),
-        "xirr": None if x["na"] else x["xirr"],
+        "xirr": None if x["na"] else x["xirr"], "xirr_left_out": {} if x["na"] else x["left_out"],
+        "opening_lots": sum(1 for t in trades if t.kind == "OPENING"), "pending_cost_sales": len(wac.pending_cost),
         "total_trades": len(period_trades), "total_symbols": len({t.symbol for t in period_trades}),
         "avg_holding_days": sum(m.holding_days for m in matches) / len(matches) if matches else 0.0,
         "largest_win": max((m.profit for m in matches), default=0.0), "largest_loss": min(min((m.profit for m in matches), default=0.0), 0.0),
@@ -68,7 +69,7 @@ def holdings(db: Session, user_id: int, sector: str | None = None, show: str | N
 
 def journal(db: Session, user_id: int, start: date | None = None, end: date | None = None, symbol: str | None = None,
             result: str | None = None, period: str | None = None, page: int = 1, limit: int = 50) -> dict:
-    matches = _period(te.run_wac(ta.load(db, user_id)).matches, start, end)
+    matches = _period(ta.realised(db, user_id).matches, start, end)
     if symbol:
         matches = [m for m in matches if m.symbol == symbol.upper()]
     if result == "winners":
@@ -88,7 +89,7 @@ def journal(db: Session, user_id: int, start: date | None = None, end: date | No
     totals = [_match(m) for m in matches]
     breakdown = defaultdict(float)
     for m in matches:
-        for k, v in te.charges(m.invested, m.exit_value, m.holding_days == 0).items():
+        for k, v in te.charges(m.trade_cost, m.exit_value, m.holding_days == 0 and m.trade_cost >= m.invested - 0.005).items():
             breakdown[k] += v
     return {"entries": rows, "total": len(matches), "page": page, "limit": limit,
             "gross_profit": sum(r["profit"] for r in totals), "charges": dict(breakdown), "net_profit": sum(r["net_profit"] for r in totals),
@@ -100,7 +101,7 @@ def performance(db: Session, user_id: int, start: date | None = None, end: date 
     period_trades = [t for t in trades if ta.in_range(t.day, start, end)]
     if not period_trades:
         return {"empty": True}
-    wac = te.run_wac(trades)
+    wac = ta.realised(db, user_id, symbol)
     matches = _period(wac.matches, start, end) if (start or end) else wac.matches
     realised = sum(m.profit for m in matches)
     wins = [m for m in matches if m.profit > 0]
@@ -142,7 +143,9 @@ def tax(db: Session, user_id: int, fy: str | None = None) -> dict:
     in, first out; long term when held more than twelve months; at the rate in force on the
     sale date; losses set off against gains of the same kind, a net short-term loss also against
     long-term gains; the long-term exemption once a year. An estimate, not tax advice."""
-    lots, _ = te.run_fifo(ta.load(db, user_id))
+    matched = te.fifo(ta.load(db, user_id, pending=True))
+    lots = [lot for lot in matched.lots if not lot.pending]   # a lot of unknown cost has no gain to tax yet
+    pending = [lot for lot in matched.lots if lot.pending]
     entries = [{"symbol": lot.symbol, "buy_date": lot.buy_date.isoformat(), "sell_date": lot.sell_date.isoformat(), "holding_days": lot.holding_days,
                 "quantity": lot.qty, "buy_value": lot.buy_value, "sell_value": lot.sell_value, "profit": lot.profit,
                 "tax_type": te.tax_kind(lot.holding_days, lot.buy_date, lot.sell_date), "financial_year": te.financial_year(lot.sell_date),
@@ -175,33 +178,19 @@ def tax(db: Session, user_id: int, fy: str | None = None) -> dict:
             "ltcg_profit": lt_gain, "ltcg_loss": lt_loss, "net_ltcg": net_lt, "ltcg_rate": lt_rate,
             "short_term_loss_set_off": set_off, "ltcg_exemption": exemption, "taxable_stcg": taxable_st, "taxable_ltcg": taxable_lt,
             "tax": taxable_st * st_rate / 100 + taxable_lt * lt_rate / 100,
+            "pending_cost": [{"symbol": lot.symbol, "sell_date": lot.sell_date.isoformat(), "quantity": lot.qty, "sell_value": lot.sell_value}
+                             for lot in pending if te.financial_year(lot.sell_date) == fy],
             "carried_forward_loss": {"short_term": max(0.0, -net_st - set_off), "long_term": max(0.0, -net_lt)},
             "entries": sorted(chosen, key=lambda e: e["sell_date"], reverse=True)}
 
 
 def anomalies(db: Session, user_id: int) -> list[dict]:
     trades = ta.load(db, user_id)
-    return te.anomalies(trades, te.run_wac(trades))
-
-
-def add_missing_trades(db: Session, user_id: int, symbol: str, rows: list[dict]) -> int:
-    """The anomaly page's fix: buys (or sells) the tradebook is missing, entered by hand."""
-    from app.portfolio import tradebook
-
-    clean = []
-    for r in rows:
-        try:
-            clean.append({"symbol": symbol.upper(), "isin": r.get("isin"), "exchange": (r.get("exchange") or "NSE").upper(), "segment": "EQ",
-                          "series": "EQ", "trade_date": date.fromisoformat(str(r["trade_date"])), "trade_type": str(r["trade_type"]).upper(),
-                          "quantity": abs(float(r["quantity"])), "price": float(r["price"]), "trade_id": None, "order_id": None, "executed_at": None})
-        except (KeyError, ValueError, TypeError):
-            continue
-    clean = [r for r in clean if r["trade_type"] in ("BUY", "SELL") and r["quantity"] and r["price"] > 0]
-    return tradebook.store(db, user_id, clean, "MANUAL")["added"] if clean else 0
+    return te.anomalies(trades, ta.realised(db, user_id))
 
 
 def behaviour(db: Session, user_id: int) -> dict:
-    matches = te.run_wac(ta.load(db, user_id)).matches
+    matches = ta.realised(db, user_id).matches
     if not matches:
         return {"empty": True}
     by_day = {i: [] for i in range(7)}
@@ -230,7 +219,7 @@ def behaviour(db: Session, user_id: int) -> dict:
 
 def alpha(db: Session, user_id: int) -> dict:
     trades = ta.load(db, user_id)
-    matches = te.run_wac(trades).matches
+    matches = ta.realised(db, user_id).matches
     cls = ta.classify(db, trades)
     groups: dict[str, dict[str, list[te.Match]]] = {"sector": defaultdict(list), "market_cap": defaultdict(list), "period": {p: [] for p in te.PERIODS}}
     for m in matches:
@@ -251,7 +240,7 @@ def market_comparison(db: Session, user_id: int) -> dict:
     prices, held = ta.current_prices(db, user_id)
     x = te.windowed_xirr(trades, None, ta.today(), prices)
     port_xirr = None if x["na"] else x["xirr"]
-    wac = te.run_wac(trades)
+    wac = ta.realised(db, user_id)
     port_cagr = te.portfolio_cagr(trades, sum(m.profit for m in wac.matches), ta.unrealised(held), ta.today())
     days = ta.daily(db, user_id, trades)["days"]
     return {"empty": False, "portfolio_xirr": port_xirr, "portfolio_cagr": port_cagr, "portfolio_value_now": None if x["na"] else x["end_value"],
@@ -260,7 +249,7 @@ def market_comparison(db: Session, user_id: int) -> dict:
 
 
 def strategy(db: Session, user_id: int) -> dict:
-    matches = te.run_wac(ta.load(db, user_id)).matches
+    matches = ta.realised(db, user_id).matches
     if not matches:
         return {"empty": True}
     ranked = sorted(matches, key=lambda m: -m.profit)
@@ -279,15 +268,21 @@ def strategy(db: Session, user_id: int) -> dict:
 
 def stocks(db: Session, user_id: int, sort: str = "profit", limit: int | None = None) -> list[dict]:
     trades = ta.load(db, user_id)
-    wac = te.run_wac(trades)
+    wac = ta.realised(db, user_id)
     _, held = ta.current_prices(db, user_id)
     held_by = {h["symbol"]: h for h in held}
     cls = ta.classify(db, trades)
     agg: dict[str, dict] = {}
     for t in trades:
-        a = agg.setdefault(t.symbol, {"bought": 0.0, "sold": 0.0, "buy_value": 0.0, "sell_value": 0.0, "trades": 0, "isin": t.isin, "first": t.day, "last": t.day})
-        a["trades"] += 1
+        a = agg.setdefault(t.symbol, {"bought": 0.0, "opening": 0.0, "opening_value": 0.0, "sold": 0.0, "buy_value": 0.0, "sell_value": 0.0, "trades": 0,
+                                      "isin": t.isin, "first": t.day, "last": t.day})
         a["first"], a["last"] = min(a["first"], t.day), max(a["last"], t.day)
+        if t.kind == "OPENING":            # acquired outside the tradebook: part of the cost basis, not a trade
+            a["opening"] += t.qty
+            a["opening_value"] += t.qty * t.price
+            a["buy_value"] += t.qty * t.price
+            continue
+        a["trades"] += 1
         if t.side == "BUY":
             a["bought"] += t.qty
             a["buy_value"] += t.qty * t.price
@@ -305,13 +300,13 @@ def stocks(db: Session, user_id: int, sort: str = "profit", limit: int | None = 
         h = held_by.get(sym)
         unreal = h["total_pnl"] if h and h["priced"] else 0.0
         rows.append({"symbol": sym, "name": cls.get(sym, {}).get("name", sym), "isin": a["isin"], "stock_id": cls.get(sym, {}).get("stock_id"),
-                     "sector": cls.get(sym, {}).get("sector"), "bought_qty": a["bought"], "sold_qty": a["sold"],
+                     "sector": cls.get(sym, {}).get("sector"), "bought_qty": a["bought"], "opening_qty": a["opening"], "opening_value": a["opening_value"], "sold_qty": a["sold"],
                      "remaining_qty": h["quantity"] if h else open_qty.get(sym, 0.0), "buy_value": a["buy_value"], "sell_value": a["sell_value"],
                      "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal, "turnover": a["buy_value"] + a["sell_value"],
                      "avg_holding_days": sum(m.holding_days for m in ms) / len(ms) if ms else 0.0,
                      "win_rate": sum(1 for m in ms if m.profit > 0) / len(ms) * 100 if ms else 0.0, "trade_count": a["trades"], "closed": len(ms),
                      "return_pct": (realised + unreal) / a["buy_value"] * 100 if a["buy_value"] else 0.0,
-                     "avg_buy_price": a["buy_value"] / a["bought"] if a["bought"] else None,
+                     "avg_buy_price": a["buy_value"] / (a["bought"] + a["opening"]) if a["bought"] + a["opening"] else None,
                      "first_trade": a["first"].isoformat(), "last_trade": a["last"].isoformat()})
     key = {"turnover": "turnover", "win_rate": "win_rate", "trades": "trade_count", "total": "total_pnl", "return": "return_pct"}.get(sort, "realised_pnl")
     rows.sort(key=lambda r: -r[key])
@@ -319,7 +314,7 @@ def stocks(db: Session, user_id: int, sort: str = "profit", limit: int | None = 
 
 
 def equity_curve(db: Session, user_id: int, start: date | None = None, end: date | None = None, symbol: str | None = None) -> list[dict]:
-    wac = te.run_wac(ta.load(db, user_id, symbol))
+    wac = ta.realised(db, user_id, symbol)
     matches = sorted(_period(wac.matches, start, end), key=lambda m: m.sell_date)
     invested = sum(lot.cost for lot in wac.open_lots)
     out, cum, peak = [], 0.0, 0.0
@@ -332,7 +327,7 @@ def equity_curve(db: Session, user_id: int, start: date | None = None, end: date
 
 
 def monthly_pnl(db: Session, user_id: int, start: date | None = None, end: date | None = None, symbol: str | None = None) -> list[dict]:
-    matches = _period(te.run_wac(ta.load(db, user_id, symbol)).matches, start, end)
+    matches = _period(ta.realised(db, user_id, symbol).matches, start, end)
     months: dict[tuple[int, int], list[te.Match]] = defaultdict(list)
     for m in matches:
         months[(m.sell_date.year, m.sell_date.month)].append(m)
@@ -377,7 +372,7 @@ def _chain(pcts: list[float]) -> float | None:
 
 def insights(db: Session, user_id: int) -> dict:
     trades = ta.load(db, user_id)
-    wac = te.run_wac(trades)
+    wac = ta.realised(db, user_id)
     if not trades:
         return {"insights": [], "recommendations": [{"id": 1, "type": "recommendation", "title": "Load your trades",
                 "description": "Import from your broker in Broker settings, or upload Console's tradebook, to see what your own trades say.",

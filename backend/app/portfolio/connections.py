@@ -172,6 +172,10 @@ def kite_client(db: Session, user_id: int) -> kite_connect.Kite:
 def _done(db: Session, row: PortfolioConnection, summary: dict) -> dict:
     row.last_import_at, row.last_import, row.last_error = _now(), summary, None
     db.commit()
+    if summary.get("trades_added") or summary.get("added"):   # new trades: rematch the FIFO ledger
+        from app.portfolio import fifo_ledger
+
+        fifo_ledger.rebuild_quietly(db, row.user_id, f"{row.kind.lower()} import")
     return summary
 
 
@@ -257,6 +261,9 @@ def missing_trade_days(db: Session, user_id: int, limit: int = 400) -> dict:
 
 
 def _store_positions(db: Session, user_id: int, positions: dict) -> int:
+    from sqlalchemy import text
+
+    db.execute(text("select pg_advisory_xact_lock(7302, :u)"), {"u": user_id})   # one replacement at a time, as for holdings
     db.query(PortfolioPosition).filter(PortfolioPosition.user_id == user_id).delete(synchronize_session=False)
     by_symbol = {s.symbol: s.id for s in db.query(Stock.symbol, Stock.id).filter(Stock.is_active.is_(True))}
     now, n = _now(), 0
@@ -301,6 +308,22 @@ def import_broker(db: Session, user_id: int, kind: str) -> dict:
     return _done(db, row, summary)
 
 
+def _claim(user_id: int) -> bool:
+    """Only one automatic refresh per person at a time (each open portfolio tab asks): the first to claim
+    it imports, the others skip. Kept two minutes, longer than an import takes."""
+    from app.infrastructure.redis.client import _get_client
+
+    client = _get_client()
+    if client is None:
+        return True   # without Redis the database lock in the import still keeps the rows single
+    try:
+        from app.config import config
+
+        return bool(client.set(f"{config.redis_key_prefix}pf:kite:refreshing:{user_id}", "1", nx=True, ex=120))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def keep_kite_fresh(db: Session, user_id: int, stale_minutes: int = 30) -> dict:
     """Called while the person has the portfolio open: if they are logged in to Kite today and the
     last import is older than `stale_minutes`, import again, so the day's trades are kept even if the
@@ -315,7 +338,7 @@ def keep_kite_fresh(db: Session, user_id: int, stale_minutes: int = 30) -> dict:
            "weekday": datetime.now(ZoneInfo("Asia/Kolkata")).weekday() < 5,
            "last_import_at": row.last_import_at.isoformat() if row and row.last_import_at else None}
     out["login_needed"] = keys and not live and out["weekday"]
-    if live and (row.last_import_at is None or row.last_import_at < _now() - timedelta(minutes=stale_minutes)):
+    if live and (row.last_import_at is None or row.last_import_at < _now() - timedelta(minutes=stale_minutes)) and _claim(user_id):
         try:
             summary = import_kite(db, user_id)
             out.update(imported=True, trades_today=summary.get("trades_today"), trades_added=summary.get("trades_added"),

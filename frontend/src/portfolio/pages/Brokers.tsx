@@ -3,7 +3,7 @@
 // Keys and tokens go to the backend once and are never sent back; only their last characters are shown.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type BrokerConnection, type Connections, type TradebookSummary } from "../../api";
-import { invalidatePortfolio } from "../shared";
+import { invalidatePortfolio, openPfPage, pfPost, usePf } from "../shared";
 
 const box = { border: "1px solid var(--pf-border)" };
 const input = { background: "var(--pf-bg)", border: "1px solid var(--pf-border)", color: "var(--pf-text)" };
@@ -60,6 +60,7 @@ export default function Brokers() {
         </div>
       )}
       {data && <KiteCard row={conn("KITE")} redirect={data.kite_redirect_url} busy={busy} run={run} />}
+      <SecondaryDematCard busy={busy} run={run} />
       <TradebookCard book={book} sheet={conn("GSHEET")} busy={busy} run={run} />
       {data && <IndmoneyCard row={conn("INDMONEY")} busy={busy} run={run} />}
       {data && (
@@ -164,6 +165,48 @@ function KiteCard({ row, redirect, busy, run }: { row: BrokerConnection; redirec
   );
 }
 
+// Zerodha's secondary demat: same client ID, but its holdings are shown only on Console, so Kite's API
+// cannot read them. Console's holdings download is uploaded here; they count everywhere with an "S".
+function SecondaryDematCard({ busy, run }: { busy: boolean; run: (w: () => Promise<string | void>) => void }) {
+  const { data } = usePf<{ holdings: number; value: number; uploaded_at: string | null; symbols: string[] }>("/secondary");
+  return (
+    <section className="pf-card p-6">
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        <p className="text-xs uppercase tracking-widest text-slate-500">Zerodha secondary demat · from Console</p>
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: "rgb(var(--pf-blue-rgb) / 0.15)", color: "var(--pf-blue)" }}>S</span>
+      </div>
+      <p className="text-sm max-w-3xl" style={{ color: "var(--pf-text-2)" }}>
+        Your secondary demat is under the same client ID, but Zerodha shows its holdings only on Console, so Kite (and its API) cannot read them.
+        Download them from Console and upload the file here; they are added to your portfolio with a small <b style={{ color: "var(--pf-blue)" }}>S</b> beside them
+        and priced with the app's daily prices. Upload again after you move shares between the demats.</p>
+      <ol className="mt-3 text-sm list-decimal pl-5 space-y-1" style={{ color: "var(--pf-text)" }}>
+        <li>Open <a href="https://console.zerodha.com/portfolio/holdings" target="_blank" rel="noreferrer" className="underline" style={{ color: "var(--pf-green)" }}>Console → Portfolio → Holdings</a> and switch to the <b>secondary</b> demat.</li>
+        <li>Download the holdings (Excel or CSV) and upload the file below.</li>
+      </ol>
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm" style={{ color: "var(--pf-text-2)" }}>
+        <label className="px-5 py-2.5 rounded-full text-sm font-semibold cursor-pointer" style={{ background: "var(--pf-green)", color: "#ffffff" }}>
+          {data?.holdings ? "Upload a newer file" : "Upload secondary holdings"}
+          <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => {
+            const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+            run(async () => {
+              const r = await fetch("/api/portfolio/secondary", { method: "POST", body: await f.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
+              const b = await r.json(); if (!r.ok) throw new Error(b.detail ?? "Upload failed");
+              return `Secondary demat: read ${b.rows} holdings (${b.matched_stocks} matched to listed stocks${b.skipped ? `, ${b.skipped} rows skipped` : ""}).`;
+            });
+          }} />
+        </label>
+        {data?.holdings ? <>
+          <span style={{ color: "var(--pf-text)" }}>{data.holdings} holdings · ₹{Math.round(data.value).toLocaleString("en-IN")} at upload</span>
+          {data.uploaded_at && <span>· uploaded {when(data.uploaded_at)}</span>}
+          <button disabled={busy} onClick={() => window.confirm("Remove the secondary demat's holdings from your portfolio?") && run(async () => {
+            await pfPost("/secondary", undefined, "DELETE"); return "Secondary demat holdings removed."; })} className="text-sm underline" style={{ color: "var(--pf-muted)" }}>Remove</button>
+        </> : <span>Not uploaded yet.</span>}
+      </div>
+      {data?.symbols?.length ? <p className="text-xs mt-2" style={{ color: "var(--pf-muted)" }}>{data.symbols.join(", ")}</p> : null}
+    </section>
+  );
+}
+
 function TradebookCard({ book, sheet, busy, run }: { book: TradebookSummary | null; sheet: BrokerConnection; busy: boolean; run: (w: () => Promise<string | void>) => void }) {
   const [url, setUrl] = useState(sheet.url ?? "");
   const [tab, setTab] = useState(sheet.tab ?? "");
@@ -186,19 +229,9 @@ function TradebookCard({ book, sheet, busy, run }: { book: TradebookSummary | nu
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl p-4" style={box}>
           <p className="text-sm font-medium mb-2" style={{ color: "var(--pf-text)" }}>Zerodha Console CSV <span className="text-xs font-normal" style={{ color: "var(--pf-muted)" }}>· earlier years</span></p>
-          <label className="inline-block px-4 py-2 rounded-full text-sm font-semibold cursor-pointer" style={{ background: "rgb(255 255 255 / 0.06)", color: "var(--pf-text)", ...box }}>
-            Upload tradebook CSV
-            <input type="file" accept=".csv,text/csv" multiple className="hidden" disabled={busy} onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              e.target.value = "";
-              if (files.length) run(async () => {
-                let last = "";
-                for (const f of files) last = added(await api.uploadTradebook(await f.text()));
-                return files.length > 1 ? `${files.length} files read. ${last}` : last;
-              });
-            }} />
-          </label>
-          <p className="text-xs mt-2" style={{ color: "var(--pf-muted)" }}>Console lets you download one financial year at a time; pick several files at once.</p>
+          <button onClick={() => openPfPage("tradebook")} className="inline-block px-4 py-2 rounded-full text-sm font-semibold"
+                  style={{ background: "rgb(255 255 255 / 0.06)", color: "var(--pf-text)", ...box }}>Import on the Tradebook page</button>
+          <p className="text-xs mt-2" style={{ color: "var(--pf-muted)" }}>Upload Kite's tradebook CSV as it downloads: you see what is new, already stored or rejected before anything is added, and an import can be undone.</p>
         </div>
         <div className="rounded-xl p-4" style={box}>
           <p className="text-sm font-medium mb-2" style={{ color: "var(--pf-text)" }}>Google Sheet <span className="text-xs font-normal" style={{ color: "var(--pf-muted)" }}>· backup</span></p>

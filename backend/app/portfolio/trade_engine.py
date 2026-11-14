@@ -3,19 +3,19 @@ the charge calculator and the insight rules) so the same trades give the same nu
 
 No database here: every function takes trades and returns plain values.
 
-Two ways of matching a sale to its purchases, each where it belongs:
-  run_wac   weighted average cost per symbol, as Kite shows a holding's average price.
-            Realised P&L, the journal, win rate, behaviour and every other trade view use it.
-            The holding period of a sale runs from the quantity-weighted average buy date.
-  run_fifo  first in, first out, lot by lot, as the Income Tax Act matches sales to purchases.
-            Only the tax centre uses it, for the short/long-term split and the gains per lot.
+One way of matching a sale to its purchases, everywhere: first in, first out, lot by lot (fifo), as
+Zerodha's P&L reports and the Income Tax Act match them. Realised P&L, the journal, tax and the stored
+FIFO ledger all come from it, so they cannot disagree. Its inputs are genuine trades and opening lots
+(IPO allotments, holdings from before the tradebook, transfers), kept apart by Trade.kind. A sale with
+no lot left is reported as unmatched, never as profit; a lot of unknown cost is matched but its gain is
+left out until the cost is entered. A holding's average cost comes from the broker (trade_analytics).
 """
 from __future__ import annotations
 
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -33,11 +33,15 @@ class Trade:
     isin: str | None = None
     stock_id: str | None = None
     adjusted: str | None = None   # the corporate action the quantity and price were restated for
+    at: datetime | None = None    # execution time, when the source gives it
+    ref: str | None = None        # the exchange's trade ID, when the source gives it
+    kind: str = "TRADE"           # TRADE, or OPENING: an opening lot entered by hand (IPO allotment, older holding), never a trade
+    pending: bool = False         # an opening lot whose cost is not known yet: matched, but left out of realised P&L and tax
 
 
 @dataclass
 class Match:
-    """One sale against the position it closed (weighted average cost)."""
+    """One sale against the purchases it closed, first in, first out (the slices of one sale together)."""
     symbol: str
     buy_date: date
     sell_date: date
@@ -50,6 +54,7 @@ class Match:
     profit: float
     return_pct: float
     sell_trade_id: int
+    trade_cost: float = 0.0       # the part of `invested` bought in genuine trades (opening lots carry no broker charges)
 
 
 @dataclass
@@ -58,6 +63,7 @@ class OpenLot:
     buy_date: date
     qty: float
     avg_price: float
+    opening_qty: float = 0.0      # of qty, the shares from opening lots (IPO allotment, older holding), not bought in a trade
 
     @property
     def cost(self) -> float:
@@ -65,52 +71,60 @@ class OpenLot:
 
 
 @dataclass
-class WacResult:
+class Realised:
     matches: list[Match] = field(default_factory=list)
-    open_lots: list[OpenLot] = field(default_factory=list)
-    unmatched_sells: list[Trade] = field(default_factory=list)
-    negative_inventory: list[str] = field(default_factory=list)
+    open_lots: list[OpenLot] = field(default_factory=list)            # per symbol, the costed quantity still held
+    unmatched_sells: list[Trade] = field(default_factory=list)         # the part of a sale with no lot to match
+    negative_inventory: list[str] = field(default_factory=list)        # symbols with an unmatched sale
+    pending_cost: list[tuple[Trade, float]] = field(default_factory=list)   # sale quantity matched to a lot whose cost is unknown
+    pending_held: dict[str, float] = field(default_factory=dict)       # quantity still held in lots whose cost is unknown
 
 
 def chronological(trades: list[Trade]) -> list[Trade]:
-    """By date, buys before sells on the same day (an intraday pair then closes cleanly)."""
-    return sorted(trades, key=lambda t: (t.day, 0 if t.side == "BUY" else 1))
+    """By date, buys before sells on the same day (an intraday pair then closes cleanly), then by
+    execution time and trade ID, so the order is the same on every run."""
+    return sorted(trades, key=lambda t: (t.day, 0 if t.side == "BUY" else 1, t.at.timestamp() if t.at else 0.0, t.ref or "", t.id))
 
 
-def run_wac(trades: list[Trade]) -> WacResult:
-    out = WacResult()
-    by_symbol: dict[str, list[Trade]] = defaultdict(list)
-    for t in chronological(trades):
-        by_symbol[t.symbol].append(t)
-    for symbol, rows in by_symbol.items():
-        wac = held = 0.0
-        weighted_day = 0.0   # quantity-weighted average buy date, as a day ordinal
-        for t in rows:
-            qty, price = abs(t.qty), t.price
-            if t.side == "BUY":
-                day = float(t.day.toordinal())
-                weighted_day = day if held == 0 else (held * weighted_day + qty * day) / (held + qty)
-                wac = price if held == 0 else (held * wac + qty * price) / (held + qty)
-                held += qty
-                continue
-            if held <= 0:
-                out.unmatched_sells.append(t)
-                if symbol not in out.negative_inventory:
-                    out.negative_inventory.append(symbol)
-                continue
-            sold = min(qty, held)
-            buy_date = date.fromordinal(int(weighted_day))
-            invested, exit_value = sold * wac, sold * price
-            profit = exit_value - invested
-            out.matches.append(Match(symbol, buy_date, t.day, (t.day - buy_date).days, sold, wac, price, invested, exit_value, profit,
-                                     profit / invested * 100 if invested > 0 else 0.0, t.id))
-            held -= sold
-            if qty - sold > 1e-4:
-                if symbol not in out.negative_inventory:
-                    out.negative_inventory.append(symbol)
-                out.unmatched_sells.append(replace(t, qty=qty - sold))
-        if held > 1e-4:
-            out.open_lots.append(OpenLot(symbol, date.fromordinal(int(weighted_day)) if weighted_day else rows[0].day, held, wac))
+def realise(trades: list[Trade]) -> Realised:
+    """Realised P&L, first in, first out: each sale's slices (fifo) together as one Match, at the cost of
+    the lots it consumed. Slices matched to a lot of unknown cost are kept out and listed; the part of a
+    sale with no lot at all is an unmatched sale, never profit."""
+    r = fifo(trades)
+    out = Realised()
+    by_sale: dict[int, list[TaxLot]] = defaultdict(list)
+    for lot in r.lots:
+        by_sale[lot.sell_id].append(lot)
+    sales = {t.id: t for t in trades if t.side == "SELL"}
+    for sell_id, slices in by_sale.items():
+        t = sales[sell_id]
+        pending = sum(x.qty for x in slices if x.pending)
+        if pending > 1e-9:
+            out.pending_cost.append((t, pending))
+        costed = [x for x in slices if not x.pending]
+        qty = sum(x.qty for x in costed)
+        if qty <= 1e-9:
+            continue
+        cost = sum(x.buy_value for x in costed)
+        buy_day = date.fromordinal(round(sum(x.buy_date.toordinal() * x.qty for x in costed) / qty))
+        exit_value = qty * t.price
+        out.matches.append(Match(t.symbol, buy_day, t.day, (t.day - buy_day).days, qty, cost / qty, t.price, cost, exit_value, exit_value - cost,
+                                 (exit_value - cost) / cost * 100 if cost > 0 else 0.0, t.id, sum(x.buy_value for x in costed if x.buy_kind == "TRADE")))
+    out.matches.sort(key=lambda m: (m.sell_date, m.sell_trade_id))
+    for t, left in r.unmatched:
+        out.unmatched_sells.append(replace(t, qty=left))
+        if t.symbol not in out.negative_inventory:
+            out.negative_inventory.append(t.symbol)
+    for symbol, held in r.held.items():
+        costed = [(trade, q) for trade, q in held if not trade.pending]
+        pend = sum(q for trade, q in held if trade.pending)
+        if pend > 1e-9:
+            out.pending_held[symbol] = pend
+        qty = sum(q for _, q in costed)
+        if qty > 1e-4:
+            avg = sum(trade.price * q for trade, q in costed) / qty
+            day = date.fromordinal(round(sum(trade.day.toordinal() * q for trade, q in costed) / qty))
+            out.open_lots.append(OpenLot(symbol, day, qty, avg, sum(q for trade, q in costed if trade.kind == "OPENING")))
     return out
 
 
@@ -123,6 +137,10 @@ class TaxLot:
     qty: float
     buy_value: float
     sell_value: float
+    sell_id: int = 0              # the sale's trade
+    buy_id: int = 0               # the purchase's trade, or minus the opening lot's id
+    buy_kind: str = "TRADE"       # TRADE | OPENING
+    pending: bool = False         # matched to an opening lot of unknown cost: no gain can be stated
 
     @property
     def holding_days(self) -> int:
@@ -133,27 +151,47 @@ class TaxLot:
         return self.sell_value - self.buy_value
 
 
-def run_fifo(trades: list[Trade]) -> tuple[list[TaxLot], dict[str, list[list]]]:
-    """Sales matched lot by lot to the earliest purchase still held. Returns the matched slices
-    and the lots still open ({symbol: [[buy_date, qty, price], …]})."""
-    lots: dict[str, list[list]] = defaultdict(list)
-    out: list[TaxLot] = []
+@dataclass
+class FifoResult:
+    lots: list[TaxLot] = field(default_factory=list)                 # matched slices
+    open: dict[str, list[list]] = field(default_factory=dict)        # {symbol: [[buy_date, qty, price], …]} still held (costed lots)
+    unmatched: list[tuple[Trade, float]] = field(default_factory=list)   # sells (and the quantity) with no lot left to match
+    held: dict[str, list[tuple[Trade, float]]] = field(default_factory=dict)   # {symbol: [(buy or opening lot, quantity left)]}
+
+
+def fifo(trades: list[Trade]) -> FifoResult:
+    """Sales matched lot by lot to the earliest purchase still held. A sale larger than what is held is
+    never matched against a made-up purchase: the rest is reported as unmatched."""
+    lots: dict[str, list[list]] = defaultdict(list)   # [quantity left, buy or opening lot]
+    out = FifoResult()
     for t in chronological(trades):
         if t.side == "BUY":
-            lots[t.symbol].append([t.day, abs(t.qty), t.price])
+            lots[t.symbol].append([abs(t.qty), t])
             continue
         left = abs(t.qty)
         queue = lots[t.symbol]
         while left > 1e-9 and queue:
-            day, qty, price = queue[0]
+            qty, buy = queue[0]
             used = min(qty, left)
-            out.append(TaxLot(t.symbol, day, t.day, used, used * price, used * t.price))
+            out.lots.append(TaxLot(t.symbol, buy.day, t.day, used, used * buy.price, used * t.price, t.id, buy.id, buy.kind, buy.pending))
             left -= used
             if qty - used <= 1e-9:
                 queue.pop(0)
             else:
-                queue[0][1] = qty - used
-    return out, {s: q for s, q in lots.items() if q}
+                queue[0][0] = qty - used
+        if left > 1e-6:
+            out.unmatched.append((t, left))
+    out.held = {s: [(b, q) for q, b in queue] for s, queue in lots.items() if queue}
+    out.open = {s: [[b.day, q, b.price] for b, q in held if not b.pending] for s, held in out.held.items()}
+    out.open = {s: v for s, v in out.open.items() if v}
+    return out
+
+
+def run_fifo(trades: list[Trade]) -> tuple[list[TaxLot], dict[str, list[list]]]:
+    """Sales matched lot by lot to the earliest purchase still held. Returns the matched slices
+    and the lots still open ({symbol: [[buy_date, qty, price], …]})."""
+    r = fifo(trades)
+    return r.lots, r.open
 
 
 # ── XIRR and CAGR (bisection, Actual/365) ─────────────────────────────────────
@@ -224,12 +262,35 @@ class _Lots:
         return sum(q * prices.get(s, p) for s, lots in self.by_symbol.items() for q, p in lots)
 
 
+def covered(trades: list[Trade]) -> tuple[list[Trade], dict[str, float]]:
+    """The trades as cash flows: each sale cut to the quantity a costed purchase or opening lot covers.
+    A sale of shares with no known cost (nothing bought, or an opening lot of unknown cost, which callers
+    leave out) would be money in with no money out, so it is left out of XIRR, CAGR and the daily value
+    until it is reconciled, rather than counted as pure gain. Returns the trades and {symbol: quantity left out}."""
+    held: dict[str, float] = defaultdict(float)
+    out: list[Trade] = []
+    left_out: dict[str, float] = defaultdict(float)
+    for t in chronological(trades):
+        if t.side == "BUY":
+            held[t.symbol] += t.qty
+            out.append(t)
+            continue
+        take = min(t.qty, max(held[t.symbol], 0.0))
+        if t.qty - take > 1e-9:
+            left_out[t.symbol] += t.qty - take
+        if take > 1e-9:
+            held[t.symbol] -= take
+            out.append(t if take >= t.qty - 1e-9 else replace(t, qty=take))
+    return out, dict(left_out)
+
+
 def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: dict[str, float] | None = None) -> dict:
     """XIRR, CAGR and gain for a period. Positions open at the start are one outflow at their
-    cost on the start date; buys are outflows and sells inflows on their dates; what is still
-    held at the end is one inflow at the end date's price (cost when no price is known)."""
+    cost on the start date; buys (and opening lots, at their cost on their date: the one time that
+    money went in) are outflows and sells inflows on their dates; what is still held at the end is one
+    inflow at the end date's price (cost when no price is known). Sales with no known cost are left out (covered)."""
     prices = prices or {}
-    rows = chronological(trades)
+    rows, left_out = covered(trades)
     if not rows:
         return {"na": True}
     start = start or rows[0].day
@@ -260,11 +321,14 @@ def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: di
     years = (end - start).days / 365
     invested = start_value + new_capital
     return {"na": False, "xirr": xirr_solve(flows), "cagr": cagr(invested, end_value, years) if invested > 0 else None,
-            "gain": end_value - start_value - new_capital, "start_value": start_value, "end_value": end_value, "new_capital": new_capital}
+            "gain": end_value - start_value - new_capital, "start_value": start_value, "end_value": end_value, "new_capital": new_capital,
+            "left_out": left_out}
 
 
 def portfolio_cagr(trades: list[Trade], realised: float, unrealised: float, today: date) -> float:
-    """Net cash put in (buys less sale proceeds) grown to that cash plus every profit, from the first trade to today."""
+    """Net cash put in (buys less sale proceeds) grown to that cash plus every profit, from the first trade to today.
+    Sales with no known cost are left out, as in XIRR."""
+    trades, _ = covered(trades)
     buys = sum(t.qty * t.price for t in trades if t.side == "BUY")
     sells = sum(t.qty * t.price for t in trades if t.side == "SELL")
     net = buys - sells
@@ -444,7 +508,8 @@ def intraday_sessions(trades: list[Trade]) -> list[dict]:
     at the day's average sell price less the average buy price."""
     days: dict[tuple[str, date], dict[str, list[Trade]]] = defaultdict(lambda: {"BUY": [], "SELL": []})
     for t in trades:
-        days[(t.symbol, t.day)][t.side].append(t)
+        if t.kind == "TRADE":          # an IPO allotment sold on listing day is not an intraday trade
+            days[(t.symbol, t.day)][t.side].append(t)
     out = []
     for (symbol, day), sides in days.items():
         buys, sells = sides["BUY"], sides["SELL"]
@@ -460,7 +525,7 @@ def intraday_sessions(trades: list[Trade]) -> list[dict]:
 
 # ── Anomalies ─────────────────────────────────────────────────────────────────
 
-def anomalies(trades: list[Trade], wac: WacResult) -> list[dict]:
+def anomalies(trades: list[Trade], wac: Realised) -> list[dict]:
     """Sales with no stock to sell (a missing buy, a demerger, a transfer in), and price jumps of
     ten times between consecutive trades that no recorded split or bonus explains."""
     out = []
@@ -469,7 +534,7 @@ def anomalies(trades: list[Trade], wac: WacResult) -> list[dict]:
         out.append({"type": "negative_inventory", "severity": "critical", "symbol": symbol, "confidence": 99,
                     "description": f"Sells exceed buys for {symbol} by {short:g} shares: a buy is missing, or the shares came from a corporate action or a transfer",
                     "impact": "Realised P&L for this stock leaves out the shares sold without a matching buy",
-                    "action": "Add the missing buy (date, quantity, price) or load the older tradebook year"})
+                    "action": "Load the older tradebook year, or add an opening lot (IPO allotment, older holding, transfer) on the Reconciliation page"})
     by_symbol: dict[str, list[Trade]] = defaultdict(list)
     for t in trades:
         by_symbol[t.symbol].append(t)

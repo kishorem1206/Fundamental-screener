@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   Activity, AlertTriangle, BarChart2, BookOpen, BrainCircuit, Briefcase, Calculator, CalendarDays, Check, ChevronDown, ChevronLeft,
-  ChevronRight, ClipboardCheck, Eye, EyeOff, FileText, Globe, History, LayoutDashboard, LayoutGrid, LineChart, PieChart, Receipt, Scale,
+  ChevronRight, ClipboardCheck, Eye, EyeOff, FileText, FileUp, Globe, History, LayoutDashboard, LayoutGrid, LineChart, ListChecks, PieChart, Receipt, Scale,
   Search, Settings, TestTube, TrendingUp, Zap,
 } from "lucide-react";
 import "./pf.css";
@@ -34,6 +34,8 @@ import Anomalies from "./pages/Anomalies";
 import Behaviour from "./pages/Behaviour";
 import Strategy from "./pages/Strategy";
 import Brokers from "./pages/Brokers";
+import Tradebook from "./pages/Tradebook";
+import Reconciliation from "./pages/Reconciliation";
 
 type Page = { id: string; label: string; icon: ComponentType<{ className?: string }>; component: ComponentType };
 const GROUPS: { title: string | null; pages: Page[] }[] = [
@@ -52,6 +54,8 @@ const GROUPS: { title: string | null; pages: Page[] }[] = [
     { id: "journal", label: "Trade Journal", icon: BookOpen, component: Journal },
     { id: "pnl", label: "P&L Report", icon: FileText, component: PnlReport },
     { id: "intraday", label: "Intraday", icon: Zap, component: Intraday },
+    { id: "tradebook", label: "Tradebook", icon: FileUp, component: Tradebook },
+    { id: "reconciliation", label: "Reconciliation", icon: ListChecks, component: Reconciliation },
   ] },
   { title: "Analysis", pages: [
     { id: "stocks", label: "Stock Analytics", icon: BarChart2, component: StockAnalytics },
@@ -88,6 +92,11 @@ function Shell() {
   useEffect(() => { try { localStorage.setItem(KEY, page); } catch { /* private window */ } }, [page]);
   useEffect(() => { if (prices) invalidatePortfolio(); }, [prices]);   // today's live candle moved: reload values
   const kite = useKiteFresh();
+  useEffect(() => {   // other pages can open a page (openPfPage)
+    const go = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (PAGES.some((p) => p.id === id)) setPage(id); };
+    window.addEventListener("pf-open-page", go);
+    return () => window.removeEventListener("pf-open-page", go);
+  }, []);
   const Current = (PAGES.find((p) => p.id === page) ?? PAGES[0]).component;
   return (
     <div className="pf-root flex overflow-hidden" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>
@@ -129,7 +138,7 @@ function Shell() {
       <div className="flex-1 flex flex-col h-full min-w-0">
         <TopBar />
         {kite?.login_needed && <KiteLoginReminder />}
-        <TradeGap onFix={() => setPage("brokers")} />
+        <TradeGap onFix={() => setPage("tradebook")} />
         <main className="flex-1 overflow-y-auto px-5 py-5 pf-scroll" key={page}>
           <Current />
         </main>
@@ -287,7 +296,7 @@ function TradeGap({ onFix }: { onFix: () => void }) {
     <div className="px-5 py-2 text-xs flex flex-wrap items-center gap-x-2 gap-y-1 shrink-0" role="status" style={{ background: tint("amber", 0.08), borderBottom: `1px solid ${tint("amber", 0.2)}`, color: "var(--pf-amber)" }}>
       Trades missing for {m.count} trading day{m.count === 1 ? "" : "s"} ({which}): not logged in to Kite then, and no tradebook uploaded. P&amp;L, journal, tax and
       the daily log leave them out. Kite cannot send past days: download Console → Reports → Tradebook (Equity) for those dates and upload it.
-      <button onClick={onFix} className="underline font-medium">Upload in Broker settings</button>
+      <button onClick={onFix} className="underline font-medium">Import on the Tradebook page</button>
     </div>
   );
 }

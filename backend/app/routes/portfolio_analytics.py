@@ -2,7 +2,7 @@
 `from`/`to` limit a report to sales (or trades) in that period."""
 from datetime import date
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth import CurrentUser, current_user
 from app.infrastructure.database.client import get_db
@@ -61,14 +61,6 @@ def anomalies(user: CurrentUser = Depends(current_user)):
     return {"anomalies": _run(tr.anomalies, user.id)}
 
 
-@router.post("/anomalies/fix")
-def fix_anomaly(symbol: str = Body(...), trades: list[dict] = Body(...), user: CurrentUser = Depends(current_user)):
-    added = _run(tr.add_missing_trades, user.id, symbol, trades)
-    if not added:
-        raise HTTPException(400, "No trade could be read: each needs trade_date, trade_type (BUY or SELL), quantity and price")
-    return {"added": added}
-
-
 @router.get("/behaviour")
 def behaviour(user: CurrentUser = Depends(current_user)):
     return _run(tr.behaviour, user.id)
@@ -109,6 +101,14 @@ def monthly_pnl(start: str | None = Query(None, alias="from"), end: str | None =
 @router.get("/intraday")
 def intraday(user: CurrentUser = Depends(current_user)):
     return _run(tr.intraday, user.id)
+
+
+@router.get("/day-curve")
+def day_curve(day: str | None = None, user: CurrentUser = Depends(current_user)):
+    """The holdings through one trading day, every five minutes, in rupees and per cent (latest session by default)."""
+    from app.portfolio import intraday_curve
+
+    return _run(intraday_curve.curve, user.id, _day(day))
 
 
 @router.get("/daily")

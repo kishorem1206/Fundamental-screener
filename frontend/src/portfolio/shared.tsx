@@ -72,6 +72,34 @@ export function SymbolProvider({ children }: { children: ReactNode }) {
 }
 export const useSymbolFilter = () => useContext(SymbolContext);
 
+/** The small "S" on anything held in the Zerodha secondary demat (uploaded from Console). `accounts`: {source: quantity}. */
+export const SECONDARY = "ZERODHA_SECONDARY";
+export function AccountMark({ accounts, source }: { accounts?: Record<string, number> | null; source?: string | null }) {
+  const inSecondary = source ? source === SECONDARY : !!accounts && SECONDARY in accounts;
+  if (!inSecondary) return null;
+  const there = accounts?.[SECONDARY];
+  const both = !!accounts && Object.keys(accounts).some((k) => k !== SECONDARY);
+  return (
+    <span className="ml-1 inline-flex items-center justify-center rounded px-1 text-[9px] font-bold leading-[14px] align-middle"
+          style={{ background: tint("blue", 0.15), color: BLUE }}
+          title={`Secondary demat${there != null ? `: ${there} ${both ? "of the shares here (the rest in the primary demat)" : "shares"}` : ""}`}>S</span>
+  );
+}
+
+/** The small "O" on a holding that includes shares from opening lots (IPO allotment, older holding, transfer:
+ *  the Reconciliation page), so they stay apart from shares bought in Kite trades. Amber when some have no cost yet. */
+export function OpeningMark({ qty, pending }: { qty?: number; pending?: number }) {
+  if (!qty && !pending) return null;
+  const n = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const tip = [qty ? `${n(qty)} from opening lots (IPO allotment, older holding or transfer), not Kite trades` : "",
+               pending ? `${n(pending)} in an opening lot whose cost is not entered yet` : ""].filter(Boolean).join("; ");
+  return (
+    <span className="ml-1 inline-flex items-center justify-center rounded px-1 text-[9px] font-bold leading-[14px] align-middle"
+          style={{ background: tint(pending ? "amber" : "green", 0.15), color: pending ? AMBER : GREEN }}
+          title={tip}>O</span>
+  );
+}
+
 export function SymbolBadge({ symbol, className = "" }: { symbol: string; className?: string }) {
   const { symbol: active, setSymbol } = useSymbolFilter();
   const on = active === symbol;
@@ -91,6 +119,9 @@ const subscribers = new Set<() => void>();
 const FRESH_MS = 30_000;
 
 /** Forget cached answers (after an import or an edit) so every page reloads. */
+/** Switch the portfolio area to another page (its sidebar listens). */
+export function openPfPage(id: string) { window.dispatchEvent(new CustomEvent("pf-open-page", { detail: id })); }
+
 export function invalidatePortfolio() {
   cache.clear();
   subscribers.forEach((s) => s());

@@ -265,16 +265,175 @@ def remove_connection(kind: str, user: CurrentUser = Depends(current_user)):
 
 # ── Tradebook ─────────────────────────────────────────────────────────────────
 
-@router.post("/tradebook/csv")
-async def tradebook_csv(request: Request, user: CurrentUser = Depends(current_user)):
-    """Body: Zerodha console's tradebook CSV (Console → Reports → Tradebook). Adds trades not already stored."""
-    text = (await request.body()).decode("utf-8", "replace")
+class TradebookFile(BaseModel):
+    name: str = Field(..., max_length=300)
+    text: str = Field(..., max_length=20_000_000)
+
+
+class TradebookFiles(BaseModel):
+    files: list[TradebookFile] = Field(..., min_length=1, max_length=20)
+
+
+def _files(body: TradebookFiles) -> list[tuple[str, bytes]]:
+    return [(f.name, f.text.encode("utf-8")) for f in body.files]
+
+
+@router.post("/tradebook/import/preview")
+def tradebook_preview(body: TradebookFiles, user: CurrentUser = Depends(current_user)):
+    """What importing these Kite tradebook CSVs would do: new, already stored, rejected, conflicts, and the
+    per-stock reconciliation report. Writes nothing."""
+    from app.portfolio import trade_import
+
     db = get_db()
     try:
-        rows, unreadable = tradebook.parse_csv(text)
-        return {**tradebook.store(db, user.id, rows, "TRADEBOOK_CSV"), "unreadable": unreadable}
-    except tradebook.TradebookError as exc:
+        return trade_import.preview(db, user.id, _files(body))
+    except trade_import.ImportError_ as exc:
         raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.post("/tradebook/import")
+def tradebook_import(body: TradebookFiles, user: CurrentUser = Depends(current_user)):
+    """Import the Kite tradebook CSVs: only trades not already stored are added, all in one transaction."""
+    from app.portfolio import trade_import
+
+    db = get_db()
+    try:
+        return trade_import.commit(db, user.id, _files(body))
+    except trade_import.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+# ── Reconciliation: opening lots and the FIFO ledger ─────────────────────────
+
+class OpeningLot(BaseModel):
+    symbol: str = Field(..., max_length=40)
+    isin: str | None = Field(None, max_length=20)
+    source_type: str = Field(..., max_length=30)
+    quantity: float
+    price: float | None = None
+    cost_unknown: bool = False
+    acquired_on: str = Field(..., max_length=10)
+    credited_on: str | None = Field(None, max_length=10)
+    notes: str | None = Field(None, max_length=1000)
+
+
+@router.get("/reconciliation")
+def reconciliation(user: CurrentUser = Depends(current_user)):
+    """Exceptions (sales with no purchase, shares held but never bought, lots of unknown cost), the
+    opening lots, and their audit trail."""
+    from app.infrastructure.database.models import PortfolioFifoRebuild
+    from app.portfolio import fifo_ledger, reconcile
+
+    db = get_db()
+    try:
+        if not db.query(PortfolioFifoRebuild.id).filter(PortfolioFifoRebuild.user_id == user.id).first():
+            fifo_ledger.rebuild(db, user.id, "first look")
+        return reconcile.overview(db, user.id)
+    finally:
+        db.close()
+
+
+@router.post("/opening-lots")
+def opening_lot_add(body: OpeningLot, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import reconcile
+
+    db = get_db()
+    try:
+        return reconcile.create_lot(db, user.id, body.model_dump())
+    except reconcile.ReconcileError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.put("/opening-lots/{lot_id}")
+def opening_lot_edit(lot_id: int, body: OpeningLot, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import reconcile
+
+    db = get_db()
+    try:
+        return reconcile.update_lot(db, user.id, lot_id, body.model_dump())
+    except reconcile.ReconcileError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/opening-lots/{lot_id}")
+def opening_lot_remove(lot_id: int, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import reconcile
+
+    db = get_db()
+    try:
+        return reconcile.delete_lot(db, user.id, lot_id)
+    except reconcile.ReconcileError as exc:
+        raise HTTPException(404, str(exc))
+    finally:
+        db.close()
+
+
+@router.get("/fifo/{symbol}")
+def fifo_for_stock(symbol: str, user: CurrentUser = Depends(current_user)):
+    """How each sale of this stock was matched, first in, first out (the stored ledger)."""
+    from app.portfolio import fifo_ledger
+
+    db = get_db()
+    try:
+        return {"symbol": symbol.upper(), "allocations": fifo_ledger.for_stock(db, user.id, symbol)}
+    finally:
+        db.close()
+
+
+@router.post("/fifo/rebuild")
+def fifo_rebuild(user: CurrentUser = Depends(current_user)):
+    from app.portfolio import fifo_ledger
+
+    db = get_db()
+    try:
+        return fifo_ledger.rebuild(db, user.id, "asked for")
+    finally:
+        db.close()
+
+
+@router.get("/tradebook/imports")
+def tradebook_imports(user: CurrentUser = Depends(current_user)):
+    from app.portfolio import trade_import
+
+    db = get_db()
+    try:
+        return {"imports": trade_import.history(db, user.id), "latest_trade_date": trade_import.latest(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.get("/tradebook/imports/{import_id}")
+def tradebook_import_detail(import_id: int, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import trade_import
+
+    db = get_db()
+    try:
+        out = trade_import.detail(db, user.id, import_id)
+        if out is None:
+            raise HTTPException(404, "no such import")
+        return out
+    finally:
+        db.close()
+
+
+@router.post("/tradebook/imports/{import_id}/undo")
+def tradebook_import_undo(import_id: int, user: CurrentUser = Depends(current_user)):
+    """Remove the trades this import added (and only those)."""
+    from app.portfolio import trade_import
+
+    db = get_db()
+    try:
+        return trade_import.undo(db, user.id, import_id)
+    except trade_import.ImportError_ as exc:
+        raise HTTPException(404, str(exc))
     finally:
         db.close()
 
@@ -362,10 +521,45 @@ def amfi_refresh():
         db.close()
 
 
+@router.get("/secondary")
+def secondary_summary(user: CurrentUser = Depends(current_user)):
+    """The Zerodha secondary demat's holdings as last uploaded from Console (Kite's API does not show them)."""
+    db = get_db()
+    try:
+        rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user.id, PortfolioHolding.source == importers.SECONDARY).all()
+        return {"holdings": len(rows), "value": round(sum(float(h.value) for h in rows), 2),
+                "uploaded_at": max((h.as_of for h in rows), default=None), "symbols": sorted(h.symbol or h.name for h in rows)}
+    finally:
+        db.close()
+
+
+@router.post("/secondary")
+async def secondary_upload(request: Request, user: CurrentUser = Depends(current_user)):
+    """Body: Console's holdings download for the secondary demat (.xlsx or .csv). Replaces the earlier upload."""
+    db = get_db()
+    try:
+        return importers.from_csv(db, user.id, importers.table_text(await request.body()), source=importers.SECONDARY)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/secondary")
+def secondary_remove(user: CurrentUser = Depends(current_user)):
+    db = get_db()
+    try:
+        n = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user.id, PortfolioHolding.source == importers.SECONDARY).delete()
+        db.commit()
+        return {"removed": n}
+    finally:
+        db.close()
+
+
 @router.post("/import/csv")
 async def import_csv(request: Request, source: str = "CSV", user: CurrentUser = Depends(current_user)):
-    """Body: a holdings CSV. `source` names the broker (e.g. DHAN_CSV) so a later upload replaces only that broker's rows."""
-    text = (await request.body()).decode("utf-8", "replace")
+    """Body: a holdings CSV (or an .xlsx). `source` names the broker (e.g. DHAN_CSV) so a later upload replaces only that broker's rows."""
+    text = importers.table_text(await request.body())
     db = get_db()
     try:
         return importers.from_csv(db, user.id, text, source=source.upper())

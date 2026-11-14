@@ -1,0 +1,137 @@
+"""Opening lots, the FIFO allocation ledger and the reconciliation page (app/portfolio/reconcile.py,
+fifo_ledger.py): IPO allotments and older holdings close sales that have no purchase in the tradebook,
+an unknown cost stays pending (never zero), every change is audited and rematched."""
+import uuid
+
+import pytest
+
+from app.auth import core
+from app.infrastructure.database.models import (AuthUser, PortfolioFifoAllocation, PortfolioFifoRebuild, PortfolioImport, PortfolioOpeningLot,
+                                                PortfolioOpeningLotAudit, PortfolioTrade)
+from app.portfolio import reconcile as rc, trade_analytics as ta, trade_import as ti
+from tests.test_trade_import import HEAD, IPO_SALE, f, person
+
+PARTIAL = HEAD + """PREMIERENE,INE0BS701011,2026-04-13,NSE,EQ,EQ,sell,false,10.000000,974.650024,405684057,1200000072442032,2026-04-13T13:42:31
+"""
+OLD_HOLDING = HEAD + """ITC,INE154A01025,2026-05-04,NSE,EQ,EQ,buy,false,5.000000,400.000000,501,601,2026-05-04T10:00:00
+ITC,INE154A01025,2026-05-20,NSE,EQ,EQ,sell,false,12.000000,450.000000,502,602,2026-05-20T10:00:00
+"""
+
+
+def lot(**kw):
+    base = {"symbol": "PREMIERENE", "isin": "INE0BS701011", "source_type": "IPO", "quantity": 15, "price": 450, "cost_unknown": False,
+            "acquired_on": "2026-04-01", "credited_on": None, "notes": None}
+    return {**base, **kw}
+
+
+def allocations(db, uid, symbol):
+    return db.query(PortfolioFifoAllocation).filter_by(user_id=uid, symbol=symbol).order_by(PortfolioFifoAllocation.id).all()
+
+
+def test_an_ipo_sale_is_an_exception_until_the_allotment_is_entered(db):
+    """Scenarios 4 and 5: shares allotted in an IPO and sold; part of the allotment is still held."""
+    uid = person(db)
+    ti.commit(db, uid, f(IPO_SALE))
+    before = rc.overview(db, uid)
+    exc = [e for e in before["exceptions"] if e["symbol"] == "PREMIERENE"]
+    assert exc[0]["kind"] == "UNMATCHED_SELL" and exc[0]["quantity"] == 10 and before["summary"]["unmatched_sell_qty"] == 10
+    assert ta.realised(db, uid).matches == []                         # no profit from a sale with nothing behind it
+
+    out = rc.create_lot(db, uid, lot())
+    assert out["changed_symbols"] == ["PREMIERENE"]
+    rows = allocations(db, uid, "PREMIERENE")
+    assert [(r.lot_kind, float(r.quantity)) for r in rows] == [("OPENING", 10)] and rows[0].opening_lot_id == out["lot"]["id"]
+    assert float(rows[0].realised) == pytest.approx(10 * (974.650024 - 450), abs=0.01)
+    m = ta.realised(db, uid, "PREMIERENE").matches[0]
+    assert m.qty == 10 and m.buy_price == pytest.approx(450) and m.trade_cost == 0     # the lot is not a trade: no broker charges
+    held = {lot.symbol: lot.qty for lot in ta.realised(db, uid).open_lots}
+    assert held["PREMIERENE"] == pytest.approx(5)                     # fifteen allotted, ten sold
+    assert not [e for e in rc.overview(db, uid)["exceptions"] if e["kind"] == "UNMATCHED_SELL"]
+    # the lot is not a trade
+    assert db.query(PortfolioTrade).filter_by(user_id=uid, symbol="PREMIERENE").count() == 1
+
+
+def test_an_unknown_cost_is_pending_not_zero(db):
+    """Scenario 7: the cost of an older holding is not known yet."""
+    uid = person(db)
+    ti.commit(db, uid, f(IPO_SALE))
+    with pytest.raises(rc.ReconcileError, match="never taken as zero"):
+        rc.create_lot(db, uid, lot(price=None))
+    with pytest.raises(rc.ReconcileError, match="above zero"):
+        rc.create_lot(db, uid, lot(price=0))
+    made = rc.create_lot(db, uid, lot(source_type="EXISTING", price=None, cost_unknown=True, quantity=10))
+    rows = allocations(db, uid, "PREMIERENE")
+    assert rows[0].lot_kind == "OPENING" and rows[0].cost is None and rows[0].realised is None
+    r = ta.realised(db, uid)
+    assert r.matches == [] and [q for _, q in r.pending_cost] == [10]
+    view = rc.overview(db, uid)
+    assert [e["kind"] for e in view["exceptions"]] == ["PENDING_COST"] and view["summary"]["missing_cost"] == 1
+    # entering the cost later turns it into realised profit, and the change is audited
+    rc.update_lot(db, uid, made["lot"]["id"], lot(source_type="EXISTING", price=500, quantity=10))
+    assert ta.realised(db, uid).matches[0].profit == pytest.approx(10 * (974.650024 - 500), abs=0.01)
+    actions = [a.action for a in db.query(PortfolioOpeningLotAudit).filter_by(lot_id=made["lot"]["id"]).order_by(PortfolioOpeningLotAudit.id)]
+    assert actions == ["CREATE", "UPDATE"]
+
+
+def test_trades_and_an_older_holding_are_matched_first_in_first_out(db):
+    """Scenarios 6, 8 and 11: an older holding sits ahead of the purchases; a sale larger than both is
+    matched as far as it goes and the rest stays an exception."""
+    uid = person(db)
+    ti.commit(db, uid, f(OLD_HOLDING))
+    rc.create_lot(db, uid, lot(symbol="ITC", isin="INE154A01025", source_type="EXISTING", quantity=4, price=300, acquired_on="2025-01-10"))
+    rows = allocations(db, uid, "ITC")
+    assert [(r.lot_kind, float(r.quantity)) for r in rows] == [("OPENING", 4), ("TRADE", 5), ("UNMATCHED", 3)]
+    exc = [e for e in rc.overview(db, uid)["exceptions"] if e["symbol"] == "ITC"]
+    assert exc[0]["kind"] == "UNMATCHED_SELL" and exc[0]["quantity"] == 3 and exc[0]["partial_sales"] == 1
+    m = ta.realised(db, uid, "ITC").matches[0]
+    assert m.qty == 9 and m.invested == pytest.approx(4 * 300 + 5 * 400) and m.trade_cost == pytest.approx(2000)
+    assert rows[0].holding_days > 365                                 # long term for the older lot
+
+
+def test_removing_a_lot_rematches_and_is_kept_in_the_audit(db):
+    uid = person(db)
+    ti.commit(db, uid, f(PARTIAL))
+    made = rc.create_lot(db, uid, lot())
+    gone = rc.delete_lot(db, uid, made["lot"]["id"])
+    assert gone["changed_symbols"] == ["PREMIERENE"]
+    assert [r.lot_kind for r in allocations(db, uid, "PREMIERENE")] == ["UNMATCHED"]
+    stored = db.get(PortfolioOpeningLot, made["lot"]["id"])
+    assert stored is not None and stored.deleted_at is not None       # soft delete
+    view = rc.overview(db, uid)
+    assert [a["action"] for a in view["audit"]][:2] == ["DELETE", "CREATE"]
+    reasons = [r.reason for r in db.query(PortfolioFifoRebuild).filter_by(user_id=uid).order_by(PortfolioFifoRebuild.id)]
+    assert any("added" in r for r in reasons) and any("removed" in r for r in reasons)
+
+
+def test_undoing_an_import_rematches_the_ledger(db):
+    uid = person(db)
+    first = ti.commit(db, uid, f(OLD_HOLDING))
+    assert len(allocations(db, uid, "ITC")) == 2                      # five matched, seven unmatched
+    ti.undo(db, uid, first["import_id"])
+    assert allocations(db, uid, "ITC") == []
+
+
+def test_the_same_opening_lot_cannot_be_entered_twice():
+    """Scenario 10. The duplicate is refused by the database, which rolls the session back, so this
+    uses its own session and cleans up after itself."""
+    from app.infrastructure.database.client import get_db
+
+    db = get_db()
+    u = AuthUser(email=f"lots-{uuid.uuid4().hex[:6]}@example.com", name="T", role="member", status="active", can_use_ai=False,
+                 signup_method="admin", created_at=core.now())
+    db.add(u)
+    db.commit()
+    uid = u.id
+    try:
+        ti.commit(db, uid, f(IPO_SALE))
+        rc.create_lot(db, uid, lot())
+        with pytest.raises(rc.ReconcileError, match="already entered"):
+            rc.create_lot(db, uid, lot())
+        assert db.query(PortfolioOpeningLot).filter_by(user_id=uid).count() == 1
+    finally:
+        db.rollback()
+        for model in (PortfolioFifoAllocation, PortfolioFifoRebuild, PortfolioOpeningLotAudit, PortfolioOpeningLot, PortfolioTrade, PortfolioImport):
+            db.query(model).filter_by(user_id=uid).delete()
+        db.query(AuthUser).filter(AuthUser.id == uid).delete()
+        db.commit()
+        db.close()

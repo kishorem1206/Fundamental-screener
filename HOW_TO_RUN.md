@@ -463,6 +463,54 @@ compare whole sectors. A full analysis writes its own framework row when it fini
   per financial year, several at once). A Google Sheet shared as "Anyone with the link can
   view" is the backup. The same exchange trade is stored once, and the broker's own record
   replaces a file's or the sheet's copy.
+- **Zerodha secondary demat** (Broker settings → Zerodha secondary demat): it is under the same client
+  ID, but Zerodha shows its holdings only on Console, so Kite's API cannot read them. Download Console →
+  Portfolio → Holdings (switch to the secondary demat, Excel or CSV) and upload the file. It is stored as
+  source `ZERODHA_SECONDARY`, a newer upload replaces the older one, and it counts everywhere with a small
+  blue **S** (`POST / GET / DELETE /api/portfolio/secondary`). Upload again after moving shares between
+  demats.
+- **Quantities:** what you hold is the broker's quantity: Kite plus the secondary demat upload (and any other
+  broker). More shares in the tradebook than that means sells the tradebook doesn't have yet. Holdings use
+  the broker's own average cost, so they match Kite. The tradebook's average is used only where the broker
+  gives none. Realised P&L, the journal and tax still come from the tradebook.
+- **Tradebook import** (Portfolio → Tradebook, `backend/app/portfolio/trade_import.py`):
+  - **Format:** Kite's tradebook CSV as it downloads, all 13 columns required. Drop several files at once.
+  - **Preview first:** shows new, already stored, rejected (with line and reason) and conflicting trades,
+    plus a per-stock reconciliation report. Nothing is written until you confirm.
+  - **Identity:** each trade is (person, exchange, trade_id), with a unique index in the ledger. Uploading the
+    same or overlapping files never duplicates.
+  - **Conflicts:** a stored trade ID with different details is flagged (`pf_trade_conflicts`), never overwritten.
+  - **Atomic:** one transaction per import. A failure leaves nothing and is recorded as FAILED.
+  - **History:** every import is listed in `pf_imports`, and an import can be undone (only its own trades
+    are removed).
+  - **Unmatched sells:** a sale with no recorded purchase (an IPO allotment, an older holding) shows as
+    "Unmatched sells" and adds no profit until it has an opening lot.
+- **Reconciliation** (Portfolio → Reconciliation, `reconcile.py`, `fifo_ledger.py`):
+  - **Three separate records:** `pf_trades` holds Kite's trades (immutable). `pf_opening_lots` holds
+    shares acquired outside the tradebook. `pf_fifo_allocations` is derived from both.
+  - **Exceptions listed:** sales with no purchase behind them, holdings the broker has but the trades don't
+    explain, and opening lots of unknown cost.
+  - **Resolving:** an exception is resolved with an opening lot: IPO allotment, pre-existing holding,
+    transfer, corporate action or other. An opening lot is never stored as a trade.
+  - **Unknown cost:** a cost can be marked "not known yet". It then stays pending, out of realised P&L and
+    tax, and is never taken as zero. A zero cost is allowed only for corporate actions such as bonuses.
+  - **Audit:** every create, edit and delete is audited (`pf_opening_lot_audit`). Deletes are soft.
+    The same lot cannot be entered twice.
+  - **Rebuilds:** the FIFO ledger is rebuilt after every import, undo, Kite read or lot change.
+    Each rebuild is logged with the stocks whose matching changed (`pf_fifo_rebuilds`).
+    `GET /api/portfolio/fifo/{symbol}` shows a stock's sale-by-sale matching.
+- **Realised P&L is first in, first out everywhere:** the overview, performance, journal, P&L report and
+  tax all use `trade_engine.fifo`. It replaced the earlier weighted-average matching on 13 Nov 2026.
+  The figures are gross: brokerage and taxes are shown separately as estimates.
+  Shares from an opening lot carry no buy-side charges, and an allotment sold on listing day is not counted as intraday.
+- **Opening lots in the portfolio:**
+  - **Holdings:** a small "O" marks a holding that includes opening-lot shares. It is amber when some have no cost yet.
+  - **Per stock:** `opening_qty` is listed apart from `bought_qty`, and trade counts include only real trades.
+  - **XIRR, CAGR, benchmarks and the daily value:** an opening lot is one outflow at its cost on its date.
+    A sale not covered by a costed purchase or lot (unmatched, or from a lot of unknown cost) is left out,
+    not counted as gain. The Overview names those stocks under XIRR.
+  - **Converting old entries:** `reconcile.convert_trades` moves hand-entered purchases with no exchange
+    trade ID into opening lots, in one transaction. Each one is audited as CONVERT, with the original trade kept in the audit row.
 - **Keeping Kite trades every day:** Zerodha asks for a login every day (sessions end at 6 am), and
   Kite's API gives only that day's trades, so log in once on any day you trade. Automating the login
   would mean storing your password and 2FA secret, which Zerodha does not allow. The app makes the rest
@@ -514,6 +562,13 @@ follow the live prices during market hours. A banner says when the stored trades
 the broker's holdings (the trade-based pages then miss the gap). The old dashboard's Insights
 page is the "What your trades show" panel on Overview and the AI Assistant's portfolio tool; its
 Market and Market Watch pages are the Market watch section of Market & Macro.
+
+**Through the day** (Portfolio → Overview, `GET /api/portfolio/analytics/day-curve?day=`): the broker
+holdings every five minutes from 9:15 to 15:30, on an axis from 9:00 to 16:00. It shows the day's profit
+in ₹ or %, against the previous close or against the 9:15 open, with Nifty 50 dashed in % view. Rupees
+follow "Hide", and you can pick any of the last 8 sessions. Prices come from Yahoo's five-minute bars
+(`app/portfolio/intraday_curve.py`), cached 2 minutes while the market is open. Today's quantities are
+used for past days. Mutual funds, cash, US shares and crypto are left out.
 
 **Usage** (Accounts and access → Usage): active time per person today, this week, over
 7/30/90 days and all time, active days, and the hours and pages they use. Time counts

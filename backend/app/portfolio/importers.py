@@ -19,6 +19,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import PortfolioHolding, Stock
@@ -95,6 +96,9 @@ def _row(db: Session, user_id: int, source: str, *, symbol=None, isin=None, name
 
 
 def replace_source(db: Session, user_id: int, sources: tuple[str, ...], rows: list[PortfolioHolding]) -> int:
+    # one replacement at a time per person: two imports at once (two open tabs) would each delete, then
+    # each insert, and every holding would be stored twice. The lock lasts until this commit.
+    db.execute(text("select pg_advisory_xact_lock(7301, :u)"), {"u": user_id})
     db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(sources)).delete(synchronize_session=False)
     db.add_all(rows)
     db.commit()
@@ -128,6 +132,24 @@ def from_kite(db: Session, user_id: int, holdings: list[dict], mf: list[dict] | 
     return {"rows": n, "unmatched": [r.name for r in rows if r.asset_class == "EQUITY_FUND" and r.source == "KITE"]}
 
 
+SECONDARY = "ZERODHA_SECONDARY"   # a Zerodha secondary demat: same client ID, holdings shown only on Console, uploaded from there
+
+
+def table_text(raw: bytes) -> str:
+    """An uploaded holdings file as CSV text: Console's Excel download (.xlsx) or a CSV."""
+    if raw[:2] == b"PK":   # an .xlsx file is a zip
+        import openpyxl
+
+        sheet = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True).active
+        out = io.StringIO()
+        writer = csv.writer(out)
+        for row in sheet.iter_rows(values_only=True):
+            if any(c not in (None, "") for c in row):
+                writer.writerow(["" if c is None else c for c in row])
+        return out.getvalue()
+    return raw.decode("utf-8-sig", "replace")
+
+
 _ALIASES = {
     "symbol": ("symbol", "instrument", "tradingsymbol", "trading symbol", "scrip", "stock", "security", "name", "stock name"),
     "isin": ("isin", "isin code"),
@@ -143,7 +165,7 @@ def from_csv(db: Session, user_id: int, text: str, source: str = "CSV") -> dict:
     price or a value column (Dhan, Zerodha console, most brokers)."""
     lines = text.lstrip("﻿").splitlines()
     # skip any title lines above the header
-    start = next((i for i, l in enumerate(lines) if any(a in l.lower() for a in ("symbol", "instrument", "isin", "scrip"))), 0)
+    start = next((i for i, line in enumerate(lines) if any(a in line.lower() for a in ("symbol", "instrument", "isin", "scrip"))), 0)
     reader = csv.DictReader(io.StringIO("\n".join(lines[start:])))
     cols = {}
     for field in reader.fieldnames or []:

@@ -18,6 +18,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import replace
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -30,7 +31,7 @@ from app.portfolio import trade_engine as te
 IST = ZoneInfo("Asia/Kolkata")
 BENCHMARKS = ["Nifty 50", "Nifty Next 50", "Nifty Midcap 150", "Nifty Smallcap 250"]
 _CAP = {"LARGE_CAP": "Large Cap", "MID_CAP": "Mid Cap", "SMALL_CAP": "Small Cap"}
-BROKER_HOLDINGS = ("KITE", "DHAN", "UPSTOX", "GROWW", "DHAN_CSV", "ZERODHA_CSV", "CSV")
+BROKER_HOLDINGS = ("KITE", "ZERODHA_SECONDARY", "DHAN", "UPSTOX", "GROWW", "DHAN_CSV", "ZERODHA_CSV", "CSV")
 
 
 def today() -> date:
@@ -39,12 +40,26 @@ def today() -> date:
 
 # ── Trades ────────────────────────────────────────────────────────────────────
 
-def load(db: Session, user_id: int, symbol: str | None = None) -> list[te.Trade]:
-    """Equity trades, oldest first, restated for later splits and bonuses."""
+def load(db: Session, user_id: int, symbol: str | None = None, extra: list | None = None, pending: bool = False) -> list[te.Trade]:
+    """Equity trades and opening lots, oldest first, restated for later splits and bonuses.
+    Opening lots (IPO allotments, older holdings, transfers: app/portfolio/reconcile.py) come in as
+    purchases of kind OPENING, never as trades. One of unknown cost comes in only with `pending`, for
+    the matching (realised): everything that uses prices or cash flows leaves it out.
+    `extra`: rows not stored yet (an import's preview), in the same shape, added before restating."""
+    from app.infrastructure.database.models import PortfolioOpeningLot
+
     q = db.query(PortfolioTrade).filter(PortfolioTrade.user_id == user_id)
     if symbol:
         q = q.filter(PortfolioTrade.symbol == symbol.upper())
     rows = [r for r in q.order_by(PortfolioTrade.trade_date, PortfolioTrade.id) if (r.segment or "EQ") in ("EQ", "")]
+    rows += [r for r in (extra or []) if (r.segment or "EQ") in ("EQ", "")]
+    lots = db.query(PortfolioOpeningLot).filter(PortfolioOpeningLot.user_id == user_id, PortfolioOpeningLot.deleted_at.is_(None))
+    if symbol:
+        lots = lots.filter(PortfolioOpeningLot.symbol == symbol.upper())
+    opening = [lot for lot in lots if pending or lot.price is not None]
+    rows += [SimpleNamespace(id=-lot.id, symbol=lot.symbol, trade_date=lot.acquired_on, trade_type="BUY", quantity=lot.quantity,
+                             price=lot.price if lot.price is not None else 0, isin=lot.isin, stock_id=lot.stock_id, executed_at=None,
+                             trade_id=None, kind="OPENING", pending=lot.price is None) for lot in opening]
     ids = sorted({r.stock_id for r in rows if r.stock_id})
     actions: dict[str, list[tuple[date, float, str]]] = defaultdict(list)
     if ids:
@@ -54,7 +69,8 @@ def load(db: Session, user_id: int, symbol: str | None = None) -> list[te.Trade]
             actions[sid].append((ex, float(factor), purpose))
     out = []
     for r in rows:
-        t = te.Trade(r.id, r.symbol, r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin, r.stock_id)
+        t = te.Trade(r.id, r.symbol, r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin, r.stock_id,
+                     at=r.executed_at, ref=r.trade_id, kind=getattr(r, "kind", "TRADE"), pending=getattr(r, "pending", False))
         later = [a for a in actions.get(r.stock_id, []) if a[0] > r.trade_date]
         if later:
             factor = 1.0
@@ -63,6 +79,12 @@ def load(db: Session, user_id: int, symbol: str | None = None) -> list[te.Trade]
             t = replace(t, qty=t.qty / factor, price=t.price * factor, adjusted=", ".join(f"{p} ({ex})" for ex, _, p in later))
         out.append(t)
     return out
+
+
+def realised(db: Session, user_id: int, symbol: str | None = None) -> te.Realised:
+    """Realised P&L, first in, first out, over trades and every opening lot (those of unknown cost too,
+    so a sale they cover is pending rather than unmatched)."""
+    return te.realise(load(db, user_id, symbol, pending=True))
 
 
 def in_range(d: date, start: date | None, end: date | None) -> bool:
@@ -161,15 +183,20 @@ def close_on(series: tuple[list[date], list[float]] | None, d: date) -> float | 
 
 
 def quotes(db: Session, cls: dict[str, dict], held: dict[str, PortfolioHolding] | None = None) -> dict[str, dict]:
-    """{symbol: {ltp, previous}}: the price store's latest close and the one before it; a broker's
-    own last price for anything the store does not have."""
+    """{symbol: {ltp, previous}}: the price store's latest close and the one before it (previous only
+    when both are the market's last two sessions); a broker's own last price for anything the store does
+    not have."""
     out: dict[str, dict] = {}
     ids = {v["stock_id"]: s for s, v in cls.items() if v["stock_id"]}
+    # the market's last two sessions (Nifty 50's stored days): a stock's day change counts only when its two
+    # prices are for exactly those sessions, so a gap in the store never passes an older day off as today's
+    sessions = [d for (d,) in db.execute(text("select bar_date from index_bars_daily where index_name = 'Nifty 50' order by bar_date desc limit 2"))]
     if ids:
-        for sid, closes in db.execute(text(
-                "select stock_id, (array_agg(close order by bar_date desc))[1:2] from price_bars_daily where stock_id = any(:ids) "
-                "and bar_date >= current_date - 20 group by stock_id"), {"ids": list(ids)}):
-            out[ids[sid]] = {"ltp": float(closes[0]), "previous": float(closes[1]) if len(closes) > 1 else None}
+        for sid, closes, days in db.execute(text(
+                "select stock_id, (array_agg(close order by bar_date desc))[1:2], (array_agg(bar_date order by bar_date desc))[1:2] "
+                "from price_bars_daily where stock_id = any(:ids) and bar_date >= current_date - 20 group by stock_id"), {"ids": list(ids)}):
+            current = len(sessions) == 2 and len(days) == 2 and days[0] == sessions[0] and days[1] == sessions[1]
+            out[ids[sid]] = {"ltp": float(closes[0]), "previous": float(closes[1]) if current else None, "as_of": days[0]}
     for s, v in cls.items():
         if s in out:
             continue
@@ -188,21 +215,26 @@ def quotes(db: Session, cls: dict[str, dict], held: dict[str, PortfolioHolding] 
 # ── Holdings ──────────────────────────────────────────────────────────────────
 
 def holdings(db: Session, user_id: int) -> dict:
-    """What is held now. The broker's holdings say which stocks and how many (shares held in a
-    second demat appear as extra quantity in the tradebook); the tradebook gives the cost."""
+    """What is held now: the broker's holdings say which stocks, how many and at what average cost (the
+    tradebook's cost only where the broker gives none)."""
     trades = load(db, user_id)
-    wac = te.run_wac(trades)
+    wac = realised(db, user_id)
     book = {lot.symbol: lot for lot in wac.open_lots}
     broker_rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS),
                                                     PortfolioHolding.symbol.isnot(None), PortfolioHolding.quantity.isnot(None)).all()
     held: dict[str, PortfolioHolding] = {}
     broker_qty: dict[str, float] = defaultdict(float)
     broker_cost: dict[str, float] = defaultdict(float)
+    costed_qty: dict[str, float] = defaultdict(float)   # quantity whose average cost the broker gave
+    accounts: dict[str, dict[str, float]] = defaultdict(dict)   # symbol -> {source: quantity}: which account holds it
     for h in broker_rows:
         sym = h.symbol.upper().replace("-EQ", "").replace("-BE", "")
         held.setdefault(sym, h)
         broker_qty[sym] += float(h.quantity)
-        broker_cost[sym] += float(h.quantity) * float(h.avg_price or 0)
+        if h.avg_price:
+            broker_cost[sym] += float(h.quantity) * float(h.avg_price)
+            costed_qty[sym] += float(h.quantity)
+        accounts[sym][h.source] = accounts[sym].get(h.source, 0.0) + float(h.quantity)
     from_broker = bool(held)
     cls = classify(db, trades, [(s, h.stock_id, h.isin) for s, h in held.items()])
     prices = quotes(db, cls, held)
@@ -212,13 +244,14 @@ def holdings(db: Session, user_id: int) -> dict:
         lot = book.get(sym)
         if from_broker:
             qty_b = broker_qty[sym]
-            avg_b = broker_cost[sym] / qty_b if qty_b else 0.0
-            if lot is not None and lot.qty > 0:
-                extra = max(0.0, qty_b - lot.qty)          # bought outside the tradebook (or before it)
-                qty = qty_b + max(0.0, lot.qty - qty_b)    # more in the book than at the broker: a second demat
-                avg = (lot.qty * lot.avg_price + extra * avg_b) / qty if extra > 0 else lot.avg_price
-            else:
-                qty, avg = qty_b, avg_b
+            # the broker's quantity is what is held, at the broker's own average cost: its records cover every
+            # trade and keep demats apart, where the tradebook can have gaps (sells or buys it has not seen)
+            # and mixes demats. The tradebook's average is used only when the broker gives none (a CSV
+            # without a cost column); realised P&L, the journal and tax still come from the tradebook.
+            qty = qty_b
+            uncosted = qty_b - costed_qty[sym]
+            fill = lot.avg_price if lot is not None and lot.qty > 0 else 0.0
+            avg = (broker_cost[sym] + uncosted * fill) / qty_b if qty_b else 0.0
         else:
             qty, avg = lot.qty, lot.avg_price
         q = prices.get(sym) or {}
@@ -230,6 +263,8 @@ def holdings(db: Session, user_id: int) -> dict:
         c = cls.get(sym, {})
         rows.append({
             "symbol": sym, "name": c.get("name", sym), "isin": held[sym].isin if sym in held else None, "stock_id": c.get("stock_id"),
+            "accounts": accounts.get(sym) or None,
+            "opening_qty": lot.opening_qty if lot else 0.0, "pending_cost_qty": wac.pending_held.get(sym, 0.0),
             "quantity": qty, "avg_cost": avg, "invested_value": cost, "current_value": value, "ltp": ltp,
             "day_change_pct": (ltp - prev) / prev * 100 if ltp and prev else None, "today_pnl": qty * (ltp - prev) if ltp and prev else None,
             "total_pnl": value - cost, "pnl_pct": (value - cost) / cost * 100 if cost else 0.0,
@@ -266,7 +301,7 @@ def distribution(rows: list[dict]) -> dict:
 def daily(db: Session, user_id: int, trades: list[te.Trade] | None = None) -> dict:
     """Every trading day from the first trade: value of what was held at that day's close,
     its cost, realised P&L so far, estimated dividends so far, and Nifty 50's close."""
-    trades = te.chronological(trades if trades is not None else load(db, user_id))
+    trades, _ = te.covered(trades if trades is not None else load(db, user_id))
     if not trades:
         return {"days": [], "dividends": {"total": 0.0, "by_symbol": {}, "by_year": {}}}
     start, end = trades[0].day, today()
@@ -276,7 +311,7 @@ def daily(db: Session, user_id: int, trades: list[te.Trade] | None = None) -> di
     days = sorted(d for d in nifty if d <= end)
     basis = _price_basis(trades, prices)
     divs = _dividend_calendar(db, cls, start)
-    state: dict[str, list[float]] = {}   # symbol -> [qty, avg]
+    state: dict[str, list[list[float]]] = defaultdict(list)   # symbol -> lots still held, oldest first: [qty, price]
     realised = dividends = 0.0
     div_by_symbol: dict[str, float] = defaultdict(float)
     div_by_year: dict[str, float] = defaultdict(float)
@@ -286,7 +321,7 @@ def daily(db: Session, user_id: int, trades: list[te.Trade] | None = None) -> di
     for d in days:
         while j < len(pending_divs) and pending_divs[j][0] <= d:
             ex, sym, dps = pending_divs[j]
-            qty = state.get(sym, [0.0])[0]
+            qty = sum(q for q, _ in state.get(sym, []))
             if qty > 1e-6:
                 amount = qty * dps
                 dividends += amount
@@ -295,18 +330,25 @@ def daily(db: Session, user_id: int, trades: list[te.Trade] | None = None) -> di
             j += 1
         while i < len(trades) and trades[i].day <= d:
             t = trades[i]
-            qty, avg = state.get(t.symbol, [0.0, 0.0])
+            lots = state[t.symbol]
             if t.side == "BUY":
-                state[t.symbol] = [qty + t.qty, (qty * avg + t.qty * t.price) / (qty + t.qty)]
-            elif qty > 0:
-                sold = min(qty, t.qty)
-                realised += sold * (t.price - avg)
-                state[t.symbol] = [qty - sold, avg]
+                lots.append([t.qty, t.price])
+            else:                                  # first in, first out, as realised P&L
+                left = t.qty
+                while lots and left > 1e-9:
+                    take = min(lots[0][0], left)
+                    realised += take * (t.price - lots[0][1])
+                    lots[0][0] -= take
+                    left -= take
+                    if lots[0][0] <= 1e-9:
+                        lots.pop(0)
             i += 1
         cost = value = 0.0
-        for sym, (qty, avg) in state.items():
+        for sym, lots in state.items():
+            qty = sum(q for q, _ in lots)
             if qty <= 1e-6:
                 continue
+            avg = sum(q * p for q, p in lots) / qty
             cost += qty * avg
             close = close_on(prices.get(sym), d)
             value += qty * (close * _factor(basis.get(sym), d) if close else avg)
@@ -408,7 +450,7 @@ def benchmarks(db: Session, trades: list[te.Trade], portfolio_xirr: float | None
         if not s or not s[0]:
             continue
         units, flows = 0.0, []
-        for t in te.chronological(trades):
+        for t in te.covered(trades)[0]:
             px = close_on(s, t.day)
             if not px:
                 continue

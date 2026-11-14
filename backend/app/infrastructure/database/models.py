@@ -1683,7 +1683,7 @@ class PortfolioHolding(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
-    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | DHAN | UPSTOX | GROWW | *_CSV | CSV | MANUAL | GLOBAL | INDMONEY
+    source: Mapped[str] = mapped_column(String, nullable=False)          # KITE | KITE_MF | KITE_CASH | ZERODHA_SECONDARY (secondary demat, from Console) | DHAN | UPSTOX | GROWW | *_CSV | CSV | MANUAL | GLOBAL | INDMONEY
     stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
     symbol: Mapped[str | None] = mapped_column(String, nullable=True)
     isin: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -1756,6 +1756,8 @@ class PortfolioTrade(Base):
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source: Mapped[str] = mapped_column(String, nullable=False)       # TRADEBOOK_CSV | GSHEET | KITE | OLD_DASHBOARD
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    import_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_imports.id", ondelete="SET NULL"), nullable=True)   # the upload that brought it
+    auction: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     __table_args__ = (Index("pf_trades_user_date_idx", "user_id", "trade_date"),)
 
@@ -1783,6 +1785,121 @@ class NseBhavcopy(Base):
     deliv_qty: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     deliv_pct: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioImport(Base):
+    """One Kite tradebook upload: what it held, what was new, what was skipped or rejected, and the
+    per-stock reconciliation report. An import can be undone (its trades removed)."""
+
+    __tablename__ = "pf_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    filename: Mapped[str] = mapped_column(String, nullable=False)
+    file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)             # COMPLETED | FAILED | UNDONE
+    total_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    new_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duplicate_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    conflict_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    exception_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    first_trade_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_trade_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PortfolioTradeConflict(Base):
+    """A trade ID already stored that arrived again with different details: flagged for the person to
+    check, never overwritten."""
+
+    __tablename__ = "pf_trade_conflicts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    import_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_imports.id", ondelete="CASCADE"), nullable=True)
+    trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String, nullable=True)
+    trade_id: Mapped[str] = mapped_column(String, nullable=False)
+    symbol: Mapped[str | None] = mapped_column(String, nullable=True)
+    differences: Mapped[dict] = mapped_column(JSON, nullable=False)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class PortfolioOpeningLot(Base):
+    """Shares acquired outside the imported tradebook: an IPO allotment, a holding from before it, a
+    transfer from another broker, a corporate action. Never a trade. No price means PENDING COST
+    BASIS: matched to sales, but left out of realised P&L and tax until the cost is entered."""
+
+    __tablename__ = "pf_opening_lots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    symbol: Mapped[str] = mapped_column(String, nullable=False)
+    isin: Mapped[str | None] = mapped_column(String, nullable=True)
+    stock_id: Mapped[str | None] = mapped_column(String, ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True)
+    source_type: Mapped[str] = mapped_column(String, nullable=False)        # IPO | EXISTING | TRANSFER | CORPORATE_ACTION | OTHER
+    quantity: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    acquired_on: Mapped[date] = mapped_column(Date, nullable=False)
+    credited_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PortfolioOpeningLotAudit(Base):
+    __tablename__ = "pf_opening_lot_audit"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lot_id: Mapped[int] = mapped_column(Integer, ForeignKey("pf_opening_lots.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    action: Mapped[str] = mapped_column(String, nullable=False)              # CREATE | UPDATE | DELETE
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioFifoAllocation(Base):
+    """How one sale was matched, first in, first out: to a purchase, an opening lot, or (the part with no
+    lot left) unmatched. Rebuilt from the trades and opening lots after every change (fifo_ledger.py)."""
+
+    __tablename__ = "pf_fifo_allocations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    symbol: Mapped[str] = mapped_column(String, nullable=False)
+    sell_trade_pk: Mapped[int] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=False)
+    lot_kind: Mapped[str] = mapped_column(String, nullable=False)           # TRADE | OPENING | UNMATCHED
+    buy_trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
+    opening_lot_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_opening_lots.id", ondelete="CASCADE"), nullable=True)
+    sell_date: Mapped[date] = mapped_column(Date, nullable=False)
+    buy_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    quantity: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    buy_price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    sell_price: Mapped[float] = mapped_column(Numeric(20, 4), nullable=False)
+    cost: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    proceeds: Mapped[float] = mapped_column(Numeric(20, 2), nullable=False)
+    realised: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    holding_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioFifoRebuild(Base):
+    __tablename__ = "pf_fifo_rebuilds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason: Mapped[str] = mapped_column(String, nullable=False)
+    allocations: Mapped[int] = mapped_column(Integer, nullable=False)
+    changed_symbols: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
 
 class PortfolioKiteDay(Base):
