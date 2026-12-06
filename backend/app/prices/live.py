@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.logger import logger
 
 from app.prices.store import LIVE
+from app.jobs import free_models  # background steps run on the free models only (user, 2026-12-06)
 
 
 def _price_jobs_lock(job: str):
@@ -411,7 +412,7 @@ class LiveFeed:
                     logger.info("live prices: catch-up skipped, a job chain holds the price-jobs lock")
                     return
                 for module in CATCH_UP:
-                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, capture_output=True, text=True, timeout=3600)
+                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True, timeout=3600)
                     if done.returncode:
                         logger.warning("live prices: catch-up step failed", module=module, error=done.stderr[-300:])
             self.state["caught_up_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
@@ -440,7 +441,7 @@ class LiveFeed:
                     self._recalc_at = 0.0
                     return
                 for module in RECALCULATE:
-                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, capture_output=True, text=True, timeout=1800)
+                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True, timeout=1800)
                     if done.returncode:
                         logger.warning("live prices: recalculation step failed", module=module, error=done.stderr[-300:])
             self.state["recalculated_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")

@@ -38,6 +38,16 @@ Each entry: what was found, the evidence, what was done.
 9. **NSE integrated results feed sends `.../corporate/null` as the PDF link**: treated as missing
    (`NseFilings._real_url`).
 
+- **2026-12-06, nightly company-KPI reads drained the API balance.** The first 20:30 daily run after `LLM_PRIMARY=claude`
+  sent each due filing to Opus (2 passes, $0.25-1.20 a filing; app log $17.43 for 70 calls, 20:42-21:38). Under Gemini the
+  free daily allowance had capped the step at about 90-100 filings a night (`QuotaUsed`); in Claude mode only the 60-minute
+  limit applied, against a backlog of 1,780 filings from the results season. It stopped when the balance ran out (400s; 67
+  filings marked FAILED, retried by Gemini on later nights). Fix (user): `config.company_kpi_reader` = "gemini" by default,
+  `extract.uses_claude()` requires both switches; test `test_gemini_reads_in_claude_mode_unless_the_kpi_reader_is_claude`.
+  Lesson: before switching a nightly step to a billed model, size its backlog and give it a spend cap.
+  Then (user): no scheduled or background job uses Claude at all; `app/jobs/free_models.py` forces the free models for
+  every step the launchd scripts, the chain runner and the backend's catch-up start.
+
 ## Model behaviour observed (GPT-OSS / local Llama vs Haiku / Opus)
 - GPT-OSS put ICICI's NPA **amounts** (23,846.59) in the NPA **%** fields; the ledger's plausibility guard
   rejects them, so the ratio goes missing. Haiku: 1.38 % / 0.35 %, correct.

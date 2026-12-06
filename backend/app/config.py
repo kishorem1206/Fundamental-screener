@@ -131,6 +131,10 @@ class Settings(BaseSettings):
     gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     gemini_model: str = "gemini-3.8-flash"
     company_kpi_model: str = "gemini-3.5-flash-lite"   # app/fundamental/company_kpis/: reads each filing's PDF, charts included
+    # Who reads the company-KPI filings. "gemini" (default): the free Gemini reader, whatever LLM_PRIMARY says (user,
+    # 2026-12-06, after the first nightly Opus run spent the $20 balance on 35 of 1,780 due filings). "claude": Opus reads
+    # them, only while LLM_PRIMARY=claude too; billed per filing (about $0.25-1.20), so set it only with the user's approval.
+    company_kpi_reader: str = "gemini"
 
     @property
     def cors_origins_list(self) -> list[str]:

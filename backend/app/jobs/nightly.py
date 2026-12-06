@@ -35,6 +35,7 @@ from app.jobs.lock import held
 from app.logger import logger
 from app.orchestration import runner
 from app.orchestration.tasks import PipelineContext, TaskSpec
+from app.jobs import free_models  # every step on the free models only (user, 2026-12-06)
 
 BACKEND = Path(__file__).resolve().parents[2]
 LOCK_WAIT_S = 3 * 3600          # a catch-up runs the price steps with up to an hour each
@@ -82,7 +83,7 @@ def _step(module: str, timeout: float | None, results: list, ctx: PipelineContex
     print(f"--- {_now()} {module}", flush=True)
     started = time.monotonic()
     try:
-        code = subprocess.run([sys.executable, "-m", *module.split()], cwd=BACKEND, timeout=timeout).returncode
+        code = subprocess.run([sys.executable, "-m", *module.split()], cwd=BACKEND, env=free_models.env(), timeout=timeout).returncode
         outcome = "ok" if code == 0 else f"exit {code}"
     except subprocess.TimeoutExpired as e:
         outcome = f"stopped at its {float(e.timeout or 0):.0f} s limit"

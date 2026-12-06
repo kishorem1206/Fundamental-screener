@@ -27,7 +27,9 @@ Rollback steps: `docs/development/rollback-runbook.md`.
 - Never recommend individual stocks. Never place, change or cancel orders; brokers and portfolios are read only.
 
 ## Switches (backend/.env)
-- `LLM_PRIMARY`: `groq` | `claude`.
+- `LLM_PRIMARY`: `groq` | `claude`. Applies only to what the user starts in the app: scheduled jobs, the nightly
+  chain and the backend's catch-up/recalculation always run `groq` (free models; `app/jobs/free_models.py`, user 2026-12-06).
+- `COMPANY_KPI_READER`: `gemini` (default) | `claude` (Opus, billed; needs the user's approval).
 - `VALIDATION_MODE`: `record` (production) | `off`. Results in `fa_verification_results`
   (`uv run python -m app.fundamental.validation.gate --symbols X --dry-run`).
 - `VALIDATION_ADVISOR`: `off` (default) | `on`: Opus advice on non-PASS findings, one billed call per analysis.

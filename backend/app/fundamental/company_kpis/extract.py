@@ -89,11 +89,17 @@ def _ask(pdf: bytes, instruction: str, model: str | None) -> dict:
     return json.loads("".join(p.get("text", "") for p in parts))
 
 
+def uses_claude() -> bool:
+    """Opus reads filings only when both switches ask for it (COMPANY_KPI_READER=claude and LLM_PRIMARY=claude);
+    otherwise the free Gemini reader does, as before the migration (user, 2026-12-06)."""
+    return config.company_kpi_reader == "claude" and config.llm_primary == "claude"
+
+
 def read_pdf(pdf: bytes, sector: str | None, model: str | None = None) -> dict:
     """Two passes, because one prompt asking for both stops at the numbers. Raises
     QuotaUsed when the day's allowance is gone, and httpx errors on a failed call.
-    In Claude mode (and no Gemini model asked for by name) Opus reads it: see read_pdf_claude."""
-    if config.llm_primary == "claude" and model is None:
+    When uses_claude() (and no Gemini model asked for by name) Opus reads it: see read_pdf_claude."""
+    if uses_claude() and model is None:
         return read_pdf_claude(pdf, sector)
 
     def part(reply, key: str):   # the reply is sometimes the bare list

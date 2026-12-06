@@ -115,7 +115,7 @@ def _read_quarter(db: Session, stock: Stock, quarter: date, session, lookback_da
             deck = _save(db, stock.id, quarter, status="NO_TEXT", note=note, pages=len(all_pages), pages_read=0, kept=0, rejected=0, **meta)
             db.commit()
             return {"status": deck.status}
-        if len(pdf) > _MAX_PDF_BYTES and config.llm_primary != "claude":   # Claude mode splits big files instead
+        if len(pdf) > _MAX_PDF_BYTES and not extract.uses_claude():   # the Claude reader splits big files instead
             deck = _save(db, stock.id, quarter, status="FAILED", note=f"The filing is {len(pdf) // 1_000_000} MB, over the reader's limit", pages=len(all_pages), pages_read=0, kept=0, rejected=0, **meta)
             db.commit()
             return {"status": deck.status}

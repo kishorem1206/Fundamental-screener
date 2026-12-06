@@ -45,6 +45,7 @@ def test_a_heavy_filing_is_split_into_pieces_under_the_request_limit(monkeypatch
 @pytest.fixture()
 def opus(monkeypatch):
     monkeypatch.setattr(extract.config, "llm_primary", "claude")
+    monkeypatch.setattr(extract.config, "company_kpi_reader", "claude")
     calls = []
 
     def fake(system, user, **kw):
@@ -90,8 +91,23 @@ def test_a_named_gemini_model_is_used_even_in_claude_mode(monkeypatch):
     assert extract.read_pdf(b"%PDF", None, model="gemini-x") == {"kpis": [], "plans": []}
 
 
+def test_gemini_reads_in_claude_mode_unless_the_kpi_reader_is_claude(monkeypatch):
+    """User, 2026-12-06: company KPIs stay on the free Gemini reader even with LLM_PRIMARY=claude."""
+    monkeypatch.setattr(extract.config, "llm_primary", "claude")
+    monkeypatch.setattr(extract.config, "company_kpi_reader", "gemini")
+    monkeypatch.setattr(llm, "ask", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Claude used")))
+    seen = []
+    monkeypatch.setattr(extract, "_ask", lambda pdf, instruction, model: seen.append(model) or {"kpis": [], "plans": []})
+    assert extract.read_pdf(b"%PDF", None) == {"kpis": [], "plans": []} and len(seen) == 2
+    assert extract.config.__class__.model_fields["company_kpi_reader"].default == "gemini"
+    monkeypatch.setattr(extract.config, "llm_primary", "groq")
+    monkeypatch.setattr(extract.config, "company_kpi_reader", "claude")      # the rollback switch still wins
+    assert not extract.uses_claude()
+
+
 def test_a_rate_limit_stops_the_run_and_other_failures_fail_the_filing(monkeypatch):
     monkeypatch.setattr(extract.config, "llm_primary", "claude")
+    monkeypatch.setattr(extract.config, "company_kpi_reader", "claude")
     monkeypatch.setattr(llm, "ask", lambda *a, **k: llm.LLMCallResult(failure_kind="unavailable", errors=["rate limit: 429"]))
     with pytest.raises(extract.QuotaUsed):
         extract.read_pdf(_pdf(2), None)
@@ -102,6 +118,7 @@ def test_a_rate_limit_stops_the_run_and_other_failures_fail_the_filing(monkeypat
 
 def test_a_groq_answer_is_never_taken_for_a_pdf(monkeypatch):
     monkeypatch.setattr(extract.config, "llm_primary", "claude")
+    monkeypatch.setattr(extract.config, "company_kpi_reader", "claude")
     monkeypatch.setattr(llm, "ask", lambda *a, **k: llm.LLMCallResult(provider="groq", used_fallback=True, parsed=DeckReading(kpis=[], plans=[])))
     with pytest.raises(RuntimeError):
         extract.read_pdf(_pdf(2), None)
