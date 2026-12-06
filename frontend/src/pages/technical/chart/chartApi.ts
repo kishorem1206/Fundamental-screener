@@ -77,9 +77,19 @@ export function mergeSince(cur: ChartCandle[], fresh: ChartCandle[]): ChartCandl
 export const LIVE_POLL_MS = 60_000;
 
 // ── indicators (Phase 5) ───────────────────────────────────────────────────────────────────────────────────────────
-export interface CatalogItem { id: string; label: string; group: string; pane: "price" | "own"; inputs: Record<string, number | string>; note: string; levels: number[]; intraday_only: boolean; daily_only: boolean }
-export interface IndicatorSpec { key: string; id: string; params: Record<string, number | string>; color: string; visible: boolean }
-export interface SeriesOut { id: string; pane: "price" | "own"; levels: number[]; params: Record<string, number | string>; lines: Record<string, { t: number; v: number }[]>; histogram: Record<string, { t: number; v: number }[]> }
+export interface CatalogItem { id: string; label: string; group: string; pane: "price" | "own"; inputs: Record<string, number | string>; note: string; levels: number[]; intraday_only: boolean; daily_only: boolean;
+  tab?: "indicators" | "strategies" | "profiles" | "patterns" }
+/** A `source` input may name another indicator on the chart (W5: "apply to another indicator"). */
+export interface SourceRef { study: string; params: Record<string, unknown>; line?: string; key?: string }
+export type ParamValue = number | string | SourceRef;
+export interface IndicatorSpec { key: string; id: string; params: Record<string, ParamValue>; color: string; visible: boolean;
+  width?: number;                 // W5 style: main line width
+  showOn?: string[];              // W5 visibility: interval units it shows on (m, H, D, W, M); absent = all
+}
+export interface Segment { t0: number; p0: number; t1: number; p1: number; text?: string; dash?: boolean }
+export interface Marker { t: number; p: number; text: string; pos: "above" | "below"; dir: "up" | "down" | "" }
+export interface SeriesOut { id: string; pane: "price" | "own"; levels: number[]; params: Record<string, ParamValue>; lines: Record<string, { t: number; v: number }[]>; histogram: Record<string, { t: number; v: number }[]>;
+  segments?: Segment[]; markers?: Marker[]; table?: [string, string][] }
 
 export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/chart/indicators/catalog");
 

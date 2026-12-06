@@ -129,7 +129,7 @@ def test_catalog_and_errors():
     assert {"rsi", "macd", "bollinger", "supertrend", "adx", "vwap", "ichimoku", "psar", "mfi", "cmf"} <= {c["id"] for c in cat}
     got = _api_rows(client, "/api/technical/chart/RELIANCE/indicators", tf="1D", specs='[{"key":"x","id":"nope"},{"key":"v","id":"vwap"}]')
     assert got["errors"]["x"] == "unknown indicator" and "intraday" in got["errors"]["v"]
-    ids = [c["id"] for c in cat if not c["intraday_only"]]
+    ids = [c["id"] for c in cat if not c["intraday_only"] and c["group"] != "Breadth"]     # breadth: index charts only
     seen = 0
     for i in range(0, len(ids), 10):
         batch = '[' + ",".join(f'{{"key":"{x}","id":"{x}"}}' for x in ids[i:i + 10]) + ']'
@@ -137,7 +137,8 @@ def test_catalog_and_errors():
         assert not out["errors"], out["errors"]
         for key, s in out["series"].items():
             seen += 1
-            assert any(len(pts) for pts in s["lines"].values()) or any(len(pts) for pts in s["histogram"].values()), key
+            assert any(len(pts) for pts in s["lines"].values()) or any(len(pts) for pts in s["histogram"].values()) or \
+                s.get("segments") or s.get("markers") or s.get("table"), key
     assert seen == len(ids)
     intraday = _api_rows(client, "/api/technical/chart/RELIANCE/indicators", tf="15M", specs='[{"key":"v","id":"vwap"}]', limit=200)
     assert len(intraday["series"]["v"]["lines"]["vwap"]) > 100

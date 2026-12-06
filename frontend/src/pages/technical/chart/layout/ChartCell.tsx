@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import type { Time, UTCTimestamp } from "lightweight-charts";
 import { ChartWorkspace, when, type Nav } from "../ChartWorkspace";
 import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type CatalogItem, type CellState, type ChartCandle,
-  type ChartSettings, type IndicatorSpec, type ScaleState } from "../chartApi";
+  type ChartSettings, type IndicatorSpec, type ScaleState, type SourceRef } from "../chartApi";
 import { useChartContext } from "../context/useChartContext";
 import { isConstructed } from "../engine/transforms";
 import { DrawingBar } from "../drawings/DrawingBar";
@@ -15,7 +15,9 @@ import { ObjectTree } from "../drawings/ObjectTree";
 import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
 import type { RemoveWhat } from "../shell/LeftRail";
 import type { ChartHandle } from "../engine/ChartView";
+import { DataWindow } from "../indicators/DataWindow";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
+import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
 import { useIndicatorLayer } from "../indicators/useIndicatorLayer";
 import { MtfPanel } from "../MtfPanel";
 import { PatternsPanel } from "../patterns/PatternsPanel";
@@ -44,32 +46,22 @@ const DIR: Record<string, string> = { bullish: "rgb(var(--tw-green-500))", beari
 const EV: Record<string, string> = { E: "#38bdf8", D: "#22c55e", S: "#f5b942" };
 const fmtV = (v: number | undefined) => (v === undefined ? "—" : Math.abs(v) >= 1000 ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : v.toFixed(2));
 
-function IndicatorRow({ spec, label, values, t, onChange, onRemove, showValues, locked }: {
-  spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; t: number | null; onChange: (s: IndicatorSpec) => void; onRemove: () => void; showValues: boolean;
-  locked?: boolean;
+function IndicatorRow({ spec, label, values, table, t, onChange, onRemove, onSettings, showValues, locked, labelOf }: {
+  spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; table?: [string, string][]; t: number | null;
+  onChange: (s: IndicatorSpec) => void; onRemove: () => void; onSettings: () => void; showValues: boolean; locked?: boolean; labelOf: (id: string) => string;
 }) {
-  const [edit, setEdit] = useState(false);
-  const params = Object.values(spec.params).join(", ");
+  const params = Object.values(spec.params).map((v) => (typeof v === "object" ? `on ${labelOf((v as SourceRef).study)}` : String(v))).join(", ");
   const valueAt = (m: Map<number, number>) => (t !== null ? m.get(t) : [...m.values()].pop());
   return (
     <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
       <span style={{ color: spec.visible ? spec.color : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
       {showValues && spec.visible && values && Object.entries(values).slice(0, 4).map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: spec.color }}>{fmtV(valueAt(m))}</span>)}
+      {showValues && spec.visible && table && <span className="tabular-nums" style={{ color: spec.color }}>{table.slice(0, 8).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>}
       {!locked && <span className="flex gap-0.5 opacity-60 group-hover:opacity-100">
         <button aria-label={spec.visible ? `Hide ${label}` : `Show ${label}`} title={spec.visible ? "Hide" : "Show"} onClick={() => onChange({ ...spec, visible: !spec.visible })} className="scale-75">{spec.visible ? <Icon.eye /> : <Icon.eyeOff />}</button>
-        <button aria-label={`Settings for ${label}`} title="Settings" onClick={() => setEdit(!edit)} className="scale-75"><Icon.settings /></button>
+        <button aria-label={`Settings for ${label}`} title="Settings" onClick={onSettings} className="scale-75"><Icon.settings /></button>
         <button aria-label={`Remove ${label}`} title="Remove" onClick={onRemove} className="scale-75"><Icon.close /></button>
       </span>}
-      {edit && (
-        <span className="flex flex-wrap items-center gap-2 px-2 py-1 rounded" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
-          <input type="color" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
-          {Object.entries(spec.params).map(([k, v]) => (
-            <label key={k} className="flex items-center gap-1">{k}<input defaultValue={String(v)} aria-label={`${label} ${k}`} className="w-14 px-1 rounded" style={{ background: "var(--bg-base)", color: "var(--text-primary)" }}
-              onBlur={(e) => onChange({ ...spec, params: { ...spec.params, [k]: typeof v === "number" ? Number(e.target.value) : e.target.value } })} /></label>
-          ))}
-          <button onClick={() => setEdit(false)} className="text-xs">Done</button>
-        </span>
-      )}
     </div>
   );
 }
@@ -110,8 +102,10 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const overlays = cell.overlays ?? [];
   const [handle, setHandle] = useState<ChartHandle | null>(null);
   const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
-  const shownSpecs = built ? [] : drawPrefs.hideIndicators ? specs.map((s) => ({ ...s, visible: false })) : specs;
-  const { errors, values } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
+  // hidden by the Hide menu, or not shown on this interval (W5 visibility)
+  const shownSpecs = built ? [] : specs.map((s) => (drawPrefs.hideIndicators || !shownOn(s, tf) ? { ...s, visible: false } : s));
+  const { errors, values, tables } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
+  const [editing, setEditing] = useState<string | null>(null);
   const replaying = active && replayT !== null;
   const catalog = useCatalog();
   // "snap to indicators": the price-pane indicator values on the candle under the pointer
@@ -189,7 +183,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return (
       <>
         {specs.map((s) => (
-          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} t={t} showValues={showVals} locked={drawPrefs.lockIndicators}
+          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} table={tables[s.key]} t={t} showValues={showVals} locked={drawPrefs.lockIndicators}
+                        labelOf={labelOf} onSettings={() => setEditing(s.key)}
                         onChange={(n) => setSpecs(specs.map((x) => (x.key === s.key ? n : x)))} onRemove={() => setSpecs(specs.filter((x) => x.key !== s.key))} />
         ))}
         {Object.entries(errors).map(([k, e]) => <div key={k} style={{ color: "var(--accent-red)" }}>{e}</div>)}
@@ -238,6 +233,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
+    : side === "data" ? <DataWindow handle={handle} specs={shownSpecs} values={values} tables={tables} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "help" ? <HelpPanel onClose={() => setSide(null)} />
     : null;
   const sidePanel = active && sideEl && panel ? createPortal(<>{today}{panel}</>, sideEl) : null;
@@ -251,6 +247,11 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                       nav={active ? nav : null} legendExtra={legendExtra} typeOpts={cell.typeOpts} onTypeOpts={(o) => onChange({ typeOpts: o })}
                       onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
       {controls}{sub}{sidePanel}
+      {editing && specs.find((x) => x.key === editing) && (
+        <IndicatorSettings spec={specs.find((x) => x.key === editing)!} item={catalog.find((c) => c.id === specs.find((x) => x.key === editing)!.id)}
+                           others={specs.filter((x) => x.key !== editing)} labelOf={labelOf}
+                           onChange={(n) => setSpecs(specs.map((x) => (x.key === n.key ? n : x)))} onClose={() => setEditing(null)} />
+      )}
       {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}
                                      onOverlays={(o) => onChange({ overlays: o })} onClose={() => setCompareOpen(false)} />}
     </div>

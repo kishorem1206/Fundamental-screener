@@ -219,7 +219,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     ...RAIL_TOOLS.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: `Drawing · ${t.group}`, keys: t.key, run: () => setTool(t.id) })),
     ...["5m", "15m", "30m", "1H", "4H", "1D", "1W", "1M", "3M", "12M"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
     ...CHART_TYPES.map((c) => ({ id: `type:${c.id}`, label: c.label, group: "Chart type", run: () => changeActive({ type: c.id }) })),
-    ...(["mtf", "sector", "patterns", "objects", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
+    ...(["mtf", "sector", "patterns", "objects", "data", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", data: "Data window", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
     ...RANGES.map((r) => ({ id: `range:${r.id}`, label: `Show ${r.label}`, group: "Range", run: () => goRange(r) })),
     { id: "a:undo", label: "Undo", group: "Action", keys: "⌘Z", run: undo }, { id: "a:redo", label: "Redo", group: "Action", keys: "⌘⇧Z", run: redo },
     { id: "a:shot", label: "Screenshot", group: "Action", keys: "⌥S", run: () => send({ type: "screenshot" }) },

@@ -1,0 +1,95 @@
+// One indicator's settings (W5): Inputs (numbers, choices, the price source or another indicator on the chart),
+// Style (colour, line width) and Visibility (the interval units it shows on).
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import type { CatalogItem, IndicatorSpec, ParamValue, SourceRef } from "../chartApi";
+
+const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
+const PRICE = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
+const CHOICES: Record<string, string[]> = {
+  type: ["traditional", "fibonacci", "woodie", "classic", "dm", "camarilla"],
+  period: ["auto", "D", "W", "M", "Q", "Y"], anchor: ["auto", "D", "W", "M", "Q", "Y"], smoothing: ["sma", "rma"],
+};
+export const UNITS: { id: string; label: string }[] = [{ id: "m", label: "Minutes" }, { id: "H", label: "Hours" }, { id: "D", label: "Days" }, { id: "W", label: "Weeks" }, { id: "M", label: "Months" }];
+/** The interval unit of a timeframe: 15m → m, 4H → H, 1D → D, 1W → W, 3M → M. */
+export const tfUnit = (tf: string) => tf.slice(-1);
+export const shownOn = (s: IndicatorSpec, tf: string) => !s.showOn || s.showOn.includes(tfUnit(tf));
+
+export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClose }: {
+  spec: IndicatorSpec; item?: CatalogItem; others: IndicatorSpec[]; labelOf: (id: string) => string;
+  onChange: (s: IndicatorSpec) => void; onClose: () => void;
+}) {
+  const [tab, setTab] = useState<"inputs" | "style" | "visibility">("inputs");
+  const set = (k: string, v: ParamValue) => onChange({ ...spec, params: { ...spec.params, [k]: v } });
+  const tabBtn = (on: boolean) => ({ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
+  const srcValue = (v: ParamValue) => (typeof v === "object" ? `ind:${(v as SourceRef).key ?? ""}` : String(v));
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-start justify-center pt-24" style={{ background: "rgba(0,0,0,0.35)" }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label={`${item?.label ?? spec.id} settings`} className="w-[26rem] rounded-lg shadow-2xl text-sm" style={box}>
+        <div className="flex items-center justify-between px-4 pt-3">
+          <p className="font-medium">{item?.label ?? spec.id}</p>
+          <button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button>
+        </div>
+        <div className="flex gap-4 px-4 mt-2" role="tablist" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+          {(["inputs", "style", "visibility"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className="py-1.5 capitalize" style={tabBtn(tab === t)} onClick={() => setTab(t)}>{t}</button>)}
+        </div>
+        <div className="px-4 py-3 flex flex-col gap-2 max-h-[50vh] overflow-auto">
+          {tab === "inputs" && (Object.keys(spec.params).length ? Object.entries(spec.params).map(([k, v]) => (
+            <label key={k} className="flex items-center justify-between gap-3">
+              <span style={{ color: "var(--text-secondary)" }}>{k.replace(/_/g, " ")}</span>
+              {k === "source" ? (
+                <select aria-label="source" value={srcValue(v)} style={box} className="px-1 py-0.5 rounded w-44"
+                        onChange={(e) => {
+                          const x = e.target.value;
+                          if (!x.startsWith("ind:")) return set(k, x);
+                          const o = others.find((s) => `ind:${s.key}` === x);
+                          if (o) set(k, { study: o.id, params: Object.fromEntries(Object.entries(o.params).filter(([, pv]) => typeof pv !== "object")), key: o.key });
+                        }}>
+                  {PRICE.map((p) => <option key={p} value={p}>{p}</option>)}
+                  {others.filter((o) => typeof o.params.source !== "object").map((o) => <option key={o.key} value={`ind:${o.key}`}>{labelOf(o.id)} (on the chart)</option>)}
+                </select>
+              ) : CHOICES[k] ? (
+                <select aria-label={k} value={String(v)} onChange={(e) => set(k, e.target.value)} style={box} className="px-1 py-0.5 rounded w-44">
+                  {CHOICES[k].map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              ) : (
+                <input aria-label={k} defaultValue={String(v)} key={`${spec.key}-${k}`} className="px-1 py-0.5 rounded w-44" style={box}
+                       onBlur={(e) => set(k, typeof item?.inputs[k] === "number" ? Number(e.target.value) : e.target.value)}
+                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+              )}
+            </label>
+          )) : <p style={{ color: "var(--text-dim)" }}>This indicator has no inputs.</p>)}
+          {tab === "inputs" && item?.note && <p className="text-xs" style={{ color: "var(--text-dim)" }}>{item.note}</p>}
+          {tab === "style" && (
+            <>
+              <label className="flex items-center justify-between"><span>Colour</span><input type="color" aria-label="Colour" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} className="w-8 h-6 p-0 border-0 bg-transparent" /></label>
+              <label className="flex items-center justify-between"><span>Line width</span>
+                <select aria-label="Line width" value={spec.width ?? 2} onChange={(e) => onChange({ ...spec, width: Number(e.target.value) })} style={box} className="px-1 rounded">
+                  {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={spec.visible} onChange={(e) => onChange({ ...spec, visible: e.target.checked })} />Visible</label>
+            </>
+          )}
+          {tab === "visibility" && (
+            <>
+              <p className="text-xs" style={{ color: "var(--text-dim)" }}>Show this indicator on these intervals:</p>
+              {UNITS.map((u) => {
+                const on = !spec.showOn || spec.showOn.includes(u.id);
+                return (
+                  <label key={u.id} className="flex items-center gap-2">
+                    <input type="checkbox" checked={on} onChange={(e) => {
+                      const cur = spec.showOn ?? UNITS.map((x) => x.id);
+                      const next = e.target.checked ? [...new Set([...cur, u.id])] : cur.filter((x) => x !== u.id);
+                      onChange({ ...spec, showOn: next.length === UNITS.length ? undefined : next });
+                    }} />{u.label}
+                  </label>
+                );
+              })}
+            </>
+          )}
+        </div>
+        <div className="flex justify-end px-4 pb-3"><button className="stage-pill" onClick={onClose}>Done</button></div>
+      </div>
+    </div>, document.body);
+}

@@ -105,7 +105,8 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         last = ch.epoch(shown[-1].start) if shown else None
         bars = Bars(np.array([ch.epoch(c.start) for c in full], dtype=float), np.array([c.open for c in full]), np.array([c.high for c in full]),
                     np.array([c.low for c in full]), np.array([c.close for c in full]),
-                    np.array([math.nan if c.volume is None else c.volume for c in full], dtype=float), ch.is_intraday(tf))
+                    np.array([math.nan if c.volume is None else c.volume for c in full], dtype=float), ch.is_intraday(tf),
+                    ctx={"db": db, "stock": stock, "tf": tf}, first_shown=len(full) - len(shown))
 
         def points(arr):
             return [{"t": int(t), "v": round(float(v), 6)} for t, v in zip(bars.t, arr)
@@ -122,9 +123,14 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
             except Exception as exc:  # noqa: BLE001
                 errors[key] = str(exc)[:200]
                 continue
+            inside = (lambda t: first is not None and t <= last + 1)
             series[key] = {"id": sid, "pane": got["pane"], "levels": got["levels"], "params": got["params"],
                            "lines": {k: points(v) for k, v in got.get("lines", {}).items()},
-                           "histogram": {k: points(v) for k, v in got.get("histogram", {}).items()}}
+                           "histogram": {k: points(v) for k, v in got.get("histogram", {}).items()},
+                           # W5: straight pieces, markers and a small table (legend)
+                           "segments": [x for x in got.get("segments", []) if inside(x["t0"]) and x["t1"] >= (first or 0)],
+                           "markers": [x for x in got.get("markers", []) if first is not None and first <= x["t"] <= last],
+                           "table": got.get("table", [])}
         return {"tf": tf, "series": series, "errors": errors}
     finally:
         db.close()

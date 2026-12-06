@@ -46,7 +46,7 @@ export function ObjectTree({ drawings, selected, select, patch, reorder, remove,
         {specs.map((s, i) => (
           <li key={s.key} className="flex items-center gap-1 py-1" style={row}>
             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
-            <span className="flex-1 truncate" style={{ color: s.visible ? "var(--text-primary)" : "var(--text-dim)" }}>{labelOf(s.id)} {Object.values(s.params).join(", ")}</span>
+            <span className="flex-1 truncate" style={{ color: s.visible ? "var(--text-primary)" : "var(--text-dim)" }}>{labelOf(s.id)} {Object.values(s.params).filter((v) => typeof v !== "object").join(", ")}</span>
             {onSpecs ? <>
               <button aria-label={s.visible ? "Hide" : "Show"} className="scale-75" onClick={() => onSpecs(specs.map((x) => (x.key === s.key ? { ...x, visible: !x.visible } : x)))}>{s.visible ? <Icon.eye /> : <Icon.eyeOff />}</button>
               <button aria-label="Move up" disabled={i === 0} onClick={() => { const n = [...specs]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSpecs(n); }}>▲</button>

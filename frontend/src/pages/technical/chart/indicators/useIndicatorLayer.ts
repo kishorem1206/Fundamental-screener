@@ -2,10 +2,13 @@
 // volume pane, with their guide levels. Values come from the server (the screeners' formulas); nothing is computed
 // or stored in the browser.
 import { useEffect, useRef, useState } from "react";
-import { HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from "lightweight-charts";
+import { HistogramSeries, LineSeries, createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type SeriesType,
+  type Time, type UTCTimestamp } from "lightweight-charts";
 import { getIndicators, type ChartTf, type IndicatorSpec } from "../chartApi";
+import { makeMapper } from "../drawings/geometry";
 import type { ChartHandle } from "../engine/ChartView";
 import { alpha } from "../engine/colors";
+import { ShapesPrimitive, type ShapeSet } from "./ShapesPrimitive";
 
 const SHADES = [1, 0.65, 0.4, 0.85, 0.5];
 
@@ -32,16 +35,29 @@ function withGaps(times: number[], pts: { t: number; v: number }[]) {
 }
 
 export type IndicatorValues = Record<string, Record<string, Map<number, number>>>;   // spec key → line name → time → value
+export type IndicatorTables = Record<string, [string, string][]>;                     // spec key → rows for the legend
 
 export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf: ChartTf, specs: IndicatorSpec[], adj = false) {
   const added = useRef<{ chart: IChartApi; series: ISeriesApi<SeriesType>[] } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [values, setValues] = useState<IndicatorValues>({});
+  const [tables, setTables] = useState<IndicatorTables>({});
+  const shapes = useRef(new ShapesPrimitive());
+  const marks = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // segments and markers (W5) live on the price series
+  useEffect(() => {
+    if (!handle) return;
+    const p = shapes.current;
+    handle.main.attachPrimitive(p);
+    marks.current = createSeriesMarkers(handle.main, [], { zOrder: "aboveSeries" });
+    return () => { try { handle.main.detachPrimitive(p); marks.current?.detach(); } catch { /* series gone */ } marks.current = null; };
+  }, [handle?.main]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (handle) shapes.current.update({ mapper: makeMapper(handle.chart, handle.main, handle.candles.map((c) => c.t)) }); }, [handle, handle?.candles]);
   const count = handle?.candles.length ?? 0;
   const lastT = handle?.candles[count - 1]?.t ?? 0;
   const lastC = handle?.candles[count - 1]?.c ?? 0;
   const visible = specs.filter((s) => s.visible);
-  const specKey = JSON.stringify(visible.map((s) => [s.key, s.id, s.params, s.color]));
+  const specKey = JSON.stringify(visible.map((s) => [s.key, s.id, s.params, s.color, s.width]));
 
   useEffect(() => {
     const clear = () => {
@@ -53,7 +69,8 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
       }
       added.current = null;
     };
-    if (!handle || !count || !visible.length) { clear(); setErrors({}); setValues({}); return; }
+    const clearShapes = () => { shapes.current.update({ sets: [] }); marks.current?.setMarkers([]); };
+    if (!handle || !count || !visible.length) { clear(); clearShapes(); setErrors({}); setValues({}); setTables({}); return; }
     let off = false;
     const timer = window.setTimeout(() => {
       getIndicators(symbol, tf, visible, count, lastT + 1, adj).then((r) => {
@@ -67,7 +84,8 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
           const target = out.pane === "price" ? 0 : pane++;
           const names = Object.keys(out.lines);
           names.forEach((name, i) => {
-            const s = chart.addSeries(LineSeries, { ...(target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {}), color: alpha(spec.color, SHADES[i % SHADES.length]), lineWidth: i === 0 ? 2 : 1,
+            const w = (spec.width ?? 2) as 1 | 2 | 3 | 4;
+            const s = chart.addSeries(LineSeries, { ...(target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {}), color: alpha(spec.color, SHADES[i % SHADES.length]), lineWidth: i === 0 ? w : 1,
               priceLineVisible: false, lastValueVisible: target !== 0, title: target === 0 ? "" : names.length === 1 ? spec.id.toUpperCase() : `${spec.id.toUpperCase()} ${name}` }, target);
             s.setData(withGaps(handle.candles.map((c) => c.t), out.lines[name]));
             if (i === 0) for (const lv of out.levels) s.createPriceLine({ price: lv, color: alpha(spec.color, 0.35), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
@@ -82,6 +100,19 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
         const panes = chart.panes();
         for (let i = 2; i < panes.length; i++) panes[i].setStretchFactor(0.35);
         added.current = { chart, series: made };
+        // W5: segments, markers, tables
+        const sets: ShapeSet[] = [], ms: SeriesMarker<Time>[] = [], tbl: IndicatorTables = {};
+        for (const spec of visible) {
+          const out = r.series[spec.key];
+          if (!out) continue;
+          if (out.segments?.length) sets.push({ color: spec.color, width: spec.width ?? 1.5, segments: out.segments });
+          for (const m of out.markers ?? []) ms.push({ time: m.t as UTCTimestamp, position: m.pos === "above" ? "aboveBar" : "belowBar", shape: m.dir === "up" ? "arrowUp" : m.dir === "down" ? "arrowDown" : "circle",
+                                                       color: m.dir === "up" ? "#22c55e" : m.dir === "down" ? "#ef4444" : spec.color, text: m.text, size: m.dir ? 1 : 0.5 });
+          if (out.table?.length) tbl[spec.key] = out.table;
+        }
+        shapes.current.update({ sets });
+        marks.current?.setMarkers(ms.sort((a, b) => (a.time as number) - (b.time as number)));
+        setTables(tbl);
         setErrors(r.errors);
         const vals: IndicatorValues = {};
         for (const [key, out] of Object.entries(r.series)) {
@@ -99,5 +130,5 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
     const a = added.current;
     if (a) for (const s of a.series) { try { a.chart.removeSeries(s); } catch { /* ignore */ } }
   }, []);
-  return { errors, values };
+  return { errors, values, tables };
 }

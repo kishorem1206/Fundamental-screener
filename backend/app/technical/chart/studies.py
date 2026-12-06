@@ -15,7 +15,7 @@ Volume-based studies treat an unknown volume (a `partial` NSE bar) as missing.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -33,6 +33,8 @@ class Bars:
     c: np.ndarray
     v: np.ndarray      # NaN where unknown
     intraday: bool
+    ctx: dict | None = None     # W5: {"db", "stock", "tf"} for indicators that read another series (breadth, correlation)
+    first_shown: int = 0        # W5: index of the first candle the chart shows (visible average price)
 
 
 @dataclass
@@ -47,6 +49,7 @@ class Study:
     levels: list = field(default_factory=list)  # horizontal guide lines for oscillators
     intraday_only: bool = False
     daily_only: bool = False
+    tab: str = "indicators"                     # W5/W6 dialog tab: indicators, strategies, profiles, patterns
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -440,13 +443,34 @@ STUDIES: dict[str, Study] = {s.id: s for s in [
 
 
 def catalog() -> list[dict]:
-    return [{"id": s.id, "label": s.label, "group": s.group, "pane": s.pane, "inputs": s.inputs, "note": s.note,
+    return [{"id": s.id, "label": s.label, "group": s.group, "pane": s.pane, "inputs": s.inputs, "note": s.note, "tab": s.tab,
              "levels": s.levels, "intraday_only": s.intraday_only, "daily_only": s.daily_only} for s in STUDIES.values()]
 
 
-def compute(study_id: str, bars: Bars, params: dict | None = None) -> dict:
+def compute(study_id: str, bars: Bars, params: dict | None = None, depth: int = 0) -> dict:
+    """One study. A `source` input may name another indicator ({"study", "params", "line"}): that indicator is computed
+    first and its line is used as the price the study reads (W5, "apply to another indicator")."""
     s = STUDIES[study_id]
     p = {**s.inputs, **{k: v for k, v in (params or {}).items() if k in s.inputs}}
     if s.intraday_only and not bars.intraday:
         raise ValueError(f"{s.label} needs an intraday timeframe")
-    return {"id": s.id, "pane": s.pane, "levels": s.levels, "params": p, **s.fn(bars, p)}
+    if s.daily_only and bars.intraday:
+        raise ValueError(f"{s.label} needs a daily or longer timeframe")
+    asked = p
+    if isinstance(p.get("source"), dict):
+        inner = p["source"]
+        if depth >= 2 or inner.get("study") not in STUDIES:
+            raise ValueError("the source indicator is unknown (or nested too deep)")
+        got = compute(inner["study"], bars, inner.get("params") or {}, depth + 1)
+        line = got.get("lines", {}).get(inner.get("line")) if inner.get("line") else next(iter(got.get("lines", {}).values()), None)
+        if line is None:
+            raise ValueError("the source indicator has no such line")
+        bars = replace(bars, o=line, h=line, l=line, c=line)
+        p = {**p, "source": "close"}
+    return {"id": s.id, "pane": s.pane, "levels": s.levels, "params": asked, **s.fn(bars, p)}
+
+
+# W5: the rest of the built-in list
+from app.technical.chart.studies_more import MORE  # noqa: E402
+
+STUDIES.update({s.id: s for s in MORE})
