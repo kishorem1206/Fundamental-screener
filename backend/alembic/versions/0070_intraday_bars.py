@@ -1,4 +1,4 @@
-"""Intraday candles for the Bollinger screener (Important md files/Bollinger band.md, 19 Nov 2026).
+"""Intraday candles for the Bollinger screener (docs/specs/Bollinger band.md, 19 Nov 2026).
 
 `intraday_bars`: 5-minute and 60-minute candles inside NSE's 09:15–15:30 session. NSE has no intraday history,
 so the app records its own 5-minute candles from NSE's minute feed (source NSE) and fills the past once from

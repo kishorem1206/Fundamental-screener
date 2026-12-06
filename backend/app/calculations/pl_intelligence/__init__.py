@@ -1,6 +1,6 @@
 """Fundamental P&L Analysis Engine — "P&L Intelligence" (new, additive layer).
 
-Implements the deep P&L intelligence spec (`Important md files/
+Implements the deep P&L intelligence spec (`docs/specs/
 fundamental_pl_analysis_engine_spec.md`): standalone-vs-consolidated
 comparison, peer margin percentiles, margin headroom, revenue/PAT doubling
 velocity, earnings quality (EQI), operating-leverage/interest-trap

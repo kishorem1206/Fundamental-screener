@@ -1,4 +1,4 @@
-"""Summary cards for the Editorial report (plan: `Important md files/editorial_report_audit_and_plan.md`, Part C).
+"""Summary cards for the Editorial report (plan: `docs/specs/editorial_report_audit_and_plan.md`, Part C).
 
 Nothing here is a new engine; each card reads what another part of the app already computed, and says where from:
 

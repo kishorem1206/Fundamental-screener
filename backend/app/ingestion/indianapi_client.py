@@ -1,4 +1,4 @@
-"""IndianAPI.in (stock.indianapi.in) — Free plan. See `Important md files/
+"""IndianAPI.in (stock.indianapi.in) — Free plan. See `docs/specs/
 indianapi.md` for the full endpoint reference.
 
 Only two endpoint families are used here, deliberately: analyst rating

@@ -205,7 +205,7 @@ cd backend && .venv/bin/python -m scripts.update_ipo_universe
 
 ## API Routes — Intelligence Engines
 
-Three additive analysis engines (`Important md files/ARCHITECTURE.md`'s "Three new
+Three additive analysis engines (`docs/specs/ARCHITECTURE.md`'s "Three new
 intelligence engines" section) each expose a compute-on-read REST surface, all mounted
 in `app/main.py`. Base analysis fields (`overall_score`, `scores`, etc.) already reflect
 these engines automatically — the routes below are for reading an engine's full detail
@@ -300,7 +300,7 @@ cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
 (`pl_intelligence`/`balance_sheet_intelligence`/`cash_flow_intelligence`) and
 `score_refinement.py` in depth. The ORIGINAL calculation engine (`engine.py`/
 `pnl_engine.py`/`scoring.py`'s pre-existing functions) still has no dedicated test
-coverage — see Phase 20 in IMPLEMENTATION_PLAN.md.
+coverage — see Phase 20 in docs/reviews/IMPLEMENTATION_PLAN.md.
 
 ---
 
@@ -371,7 +371,7 @@ curl -s -X POST http://localhost:3002/api/technical/macd/scan -H 'content-type: 
 
 Code: `backend/app/technical/`. Tests: `backend/tests/technical/`.
 Docker services: `containers/docker-compose.yml` in this repo (same containers and volumes as before).
-Old-to-new path map: `Important md files/Technical screener/MERGED_INTO_FUNDAMENTAL_SCREENER.md`.
+Old-to-new path map: `docs/specs/Technical screener/MERGED_INTO_FUNDAMENTAL_SCREENER.md`.
 
 ---
 
@@ -712,7 +712,7 @@ It uses Gemini (`GEMINI_API_KEY`, model `company_kpi_model` in `app/config.py`),
 
 ## Market Structure & Breadth
 
-Markets > Market Structure & Breadth shows the market's condition, sector rotation, breadth and how leadership has behaved. Method: `Important md files/market_structure_audit_and_plan.md`.
+Markets > Market Structure & Breadth shows the market's condition, sector rotation, breadth and how leadership has behaved. Method: `docs/specs/market_structure_audit_and_plan.md`.
 
 ```bash
 cd backend && .venv/bin/python -m app.market.runner   # rebuilds every reading from stored prices in about 15 seconds; runs nightly
@@ -777,7 +777,7 @@ uv run python -m app.daily.runner --sessions 300  # how many sessions to keep co
     blended into a score.
   - **Drawer links:** "Open Stage chart / Trendline chart" in the stock drawer jumps to that stock's own page.
 - **Full reference:** pages, endpoints, sources, formulas, refresh times and limits are in
-  `Important md files/daily_market_intelligence.md`.
+  `docs/specs/daily_market_intelligence.md`.
 
 ## One stock across every page
 
@@ -798,7 +798,7 @@ It runs on Groq (`LLM_MODEL`, then `ASSISTANT_FALLBACK_MODEL` on a rate limit) a
 
 ## Trendline Pressure
 
-Stocks under a falling resistance line, before the breakout. Design: `Important md files/trendline_pressure_design.md`.
+Stocks under a falling resistance line, before the breakout. Design: `docs/specs/trendline_pressure_design.md`.
 
 ```bash
 cd backend && .venv/bin/python -m app.trendlines.runner   # scans every stock's stored prices in under a minute
@@ -809,7 +809,7 @@ Phase 1 is built. It has not been backtested: Phase 2 covers that, VCP detection
 
 ## Stage Screener
 
-A separate page for Stan Weinstein's four stages on every stock with prices, from stored prices. It reads no other score and feeds none. Method, thresholds and test results: `Important md files/stage_screener_methodology.md`.
+A separate page for Stan Weinstein's four stages on every stock with prices, from stored prices. It reads no other score and feeds none. Method, thresholds and test results: `docs/specs/stage_screener_methodology.md`.
 
 ```bash
 cd backend && .venv/bin/python -m app.stages.runner        # replays every stock's history, about a minute, nothing fetched
@@ -820,7 +820,7 @@ The page's Thresholds panel saves overrides to `stage_thresholds`; saving replay
 
 ## Combined Score and convergence
 
-The Combined Score page ranks stocks by a combined number and classes them with gates. The number never sets the class. Audit, formula and results: `Important md files/investment_convergence_audit_and_plan.md`.
+The Combined Score page ranks stocks by a combined number and classes them with gates. The number never sets the class. Audit, formula and results: `docs/specs/investment_convergence_audit_and_plan.md`.
 
 ```bash
 cd backend && .venv/bin/python -m app.convergence.runner   # rebuilds today's read in seconds, nothing fetched

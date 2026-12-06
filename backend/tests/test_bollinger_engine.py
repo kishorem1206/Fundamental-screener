@@ -1,5 +1,5 @@
 """Bollinger screener, phase 1: calculation engine, NSE session alignment, completed vs in-progress candles,
-and the NSE minute recorder (brief: Important md files/Bollinger band.md §3, §2, §14)."""
+and the NSE minute recorder (brief: docs/specs/Bollinger band.md §3, §2, §14)."""
 import math
 from datetime import date, datetime, timedelta
 

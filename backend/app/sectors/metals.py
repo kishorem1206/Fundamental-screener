@@ -7,7 +7,7 @@ files/Annual_Report_Fetching_Extraction_Engine.md" and
 ".../Quarterly_Report_Fetching_Extraction_Engine.md") — an existing
 area may already cover what this sector needs.
 
-Metals & Mining sector framework — implements "Important md files/Sector
+Metals & Mining sector framework — implements "docs/specs/Sector
 analysis framework/Commodities_Metals_and_Mining_Analysis_Framework.md".
 Base metals (steel, aluminium, copper, zinc), precious metals, mining companies.
 MiningSector inherits this with adjustments for royalty/reserve-based dynamics.

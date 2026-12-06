@@ -349,7 +349,7 @@ backend/app/infrastructure/database/metric_store.py — new NSE_INVESTOR_PRESENT
 
 frontend/src/components/sections/QuarterlySection.tsx — NEW Quarterly tab
 
-Important md files/Sector analysis framework/*.md  — all 21 files cross-referenced
+docs/specs/Sector analysis framework/*.md  — all 21 files cross-referenced
 backend/app/sectors/*.py (25 files)                — all cross-referenced
 ```
 

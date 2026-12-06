@@ -56,7 +56,7 @@ backend/    FastAPI app (app/)
   app/reporting/    editorial and integrated reports
 frontend/   React/Vite app (src/; technical screener pages in src/technical/)
 containers/ Docker Compose: Postgres, Redis, MinIO
-Important md files/   Design docs, framework specs, architecture notes
+docs/specs/   Design docs, framework specs, architecture notes
 ```
 
-See `HOW_TO_RUN.md` for detailed local setup, `Important md files/stock_quality_framework_implementation.md` for every framework score's formula and source, and `Important md files/AGENTS.md` / `ARCHITECTURE.md` for how the pipeline and scoring system are put together.
+See `HOW_TO_RUN.md` for detailed local setup, `docs/specs/stock_quality_framework_implementation.md` for every framework score's formula and source, and `docs/specs/AGENTS.md` / `ARCHITECTURE.md` for how the pipeline and scoring system are put together.

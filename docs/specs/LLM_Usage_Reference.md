@@ -217,7 +217,7 @@ An earlier pgvector-backed embeddings/RAG pipeline
 `qwen3-embedding` as a *primary* retrieval path. It was torn down completely
 per explicit user instruction because Ollama-availability-dependent indexing
 stalled a live HDFC Bank analysis on the `sector_analysis` stage for 5+
-minutes. Documented in the repo-root `IMPLEMENTATION_PLAN.md`. Today's
+minutes. Documented in `docs/reviews/IMPLEMENTATION_PLAN.md`. Today's
 Ollama usage — the chat fallback in `app/llm/client.py` and the newer,
 narrower `app/interpretation/embeddings.py` (Concall Stage C2 only) — is a
 separate, later, deliberately smaller-scope reintroduction. Don't confuse

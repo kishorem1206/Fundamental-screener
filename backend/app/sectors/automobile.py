@@ -7,7 +7,7 @@ files/Annual_Report_Fetching_Extraction_Engine.md" and
 ".../Quarterly_Report_Fetching_Extraction_Engine.md") — an existing
 area may already cover what this sector needs.
 
-Automobile (OEM) sector framework — implements "Important md files/Sector
+Automobile (OEM) sector framework — implements "docs/specs/Sector
 analysis framework/Consumer_Discretionary_Automobile_and_Auto_Components_
 Analysis.md". Covers passenger vehicles, commercial vehicles, two-wheelers,
 three-wheelers OEMs. Auto Ancillaries (component suppliers) have their own

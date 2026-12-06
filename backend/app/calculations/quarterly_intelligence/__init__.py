@@ -8,7 +8,7 @@ read contract.
 Computes QoQ/YoY growth, an OPM/net-margin trend classification (reusing
 `pl_intelligence/margin_trends.py::classify_margin_direction()`), and a
 small deterministic "what changed" flag set — see the Recent-Quarter
-Red-Flag Inputs section of "Important md files/
+Red-Flag Inputs section of "docs/specs/
 Quarterly_Report_Fetching_Extraction_Engine.md" for the upstream spec this
 flag set is a first, deliberately small slice of.
 

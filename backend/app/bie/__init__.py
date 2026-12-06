@@ -1,5 +1,5 @@
 """Business Intelligence Engine — a deep company-understanding layer beside
-the quantitative screener (spec: `Important md files/Deep business
+the quantitative screener (spec: `docs/specs/Deep business
 analysis.md`; target output: the ITC initiation report in the repo root).
 
 Phase 1 (this package today) is document intelligence: fetch each company's

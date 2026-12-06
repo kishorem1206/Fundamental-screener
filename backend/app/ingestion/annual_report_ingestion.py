@@ -1,10 +1,10 @@
 """THE Annual Report Extraction Engine — canonical reference for every
-sector-specific note-extraction area in this app. See "Important md files/
+sector-specific note-extraction area in this app. See "docs/specs/
 Annual_Report_Fetching_Extraction_Engine.md" for the upstream master spec
 this module implements (section location, period control, standalone/
 consolidated scope, sign normalization, units, confidence tiers, source
 lineage). Before adding a new extraction area for a new sector (Metals &
-Mining, Construction Materials, etc. — see "Important md files/Sector
+Mining, Construction Materials, etc. — see "docs/specs/Sector
 analysis framework/"), CHECK THE AREA REGISTRY BELOW first: an existing
 area may already cover what's needed, or a near-miss may only need a
 keyword/prompt tweak in annual_report_locator.py rather than a whole new
@@ -84,7 +84,7 @@ app/ingestion/embeddings/) was removed: it added a slow, NSE- and
 Ollama-availability-dependent indexing step that stalled the pipeline for
 minutes on every run, and Screener.in now covers most of what that was
 built to reach more directly and reliably. See ARCHITECTURE.md /
-IMPLEMENTATION_PLAN.md for the removal note.
+docs/reviews/IMPLEMENTATION_PLAN.md for the removal note.
 
 One small, targeted LLM call per disclosure area rather than one giant call:
 keeps each request's token footprint predictable (same max_tokens=3000 lesson

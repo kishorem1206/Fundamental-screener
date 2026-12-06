@@ -300,8 +300,8 @@ def _valuation_score(m: dict) -> float:
 # instead. Freed weight was redistributed proportionally across
 # growth/profitability/cash_flow/balance_sheet/efficiency (each dict still
 # sums to exactly 1.00) rather than handed disproportionately to any one
-# category. See `Important md files/AGENTS.md` §12 for the worked example
-# and `Important md files/ARCHITECTURE.md` for the historical note.
+# category. See `docs/specs/AGENTS.md` §12 for the worked example
+# and `docs/specs/ARCHITECTURE.md` for the historical note.
 UNIVERSAL_WEIGHTS = {
     "growth":        0.25,
     "profitability": 0.21,

@@ -455,9 +455,9 @@ Was: a new `app/ingestion/embeddings/` package replacing exact-keyword page matc
 ---
 
 ## Phase 24 — P&L, Balance Sheet & Cash Flow Intelligence Engines + Score Refinement
-**Status: ✅ DONE (Session 9, 2026-09-15/16) — see `Important md files/ARCHITECTURE.md`'s "Three new intelligence engines" section for full technical detail**
+**Status: ✅ DONE (Session 9, 2026-09-15/16) — see `docs/specs/ARCHITECTURE.md`'s "Three new intelligence engines" section for full technical detail**
 
-User supplied three engine specs (`fundamental_pl_analysis_engine_spec.md`, `balance_sheet_analysis_engine_consolidated.md`, `cash_flow_analysis_engine_standalone.md`, all in `Important md files/`) and asked for all three built, folded into the existing overall score, and this documentation updated at the end — all three now done.
+User supplied three engine specs (`fundamental_pl_analysis_engine_spec.md`, `balance_sheet_analysis_engine_consolidated.md`, `cash_flow_analysis_engine_standalone.md`, all in `docs/specs/`) and asked for all three built, folded into the existing overall score, and this documentation updated at the end — all three now done.
 
 **What was built**, each a separate additive `app/calculations/<engine>_intelligence/` package (never touching the pre-existing `pnl_engine.py`/`engine.py`/`scoring.py` calculation paths):
 - **P&L Intelligence** — sector-percentile margin, margin headroom, doubling velocity, Earnings Quality Index, Cost Structure Resilience, 5-component Master P&L Score (0-100), 8 diagnostic flags.
@@ -475,7 +475,7 @@ User supplied three engine specs (`fundamental_pl_analysis_engine_spec.md`, `bal
 ---
 
 ## Phase 25 — Statement-type resilience fixes + Screener.in as Primary Source of Truth
-**Status: ✅ DONE (Session 9 continued, 2026-09-16) — see `Important md files/ARCHITECTURE.md`'s "Two real ingestion gaps" and "Screener.in as Primary Source of Truth" sections for full technical detail**
+**Status: ✅ DONE (Session 9 continued, 2026-09-16) — see `docs/specs/ARCHITECTURE.md`'s "Two real ingestion gaps" and "Screener.in as Primary Source of Truth" sections for full technical detail**
 
 Two follow-up efforts triggered by a live user bug report and a subsequent explicit instruction, both closing out the same session as Phase 24.
 

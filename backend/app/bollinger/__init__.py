@@ -1,4 +1,4 @@
-"""Multi-timeframe Bollinger Bands screener (brief: Important md files/Bollinger band.md; decisions in memory, 19 Nov 2026).
+"""Multi-timeframe Bollinger Bands screener (brief: docs/specs/Bollinger band.md; decisions in memory, 19 Nov 2026).
 
   sessions.py   NSE's 09:15–15:30 IST session: which candle a moment belongs to, when a candle is complete.
   candles.py    the ten timeframes for one stock. 1M/1W/1D from the stored NSE daily prices (app/prices);

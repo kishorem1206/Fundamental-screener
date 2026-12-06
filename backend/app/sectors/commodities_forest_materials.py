@@ -7,7 +7,7 @@ files/Annual_Report_Fetching_Extraction_Engine.md" and
 ".../Quarterly_Report_Fetching_Extraction_Engine.md") — an existing
 area may already cover what this sector needs.
 
-Forest Materials sector framework — implements "Important md files/Sector
+Forest Materials sector framework — implements "docs/specs/Sector
 analysis framework/Commodities_Forest_Materials_Analysis.md" (Macro Sector:
 Commodities, Sector: Forest Materials; Industries: Paper, Forest & Jute
 Products). File named commodities_forest_materials.py to mirror the spec

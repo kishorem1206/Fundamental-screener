@@ -1,4 +1,4 @@
-"""Balance Sheet Analysis Engine — implements `Important md files/
+"""Balance Sheet Analysis Engine — implements `docs/specs/
 balance_sheet_analysis_engine_consolidated.md`'s 77-section spec, scoped to
 what this app's two real data sources actually support (see
 `canonical_fields.py` for the full accounting, and the plan this package

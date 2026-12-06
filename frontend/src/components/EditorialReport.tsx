@@ -2237,7 +2237,7 @@ a[href]{color:inherit;text-decoration:none}
 }
 `;
 
-// ── Summary cards from engines elsewhere in the app (plan: Important md files/editorial_report_audit_and_plan.md,
+// ── Summary cards from engines elsewhere in the app (plan: docs/specs/editorial_report_audit_and_plan.md,
 // Part C). Each reads what another part already computed; nothing here is a new calculation except the
 // cyclicality read of the 10–12 year series this report already charts. ─────────────────────────────────────
 

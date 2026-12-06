@@ -1,4 +1,4 @@
-// Multi-timeframe Bollinger Bands screener (brief: Important md files/Bollinger band.md §9, §11). One row per stock with
+// Multi-timeframe Bollinger Bands screener (brief: docs/specs/Bollinger band.md §9, §11). One row per stock with
 // all ten timeframes from the stored scan (backend app/bollinger/scan.py); filters, views and sorting run in the browser.
 // Phase 4 adds the confluence score (0–100, five parts, backend app/bollinger/confluence.py) and entry readiness.
 import { useEffect, useMemo, useState } from "react";

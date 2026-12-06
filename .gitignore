@@ -31,11 +31,11 @@ backend/reports/
 .vscode/
 .idea/
 
-# ── Loose generated analysis outputs at the repo root (not source) ──────
-/*.pdf
-/*_analysis.html
-/idfc-first-roe-simulator.html
-/Macro analysis.html
+# ── Sample analysis outputs and reference files (not source), kept in samples/ ──────
+/samples/*.pdf
+/samples/*_analysis.html
+/samples/idfc-first-roe-simulator.html
+/samples/Macro analysis.html
 
 # ── Unrelated/superseded side projects living in this folder — each has
 # its own nested .git repo (Replit Equity-PDF-Renderer, Screener website/

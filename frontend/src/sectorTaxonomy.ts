@@ -2,7 +2,7 @@
 // (`app/sectors/registry.py`, one per `.py` file there) onto NSE's own
 // published two-tier "Macro-economic Sector -> Sector" classification —
 // the same taxonomy documented per-file in
-// `Important md files/Sector analysis framework/*.md` (each file's
+// `docs/specs/Sector analysis framework/*.md` (each file's
 // "Macro Sector"/"Sector Value" header). This keeps the 22 top-level
 // groups real and traceable to that source rather than an invented
 // grouping. Frameworks not listed here (or an unrecognized backend value)

@@ -14,7 +14,7 @@ several banking metrics directly — `gross_npa`, `net_npa`, and the full
 balance sheet (`deposits`, `investments`, `total_assets`, etc.) — so those
 land in the ledger immediately, without waiting on Groq or risking an
 OCR misread (the kind that produced garbage 31173%/8091% NPA values earlier
-in this project — see IMPLEMENTATION_PLAN.md Session 8). BSE/NSE ingestion
+in this project — see docs/reviews/IMPLEMENTATION_PLAN.md Session 8). BSE/NSE ingestion
 still runs unconditionally afterward: they're the *only* source for CASA,
 PCR, slippage, CAR, ROA, CET1/Tier1, and credit_cost, none of which appear
 anywhere on a standard Screener.in company page. Where both sources cover

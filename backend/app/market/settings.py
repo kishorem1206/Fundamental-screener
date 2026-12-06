@@ -1,5 +1,5 @@
 """Windows and thresholds for the market structure screen. The starting values follow the
-method in `Important md files/market_structure_audit_and_plan.md`; none was tuned to returns.
+method in `docs/specs/market_structure_audit_and_plan.md`; none was tuned to returns.
 The page can override the ones in EDITABLE (table `market_settings`)."""
 from __future__ import annotations
 

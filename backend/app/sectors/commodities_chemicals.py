@@ -7,7 +7,7 @@ files/Annual_Report_Fetching_Extraction_Engine.md" and
 ".../Quarterly_Report_Fetching_Extraction_Engine.md") — an existing
 area may already cover what this sector needs.
 
-Chemicals sector framework — implements "Important md files/Sector analysis
+Chemicals sector framework — implements "docs/specs/Sector analysis
 framework/Commodities_Chemicals_Analysis_Framework.md" (Macro Sector:
 Commodities, Sector: Chemicals). File renamed from chemicals.py to
 commodities_chemicals.py (2026-09-20) to mirror that spec file's naming —

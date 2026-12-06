@@ -1,4 +1,4 @@
-"""Cash Flow Analysis Engine — implements `Important md files/
+"""Cash Flow Analysis Engine — implements `docs/specs/
 cash_flow_analysis_engine_standalone.md`'s 68-section spec, primary-sourced
 from Screener.in's undocumented "schedules" API (see
 `app/ingestion/screener_client.py::ingest_cash_flow_schedules()` for the
