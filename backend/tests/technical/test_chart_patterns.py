@@ -156,3 +156,26 @@ def test_endpoint_on_stored_candles():
     assert "errors" not in j and j["note"]
     for p in j["chart"]:
         assert p["status"] and p["notes"] and p["confidence"] in ("normal", "lower")
+
+
+def test_replay_cut_off_reads_nothing_later():
+    """With `to`, patterns and indicators are computed only from candles before it: the same as if later candles did
+    not exist (no confirmation or lagging line from the future)."""
+    from app.main import app
+    client = TestClient(app)
+    full = client.get("/api/technical/chart/RELIANCE/candles", params={"tf": "1D", "limit": 600}).json()["candles"]
+    cut = full[-200]["t"]
+    p = client.get("/api/technical/chart/RELIANCE/patterns", params={"tf": "1D", "limit": 300, "to": cut}).json()
+    assert p["candlestick"] and all(x["t"] < cut for x in p["candlestick"])
+    for x in p["chart"]:
+        assert all(pt[0] < cut for pt in x["points"]) and all(q[0] < cut for ln in x["lines"] for q in ln)
+    last = [x for x in p["candlestick"] if x["t"] == max(y["t"] for y in p["candlestick"])]
+    assert all(x["confirmation"] in (None, "pending", "unconfirmed", "confirmed", "failed", "confirmed bullish", "confirmed bearish") for x in last)
+    spec = '[{"key":"i","id":"ichimoku"}]'
+    i = client.get("/api/technical/chart/RELIANCE/indicators", params={"tf": "1D", "limit": 300, "to": cut, "specs": spec}).json()["series"]["i"]
+    assert all(pt["t"] < cut for line in i["lines"].values() for pt in line)
+    lag = i["lines"]["lagging"]
+    before = [c for c in full if c["t"] < cut]
+    # the lagging line at a candle is the close 26 candles later; with the cut-off its last point is the close 26
+    # candles before the cut-off's last candle, so the last candle's own close is the newest value it ever shows
+    assert lag and abs(lag[-1]["v"] - before[-1]["c"]) < 1e-6 and lag[-1]["t"] == before[-27]["t"]

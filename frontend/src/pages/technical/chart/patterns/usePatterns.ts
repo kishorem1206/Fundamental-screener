@@ -34,7 +34,7 @@ export function usePatterns(handle: ChartHandle | null, symbol: string, tf: Char
   useEffect(() => {
     if (!on || !cands.length) return;
     let off = false;
-    getPatterns(symbol, tf, cands.length).then((r) => { if (!off) { setData(r); setError(null); } }).catch((e: Error) => { if (!off) setError(e.message); });
+    getPatterns(symbol, tf, cands.length, (cands[cands.length - 1]?.t ?? 0) + 1).then((r) => { if (!off) { setData(r); setError(null); } }).catch((e: Error) => { if (!off) setError(e.message); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, symbol, tf, cands.length, lastDone]);

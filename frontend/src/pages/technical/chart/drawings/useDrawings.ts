@@ -30,7 +30,7 @@ function hit(d: Drawing, m: Mapper, x: number, y: number, W: number): boolean {
   }
 }
 
-export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf) {
+export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null) {
   const prim = useRef(new DrawingsPrimitive());
   const [all, setAll] = useState<Drawing[]>([]);
   const [tool, setTool] = useState<DrawKind | null>(null);
@@ -43,7 +43,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const reload = useCallback(() => listDrawings(symbol).then((r) => { stockId.current = r.stock_id; setAll(r.drawings); }).catch(() => setAll([])), [symbol]);
   useEffect(() => { setSelectedId(null); setTool(null); reload(); }, [reload]);
 
-  const visible = all.filter((d) => d.tf_scope === "all" || d.tf_scope === tf);
+  // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
+  const visible = all.filter((d) => (d.tf_scope === "all" || d.tf_scope === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });

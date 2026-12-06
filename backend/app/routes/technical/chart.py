@@ -95,6 +95,8 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
         full = ch.series(db, stock.id, tf, datetime.now(IST))
+        if to is not None:            # replay: later candles are never read (Ichimoku's lagging line, confirmations)
+            full = [c for c in full if ch.epoch(c.start) < to]
         shown, _ = ch.window(full, limit, to, since)
         first = ch.epoch(shown[0].start) if shown else None
         last = ch.epoch(shown[-1].start) if shown else None
@@ -195,7 +197,8 @@ def chart_pattern_catalog():
 @router.get("/chart/{symbol:path}/patterns")
 def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
                    since: int | None = None, kinds: str = "candles,charts"):
-    """Candlestick and chart patterns on the completed candles of the shown window (chart patterns are searched over
+    """`to` (replay): nothing at or after it is read, so a pattern's confirmation never uses later candles.
+    Candlestick and chart patterns on the completed candles of the shown window (chart patterns are searched over
     the whole stored history, then kept if they reach into the window). Computed now; nothing is stored."""
     from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
@@ -213,6 +216,8 @@ def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, l
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
         full = ch.series(db, stock.id, tf, datetime.now(IST))
+        if to is not None:            # replay: later candles are never read (Ichimoku's lagging line, confirmations)
+            full = [c for c in full if ch.epoch(c.start) < to]
         shown, _ = ch.window(full, limit, to, since)
         done = [c for c in full if c.complete]
         if not shown or not done:
@@ -292,6 +297,44 @@ def delete_chart_template(name: str, user: CurrentUser = Depends(current_user)):
     db = get_db()
     try:
         gone = store.delete_template(db, user.id, name)
+        db.commit()
+        return {"deleted": gone}
+    finally:
+        db.close()
+
+
+# ── per-user content: layouts (Phase 10) ──────────────────────────────────────────────────────────────────────────
+@router.get("/chart/layouts")
+def list_chart_layouts(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        return {"layouts": store.list_layouts(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.put("/chart/layouts")
+def save_chart_layout(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_layout(db, user.id, str(body.get("name", "")), body.get("layout"))
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/chart/layouts/{name}")
+def delete_chart_layout(name: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        gone = store.delete_layout(db, user.id, name)
         db.commit()
         return {"deleted": gone}
     finally:

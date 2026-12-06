@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate
+from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout
 
 MAX_NAME = 80
 
@@ -93,6 +93,81 @@ def save_drawing(db: Session, user_id: int, d: dict) -> dict:
 def delete_drawing(db: Session, user_id: int, drawing_id: str) -> bool:
     row = db.get(ChartDrawing, drawing_id)
     if row is None or row.user_id != user_id:
+        return False
+    db.delete(row)
+    db.flush()
+    return True
+
+
+# ── layouts (Phase 10) ──────────────────────────────────────────────────────────────────────────────────────────────
+GRIDS = (1, 2, 4)
+CHART_TYPES = {"candles", "hollow", "heikin", "bars", "line", "area", "baseline"}
+MAX_LAYOUT_BYTES = 64_000
+
+
+def check_layout(layout: dict) -> dict:
+    """The shape the chart saves: {grid, sync: {symbol, tf, crosshair}, active, charts: [{symbol, tf, type, specs,
+    compare}]}. Raises ValueError on anything else, so a saved layout always restores."""
+    import json
+
+    from app.technical.chart.candles import TIMEFRAMES
+    if not isinstance(layout, dict):
+        raise ValueError("a layout must be an object")
+    grid = layout.get("grid")
+    charts = layout.get("charts")
+    if grid not in GRIDS:
+        raise ValueError("grid must be 1, 2 or 4")
+    if not isinstance(charts, list) or len(charts) != grid:
+        raise ValueError("a layout needs one chart per grid cell")
+    for c in charts:
+        if not isinstance(c, dict) or not isinstance(c.get("symbol"), str) or not c["symbol"].strip() or len(c["symbol"]) > 120:
+            raise ValueError("each chart needs a symbol")
+        if c.get("tf") not in TIMEFRAMES:
+            raise ValueError(f"timeframe must be one of {', '.join(TIMEFRAMES)}")
+        if c.get("type", "candles") not in CHART_TYPES:
+            raise ValueError("unknown chart type")
+        if not isinstance(c.get("specs", []), list) or len(c.get("specs", [])) > 20:
+            raise ValueError("at most 20 indicators per chart")
+        if c.get("compare") is not None and not isinstance(c.get("compare"), str):
+            raise ValueError("compare must be an index name")
+    sync = layout.get("sync") or {}
+    if not isinstance(sync, dict) or any(not isinstance(sync.get(k, False), bool) for k in ("symbol", "tf", "crosshair")):
+        raise ValueError("sync must be {symbol, tf, crosshair} true/false")
+    active = layout.get("active", 0)
+    if not isinstance(active, int) or not 0 <= active < grid:
+        raise ValueError("active must be a chart in the grid")
+    if len(json.dumps(layout)) > MAX_LAYOUT_BYTES:
+        raise ValueError("layout too large")
+    return layout
+
+
+def _layout_json(r: ChartLayout) -> dict:
+    return {"name": r.name, "layout": r.layout, "updated_at": r.updated_at.isoformat()}
+
+
+def list_layouts(db: Session, user_id: int) -> list[dict]:
+    rows = db.execute(select(ChartLayout).where(ChartLayout.user_id == user_id).order_by(ChartLayout.name)).scalars()
+    return [_layout_json(r) for r in rows]
+
+
+def save_layout(db: Session, user_id: int, name: str, layout: dict) -> dict:
+    name = (name or "").strip()[:MAX_NAME]
+    if not name:
+        raise ValueError("a layout needs a name")
+    check_layout(layout)
+    row = db.execute(select(ChartLayout).where(ChartLayout.user_id == user_id, ChartLayout.name == name)).scalar_one_or_none()
+    if row is None:
+        row = ChartLayout(user_id=user_id, name=name, layout=layout, updated_at=_now())
+        db.add(row)
+    else:
+        row.layout, row.updated_at = layout, _now()
+    db.flush()
+    return _layout_json(row)
+
+
+def delete_layout(db: Session, user_id: int, name: str) -> bool:
+    row = db.execute(select(ChartLayout).where(ChartLayout.user_id == user_id, ChartLayout.name == name)).scalar_one_or_none()
+    if row is None:
         return False
     db.delete(row)
     db.flush()

@@ -19,12 +19,16 @@ export interface CandlesResponse {
   live: { running: boolean; market_open: boolean; updated_at: string | null };
 }
 
+const inflight = new Map<string, Promise<CandlesResponse>>();
+/** Charts showing the same symbol and timeframe (a 2- or 4-chart layout) share one request while it is in flight. */
 export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number } = {}) {
   const p = new URLSearchParams({ tf });
   if (opts.limit) p.set("limit", String(opts.limit));
   if (opts.to !== undefined) p.set("to", String(opts.to));
   if (opts.since !== undefined) p.set("since", String(opts.since));
-  return req<CandlesResponse>(`/technical/chart/${encodeURIComponent(symbol)}/candles?${p.toString()}`);
+  const url = `/technical/chart/${encodeURIComponent(symbol)}/candles?${p.toString()}`;
+  if (!inflight.has(url)) inflight.set(url, req<CandlesResponse>(url).finally(() => inflight.delete(url)));
+  return inflight.get(url)!;
 }
 
 /** The live refresh: candles from `since` replace the ones at or after it (the forming candle changes; a new one is
@@ -44,8 +48,11 @@ export interface SeriesOut { id: string; pane: "price" | "own"; levels: number[]
 
 export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/chart/indicators/catalog");
 
-export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number) {
+/** `to`: just after the last candle shown, so the values line up with the chart's candles and, in replay, nothing
+ *  after the replay point is read. */
+export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number, to?: number) {
   const p = new URLSearchParams({ tf, limit: String(Math.min(5000, Math.max(1, limit))), specs: JSON.stringify(specs.map((s) => ({ key: s.key, id: s.id, params: s.params }))) });
+  if (to !== undefined) p.set("to", String(to));
   return req<{ series: Record<string, SeriesOut>; errors: Record<string, string> }>(`/technical/chart/${encodeURIComponent(symbol)}/indicators?${p.toString()}`);
 }
 
@@ -85,8 +92,8 @@ export interface ChartPattern {
 export interface PatternRule { id: string; name: string; direction: string; candles: number; prior_trend: string | null; conditions: string; confirmation: string; limits: string }
 export interface PatternsResponse { tf: ChartTf; candlestick: CandlePattern[]; chart: ChartPattern[]; note: string; errors?: string[] }
 export const getPatternCatalog = () => req<{ candlestick: PatternRule[]; note: string }>("/technical/chart/patterns/catalog");
-export const getPatterns = (symbol: string, tf: ChartTf, limit: number) =>
-  req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}`);
+export const getPatterns = (symbol: string, tf: ChartTf, limit: number, to?: number) =>
+  req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}${to !== undefined ? `&to=${to}` : ""}`);
 
 // ── sector and index analysis (Phase 9) ───────────────────────────────────────────────────────────────────────────
 export const isIndex = (symbol: string) => symbol.toUpperCase().startsWith("IDX:");
@@ -114,3 +121,12 @@ export const getSector = (symbol: string) => {
   if (!sectorCache.has(key)) sectorCache.set(key, req<SectorResponse>(`/technical/chart/${encodeURIComponent(symbol)}/sector`).catch((e) => { sectorCache.delete(key); throw e; }));
   return sectorCache.get(key)!;
 };
+
+// ── layouts (Phase 10) ────────────────────────────────────────────────────────────────────────────────────────────
+import type { ChartType as ChartTypeId } from "./engine/transforms";
+export interface CellState { symbol: string; tf: ChartTf; type: ChartTypeId; specs: IndicatorSpec[]; compare: string | null }
+export interface LayoutState { grid: 1 | 2 | 4; sync: { symbol: boolean; tf: boolean; crosshair: boolean }; active: number; charts: CellState[] }
+export interface SavedLayout { name: string; layout: LayoutState; updated_at: string }
+export const listLayouts = () => req<{ layouts: SavedLayout[] }>("/technical/chart/layouts");
+export const saveLayout = (name: string, layout: LayoutState) => req<SavedLayout>("/technical/chart/layouts", { method: "PUT", body: JSON.stringify({ name, layout }) });
+export const deleteLayout = (name: string) => req<{ deleted: boolean }>(`/technical/chart/layouts/${encodeURIComponent(name)}`, { method: "DELETE" });

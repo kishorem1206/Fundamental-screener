@@ -53,7 +53,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
     if (!handle || !count || !visible.length) { clear(); setErrors({}); return; }
     let off = false;
     const timer = window.setTimeout(() => {
-      getIndicators(symbol, tf, visible, count).then((r) => {
+      getIndicators(symbol, tf, visible, count, lastT + 1).then((r) => {
         if (off) return;
         clear();
         const chart = handle.chart, made: ISeriesApi<SeriesType>[] = [];

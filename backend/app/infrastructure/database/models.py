@@ -2776,6 +2776,20 @@ class ChartIndicatorTemplate(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ChartLayout(Base):
+    """A named chart layout one user saved (Technical Screener → Chart, roadmap Phase 10): the grid (1, 2 or 4 charts),
+    what is synced, and each chart's symbol, timeframe, chart type, indicators and comparison. User content only."""
+
+    __tablename__ = "chart_layouts"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_chart_layouts_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    layout: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ChartDrawing(Base):
     """One drawing a user made on a stock's chart (trendline, channel, Fibonacci, text, measure …). Points are candle
     time and price, never pixels, so a drawing shows on any timeframe whose range holds it. User content only."""

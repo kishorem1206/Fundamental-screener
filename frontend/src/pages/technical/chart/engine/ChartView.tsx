@@ -19,6 +19,7 @@ interface Props {
   intraday: boolean;
   onNeedMore?: () => void;
   onHover?: (c: ChartCandle | null) => void;
+  onUserHover?: (t: number | null) => void;   // the pointer on this chart only (for crosshair sync), never a crosshair set from code
   onReady?: (h: ChartHandle | null) => void;
 }
 
@@ -50,7 +51,7 @@ function seriesData(cands: ChartCandle[], type: ChartType, k: ChartColors) {
   });
 }
 
-export function ChartView({ candles, resetKey, type, colors, intraday, onNeedMore, onHover, onReady }: Props) {
+export function ChartView({ candles, resetKey, type, colors, intraday, onNeedMore, onHover, onUserHover, onReady }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -59,6 +60,8 @@ export function ChartView({ candles, resetKey, type, colors, intraday, onNeedMor
   const keyRef = useRef<string | null>(null);
   const moreRef = useRef(onNeedMore);
   const hoverRef = useRef(onHover);
+  const userHoverRef = useRef(onUserHover);
+  userHoverRef.current = onUserHover;
   moreRef.current = onNeedMore;
   hoverRef.current = onHover;
   dataRef.current = candles;
@@ -79,6 +82,8 @@ export function ChartView({ candles, resetKey, type, colors, intraday, onNeedMor
     chart.subscribeCrosshairMove((p) => {
       const tm = p.time as number | undefined;
       hoverRef.current?.(tm === undefined ? null : dataRef.current.find((c) => c.t === tm) ?? null);
+      if (p.sourceEvent) userHoverRef.current?.(tm ?? null);
+      else if (p.point === undefined) userHoverRef.current?.(null);
     });
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 15) moreRef.current?.(); });
     return () => { onReady?.(null); chart.remove(); chartRef.current = null; mainRef.current = null; volRef.current = null; };

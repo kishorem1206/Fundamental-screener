@@ -35,7 +35,7 @@ export function useCompare(handle: ChartHandle | null, symbol: string, tf: Chart
     };
     clear();
     if (!handle || !data || !data.points.length || !against) return;
-    const pts = data.points.filter((p) => p.t >= first);
+    const pts = data.points.filter((p) => p.t >= first && p.t <= lastT);   // replay: nothing after the last candle shown
     const base = pts[0];
     if (!base) return;
     const chart = handle.chart;
@@ -51,7 +51,7 @@ export function useCompare(handle: ChartHandle | null, symbol: string, tf: Chart
     added.current = { chart, series: [overlay, ratio, rsr] };
     return clear;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle?.chart, handle?.main, data, first]);
+  }, [handle?.chart, handle?.main, data, first, lastT]);
 
   return { data, error, available: daily };
 }
