@@ -26,3 +26,13 @@ export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; 
   if (opts.since !== undefined) p.set("since", String(opts.since));
   return req<CandlesResponse>(`/technical/chart/${encodeURIComponent(symbol)}/candles?${p.toString()}`);
 }
+
+/** The live refresh: candles from `since` replace the ones at or after it (the forming candle changes; a new one is
+ *  appended when its bucket starts). Nothing else moves. */
+export function mergeSince(cur: ChartCandle[], fresh: ChartCandle[]): ChartCandle[] {
+  if (!fresh.length) return cur;
+  const from = fresh[0].t;
+  return [...cur.filter((c) => c.t < from), ...fresh];
+}
+
+export const LIVE_POLL_MS = 60_000;

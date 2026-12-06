@@ -83,3 +83,27 @@ def test_endpoint_daily_window_and_contract():
     assert {"t", "o", "h", "l", "c", "v", "done", "partial", "src"} <= set(body["candles"][0])
     assert [c["t"] for c in body["candles"]] == sorted(c["t"] for c in body["candles"])
     assert client.get("/api/technical/chart/RELIANCE/candles", params={"tf": "3M"}).status_code == 400
+
+
+def test_forming_candle_is_returned_by_since_on_every_timeframe(db):
+    """Phase 3: the live feed writes the forming 5M bar (recorder upsert) and today's live daily row; the chart's
+    `since` read returns them as still forming (done = false) on 5M, 15M, 1H and 1D. Planted in a rolled-back
+    transaction."""
+    sid = (_stocks(db, 1) or [None])[0]
+    if sid is None:
+        pytest.skip("no NSE intraday bars in this database")
+    bar = datetime(2026, 12, 7, 10, 0, tzinfo=IST)            # Monday, a session after the stored history
+    now = datetime(2026, 12, 7, 10, 2, tzinfo=IST)
+    db.execute(text("insert into intraday_bars (stock_id, interval, bar_start, open, high, low, close, volume, source, samples, cum_volume, partial, updated_at) "
+                    "values (:s, '5m', :t, 100, 101, 99, 100.5, 1000, 'NSE', 2, 5000, false, now())"), {"s": sid, "t": bar})
+    db.execute(text("insert into price_bars_daily (stock_id, bar_date, open, high, low, close, adj_close, volume, source) "
+                    "values (:s, :d, 100, 101, 99, 100.5, 100.5, 5000, 'live_nse') on conflict do nothing"), {"s": sid, "d": bar.date()})
+    since = ch.epoch(bar)
+    five, _ = ch.window(ch.series(db, sid, "5M", now), 1500, None, since)
+    assert [(c.start, c.complete) for c in five] == [(bar, False)]
+    fifteen = ch.series(db, sid, "15M", now)[-1]
+    assert fifteen.start == bar and not fifteen.complete
+    hour = ch.series(db, sid, "1H", now)[-1]
+    assert hour.start == datetime(2026, 12, 7, 9, 15, tzinfo=IST) and not hour.complete
+    day = ch.series(db, sid, "1D", now)[-1]
+    assert day.start == bar.date() and not day.complete and day.source == "NSE (live)"

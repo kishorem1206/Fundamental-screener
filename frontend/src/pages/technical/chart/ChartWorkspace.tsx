@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api";
 import type { Stock } from "../../../types";
 import { findStocks } from "../../../app/stockSearch";
-import { CHART_TIMEFRAMES, INTRADAY_TFS, getCandles, type CandlesResponse, type ChartCandle, type ChartTf } from "./chartApi";
+import { CHART_TIMEFRAMES, INTRADAY_TFS, LIVE_POLL_MS, getCandles, mergeSince, type CandlesResponse, type ChartCandle, type ChartTf } from "./chartApi";
 import { ChartView, type ChartHandle } from "./engine/ChartView";
 import { useChartColors } from "./engine/colors";
 import { CHART_TYPES, type ChartType } from "./engine/transforms";
@@ -34,6 +34,8 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
   const [stocks, setStocks] = useState<Stock[]>(stockCache ?? []);
   const [query, setQuery] = useState("");
   const loadingMore = useRef(false);
+  const candsRef = useRef<ChartCandle[]>([]);
+  candsRef.current = cands;
   const reqId = useRef(0);
 
   useEffect(() => {
@@ -49,6 +51,23 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
       .catch((e: Error) => { if (id === reqId.current) { setError(e.message); setCands([]); setMeta(null); } })
       .finally(() => { if (id === reqId.current) setLoading(false); });
   }, [symbol, tf]);
+
+  // Live: while NSE is open and the backend's live feed runs, re-read the last candle every minute (the feed writes the
+  // forming 5-minute bar and today's provisional daily row; the chart stores nothing).
+  const live = meta?.live;
+  const liveOn = !!(live?.running && live?.market_open);
+  useEffect(() => {
+    if (!liveOn) return;
+    const id = reqId.current;
+    const timer = window.setInterval(() => {
+      const lastT = candsRef.current[candsRef.current.length - 1]?.t;
+      if (lastT === undefined) return;
+      getCandles(symbol, tf, { since: lastT })
+        .then((r) => { if (id !== reqId.current) return; setCands((cur) => mergeSince(cur, r.candles)); setMeta((m) => (m ? { ...m, live: r.live } : m)); })
+        .catch(() => {});
+    }, LIVE_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [liveOn, symbol, tf]);
 
   const loadMore = useCallback(() => {
     if (!hasMore || loadingMore.current || !cands.length) return;
@@ -105,6 +124,9 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
           <span>Vol {fmtVol(shown.v)}</span>
           <span title="Where this candle came from">{shown.src}{!shown.done ? " · forming" : ""}{shown.partial ? " · partial" : ""}</span>
         </>}
+        {meta && <span title={live?.updated_at ? `Live feed last read ${live.updated_at}` : "NSE live feed"}
+                       style={{ color: liveOn ? "rgb(var(--tw-green-500))" : "var(--text-dim)" }}>
+          ● {liveOn ? "Live · updates every minute" : live?.market_open ? "Live feed off" : "Market closed"}</span>}
         <span className="ml-auto" style={{ color: "var(--text-dim)" }} title="Candles in view by source">{srcSummary}{meta ? " · split/bonus adjusted" : ""}</span>
       </div>
 
