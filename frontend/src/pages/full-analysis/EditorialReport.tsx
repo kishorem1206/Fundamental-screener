@@ -24,7 +24,7 @@ import type {
   AnalystConsensusEntry, PricePoint, SalesMarginPoint, ValuationHistoryPoint, RoceHistoryPoint,
   PeerPerformanceSeries, Scores, ResearchContext,
 } from "../../types";
-import type { CreditRatings, RatingItem } from "../combined-score/CombinedScore";
+import type { CreditRatings, RatingItem } from "../combined-score/types";
 import { api } from "../../api";
 import { peBenchmarkCell, peBenchmarkNote } from "./peBenchmark";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";

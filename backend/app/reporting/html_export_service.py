@@ -9,8 +9,8 @@ placeholder tokens where the analysis data would normally come from a live
 `fetch()`. This module fills those placeholders in for one specific
 analysis: it calls, in-process, every backend function the dashboard's 11
 data-fetching section components call over the network (confirmed by
-reading api.ts + every section component), keyed by the exact request path
-`api.ts`'s `req()` uses — see `frontend/src/api.ts` and
+reading the api/ files + every section component), keyed by the exact request path
+`api/client.ts`'s `req()` uses — see `frontend/src/api/client.ts` and
 `app/routes/analysis/fundamental.py`'s `download_report`.
 
 The pre-built template lives at
