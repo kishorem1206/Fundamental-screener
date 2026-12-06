@@ -1,6 +1,6 @@
 // The drawing tools (W3), one registry entry each: how many points it takes, its geometry (used for drawing and for
 // hit-testing), how it is drawn, and its default text. Points are candle time and price; nothing is stored as pixels.
-// W4 adds pitchforks, Fibonacci, Gann, patterns, Elliott waves, cycles, forecasting and volume-based tools.
+// W4 added pitchforks, the rest of Fibonacci, Gann, patterns, Elliott waves, cycles, forecasting and volume-based tools.
 import type { ChartCandle } from "../chartApi";
 import type { Mapper, Pt } from "./geometry";
 import { distToSegment } from "./geometry";
@@ -16,6 +16,8 @@ export interface Tool {
   need: number;                 // points to place; 0 = drag (brushes); -1 = until double-click or Enter (path, polyline)
   text?: string;                // tools that carry text get this default and a text box when selected
   color?: string; width?: number;
+  /** Expands the clicked points into the stored ones (positions: entry → entry, target, stop). */
+  build?: (pts: Pt[], e: { candles: ChartCandle[] }) => Pt[];
   geom: (d: Drawing, e: Env, P: XY[]) => Geom;
   render: (ctx: CanvasRenderingContext2D, d: Drawing, e: Env, P: XY[]) => void;
 }
@@ -383,6 +385,193 @@ const T: Tool[] = [
         label(ctx, `${(f * 100).toFixed(1)}%  ${fmt(price)}`, x0 + 4, y - 3);
       }
     } },
+  // ── W4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  // Pitchforks: median line from the handle through the middle of B–C, tines through B and C parallel to it
+  ...(["pitchfork", "schiff_pitchfork", "modified_schiff_pitchfork", "inside_pitchfork"] as const).map((kind): Tool => ({
+    kind, label: { pitchfork: "Pitchfork", schiff_pitchfork: "Schiff pitchfork", modified_schiff_pitchfork: "Modified Schiff pitchfork", inside_pitchfork: "Inside pitchfork" }[kind],
+    group: "pitchforks", need: 3,
+    geom: (_d, e, P) => { const f = fork(kind, P, e); return f ? poly(seg(seg(seg(G(), f.m0, f.mEnd), P[1], f.bEnd), P[2], f.cEnd), [P[0], P[1], P[2]]) : (two(P) ? seg(G(), P[0], P[1]) : G()); },
+    render: (ctx, d, e, P) => {
+      if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
+      const f = fork(kind, P, e)!;
+      ctx.fillStyle = rgba(d.style.color, 0.08); path(ctx, [P[1], f.bEnd, f.cEnd, P[2]], true); ctx.fill();
+      line(ctx, f.m0, f.mEnd); line(ctx, P[1], f.bEnd); line(ctx, P[2], f.cEnd);
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]); if (f.m0 !== P[0]) line(ctx, P[0], f.m0); ctx.restore();
+    },
+  })),
+
+  // Fibonacci, the rest (levels are editable: the text box holds them, comma-separated)
+  { kind: "fib_channel", label: "Fib channel", group: "fib", need: 3, text: "0, 0.382, 0.5, 0.618, 1, 1.618, 2.618",
+    geom: (d, e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) { const q = parallel(d, e); if (q) seg(g, q[0], q[1]); } return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return; line(ctx, P[0], P[1]);
+      if (P.length < 3) return;
+      const [a, b, c] = d.points, at = b.t === a.t ? a.p : a.p + ((c.t - a.t) / (b.t - a.t)) * (b.p - a.p), off = c.p - at;
+      for (const f of levels(d, [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618])) {
+        const q0 = e.xy({ t: a.t, p: a.p + off * f }), q1 = e.xy({ t: b.t, p: b.p + off * f });
+        if (!q0 || !q1) continue;
+        const r0 = extend(q1, q0, e.W, e.H), r1 = extend(q0, q1, e.W, e.H);
+        ctx.globalAlpha = f === 0 || f === 1 ? 1 : 0.6; line(ctx, r0, r1); ctx.globalAlpha = 1;
+        label(ctx, `${f}`, q0[0] + 4, q0[1] - 3);
+      }
+    } },
+  { kind: "fib_time_zone", label: "Fib time zone", group: "fib", need: 2, text: "0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89",
+    geom: (d, e, P) => { const g = G(); for (const x of timeXs(d, e, d.points[0]?.t, (d.points[1]?.t ?? 0) - (d.points[0]?.t ?? 0), [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89])) seg(g, [x, 0], [x, e.H]); return P.length ? g : g; },
+    render: (ctx, d, e) => {
+      if (d.points.length < 2) return;
+      const ks = levels(d, [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]), xs = timeXs(d, e, d.points[0].t, d.points[1].t - d.points[0].t, ks);
+      xs.forEach((x, i) => { ctx.globalAlpha = i < 2 ? 1 : 0.65; line(ctx, [x, 0], [x, e.H]); ctx.globalAlpha = 1; label(ctx, `${ks[i]}`, x + 3, e.H - 6); });
+    } },
+  { kind: "fib_speed_fan", label: "Fib speed resistance fan", group: "fib", need: 2, text: "0.25, 0.382, 0.5, 0.618, 0.75",
+    geom: (d, e, P) => { const g = G(); if (two(P)) for (const r of speedRays(d, P)) seg(g, P[0], extend(P[0], r, e.W, e.H)); return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return;
+      ctx.save(); ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.5; ctx.strokeRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]); ctx.restore();
+      for (const r of speedRays(d, P)) line(ctx, P[0], extend(P[0], r, e.W, e.H));
+    } },
+  { kind: "trend_fib_time", label: "Trend-based fib time", group: "fib", need: 3, text: "0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.618, 4.236",
+    geom: (d, e, P) => { const g = G(); poly(g, P); if (d.points.length >= 3) for (const x of timeXs(d, e, d.points[2].t, d.points[1].t - d.points[0].t, levels(d, [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.618, 4.236]))) seg(g, [x, 0], [x, e.H]); return g; },
+    render: (ctx, d, e, P) => {
+      ctx.save(); ctx.setLineDash([4, 3]); path(ctx, P); ctx.stroke(); ctx.restore();
+      if (d.points.length < 3) return;
+      const ks = levels(d, [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.618, 4.236]);
+      timeXs(d, e, d.points[2].t, d.points[1].t - d.points[0].t, ks).forEach((x, i) => { line(ctx, [x, 0], [x, e.H]); label(ctx, `${ks[i]}`, x + 3, 12); });
+    } },
+  { kind: "fib_circles", label: "Fib circles", group: "fib", need: 2, text: "0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618",
+    geom: (d, _e, P) => { const g = G(); if (two(P)) { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); for (const f of levels(d, [1])) g.circles.push([P[0][0], P[0][1], r * f]); } return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return;
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); ctx.restore();
+      for (const f of levels(d, [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618])) { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], r * f, 0, Math.PI * 2); ctx.stroke(); label(ctx, `${f}`, P[0][0] + r * f + 3, P[0][1] - 3); }
+    } },
+  { kind: "fib_spiral", label: "Fib spiral", group: "fib", need: 2,
+    geom: (_d, _e, P) => (two(P) ? poly(G(), spiral(P)) : G()),
+    render: (ctx, _d, _e, P) => { if (!two(P)) return; ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); ctx.restore(); path(ctx, spiral(P)); ctx.stroke(); } },
+  { kind: "fib_speed_arcs", label: "Fib speed resistance arcs", group: "fib", need: 2, text: "0.236, 0.382, 0.5, 0.618, 0.786, 1",
+    geom: (d, _e, P) => { const g = G(); if (two(P)) { seg(g, P[0], P[1]); const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); for (const f of levels(d, [1])) g.circles.push([P[0][0], P[0][1], r * f]); } return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return;
+      line(ctx, P[0], P[1]);
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), up = P[1][1] < P[0][1];
+      for (const f of levels(d, [0.236, 0.382, 0.5, 0.618, 0.786, 1])) {
+        ctx.beginPath(); ctx.arc(P[0][0], P[0][1], r * f, up ? Math.PI : 0, up ? Math.PI * 2 : Math.PI); ctx.stroke();
+        label(ctx, `${f}`, P[0][0] + r * f * 0.71 + 3, P[0][1] + (up ? -1 : 1) * r * f * 0.71);
+      }
+    } },
+  { kind: "fib_wedge", label: "Fib wedge", group: "fib", need: 3, text: "0.236, 0.382, 0.5, 0.618, 0.786, 1",
+    geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) seg(g, P[0], P[2]); return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return; line(ctx, P[0], P[1]);
+      if (P.length < 3) return; line(ctx, P[0], P[2]);
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      const a1 = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]), a2 = Math.atan2(P[2][1] - P[0][1], P[2][0] - P[0][0]);
+      for (const f of levels(d, [0.236, 0.382, 0.5, 0.618, 0.786, 1])) { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], r * f, Math.min(a1, a2), Math.max(a1, a2)); ctx.stroke(); }
+    } },
+  { kind: "pitchfan", label: "Pitchfan", group: "fib", need: 3, text: "0, 0.382, 0.5, 0.618, 1",
+    geom: (d, e, P) => { const g = G(); if (P.length >= 3) for (const f of levels(d, [0, 0.5, 1])) seg(g, P[0], extend(P[0], lerp(P[1], P[2], f), e.W, e.H)); else if (two(P)) seg(g, P[0], P[1]); return g; },
+    render: (ctx, d, e, P) => {
+      if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]); ctx.restore();
+      for (const f of levels(d, [0, 0.382, 0.5, 0.618, 1])) { const q = lerp(P[1], P[2], f); line(ctx, P[0], extend(P[0], q, e.W, e.H)); label(ctx, `${f}`, q[0] + 4, q[1] - 3); }
+    } },
+
+  // Gann
+  { kind: "gann_box", label: "Gann box", group: "gann", need: 2, text: "0, 0.25, 0.382, 0.5, 0.618, 0.75, 1",
+    geom: (_d, _e, P) => (two(P) ? box(G(), P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]) : G()),
+    render: (ctx, d, _e, P) => { if (two(P)) gannGrid(ctx, d, P[0], P[1], levels(d, [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]), true); } },
+  { kind: "gann_square_fixed", label: "Gann square fixed", group: "gann", need: 2,
+    geom: (_d, _e, P) => { if (!two(P)) return G(); const q = square(P); return box(G(), P[0][0], P[0][1], q[0] - P[0][0], q[1] - P[0][1]); },
+    render: (ctx, d, _e, P) => { if (!two(P)) return; const q = square(P); gannGrid(ctx, d, P[0], q, [0, 0.25, 0.5, 0.75, 1], true); arcs(ctx, P[0], q); } },
+  { kind: "gann_square", label: "Gann square", group: "gann", need: 2,
+    geom: (_d, _e, P) => (two(P) ? box(G(), P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]) : G()),
+    render: (ctx, d, _e, P) => { if (!two(P)) return; gannGrid(ctx, d, P[0], P[1], [0, 0.25, 0.5, 0.75, 1], true); arcs(ctx, P[0], P[1]); } },
+  { kind: "gann_fan", label: "Gann fan", group: "gann", need: 2,
+    geom: (_d, e, P) => { const g = G(); if (two(P)) for (const [, q] of gannRays(P)) seg(g, P[0], extend(P[0], q, e.W, e.H)); return g; },
+    render: (ctx, _d, e, P) => { if (!two(P)) return; for (const [name, q] of gannRays(P)) { const end = extend(P[0], q, e.W, e.H); ctx.globalAlpha = name === "1x1" ? 1 : 0.65; line(ctx, P[0], end); ctx.globalAlpha = 1; label(ctx, name, q[0] + 3, q[1] - 3); } } },
+
+  // Chart patterns (legs with their ratios)
+  pattern("xabcd", "XABCD pattern", ["X", "A", "B", "C", "D"], harmonicRatios, [[0, 1, 2], [2, 3, 4]]),
+  pattern("cypher", "Cypher pattern", ["X", "A", "B", "C", "D"], cypherRatios, [[0, 1, 2], [2, 3, 4]]),
+  pattern("abcd", "ABCD pattern", ["A", "B", "C", "D"], (p) => [[1, 2, `${r(p, 1, 2, 0, 1)}`], [2, 3, `${r(p, 2, 3, 1, 2)}`]]),
+  pattern("triangle_pattern", "Triangle pattern", ["A", "B", "C", "D"], () => [], [], true),
+  pattern("three_drives", "Three drives pattern", ["", "1", "A", "2", "B", "3", ""], (p) => [[2, 3, `${r(p, 2, 3, 1, 2)}`], [4, 5, `${r(p, 4, 5, 3, 4)}`]]),
+  pattern("head_shoulders", "Head and shoulders", ["", "Left shoulder", "", "Head", "", "Right shoulder", ""], () => [], [], false, true),
+
+  // Elliott waves
+  pattern("elliott_impulse", "Elliott impulse wave (12345)", ["0", "(1)", "(2)", "(3)", "(4)", "(5)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_correction", "Elliott correction wave (ABC)", ["0", "(A)", "(B)", "(C)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_triangle", "Elliott triangle wave (ABCDE)", ["0", "(A)", "(B)", "(C)", "(D)", "(E)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_double_combo", "Elliott double combo wave (WXY)", ["0", "(W)", "(X)", "(Y)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_triple_combo", "Elliott triple combo wave (WXYXZ)", ["0", "(W)", "(X)", "(Y)", "(X)", "(Z)"], () => [], [], false, false, "elliott"),
+
+  // Cycles
+  { kind: "cyclic_lines", label: "Cyclic lines", group: "cycles", need: 2,
+    geom: (d, e) => { const g = G(); for (const x of cycleXs(d, e)) seg(g, [x, 0], [x, e.H]); return g; },
+    render: (ctx, d, e) => { for (const x of cycleXs(d, e)) line(ctx, [x, 0], [x, e.H]); } },
+  { kind: "time_cycles", label: "Time cycles", group: "cycles", need: 2,
+    geom: (d, e, P) => { const g = G(); if (two(P)) { const xs = cycleXs(d, e), r = Math.abs(P[1][0] - P[0][0]) / 2; xs.forEach((x, i) => i && g.circles.push([x - r, P[0][1], r])); } return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return;
+      const xs = cycleXs(d, e), r = Math.abs(P[1][0] - P[0][0]) / 2;
+      ctx.fillStyle = rgba(d.style.color, 0.06);
+      xs.forEach((x, i) => { if (!i) return; ctx.beginPath(); ctx.ellipse(x - r, P[0][1], r, r * 0.8, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+    } },
+  { kind: "sine_line", label: "Sine line", group: "cycles", need: 2,
+    geom: (_d, e, P) => (two(P) ? poly(G(), sine(P, e.W)) : G()),
+    render: (ctx, _d, e, P) => { if (two(P)) { path(ctx, sine(P, e.W)); ctx.stroke(); } } },
+
+  // Forecasting (drawings only: never orders)
+  position("long_position", "Long position", 1),
+  position("short_position", "Short position", -1),
+  { kind: "position_forecast", label: "Forecast", group: "forecast", need: 2,
+    geom: (_d, _e, P) => (two(P) ? seg(G(), P[0], P[1]) : G()),
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return;
+      ctx.save(); ctx.setLineDash([5, 4]); line(ctx, P[0], P[1]); ctx.restore(); arrowHead(ctx, P[0], P[1]);
+      const [a, b] = d.points, dp = b.p - a.p, s = span(e, a.t, b.t);
+      ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 4, 0, Math.PI * 2); ctx.fill();
+      tag(ctx, [`${fmt(a.p)} → ${fmt(b.p)}`, `${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${Math.max(s.bars, Math.round(Math.abs(b.t - a.t) / barSeconds(e)))} bars`], P[1][0] + 8, P[1][1] - 20, d.style.color, e.W, e.H);
+    } },
+  { kind: "bars_pattern", label: "Bars pattern", group: "forecast", need: 3,
+    geom: (d, e, P) => { const g = G(); const b = ghostBars(d, e); if (b.length) { const xs = b.map((k) => k.x), ys = b.flatMap((k) => [k.h, k.l]); box(g, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); } else if (two(P)) seg(g, P[0], P[1]); return g; },
+    render: (ctx, d, e, P) => {
+      if (two(P)) { ctx.save(); ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.5; line(ctx, [P[0][0], 0], [P[0][0], e.H]); line(ctx, [P[1][0], 0], [P[1][0], e.H]); ctx.restore(); }
+      drawGhost(ctx, d, ghostBars(d, e));
+    } },
+  { kind: "ghost_feed", label: "Ghost feed", group: "forecast", need: -1,
+    geom: (_d, _e, P) => poly(G(), P),
+    render: (ctx, d, e, P) => { if (two(P)) drawGhost(ctx, d, feedBars(P, e)); } },
+  { kind: "sector", label: "Sector", group: "forecast", need: 3,
+    geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) seg(g, P[0], P[2]); return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return; line(ctx, P[0], P[1]);
+      if (P.length < 3) return; line(ctx, P[0], P[2]);
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      const a1 = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]), a2 = Math.atan2(P[2][1] - P[0][1], P[2][0] - P[0][0]);
+      ctx.fillStyle = rgba(d.style.color, 0.12); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.arc(P[0][0], P[0][1], r, Math.min(a1, a2), Math.max(a1, a2)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } },
+
+  // Volume-based (from the chart's own candles; the profiles spread each candle's volume evenly over its range,
+  // so they are approximate)
+  { kind: "anchored_vwap", label: "Anchored VWAP", group: "volume", need: 1, color: "#38bdf8",
+    geom: (d, e) => poly(G(), vwapLine(d, e)),
+    render: (ctx, d, e, P) => {
+      const pts = vwapLine(d, e); if (pts.length < 2) return;
+      path(ctx, pts); ctx.stroke();
+      ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 4, 0, Math.PI * 2); ctx.fill();
+      const last = pts[pts.length - 1], v = e.m.fromY(last[1]);
+      if (v !== null) label(ctx, `VWAP ${fmt(v)}`, last[0] - 4, last[1] - 5, "right");
+    } },
+  { kind: "fixed_range_vp", label: "Fixed range volume profile", group: "volume", need: 2, color: "#38bdf8",
+    geom: (d, e, P) => (two(P) ? profileBox(e, d.points[0].t, d.points[1].t, Math.min(P[0][0], P[1][0]), Math.abs(P[1][0] - P[0][0])) : G()),
+    render: (ctx, d, e, P) => { if (two(P)) profile(ctx, d, e, d.points[0].t, d.points[1].t, Math.min(P[0][0], P[1][0]), Math.abs(P[1][0] - P[0][0])); } },
+  { kind: "anchored_vp", label: "Anchored volume profile", group: "volume", need: 1, color: "#38bdf8",
+    geom: (d, e, P) => profileBox(e, d.points[0].t, e.candles[e.candles.length - 1]?.t ?? d.points[0].t, P[0][0], Math.max(10, (e.m.toX(e.candles[e.candles.length - 1]?.t ?? d.points[0].t) ?? P[0][0]) - P[0][0])),
+    render: (ctx, d, e, P) => {
+      const end = e.candles[e.candles.length - 1]?.t ?? d.points[0].t, xe = e.m.toX(end) ?? P[0][0];
+      profile(ctx, d, e, d.points[0].t, end, P[0][0], Math.max(10, xe - P[0][0]));
+    } },
 ];
 
 function parallel(d: Drawing, e: Env): [XY, XY] | null {
@@ -402,10 +591,265 @@ function ellipsePts(P: XY[]): XY[] {
   return Array.from({ length: 40 }, (_, i) => [cx + rx * Math.cos(i / 40 * Math.PI * 2), cy + ry * Math.sin(i / 40 * Math.PI * 2)] as XY);
 }
 
+
+// ── W4 helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Levels from the drawing's text (comma-separated numbers) or the tool's defaults. */
+function levels(d: Drawing, def: number[]): number[] {
+  const got = (d.text ?? "").split(/[,\s]+/).map(Number).filter((x) => Number.isFinite(x) && x >= -10 && x <= 100);
+  return got.length ? got : def;
+}
+function lerp(a: XY, b: XY, f: number): XY { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+/** Typical seconds per candle on this chart. */
+function barSeconds(e: { candles: ChartCandle[] }): number {
+  const c = e.candles, n = c.length;
+  if (n < 2) return 86400;
+  const diffs = c.slice(-50).map((k, i, a) => (i ? k.t - a[i - 1].t : 0)).filter((x) => x > 0).sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)] || 86400;
+}
+function fork(kind: string, P: XY[], e: Env) {
+  if (P.length < 3) return null;
+  const [a, b, c] = P, mid = lerp(b, c, 0.5);
+  const m0: XY = kind === "schiff_pitchfork" ? [a[0], (a[1] + b[1]) / 2] : kind === "modified_schiff_pitchfork" ? lerp(a, b, 0.5) : kind === "inside_pitchfork" ? lerp(a, c, 0.5) : a;
+  const dx = mid[0] - m0[0], dy = mid[1] - m0[1];
+  const mEnd = extend(m0, mid, e.W, e.H);
+  return { m0, mEnd, bEnd: extend(b, [b[0] + dx, b[1] + dy], e.W, e.H), cEnd: extend(c, [c[0] + dx, c[1] + dy], e.W, e.H) };
+}
+/** x of each level's time: start + step × level (beyond the candles too). */
+function timeXs(_d: Drawing, e: Env, start: number | undefined, step: number, ks: number[]): number[] {
+  if (start === undefined || !step) return [];
+  return ks.map((k) => e.m.toX(start + step * k)).filter((x): x is number => x !== null && x >= -5 && x <= e.W + 5);
+}
+function speedRays(d: Drawing, P: XY[]): XY[] {
+  const [a, b] = P, ks = levels(d, [0.25, 0.382, 0.5, 0.618, 0.75]);
+  return [b, ...ks.map((k) => [b[0], a[1] + (b[1] - a[1]) * k] as XY), ...ks.map((k) => [a[0] + (b[0] - a[0]) * k, b[1]] as XY)];
+}
+function spiral(P: XY[]): XY[] {
+  const [a, b] = P, r0 = Math.hypot(b[0] - a[0], b[1] - a[1]), base = Math.atan2(b[1] - a[1], b[0] - a[0]), phi = (1 + Math.sqrt(5)) / 2;
+  const out: XY[] = [];
+  for (let th = -4 * Math.PI; th <= 2.5 * Math.PI; th += 0.08) { const r = r0 * phi ** (th * 2 / Math.PI); if (r > 4000) break; out.push([a[0] + r * Math.cos(base + th), a[1] + r * Math.sin(base + th)]); }
+  return out;
+}
+function square(P: XY[]): XY {
+  const [a, b] = P, s = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+  return [a[0] + Math.sign(b[0] - a[0] || 1) * s, a[1] + Math.sign(b[1] - a[1] || 1) * s];
+}
+function gannGrid(ctx: CanvasRenderingContext2D, d: Drawing, a: XY, b: XY, ks: number[], diagonals: boolean) {
+  const w = b[0] - a[0], h = b[1] - a[1];
+  ctx.fillStyle = rgba(d.style.color, 0.05); ctx.fillRect(a[0], a[1], w, h);
+  ctx.strokeRect(a[0], a[1], w, h);
+  ctx.save(); ctx.globalAlpha = 0.6;
+  for (const k of ks) {
+    if (k <= 0 || k >= 1) continue;
+    line(ctx, [a[0] + w * k, a[1]], [a[0] + w * k, b[1]]); line(ctx, [a[0], a[1] + h * k], [b[0], a[1] + h * k]);
+    label(ctx, `${k}`, a[0] + w * k + 2, Math.max(a[1], b[1]) + 12); label(ctx, `${k}`, Math.min(a[0], b[0]) - 4, a[1] + h * k + 4, "right");
+  }
+  if (diagonals) { line(ctx, a, b); line(ctx, [a[0], b[1]], [b[0], a[1]]); }
+  ctx.restore();
+}
+function arcs(ctx: CanvasRenderingContext2D, a: XY, b: XY) {
+  const w = Math.abs(b[0] - a[0]);
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), w, Math.abs(b[1] - a[1])); ctx.clip();
+  for (const k of [0.5, 1]) { ctx.beginPath(); ctx.ellipse(a[0], a[1], w * k, Math.abs(b[1] - a[1]) * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.restore();
+}
+/** Gann fan: 1×1 is the line through the two points; the others change its slope by the ratio. */
+function gannRays(P: XY[]): [string, XY][] {
+  const [a, b] = P, dx = b[0] - a[0], dy = b[1] - a[1];
+  const R: [string, number][] = [["1x8", 1 / 8], ["1x4", 1 / 4], ["1x3", 1 / 3], ["1x2", 1 / 2], ["1x1", 1], ["2x1", 2], ["3x1", 3], ["4x1", 4], ["8x1", 8]];
+  return R.map(([n, k]) => [n, [a[0] + dx, a[1] + dy * k] as XY]);
+}
+/** |leg c-d| / |leg a-b| as a ratio of price moves, to 3 decimals. */
+function r(p: Pt[], c: number, d: number, a: number, b: number): string {
+  const den = Math.abs(p[b].p - p[a].p);
+  return den ? (Math.abs(p[d].p - p[c].p) / den).toFixed(3) : "–";
+}
+function harmonicRatios(p: Pt[]): [number, number, string][] {
+  const out: [number, number, string][] = [];
+  if (p.length >= 3) out.push([0, 2, r(p, 1, 2, 0, 1)]);
+  if (p.length >= 4) out.push([1, 3, r(p, 2, 3, 1, 2)]);
+  if (p.length >= 5) { out.push([2, 4, r(p, 3, 4, 2, 3)]); out.push([0, 4, r(p, 1, 4, 0, 1)]); }
+  return out;
+}
+function cypherRatios(p: Pt[]): [number, number, string][] {
+  const out: [number, number, string][] = [];
+  if (p.length >= 3) out.push([0, 2, r(p, 1, 2, 0, 1)]);
+  if (p.length >= 4) out.push([1, 3, `${r(p, 1, 3, 0, 1)} XA`]);
+  if (p.length >= 5) out.push([2, 4, `${r(p, 3, 4, 0, 3)} XC`]);
+  return out;
+}
+/** A multi-point pattern: legs, point names, ratio labels on dashed links, optional filled triangles. */
+function pattern(kind: string, lbl: string, names: string[], ratios: (p: Pt[]) => [number, number, string][], fills: number[][] = [],
+                 converge = false, neckline = false, group = "patterns"): Tool {
+  return {
+    kind, label: lbl, group, need: names.length,
+    geom: (_d, _e, P) => poly(G(), P),
+    render: (ctx, d, e, P) => {
+      if (P.length < 2) return;
+      ctx.fillStyle = rgba(d.style.color, 0.12);
+      for (const f of fills) if (f.every((i) => P[i])) { path(ctx, f.map((i) => P[i]), true); ctx.fill(); }
+      path(ctx, P); ctx.stroke();
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.7; ctx.font = "11px sans-serif"; ctx.fillStyle = d.style.color;
+      for (const [i, j, txt] of ratios(d.points)) if (P[i] && P[j]) { line(ctx, P[i], P[j]); const m = lerp(P[i], P[j], 0.5); label(ctx, txt, m[0], m[1] - 3, "center"); }
+      if (converge && P.length >= 4) { line(ctx, P[0], extend(P[0], P[2], e.W, e.H)); line(ctx, P[1], extend(P[1], P[3], e.W, e.H)); }
+      if (neckline && P.length >= 5) line(ctx, extend(P[4], P[2], e.W, e.H), extend(P[2], P[4], e.W, e.H));
+      ctx.restore();
+      ctx.font = "bold 12px sans-serif"; ctx.fillStyle = d.style.color;
+      P.forEach((p, i) => {
+        if (!names[i]) return;
+        const up = i === 0 ? (P[1] ? p[1] < P[1][1] : true) : p[1] <= P[i - 1][1];
+        label(ctx, names[i], p[0], p[1] + (up ? -8 : 16), "center");
+      });
+    },
+  };
+}
+/** Cycle lines from the first point every (second − first), across the visible pane. */
+function cycleXs(d: Drawing, e: Env): number[] {
+  if (d.points.length < 2) return [];
+  const t0 = d.points[0].t, step = Math.abs(d.points[1].t - t0);
+  if (!step) return [];
+  const out: number[] = [];
+  for (let k = 0; k < 400; k++) { const x = e.m.toX(t0 + step * k); if (x === null) break; if (x > e.W + 5) break; if (x >= -5) out.push(x); }
+  return out;
+}
+function sine(P: XY[], W: number): XY[] {
+  const [a, b] = P, half = b[0] - a[0] || 1, amp = (b[1] - a[1]) / 2, mid = (a[1] + b[1]) / 2;
+  const out: XY[] = [];
+  for (let x = Math.min(a[0], 0); x <= W; x += 3) out.push([x, mid - amp * Math.cos(Math.PI * (x - a[0]) / half)]);
+  return out;
+}
+/** Long or short position: entry, target, stop. One click places it with a target 3% and a stop 1.5% away, 20 bars
+ *  wide; the handles move each. Risk/reward and, where candles exist after entry, which level was reached first. */
+function position(kind: string, lbl: string, dir: 1 | -1): Tool {
+  return {
+    kind, label: lbl, group: "forecast", need: 1, color: dir > 0 ? "#22c55e" : "#ef4444",
+    build: (pts, e) => {
+      const [a] = pts, end = a.t + barSeconds(e) * 20;
+      return [a, { t: end, p: a.p * (1 + dir * 0.03) }, { t: end, p: a.p * (1 - dir * 0.015) }];
+    },
+    geom: (_d, _e, P) => (P.length >= 3 ? box(box(G(), P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]), P[0][0], P[0][1], P[2][0] - P[0][0], P[2][1] - P[0][1]) : G()),
+    render: (ctx, d, e, P) => {
+      if (P.length < 3) return;
+      const [en, tg, st] = d.points, x1 = Math.max(P[1][0], P[2][0]), w = x1 - P[0][0];
+      ctx.fillStyle = "rgba(34,197,94,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[1][1] - P[0][1]);
+      ctx.fillStyle = "rgba(239,68,68,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[2][1] - P[0][1]);
+      ctx.strokeStyle = "#94a3b8"; line(ctx, P[0], [x1, P[0][1]]);
+      const reward = (tg.p - en.p) * dir, risk = (en.p - st.p) * dir;
+      ctx.font = "11px sans-serif"; ctx.fillStyle = "#e2e8f0";
+      label(ctx, `Target ${fmt(tg.p)} (${reward >= 0 ? "+" : ""}${(reward / en.p * 100).toFixed(2)}%)`, P[0][0] + 4, P[1][1] + (P[1][1] < P[0][1] ? 13 : -4));
+      label(ctx, `Stop ${fmt(st.p)} (${(-risk / en.p * 100).toFixed(2)}%)`, P[0][0] + 4, P[2][1] + (P[2][1] < P[0][1] ? 13 : -4));
+      // which level the candles after entry reached first
+      let out = "";
+      for (const c of e.candles) {
+        if (c.t <= en.t || c.t > Math.max(tg.t, st.t)) continue;
+        const hitT = dir > 0 ? c.h >= tg.p : c.l <= tg.p, hitS = dir > 0 ? c.l <= st.p : c.h >= st.p;
+        if (hitT && hitS) { out = "target and stop in the same candle"; break; }
+        if (hitT) { out = "target reached first"; break; }
+        if (hitS) { out = "stop reached first"; break; }
+      }
+      label(ctx, `Entry ${fmt(en.p)} · risk/reward 1:${risk > 0 ? (reward / risk).toFixed(2) : "–"}${out ? ` · ${out}` : ""} · drawing only`, P[0][0] + 4, P[0][1] - 4);
+    },
+  };
+}
+interface Ghost { x: number; o: number; h: number; l: number; c: number; w: number }
+/** Bars pattern: the candles between the first two points, copied so the first opens at the third point. */
+function ghostBars(d: Drawing, e: Env): Ghost[] {
+  if (d.points.length < 3) return [];
+  const [a, b, c] = d.points, lo = Math.min(a.t, b.t), hi = Math.max(a.t, b.t);
+  const src = e.candles.filter((k) => k.t >= lo && k.t <= hi);
+  if (!src.length) return [];
+  const step = barSeconds(e), shift = c.p - src[0].o, x0 = e.m.toX(c.t), x1 = e.m.toX(c.t + step);
+  if (x0 === null || x1 === null) return [];
+  const bw = Math.max(1, (x1 - x0) * 0.7);
+  const y = (p: number) => e.m.toY(p + shift) ?? 0;
+  return src.map((k, i) => ({ x: (e.m.toX(c.t + step * i) ?? x0), o: y(k.o), h: y(k.h), l: y(k.l), c: y(k.c), w: bw }));
+}
+/** Ghost feed: imagined candles along the path, about one per bar width. */
+function feedBars(P: XY[], e: Env): Ghost[] {
+  const step = barSeconds(e), t0 = e.m.fromX(P[0][0]), x1 = t0 === null ? null : e.m.toX(t0 + step);
+  const bw = x1 !== null ? Math.max(3, x1 - P[0][0]) : 8;
+  const out: Ghost[] = [];
+  let prev = P[0][1];
+  for (let i = 1; i < P.length; i++) {
+    const n = Math.max(1, Math.round(Math.abs(P[i][0] - P[i - 1][0]) / bw));
+    for (let k = 1; k <= n; k++) {
+      const q = lerp(P[i - 1], P[i], k / n), wig = ((k * 7919) % 5 - 2) * 1.5;
+      const close = q[1] + wig;
+      out.push({ x: q[0], o: prev, c: close, h: Math.min(prev, close) - 3 - Math.abs(wig), l: Math.max(prev, close) + 3 + Math.abs(wig), w: bw * 0.7 });
+      prev = close;
+    }
+  }
+  return out;
+}
+function drawGhost(ctx: CanvasRenderingContext2D, d: Drawing, bars: Ghost[]) {
+  ctx.save(); ctx.globalAlpha = 0.55;
+  for (const k of bars) {
+    const up = k.c <= k.o;                                   // pixel y: smaller is higher
+    ctx.strokeStyle = up ? "#22c55e" : "#ef4444"; ctx.fillStyle = up ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)";
+    line(ctx, [k.x, k.h], [k.x, k.l]);
+    ctx.fillRect(k.x - k.w / 2, Math.min(k.o, k.c), k.w, Math.max(1, Math.abs(k.c - k.o)));
+  }
+  ctx.restore();
+  void d;
+}
+function vwapLine(d: Drawing, e: Env): XY[] {
+  if (!d.points.length) return [];
+  let pv = 0, vv = 0;
+  const out: XY[] = [];
+  for (const c of e.candles) {
+    if (c.t < d.points[0].t) continue;
+    const v = c.v ?? 0; pv += ((c.h + c.l + c.c) / 3) * v; vv += v;
+    if (!vv) continue;
+    const xy = e.xy({ t: c.t, p: pv / vv }); if (xy) out.push(xy);
+  }
+  return out;
+}
+/** Volume by price between two times: 24 rows, point of control and the 70% value area. */
+function profileRows(e: Env, t0: number, t1: number) {
+  const lo = Math.min(t0, t1), hi = Math.max(t0, t1);
+  const cs = e.candles.filter((c) => c.t >= lo && c.t <= hi && (c.v ?? 0) > 0);
+  if (!cs.length) return null;
+  const pl = Math.min(...cs.map((c) => c.l)), ph = Math.max(...cs.map((c) => c.h)), n = 24, step = (ph - pl) / n || 1;
+  const vol = new Array(n).fill(0);
+  for (const c of cs) {
+    const a = Math.max(0, Math.floor((c.l - pl) / step)), b = Math.min(n - 1, Math.floor((c.h - pl) / step));
+    for (let i = a; i <= b; i++) vol[i] += (c.v ?? 0) / (b - a + 1);
+  }
+  const poc = vol.indexOf(Math.max(...vol)), total = vol.reduce((s, v) => s + v, 0);
+  let inVa = vol[poc], up = poc, dn = poc;
+  while (inVa < total * 0.7 && (up < n - 1 || dn > 0)) {
+    const nu = up < n - 1 ? vol[up + 1] : -1, nd = dn > 0 ? vol[dn - 1] : -1;
+    if (nu >= nd) { up++; inVa += nu; } else { dn--; inVa += nd; }
+  }
+  return { pl, step, vol, poc, dn, up, max: Math.max(...vol) };
+}
+function profile(ctx: CanvasRenderingContext2D, d: Drawing, e: Env, t0: number, t1: number, x0: number, w: number) {
+  const pr = profileRows(e, t0, t1);
+  ctx.save(); ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.5; line(ctx, [x0, 0], [x0, e.H]); line(ctx, [x0 + w, 0], [x0 + w, e.H]); ctx.restore();
+  if (!pr) return;
+  const width = Math.min(w, 220) * 0.9;
+  pr.vol.forEach((v, i) => {
+    const yTop = e.m.toY(pr.pl + pr.step * (i + 1)), yBot = e.m.toY(pr.pl + pr.step * i);
+    if (yTop === null || yBot === null) return;
+    const inVa = i >= pr.dn && i <= pr.up;
+    ctx.fillStyle = i === pr.poc ? rgba("#f5b942", 0.75) : rgba(d.style.color, inVa ? 0.45 : 0.18);
+    ctx.fillRect(x0, yTop + 0.5, width * v / pr.max, Math.max(1, yBot - yTop - 1));
+  });
+  const yp = e.m.toY(pr.pl + pr.step * (pr.poc + 0.5));
+  if (yp !== null) { ctx.strokeStyle = "#f5b942"; line(ctx, [x0, yp], [x0 + w, yp]); ctx.fillStyle = "#f5b942"; ctx.font = "10px sans-serif"; label(ctx, `POC ${fmt(pr.pl + pr.step * (pr.poc + 0.5))} · approx.`, x0 + w - 2, yp - 3, "right"); }
+}
+function profileBox(e: Env, t0: number, t1: number, x0: number, w: number): Geom {
+  const pr = profileRows(e, t0, t1), g = G();
+  if (!pr) return g;
+  const top = e.m.toY(pr.pl + pr.step * pr.vol.length), bot = e.m.toY(pr.pl);
+  return top === null || bot === null ? g : box(g, x0, top, Math.max(10, Math.min(w, 220) * 0.9), bot - top);
+}
+
 export const TOOLS: Record<string, Tool> = Object.fromEntries(T.map((t) => [t.kind, t]));
 export const GROUP_ORDER: { id: string; label: string }[] = [
   { id: "lines", label: "Lines" }, { id: "channels", label: "Channels" }, { id: "fib", label: "Fibonacci" }, { id: "shapes", label: "Shapes" },
   { id: "brushes", label: "Brushes" }, { id: "arrows", label: "Arrows" }, { id: "text", label: "Text and notes" }, { id: "content", label: "Content" },
+  { id: "pitchforks", label: "Pitchforks" }, { id: "gann", label: "Gann" }, { id: "patterns", label: "Patterns" }, { id: "elliott", label: "Elliott waves" },
+  { id: "cycles", label: "Cycles" }, { id: "forecast", label: "Forecasting" }, { id: "volume", label: "Volume-based" },
   { id: "measure", label: "Measurers" }, { id: "emoji", label: "Emoji and icons" },
 ];
 export const toolsIn = (group: string) => T.filter((t) => t.group === group);

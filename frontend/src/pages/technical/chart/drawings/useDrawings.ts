@@ -12,9 +12,9 @@ import { TOOLS, hitTool, type XY } from "./tools";
 
 export type PointerMode = "cross" | "dot" | "arrow" | "demo" | "eraser";
 export interface DrawPrefs { mode: PointerMode; magnet: "off" | "weak" | "strong"; snapIndicators: boolean; stay: boolean; lockAll: boolean;
-  lockIndicators: boolean; hideDrawings: boolean; hideIndicators: boolean; removeLocked: boolean }
+  lockIndicators: boolean; hideDrawings: boolean; hideIndicators: boolean; hidePositions: boolean; removeLocked: boolean }
 export const DEFAULT_PREFS: DrawPrefs = { mode: "cross", magnet: "off", snapIndicators: false, stay: false, lockAll: false, lockIndicators: false,
-  hideDrawings: false, hideIndicators: false, removeLocked: false };
+  hideDrawings: false, hideIndicators: false, hidePositions: false, removeLocked: false };
 /** Kinds that place a fixed number of points (the rest: 0 = drag, -1 = until double-click or Enter). */
 export const NEED: Record<string, number> = Object.fromEntries(Object.values(TOOLS).map((t) => [t.kind, t.need]));
 export const POSITION_KINDS = ["long_position", "short_position"];
@@ -53,7 +53,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
   // hideAll: price-built chart types (W2), where a drawing's time position has no meaning; prefs.hideDrawings: Hide menu
   const inScope = all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
-  const visible = hideAll || prefs.hideDrawings ? [] : inScope;
+  const visible = hideAll || prefs.hideDrawings ? [] : prefs.hidePositions ? inScope.filter((d) => !POSITION_KINDS.includes(d.kind)) : inScope;
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
@@ -116,6 +116,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     const finish = (d: Drawing) => {
       draft = null; fixed = [];
       prim.current.update({ draft: null });
+      const def = TOOLS[d.kind];
+      if (def?.build) d = { ...d, points: def.build(d.points, { candles: prim.current.state.candles }) };
       if (d.kind === "zoom") {          // Zoom in: the box becomes the visible time range (nothing is saved)
         const [a, b] = [Math.min(d.points[0].t, d.points[1].t), Math.max(d.points[0].t, d.points[1].t)];
         hold(false); setTool(null);

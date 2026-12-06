@@ -19,6 +19,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder }: {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hasText = tool?.text !== undefined && selected.kind !== "image";
+  const isLevels = !!tool?.text && /^[\d.,\s-]+$/.test(tool.text);
   const upload = async (f: File | undefined) => {
     if (!f) return;
     setErr(null); setBusy(true);
@@ -47,7 +48,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder }: {
         ? <textarea defaultValue={selected.text ?? ""} key={selected.id} rows={selected.kind === "table" ? 4 : 2} onBlur={(e) => update({ text: e.target.value })} aria-label="Text"
                     title={selected.kind === "table" ? "One row per line; separate cells with |" : undefined} className="px-1 w-56 font-mono" style={box} />
         : <input defaultValue={selected.text ?? ""} key={selected.id} onBlur={(e) => update({ text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                 aria-label="Text" className="px-1 w-40" style={box} />)}
+                 aria-label={isLevels ? "Levels" : "Text"} title={isLevels ? "Levels, comma-separated" : undefined} className={`px-1 ${isLevels ? "w-64" : "w-40"}`} style={box} />)}
       {selected.kind === "image" && (
         <>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} aria-label="Image file" />

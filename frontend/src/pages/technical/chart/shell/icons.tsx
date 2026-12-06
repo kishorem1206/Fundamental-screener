@@ -53,4 +53,10 @@ export const Icon = {
   pointer: () => <S><path {...P} d="M5 3l10 6-4.5 1.5L13 16l-2 1-2.5-5.5L5 15Z" /></S>,
   eraser: () => <S><path {...P} d="m3 13 7-7 6 6-5 5H7Z" /><path {...P} d="M7 17h10" /></S>,
   demo: () => <S><circle {...P} cx="10" cy="10" r="2" /><circle {...P} cx="10" cy="10" r="6" opacity="0.6" /></S>,
+  pitchfork: () => <S><path {...P} d="M3 10h6M9 10l8-6M9 10l8 6M9 10h8" /></S>,
+  gann: () => <S><rect {...P} x="3" y="3" width="14" height="14" /><path {...P} d="M3 17 17 3M3 17l14-7M3 17l7-14" /></S>,
+  elliott: () => <S><path {...P} d="M2 16l3-6 3 3 4-9 3 5 3-3" /></S>,
+  cycles: () => <S><path {...P} d="M2 14a4 4 0 0 1 8 0a4 4 0 0 1 8 0" /><path {...P} d="M2 17h16" /></S>,
+  forecast: () => <S><path {...P} d="M3 14l4-4 3 2" /><path {...P} d="M10 12l7-7" strokeDasharray="2 2" /><path {...P} d="M13 5h4v4" /></S>,
+  volume: () => <S><path {...P} d="M3 4h6M3 8h10M3 12h7M3 16h4" /><path {...P} d="M3 2v16" /></S>,
 };

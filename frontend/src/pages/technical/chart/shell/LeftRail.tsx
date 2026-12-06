@@ -11,6 +11,7 @@ import { box } from "./Menus";
 const GROUP_ICON: Record<string, () => JSX.Element> = {
   lines: Icon.trend, channels: Icon.channel, fib: Icon.fib, shapes: Icon.shapes, brushes: Icon.brush, arrows: Icon.arrow,
   text: Icon.text, content: Icon.image, measure: Icon.measure, emoji: Icon.smile,
+  pitchforks: Icon.pitchfork, gann: Icon.gann, patterns: Icon.patterns, elliott: Icon.elliott, cycles: Icon.cycles, forecast: Icon.forecast, volume: Icon.volume,
 };
 const MODES: { id: PointerMode; label: string; icon: () => JSX.Element }[] = [
   { id: "cross", label: "Cross", icon: Icon.cross }, { id: "dot", label: "Dot", icon: Icon.dot }, { id: "arrow", label: "Arrow", icon: Icon.pointer },
@@ -127,6 +128,7 @@ export function LeftRail({ tool, setTool, prefs, setPrefs, onRemove, onZoomOut, 
         {fly("hide", "Hide", <>
           <Item on={prefs.hideDrawings} onClick={() => set({ hideDrawings: !prefs.hideDrawings })}>Hide drawings</Item>
           <Item on={prefs.hideIndicators} onClick={() => set({ hideIndicators: !prefs.hideIndicators })}>Hide indicators</Item>
+          <Item on={prefs.hidePositions} onClick={() => set({ hidePositions: !prefs.hidePositions })}>Hide positions (long / short drawings)</Item>
           <Item on={prefs.hideDrawings && prefs.hideIndicators} onClick={() => { const v = !(prefs.hideDrawings && prefs.hideIndicators); set({ hideDrawings: v, hideIndicators: v }); }}>Hide all</Item>
         </>)}
       </div>

@@ -54,6 +54,14 @@ KINDS = {
     "price_range", "date_range", "arrow_marker", "arrow_up", "arrow_down", "highlighter", "rotated_rect", "path", "circle",
     "ellipse", "polyline", "triangle", "arc", "curve", "double_curve", "note", "price_note", "pin", "table", "callout",
     "comment", "price_label", "signpost", "flag_mark", "image", "idea", "emoji",
+    # W4: pitchforks, Fibonacci, Gann, patterns, Elliott waves, cycles, forecasting, volume-based
+    "pitchfork", "schiff_pitchfork", "modified_schiff_pitchfork", "inside_pitchfork",
+    "fib_channel", "fib_time_zone", "fib_speed_fan", "trend_fib_time", "fib_circles", "fib_spiral", "fib_speed_arcs",
+    "fib_wedge", "pitchfan", "gann_box", "gann_square_fixed", "gann_square", "gann_fan",
+    "xabcd", "cypher", "abcd", "triangle_pattern", "three_drives", "head_shoulders",
+    "elliott_impulse", "elliott_correction", "elliott_triangle", "elliott_double_combo", "elliott_triple_combo",
+    "cyclic_lines", "time_cycles", "sine_line", "long_position", "short_position", "position_forecast",
+    "bars_pattern", "ghost_feed", "sector", "anchored_vwap", "fixed_range_vp", "anchored_vp",
 }
 MAX_POINTS = 500
 MAX_TEXT = 2000           # W3: a table drawing holds its cells as text

@@ -12,7 +12,13 @@ TOOLS_TS = Path(__file__).resolve().parents[3] / "frontend/src/pages/technical/c
 
 
 def _registry_kinds() -> set[str]:
-    return set(re.findall(r'\{ kind: "([a-z_]+)"', TOOLS_TS.read_text()))
+    """Every tool kind in the registry: plain entries, the pattern() / position() factories and the pitchfork list."""
+    src = TOOLS_TS.read_text()
+    kinds = set(re.findall(r'\{ kind: "([a-z_]+)"', src)) | set(re.findall(r'(?:pattern|position)\("([a-z_]+)"', src))
+    forks = re.search(r'\.\.\.\(\[([^\]]+)\] as const\)', src)
+    if forks:
+        kinds |= set(re.findall(r'"([a-z_]+)"', forks.group(1)))
+    return kinds
 
 
 def _d(**kw):
@@ -24,7 +30,7 @@ def _d(**kw):
 
 def test_every_registry_tool_is_a_known_kind():
     kinds = _registry_kinds()
-    assert len(kinds) >= 45, kinds
+    assert len(kinds) >= 85, len(kinds)
     assert kinds <= store.KINDS, kinds - store.KINDS
 
 
