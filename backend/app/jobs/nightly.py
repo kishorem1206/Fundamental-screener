@@ -43,14 +43,14 @@ HOUR = 3600
 
 # (module and arguments as in the shell script, depends on, time limit with more than one worker)
 _PRICE_CHAIN = ["app.prices.runner", "app.fundamental.results.runner", "app.fundamental.results.estimates", "scripts.refresh_price_scores",
-                "app.canslim.runner", "app.technical.stages.runner", "app.technical.trendlines.runner", "app.technical.bollinger.scan", "app.technical.mtf.scan",
+                "app.canslim.runner", "app.technical.stages.runner", "app.technical.trendlines.runner", "app.technical.bollinger.gapfill", "app.technical.bollinger.scan", "app.technical.mtf.scan",
                 "app.markets.structure.runner", "app.technical.opportunities.structure_job", "app.technical.opportunities.build --snapshot",
                 "app.markets.daily.runner", "app.convergence.runner"]
 _INDEPENDENT = {"app.portfolio.nightly": 2 * HOUR, "app.markets.macro.runner": HOUR, "app.fundamental.company_kpis.runner": 4 * HOUR}
 
 
 def _daily() -> list[tuple[str, tuple[str, ...], float]]:
-    order = ["app.portfolio.nightly", *_PRICE_CHAIN[:14], "app.markets.macro.runner", "app.fundamental.company_kpis.runner",
+    order = ["app.portfolio.nightly", *_PRICE_CHAIN, "app.markets.macro.runner", "app.fundamental.company_kpis.runner",
              "app.fundamental.results.full_analysis"]
     out = []
     for name in order:

@@ -33,16 +33,24 @@ export const MenuItem = ({ onClick, active, children, disabled, title }: { onCli
 );
 export const MenuHead = ({ children }: { children: React.ReactNode }) => <p className="eyebrow px-3 pt-2 pb-1">{children}</p>;
 
-const FAV = "chart_interval_favs_v1";
+const FAV = "chart_interval_favs_v2";
+/** The intervals always on the bar (user, 7 Dec): 5m 10m 15m 30m 1H 2H 4H 1D 1W 1M. Your own additions follow them. */
+export const BAR_INTERVALS = ["5m", "10m", "15m", "30m", "1H", "2H", "4H", "1D", "1W", "1M"];
 const loadFavs = (): string[] => {
-  try { return [...new Set((JSON.parse(localStorage.getItem(FAV) || '["5m","15m","1H","1D","1W"]') as string[]).map(normalizeTf))]; } catch { return ["1D"]; }
+  let extra: string[] = [];
+  try { extra = (JSON.parse(localStorage.getItem(FAV) || localStorage.getItem("chart_interval_favs_v1") || "[]") as string[]).map(normalizeTf); } catch { /* none */ }
+  return [...new Set([...BAR_INTERVALS, ...extra])].filter((x) => parseTf(x));
 };
 
 export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: string) => void; indexOnly: boolean }) {
   const [favs, setFavs] = useState<string[]>(loadFavs);
   const [custom, setCustom] = useState("");
   const [unit, setUnit] = useState("m");
-  const toggleFav = (x: string) => { const f = favs.includes(x) ? favs.filter((y) => y !== x) : [...favs, x]; setFavs(f); localStorage.setItem(FAV, JSON.stringify(f)); };
+  const toggleFav = (x: string) => {
+    if (BAR_INTERVALS.includes(x)) return;            // the ten standard intervals always stay on the bar
+    const f = favs.includes(x) ? favs.filter((y) => y !== x) : [...favs, x];
+    setFavs(f); localStorage.setItem(FAV, JSON.stringify(f.filter((y) => !BAR_INTERVALS.includes(y))));
+  };
   const groups: [string, string[]][] = [
     ["Minutes", ["5m", "10m", "15m", "30m", "45m"]], ["Hours", ["1H", "2H", "3H", "4H"]], ["Days", ["1D", "2D", "3D"]],
     ["Weeks and months", ["1W", "2W", "1M", "3M", "6M", "12M"]],
@@ -64,7 +72,7 @@ export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: s
               {xs.map((x) => (
                 <div key={x} className="flex items-center">
                   <MenuItem active={x === tf} disabled={indexOnly && parseTf(x)?.kind === "min"} onClick={() => { onTf(x); close(); }}>{tfLabel(x)}</MenuItem>
-                  <button className="px-2" title={favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
+                  <button className="px-2" disabled={BAR_INTERVALS.includes(x)} title={BAR_INTERVALS.includes(x) ? "Always on the bar" : favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
                           style={{ color: favs.includes(x) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{favs.includes(x) ? "★" : "☆"}</button>
                 </div>
               ))}

@@ -19,6 +19,7 @@ $PY -m scripts.refresh_price_scores
 $PY -m app.canslim.runner
 $PY -m app.technical.stages.runner
 $PY -m app.technical.trendlines.runner
+$PY -m app.technical.bollinger.gapfill   # 5-minute days missed while the backend was off, from Yahoo (60 days)
 $PY -m app.technical.bollinger.scan
 $PY -m app.technical.mtf.scan
 $PY -m app.markets.structure.runner
