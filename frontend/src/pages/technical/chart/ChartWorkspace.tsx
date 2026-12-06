@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api";
 import type { Stock } from "../../../types";
 import { findStocks } from "../../../app/stockSearch";
-import { CHART_TIMEFRAMES, INTRADAY_TFS, LIVE_POLL_MS, getCandles, mergeSince, type CandlesResponse, type ChartCandle, type ChartTf } from "./chartApi";
+import { CHART_TIMEFRAMES, INTRADAY_TFS, LIVE_POLL_MS, getCandles, getIndices, isIndex, mergeSince, type CandlesResponse, type ChartCandle, type ChartTf, type IndexInfo } from "./chartApi";
 import { ChartView, type ChartHandle } from "./engine/ChartView";
 import { useChartColors } from "./engine/colors";
 import { CHART_TYPES, type ChartType } from "./engine/transforms";
@@ -33,10 +33,14 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
   const [hover, setHover] = useState<ChartCandle | null>(null);
   const [stocks, setStocks] = useState<Stock[]>(stockCache ?? []);
   const [query, setQuery] = useState("");
+  const [indices, setIndices] = useState<IndexInfo[]>([]);
+  useEffect(() => { getIndices().then((r) => setIndices(r.indices)).catch(() => {}); }, []);
+  const index = isIndex(symbol);
   const loadingMore = useRef(false);
   const candsRef = useRef<ChartCandle[]>([]);
   candsRef.current = cands;
   const reqId = useRef(0);
+  const [loadedKey, setLoadedKey] = useState("");      // the symbol|tf the shown candles belong to (resets the view once)
 
   useEffect(() => {
     if (stockCache) return;
@@ -46,8 +50,9 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
   useEffect(() => {
     const id = ++reqId.current;
     setLoading(true); setError(null);
+    setCands([]); setHasMore(false);                   // never draw the previous symbol's or timeframe's candles under the new key
     getCandles(symbol, tf, { limit: 1500 })
-      .then((r) => { if (id !== reqId.current) return; setMeta(r); setCands(r.candles); setHasMore(r.has_more); })
+      .then((r) => { if (id !== reqId.current) return; setMeta(r); setCands(r.candles); setHasMore(r.has_more); setLoadedKey(`${symbol}|${tf}`); })
       .catch((e: Error) => { if (id === reqId.current) { setError(e.message); setCands([]); setMeta(null); } })
       .finally(() => { if (id === reqId.current) setLoading(false); });
   }, [symbol, tf]);
@@ -80,6 +85,7 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
   }, [hasMore, cands, symbol, tf]);
 
   const matches = useMemo(() => (query ? findStocks(stocks, query, 8) : []), [stocks, query]);
+  const idxMatches = useMemo(() => (query.length >= 2 ? indices.filter((i) => i.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6) : []), [indices, query]);
   const last = cands[cands.length - 1] ?? null;
   const shown = hover ?? last;
   const prev = shown ? cands[cands.findIndex((c) => c.t === shown.t) - 1] : undefined;
@@ -90,10 +96,10 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
     <div className="flex flex-1 min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 px-6 py-3 shrink-0" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
         <div className="relative">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${symbol} — search a stock`} aria-label="Search a stock"
-                 onKeyDown={(e) => { if (e.key === "Enter" && matches[0]) { onSymbol(matches[0].symbol); setQuery(""); } }}
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${index ? symbol.slice(4) : symbol} — search a stock or index`} aria-label="Search a stock"
+                 onKeyDown={(e) => { if (e.key !== "Enter") return; const pick = matches[0]?.symbol ?? idxMatches[0]?.symbol; if (pick) { onSymbol(pick); setQuery(""); } }}
                  className="px-3 py-1.5 rounded text-sm w-56" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }} />
-          {matches.length > 0 && (
+          {(matches.length > 0 || idxMatches.length > 0) && (
             <div className="absolute z-30 mt-1 w-80 rounded shadow-lg overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
               {matches.map((s) => (
                 <button key={s.id} className="w-full text-left px-3 py-1.5 text-sm hover:opacity-80" style={{ color: "var(--text-secondary)" }}
@@ -101,11 +107,18 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
                   <span className="font-semibold" style={{ color: "var(--text-primary)" }}>{s.symbol}</span> · {s.company_name}
                 </button>
               ))}
+              {idxMatches.map((i) => (
+                <button key={i.symbol} className="w-full text-left px-3 py-1.5 text-sm hover:opacity-80" style={{ color: "var(--text-secondary)" }}
+                        onClick={() => { onSymbol(i.symbol); setQuery(""); }}>
+                  <span className="font-semibold" style={{ color: "var(--text-primary)" }}>{i.name}</span> · NSE index{i.ohlc ? "" : " (close only)"}
+                </button>
+              ))}
             </div>
           )}
         </div>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Timeframe">
-          {CHART_TIMEFRAMES.map((x) => <button key={x} className="stage-pill" aria-pressed={x === tf} onClick={() => onTf(x)}>{x}</button>)}
+          {CHART_TIMEFRAMES.map((x) => <button key={x} className="stage-pill" aria-pressed={x === tf} onClick={() => onTf(x)}
+                                                disabled={index && INTRADAY_TFS.includes(x)} title={index && INTRADAY_TFS.includes(x) ? "NSE publishes indices once a day: no intraday candles" : undefined}>{x}</button>)}
         </div>
         <select value={type} onChange={(e) => setType(e.target.value as ChartType)} aria-label="Chart type" className="px-2 py-1.5 rounded text-sm"
                 style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}>
@@ -128,18 +141,19 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
         {meta && <span title={live?.updated_at ? `Live feed last read ${live.updated_at}` : "NSE live feed"}
                        style={{ color: liveOn ? "rgb(var(--tw-green-500))" : "var(--text-dim)" }}>
           ● {liveOn ? "Live · updates every minute" : live?.market_open ? "Live feed off" : "Market closed"}</span>}
-        <span className="ml-auto" style={{ color: "var(--text-dim)" }} title="Candles in view by source">{srcSummary}{meta ? " · split/bonus adjusted" : ""}</span>
+        <span className="ml-auto" style={{ color: "var(--text-dim)" }} title="Candles in view by source">{srcSummary}{meta ? (meta.is_index ? " · as published by NSE" : " · split/bonus adjusted") : ""}</span>
       </div>
 
       {meta?.fetched_intraday && !("error" in meta.fetched_intraday) && <p className="px-6 pb-1 text-xs" style={{ color: "var(--text-dim)" }}>Intraday history fetched from Yahoo just now; NSE recording continues from the next minute.</p>}
       {meta?.fetched_intraday && "error" in meta.fetched_intraday && <p className="px-6 pb-1 text-xs" style={{ color: "var(--accent-red)" }}>Could not fetch intraday history from Yahoo; NSE recording starts from the next minute of trading.</p>}
-      {meta && !meta.intraday && INTRADAY_TFS.includes(tf) && <p className="px-6 pb-1 text-xs" style={{ color: "var(--accent-red)" }}>No intraday candles for this stock.</p>}
+      {meta && index && INTRADAY_TFS.includes(tf) && <p className="px-6 pb-1 text-xs" style={{ color: "var(--accent-red)" }}>NSE publishes indices once a day: choose 1D, 1W or 1M.</p>}
+      {meta && !index && !meta.intraday && INTRADAY_TFS.includes(tf) && <p className="px-6 pb-1 text-xs" style={{ color: "var(--accent-red)" }}>No intraday candles for this stock.</p>}
       {error && <p className="px-6 py-2 text-sm" style={{ color: "var(--accent-red)" }}>{error}</p>}
 
       <div className="flex flex-1 min-h-0">
         <div className="relative flex-1 min-h-0 px-2 pb-2">
           {loading && <div className="absolute top-2 left-6 z-10 text-xs" style={{ color: "var(--text-dim)" }}>Loading…</div>}
-          <ChartView candles={cands} resetKey={`${symbol}|${tf}`} type={type} colors={colors} intraday={INTRADAY_TFS.includes(tf)}
+          <ChartView candles={cands} resetKey={loadedKey} type={type} colors={colors} intraday={INTRADAY_TFS.includes(tf)}
                      onNeedMore={loadMore} onHover={setHover} onReady={onHandle} />
         </div>
         {sidePanel}

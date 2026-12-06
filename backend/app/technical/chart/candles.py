@@ -48,6 +48,9 @@ def daily_1d(db: Session, stock_id: str) -> list[cd.Candle]:
 def series(db: Session, stock_id: str, tf: str, now: datetime | None = None) -> list[cd.Candle]:
     """Every candle of one timeframe, oldest first."""
     now = now or datetime.now(IST)
+    if stock_id.startswith("IDX:"):                 # an NSE index: daily file only (app/technical/chart/sector.py)
+        from app.technical.chart.sector import index_series
+        return index_series(db, stock_id[4:], tf, now)
     if tf == "1D":
         return daily_1d(db, stock_id)
     if tf in ("1W", "1M"):
@@ -61,6 +64,8 @@ def series(db: Session, stock_id: str, tf: str, now: datetime | None = None) -> 
 
 
 def has_intraday(db: Session, stock_id: str) -> bool:
+    if stock_id.startswith("IDX:"):
+        return False
     return db.execute(text("select 1 from intraday_bars where stock_id = :s limit 1"), {"s": stock_id}).first() is not None
 
 
@@ -79,6 +84,8 @@ def to_json(c: cd.Candle) -> dict:
 
 
 def corporate_actions(db: Session, stock_id: str) -> list[dict]:
+    if stock_id.startswith("IDX:"):
+        return []
     rows = db.execute(text("select ex_date, action_type, adjustment_factor from nse_corporate_actions where stock_id = :s "
                            "and action_type in ('SPLIT', 'BONUS') and adjustment_factor is not null order by ex_date"),
                       {"s": stock_id}).all()

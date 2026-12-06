@@ -45,7 +45,8 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
       const a = added.current;
       if (a) {
         for (const s of a.series) { try { a.chart.removeSeries(s); } catch { /* chart already gone */ } }
-        for (let i = a.chart.panes().length - 1; i >= 2; i--) { try { a.chart.removePane(i); } catch { /* ignore */ } }
+        // only panes left empty: the comparison pane (Phase 9) may sit below the price and volume panes too
+        for (let i = a.chart.panes().length - 1; i >= 2; i--) { try { if (!a.chart.panes()[i].getSeries().length) a.chart.removePane(i); } catch { /* ignore */ } }
       }
       added.current = null;
     };
@@ -56,7 +57,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
         if (off) return;
         clear();
         const chart = handle.chart, made: ISeriesApi<SeriesType>[] = [];
-        let pane = 2;
+        let pane = Math.max(2, chart.panes().length);
         for (const spec of visible) {
           const out = r.series[spec.key];
           if (!out) continue;

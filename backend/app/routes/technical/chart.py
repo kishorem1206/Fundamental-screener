@@ -23,10 +23,10 @@ def _live_state() -> dict:
         return {"running": False, "market_open": False, "updated_at": None}
 
 
-@router.get("/chart/{symbol}/candles")
+@router.get("/chart/{symbol:path}/candles")
 def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
                   since: int | None = None):
-    from app.glance import resolve
+    from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
 
@@ -35,11 +35,11 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
     db = get_db()
     try:
         stock = resolve(db, symbol)
-        if stock is None or not stock.id.startswith("NSE:"):
-            raise HTTPException(status_code=404, detail=f"{symbol} is not an NSE stock in the app")
+        if stock is None or not (stock.id.startswith("NSE:") or stock.is_index):
+            raise HTTPException(status_code=404, detail=f"{symbol} is not an NSE stock or index in the app")
         fetched = None
         intraday = ch.has_intraday(db, stock.id)
-        if tf in ch.INTRADAY and not intraday:
+        if tf in ch.INTRADAY and not intraday and not stock.is_index:
             from app.technical.bollinger.backfill import backfill
             from app.technical.bollinger.universe import watch
             try:
@@ -53,8 +53,8 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
         sources: dict[str, int] = {}
         for c in cands:
             sources[c.source] = sources.get(c.source, 0) + 1
-        return {"stock_id": stock.id, "symbol": stock.symbol, "name": stock.company_name, "tf": tf,
-                "adjusted": "split_bonus", "intraday": intraday, "fetched_intraday": fetched,
+        return {"stock_id": stock.id, "symbol": stock.symbol, "name": stock.company_name, "tf": tf, "is_index": stock.is_index,
+                "adjusted": "none (index)" if stock.is_index else "split_bonus", "intraday": intraday, "fetched_intraday": fetched,
                 "candles": [ch.to_json(c) for c in cands], "sources": sources, "has_more": more,
                 "corporate_actions": ch.corporate_actions(db, stock.id), "live": _live_state()}
     finally:
@@ -67,7 +67,7 @@ def chart_indicator_catalog():
     return {"indicators": catalog()}
 
 
-@router.get("/chart/{symbol}/indicators")
+@router.get("/chart/{symbol:path}/indicators")
 def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int = Query(1500, ge=1, le=5000),
                      to: int | None = None, since: int | None = None):
     """Each requested indicator computed on request over the timeframe's whole stored history (so its warm-up is
@@ -77,7 +77,7 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
 
     import numpy as np
 
-    from app.glance import resolve
+    from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
     from app.technical.chart.studies import STUDIES, Bars, compute
@@ -126,11 +126,11 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
 
 
 
-@router.get("/chart/{symbol}/mtf")
+@router.get("/chart/{symbol:path}/mtf")
 def chart_mtf(symbol: str):
     """Multi-timeframe matrix: trend, momentum, RSI, MACD, Bollinger %B, Supertrend, ADX, volume, breakout and levels
     for 1M … 5M, on completed candles, computed now from the stored candles (nothing stored)."""
-    from app.glance import resolve
+    from app.technical.chart.sector import resolve
     from app.technical.chart.mtf_matrix import matrix
     db = get_db()
     try:
@@ -142,6 +142,49 @@ def chart_mtf(symbol: str):
         db.close()
 
 
+@router.get("/chart/sector/indices")
+def chart_index_list():
+    """Every NSE index with stored daily bars, usable as a chart symbol (IDX:<name>) or a comparison."""
+    from app.technical.chart.sector import indices
+    db = get_db()
+    try:
+        return {"indices": indices(db)}
+    finally:
+        db.close()
+
+
+@router.get("/chart/{symbol:path}/compare")
+def chart_compare(symbol: str, against: str = "Nifty 50", tf: str = "1D"):
+    """Ratio line, RS-Ratio, RS-Momentum and relative returns against an NSE index (Market Structure's functions)."""
+    from app.technical.chart.sector import compare, resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        base = resolve(db, "IDX:" + against)
+        if base is None:
+            raise HTTPException(status_code=404, detail=f"index {against} not found")
+        return {"stock_id": stock.id, **compare(db, stock.id, base.symbol, tf)}
+    finally:
+        db.close()
+
+
+@router.get("/chart/{symbol:path}/sector")
+def chart_sector(symbol: str):
+    """The stock's NSE sector and index, relative strength against it and the market, sector breadth, and
+    like-for-like peers (basic industry, else industry) ranked by relative return. Computed now."""
+    from app.technical.chart.sector import context, resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, "is_index": stock.is_index, **context(db, stock.id)}
+    finally:
+        db.close()
+
+
 @router.get("/chart/patterns/catalog")
 def chart_pattern_catalog():
     from app.technical.chart.patterns import NOTE
@@ -149,12 +192,12 @@ def chart_pattern_catalog():
     return {"candlestick": catalog(), "note": NOTE}
 
 
-@router.get("/chart/{symbol}/patterns")
+@router.get("/chart/{symbol:path}/patterns")
 def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
                    since: int | None = None, kinds: str = "candles,charts"):
     """Candlestick and chart patterns on the completed candles of the shown window (chart patterns are searched over
     the whole stored history, then kept if they reach into the window). Computed now; nothing is stored."""
-    from app.glance import resolve
+    from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
     from app.technical.chart.patterns import NOTE
@@ -258,7 +301,7 @@ def delete_chart_template(name: str, user: CurrentUser = Depends(current_user)):
 # ── per-user content: drawings (Phase 6) ───────────────────────────────────────────────────────────────────────────
 @router.get("/chart/drawings")
 def list_chart_drawings(symbol: str, user: CurrentUser = Depends(current_user)):
-    from app.glance import resolve
+    from app.technical.chart.sector import resolve
     from app.technical.chart import store
     db = get_db()
     try:

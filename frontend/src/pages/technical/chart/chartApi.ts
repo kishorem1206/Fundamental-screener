@@ -12,7 +12,7 @@ export interface ChartCandle {
 }
 
 export interface CandlesResponse {
-  stock_id: string; symbol: string; name: string; tf: ChartTf; adjusted: string;
+  stock_id: string; symbol: string; name: string; tf: ChartTf; adjusted: string; is_index?: boolean;
   intraday: boolean; fetched_intraday: Record<string, unknown> | null;
   candles: ChartCandle[]; sources: Record<string, number>; has_more: boolean;
   corporate_actions: { date: string; type: string; factor: number }[];
@@ -87,3 +87,30 @@ export interface PatternsResponse { tf: ChartTf; candlestick: CandlePattern[]; c
 export const getPatternCatalog = () => req<{ candlestick: PatternRule[]; note: string }>("/technical/chart/patterns/catalog");
 export const getPatterns = (symbol: string, tf: ChartTf, limit: number) =>
   req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}`);
+
+// ── sector and index analysis (Phase 9) ───────────────────────────────────────────────────────────────────────────
+export const isIndex = (symbol: string) => symbol.toUpperCase().startsWith("IDX:");
+export interface IndexInfo { name: string; symbol: string; bars: number; first: string; last: string; ohlc: boolean }
+export interface RsLatest { date: string; rs_ratio: number | null; rs_momentum: number | null; quadrant: string | null; rel_1m: number | null; rel_3m: number | null; rel_6m: number | null; rel_12m: number | null }
+export interface ComparePoint { t: number; date: string; ratio: number; close: number; index: number; rs_ratio: number | null; rs_momentum: number | null }
+export interface CompareResponse { stock_id: string; against: string; tf: ChartTf; windows: number[]; points: ComparePoint[]; latest: RsLatest | null }
+export interface BreadthRow { date: string; stocks: number; advances: number; declines: number; unchanged: number; new_highs: number; new_lows: number; above_20: number | null; above_50: number | null; above_200: number | null; bullish: number | null; bearish: number | null }
+export interface PeerRow { stock_id: string; symbol: string; rel_1m: number | null; rel_3m: number; ret_3m: number; rank: number }
+export interface SectorResponse {
+  stock_id: string; is_index: boolean; sector: string | null; industry: string | null; basic_industry: string | null;
+  sector_index: string | null; sector_index_kind: string | null; rs_benchmark: { index: string | null; kind: string } | null; compare_default: string;
+  vs_sector: RsLatest | null; vs_market: RsLatest | null; vs_broad: RsLatest | null;
+  breadth?: { sector: string; members: number; latest: BreadthRow | null; history: BreadthRow[] };
+  peers?: { group: string | null; level: string | null; against?: string; rows: PeerRow[] };
+}
+let indexCache: Promise<{ indices: IndexInfo[] }> | null = null;
+export const getIndices = () => (indexCache ??= req<{ indices: IndexInfo[] }>("/technical/chart/sector/indices").catch((e) => { indexCache = null; throw e; }));
+export const getCompare = (symbol: string, against: string, tf: ChartTf) =>
+  req<CompareResponse>(`/technical/chart/${encodeURIComponent(symbol)}/compare?against=${encodeURIComponent(against)}&tf=${tf}`);
+const sectorCache = new Map<string, Promise<SectorResponse>>();
+/** Kept for ten minutes per symbol: the Compare menu and the Sector panel share one read. */
+export const getSector = (symbol: string) => {
+  const key = `${symbol.toUpperCase()}|${Math.floor(Date.now() / 600_000)}`;
+  if (!sectorCache.has(key)) sectorCache.set(key, req<SectorResponse>(`/technical/chart/${encodeURIComponent(symbol)}/sector`).catch((e) => { sectorCache.delete(key); throw e; }));
+  return sectorCache.get(key)!;
+};

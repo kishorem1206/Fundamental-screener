@@ -116,6 +116,7 @@ export function ChartView({ candles, resetKey, type, colors, intraday, onNeedMor
     const range = chart.timeScale().getVisibleRange();
     main.setData(seriesData(candles, type, colors) as never);
     vol.setData(candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, c.done ? 0.45 : 0.2) })));
+    if (!candles.length) { onReady?.({ chart, main, candles }); return; }
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 150), to: candles.length + 5 });
