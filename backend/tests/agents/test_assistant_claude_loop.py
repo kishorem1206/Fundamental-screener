@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.assistant import chat, tools
 from app.llm import client as llm
-from tests.test_assistant import _Db, _Model, _says, _macd, _row
+from tests.agents.test_assistant import _Db, _Model, _says, _macd, _row
 
 
 def _text(t):

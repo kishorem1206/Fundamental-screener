@@ -9,7 +9,7 @@ from app.auth import core
 from app.infrastructure.database.models import (AuthUser, PortfolioFifoAllocation, PortfolioFifoRebuild, PortfolioImport, PortfolioOpeningLot,
                                                 PortfolioOpeningLotAudit, PortfolioTrade)
 from app.portfolio import reconcile as rc, trade_analytics as ta, trade_import as ti
-from tests.test_trade_import import HEAD, IPO_SALE, f, person
+from tests.portfolio.test_trade_import import HEAD, IPO_SALE, f, person
 
 PARTIAL = HEAD + """PREMIERENE,INE0BS701011,2026-04-13,NSE,EQ,EQ,sell,false,10.000000,974.650024,405684057,1200000072442032,2026-04-13T13:42:31
 """

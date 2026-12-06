@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from app.portfolio import brokers, trade_engine as te, tradebook
-from tests.test_portfolio_connections import person
+from tests.portfolio.test_portfolio_connections import person
 
 
 def T(i, sym, d, side, qty, price):

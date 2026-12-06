@@ -174,7 +174,7 @@ computed output; only the narrative `ai_analysis` JSON is hand-replaced.
   the extraction is discarded entirely rather than persisted. Motivated by a
   reproduced bug on Pidilite Industries: a Groq-429-triggered Ollama fallback
   silently transposed digits (`12349.33` instead of `12539.33`), no error
-  raised. Covered by `tests/test_annual_report_llm_fallback_guard.py`.
+  raised. Covered by `tests/ingestion/test_annual_report_llm_fallback_guard.py`.
 - **`ppe` extraction area built but never wired to storage** — live testing
   found it silently returns wrong-year figures often enough not to trust; a
   more dangerous failure mode than a null value. Do not wire it without a

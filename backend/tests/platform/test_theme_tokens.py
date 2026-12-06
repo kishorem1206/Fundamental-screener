@@ -3,7 +3,7 @@ either theme fails silently: the text falls back to white, or the surface goes c
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).parents[2] / "frontend/src"
+ROOT = Path(__file__).parents[3] / "frontend/src"
 _LOCAL = {"--accent", "--surface-2", "--pct", "--header-h"}  # set inline or read with a fallback
 
 

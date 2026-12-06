@@ -9,7 +9,7 @@ import pytest
 
 from app.infrastructure.database.models import PortfolioFifoAllocation, PortfolioTrade
 from app.portfolio import reconcile as rc, trade_analytics as ta, trade_engine as te, trade_reports as tr, trade_import as ti
-from tests.test_trade_import import HEAD, f, person
+from tests.portfolio.test_trade_import import HEAD, f, person
 
 END = date(2026, 11, 1)
 _ids = iter(range(900000001, 900999999))

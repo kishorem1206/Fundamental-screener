@@ -13,7 +13,7 @@ import pytest
 import app.reporting.editorial_pdf_service as eps
 import app.reporting.html_export_service as hes
 
-_FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
+_FRONTEND_SRC = Path(__file__).resolve().parents[3] / "frontend" / "src"
 
 
 def _touch(path: Path, mtime: float) -> Path:

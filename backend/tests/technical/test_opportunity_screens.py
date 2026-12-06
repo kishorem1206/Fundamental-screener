@@ -5,7 +5,7 @@ import numpy as np
 
 from app.technical.opportunities import screens, structure, top
 from app.technical.opportunities.rules import DEFAULT
-from tests.test_opportunities import _cell, _stock
+from tests.technical.test_opportunities import _cell, _stock
 
 
 def _daily(closes, highs=None, lows=None, vols=None):

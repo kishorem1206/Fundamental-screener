@@ -36,5 +36,5 @@ def test_glance_passes_the_last_breakout_through():
 
 
 def test_report_labels_the_rsi_and_macd_timeframe():
-    template = Path(__file__).resolve().parents[1] / "app" / "reporting" / "templates" / "export_dashboard_template.html"
+    template = Path(__file__).resolve().parents[2] / "app" / "reporting" / "templates" / "export_dashboard_template.html"
     assert "RSI (14) · MACD, daily" in template.read_text(encoding="utf-8")

@@ -16,7 +16,7 @@ from app.jobs import lock as joblock
 from app.jobs import nightly
 from app.prices import live
 
-SCHEDULED = Path(__file__).resolve().parents[1] / "scripts" / "scheduled"
+SCHEDULED = Path(__file__).resolve().parents[2] / "scripts" / "scheduled"
 
 
 def _script_steps(name: str) -> list[str]:
@@ -122,7 +122,7 @@ time.sleep(30)
 
 @pytest.fixture()
 def other_process(tmp_path):
-    backend = str(Path(__file__).resolve().parents[1])
+    backend = str(Path(__file__).resolve().parents[2])
     p = subprocess.Popen([sys.executable, "-c", _HOLD.format(backend=backend, directory=str(tmp_path))], stdout=subprocess.PIPE, text=True)
     assert p.stdout.readline().strip() == "held"
     yield p

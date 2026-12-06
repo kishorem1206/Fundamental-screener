@@ -11,7 +11,7 @@ import pytest
 
 from app.bench import assert_bench, bench_problems, database_name
 
-BACKEND = Path(__file__).resolve().parents[1]
+BACKEND = Path(__file__).resolve().parents[2]
 
 
 def _settings_under_bench_env() -> dict:

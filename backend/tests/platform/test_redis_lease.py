@@ -14,7 +14,7 @@ import pytest
 from app.orchestration import leases
 from app.orchestration.leases import LaneLimiter, LeaseMetrics, QueueTimeout
 
-BACKEND = Path(__file__).resolve().parents[1]
+BACKEND = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture()

@@ -19,9 +19,9 @@ from app.reporting import equity_report_mapper as erm
 from app.fundamental.sectors import ledger_bridge
 from app.fundamental.sectors.registry import _FRAMEWORKS
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = Path(__file__).resolve().parents[3]
 _FRONTEND_KPI = (_ROOT / "frontend/src/components/sections/QuarterlySection.tsx").read_text()
-_EXPORT_SERVICE = (Path(__file__).resolve().parents[1] / "app/reporting/html_export_service.py").read_text()
+_EXPORT_SERVICE = (Path(__file__).resolve().parents[2] / "app/reporting/html_export_service.py").read_text()
 # A real stock id (metric rows have an FK to `stocks`) that has no ledger data of its
 # own, so synthetic rows in a rolled-back test transaction are the only ones seen.
 _BLANK_COMPANY = "NSE:SUNTV"
@@ -63,7 +63,7 @@ def test_offline_html_export_bundles_the_tabs_that_need_live_data():
 
 
 def test_pdf_report_service_passes_both_new_sections_to_the_mapper():
-    service = (Path(__file__).resolve().parents[1] / "app/services/equity_pdf_service.py").read_text()
+    service = (Path(__file__).resolve().parents[2] / "app/services/equity_pdf_service.py").read_text()
     assert "sector_kpis=sector_kpis" in service and "bank_roe=bank_roe" in service
 
 

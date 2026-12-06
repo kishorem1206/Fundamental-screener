@@ -18,7 +18,7 @@ from app.config import config
 from app.infrastructure.database.client import get_engine
 
 # Every API test runs as the API-token admin, so the sign-in middleware stays on
-# in tests instead of being bypassed. tests/test_auth.py removes the header to test signing in.
+# in tests instead of being bypassed. tests/platform/test_auth.py removes the header to test signing in.
 config.api_token = config.api_token or "test-api-token"
 _client_init = TestClient.__init__
 

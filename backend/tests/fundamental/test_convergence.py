@@ -151,7 +151,7 @@ def test_the_stock_view_carries_every_field_the_page_reads():
     row = SimpleNamespace(detail={k: v for k, v in read.items() if k not in columns}, combined=read["combined"], classification=read["classification"], confidence=read["confidence"],
                           confidence_label=read["confidence_label"], as_of=date(2026, 10, 30), method_version="1.0")
     view = _convergence_view(row, [], [], 70.0)
-    panel = Path(__file__).parents[2] / "frontend/src/components/ConvergencePanel.tsx"
+    panel = Path(__file__).parents[3] / "frontend/src/components/ConvergencePanel.tsx"
     block = re.search(r"export interface Convergence \{(.*?)\n  windows.*?\}\n", panel.read_text(), re.S).group(0)
     fields = set(re.findall(r"(?:^|[{;,\s])(\w+):", re.sub(r"rr: \{.*?\};", "rr: x;", block, flags=re.S)))
     assert {"combined", "classification", "confidence", "confidence_label", "rr", "windows", "dimensions", "high_gates"} <= fields
