@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.calculations.engine import compute_metrics
-from app.data.yfinance_client import fetch_financial_data
+from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.models import BulkMetrics, Stock
 from app.logger import logger
 

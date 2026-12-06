@@ -75,7 +75,7 @@ SOURCE_REGISTRY: dict[str, SourceDefinition] = {
     ),
     "NSE_XBRL": SourceDefinition(
         id="NSE_XBRL", type="exchange", tier=1, status="ACTIVE",
-        notes=("Results data files from NSE's integrated-filing feed (app/bie/nse_filings.py). Bank P&L lines, "
+        notes=("Results data files from NSE's integrated-filing feed (app/ingestion/nse_filings.py). Bank P&L lines, "
                "GNPA %, NNPA % and ROA are read from them directly (app/ingestion/banking_ingestion.py)."),
         verified_at="2026-12-05",
     ),

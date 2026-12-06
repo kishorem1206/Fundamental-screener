@@ -31,7 +31,7 @@ def _years(series: dict | None) -> list[str]:
 def _nse_actions(db, company_id):
     if db is None or company_id is None:
         return []
-    from app.nse_mcp import corporate_actions
+    from app.ingestion.nse_mcp import corporate_actions
     return corporate_actions.for_stock(db, company_id)
 
 
@@ -40,7 +40,7 @@ def share_dilution(financial_data: dict, db: Session | None = None, company_id: 
     each reported year. A jump in a year NSE lists a split or bonus for is that
     event, not dilution, and the year is left out; where NSE's list has not
     been read, a jump with no matching rise in equity is treated the same way."""
-    from app.nse_mcp.corporate_actions import split_or_bonus_financial_years
+    from app.ingestion.nse_mcp.corporate_actions import split_or_bonus_financial_years
 
     official = split_or_bonus_financial_years(_nse_actions(db, company_id))
     income, balance = financial_data.get("income") or {}, financial_data.get("balance") or {}
@@ -85,7 +85,7 @@ def dividend_sustainability(financial_data: dict, metrics: dict, lender: bool = 
     The dividend is NSE's: what the company actually paid over the last twelve
     months, restated to today's share count. Yahoo's stated rate is used only
     when NSE's corporate actions have not been read for the stock."""
-    from app.nse_mcp.corporate_actions import dividends_last_12_months
+    from app.ingestion.nse_mcp.corporate_actions import dividends_last_12_months
 
     market = financial_data.get("market") or {}
     rate, shares, payout = market.get("dividend_rate"), market.get("shares_outstanding"), market.get("payout_ratio")

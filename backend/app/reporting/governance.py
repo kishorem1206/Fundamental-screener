@@ -91,7 +91,7 @@ def parse_board(xml: str) -> dict:
 
 def board(symbol: str) -> dict | None:
     def fetch():
-        from app.bie.nse_filings import NseFilings
+        from app.ingestion.nse_filings import NseFilings
 
         n = NseFilings(pace=0.4)
         # the integrated governance filing (SEBI, from 2025) first, the older quarterly governance report otherwise
@@ -119,7 +119,7 @@ def board(symbol: str) -> dict | None:
 
 def management_changes(symbol: str, years: int = 3) -> list[dict] | None:
     def fetch():
-        from app.bie.nse_filings import NseFilings
+        from app.ingestion.nse_filings import NseFilings
 
         rows = NseFilings(pace=0.4)._json(f"corporate-announcements?index=equities&symbol={symbol}")
         rows = rows if isinstance(rows, list) else rows.get("data") or []

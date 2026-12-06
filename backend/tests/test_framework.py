@@ -601,21 +601,21 @@ def _nse_stock(db, symbol):
 def _action(db, stock, ex, purpose, kind, factor=1.0):
     from datetime import datetime, timezone
     from app.infrastructure.database.models import NseCorporateAction
-    from app.nse_mcp.corporate_actions import dividend_in
+    from app.ingestion.nse_mcp.corporate_actions import dividend_in
     db.add(NseCorporateAction(stock_id=stock.id, ex_date=ex, purpose=purpose, action_type=kind, adjustment_factor=factor,
                               dividend_per_share=dividend_in(purpose), retrieved_at=datetime.now(timezone.utc)))
     db.flush()
 
 
 def test_dividend_amount_is_read_from_nse_purpose_text():
-    from app.nse_mcp.corporate_actions import dividend_in
+    from app.ingestion.nse_mcp.corporate_actions import dividend_in
     assert dividend_in("Annual General Meeting/Dividend - Rs 20 Per Share") == 20.0
     assert dividend_in("Interim Dividend - Rs 3 Per Share & Special Dividend - Re 1.50 Per Share") == 4.5
     assert dividend_in("Bonus 1:1") is None and dividend_in("Annual General Meeting") is None
 
 
 def test_dividends_before_a_bonus_are_restated_and_bonus_years_found(db):
-    from app.nse_mcp import corporate_actions as ca
+    from app.ingestion.nse_mcp import corporate_actions as ca
     s = _nse_stock(db, "NSECA")
     today = _date(2026, 10, 6)
     _action(db, s, _date(2025, 11, 10), "Interim Dividend - Rs 10 Per Share", "DIVIDEND")
@@ -647,7 +647,7 @@ def test_nse_confirms_a_bonus_year_and_supplies_the_dividend(db):
 
 
 def test_nse_prices_are_adjusted_backwards_for_bonus_and_dividend(db):
-    from app.nse_mcp import corporate_actions as ca, history
+    from app.ingestion.nse_mcp import corporate_actions as ca, history
     s = _nse_stock(db, "NSEADJ")
     _action(db, s, _date(2026, 1, 5), "Bonus 1:1", "BONUS", 0.5)
     _action(db, s, _date(2026, 1, 7), "Dividend - Rs 5 Per Share", "DIVIDEND")
@@ -662,7 +662,7 @@ def test_nse_prices_are_adjusted_backwards_for_bonus_and_dividend(db):
 
 
 def test_adjustment_factor_is_read_from_nse_wording():
-    from app.nse_mcp.corporate_actions import classify
+    from app.ingestion.nse_mcp.corporate_actions import classify
     assert classify("Bonus 1:1") == ("BONUS", 0.5)
     assert classify("Bonus 2:1") == ("BONUS", 1 / 3)       # two new for each held
     assert classify("Bonus issue 1:5")[1] == 5 / 6

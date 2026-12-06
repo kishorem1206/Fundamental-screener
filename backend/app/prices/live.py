@@ -104,7 +104,7 @@ def candle(last: float, volume: int | None, day: dict | None = None, before: dic
 
 
 def nse_snapshot(client=None) -> dict:
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     n = client or NseFilings(pace=0.3)
     day, is_open = session(n._json("marketStatus"))
@@ -124,7 +124,7 @@ def nse_snapshot(client=None) -> dict:
 def nse_day(symbols: list[str]) -> dict[str, dict]:
     """{symbol: open, high, low} from NSE's live MCP feed, read by symbol prefix (500 stocks a call at most;
     a prefix that fills the call is split into longer prefixes)."""
-    from app.nse_mcp.client import market
+    from app.ingestion.nse_mcp.client import market
 
     wanted, out = set(symbols), {}
 

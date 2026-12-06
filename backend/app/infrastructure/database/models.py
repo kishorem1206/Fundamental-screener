@@ -1983,7 +1983,7 @@ class PortfolioPosition(Base):
 # ── NSE MCP ──────────────────────────────────────────────────────────────────
 
 class NseCorporateAction(Base):
-    """A corporate action exactly as NSE lists it (app/nse_mcp/). Kept apart
+    """A corporate action exactly as NSE lists it (app/ingestion/nse_mcp/). Kept apart
     from `corporate_actions` (Yahoo's list, which the older reports read with
     Yahoo's conventions). `adjustment_factor` is NSE's: 0.5 for a 1:1 bonus,
     0.2 for a 10-to-2 split, 1.0 for anything that does not change the share

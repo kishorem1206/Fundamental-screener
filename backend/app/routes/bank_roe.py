@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app.calculations import bank_roe_engine as eng
-from app.data import yfinance_client
+from app.ingestion import yfinance_client
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock, ValuationHistory

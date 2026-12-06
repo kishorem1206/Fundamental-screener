@@ -21,7 +21,7 @@ Two official NSE servers, no login (configured in `.mcp.json`):
   calls to each server, across all sessions and subagents. NSE throttles bursts for about a minute (calls
   hang), so prefer one bulk call (`get_bulk_quote`, `compare_stocks`) to many single ones.
 - `get_corporate_actions` often hangs; retry once, and for many stocks use the app's NSE website feed instead
-  (`backend/app/bie/nse_filings.py`). `cm_get_equity_stocks` with a large limit times out.
+  (`backend/app/ingestion/nse_filings.py`). `cm_get_equity_stocks` with a large limit times out.
 - The first call for a symbol can hang and then work on retry.
 
 ## Which tool

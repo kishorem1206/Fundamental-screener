@@ -634,8 +634,8 @@ is shown instead.
 
 ```bash
 cd backend
-.venv/bin/python -m app.nse_mcp.runner --actions       # corporate actions, every stock
-.venv/bin/python -m app.nse_mcp.runner --fill-prices   # history for stocks with none stored
+.venv/bin/python -m app.ingestion.nse_mcp.runner --actions       # corporate actions, every stock
+.venv/bin/python -m app.ingestion.nse_mcp.runner --fill-prices   # history for stocks with none stored
 curl -s localhost:3002/api/nse/status                  # both servers and their tools
 curl -s localhost:3002/api/nse/quote/ITC               # live quote
 ```

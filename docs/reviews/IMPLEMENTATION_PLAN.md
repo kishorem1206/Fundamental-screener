@@ -94,7 +94,7 @@ A production-quality single-stock fundamental analysis platform built as a stand
 - **`types.ts`** — `Metrics` interface updated with new diagnostic fields
 
 **Files:**
-- `backend/app/data/yfinance_client.py` (full rewrite)
+- `backend/app/ingestion/yfinance_client.py` (full rewrite)
 - `backend/app/calculations/scoring.py` (`compute_data_quality` enhanced)
 - `backend/app/calculations/engine.py` (new diagnostic fields in return dict)
 - `frontend/src/types.ts` (Metrics interface updated)

@@ -7,7 +7,7 @@ import pytest
 
 from tests.conftest import page_with
 
-from app.bie.nse_filings import ResultsFiling, _real_url
+from app.ingestion.nse_filings import ResultsFiling, _real_url
 from app.infrastructure.database import metric_store
 from app.ingestion import banking_ingestion as bi
 
@@ -97,7 +97,7 @@ def test_quarter_without_a_pdf_still_stores_the_data_file(monkeypatch, db):
 def test_latest_quarter_is_ingested(monkeypatch, db):
     seen = {}
     monkeypatch.setattr(bi.nse_client, "_session", lambda: FakeSession())
-    monkeypatch.setattr("app.bie.nse_filings.NseFilings", lambda session=None: FakeNse())
+    monkeypatch.setattr("app.ingestion.nse_filings.NseFilings", lambda session=None: FakeNse())
     monkeypatch.setattr(bi, "_results_announcements", lambda symbol, session, years: [ANNOUNCEMENT])
     monkeypatch.setattr(bi, "_ingest_quarter", lambda db, cid, **kw: seen.update(kw) or ["row"])
     assert bi.ingest_bank_filing(db, "NSE:HDFCBANK", "HDFCBANK") == ["row"]

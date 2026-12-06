@@ -241,7 +241,7 @@ def promote_recent_ipos(db: Session, since: date) -> dict:
     scored stock). One bad company never aborts the batch. Commits per
     company (via `upsert_quick_score`), so a mid-run failure keeps whatever
     already succeeded."""
-    from app.data.yfinance_client import fetch_financial_data
+    from app.ingestion.yfinance_client import fetch_financial_data
     from app.infrastructure.database.models import QuickScore as StoredScore, Stock
     from app.quick_analysis.scorer import quick_score as run_quick_score
     from app.quick_analysis.store import upsert_quick_score

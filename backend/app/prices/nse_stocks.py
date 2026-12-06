@@ -8,7 +8,7 @@ Where each number comes from:
   * Renamed symbols: NSE's symbol-change list (`symbolchange.csv`) joins a stock's trades under its old
     symbol to the stock.
   * Splits and bonuses: NSE's corporate actions with their adjustment factors (`nse_corporate_actions`,
-    app/nse_mcp/corporate_actions.py). NSE's PREV_CLOSE is NOT adjusted on an ex-date (checked: RELIANCE's
+    app/ingestion/nse_mcp/corporate_actions.py). NSE's PREV_CLOSE is NOT adjusted on an ex-date (checked: RELIANCE's
     1:1 bonus on 28 Oct 2024 shows prev close 2,655.70 and open 1,337), so the list is the only source.
   * Demergers: NSE runs a special pre-open session on the ex-date; its discovered price (the day's open)
     over the previous close is the factor (Tata Motors 14 Oct 2025: 400 / 660.75; RELIANCE 20 Jul 2023
@@ -20,7 +20,7 @@ Where each number comes from:
     history there; anything else is a genuine move and stays. Every inferred or reset case is listed.
   * Dividends are not adjusted: `adj_close` equals `close`, so returns are price only, as NSE and most
     research reports state them (the user's decision, 15 Nov 2026).
-  * A stock the daily files don't reach is filled from NSE's MCP (`get_stock_history`, app/nse_mcp/history.py).
+  * A stock the daily files don't reach is filled from NSE's MCP (`get_stock_history`, app/ingestion/nse_mcp/history.py).
 
 Run:  cd backend && .venv/bin/python -m app.prices.runner             # daily: new sessions only
       cd backend && .venv/bin/python -m app.prices.runner --years 3   # rebuild every stock from NSE
@@ -220,7 +220,7 @@ def _build_one(db: Session, stock: Stock, raw: list[dict], acts: list[NseCorpora
     rows = adjusted(stock.id, raw, acts)
     jumps = unexplained_jumps(rows)
     if jumps and stock.id not in refreshed:
-        from app.nse_mcp import corporate_actions
+        from app.ingestion.nse_mcp import corporate_actions
         refreshed.add(stock.id)
         try:
             corporate_actions.ingest(db, stock)
@@ -256,7 +256,7 @@ def rebuild(db: Session, stocks: list[Stock], years: int = 3, on_batch=None) -> 
             _replace(db, s.id, rows)
             built += 1
         else:
-            from app.nse_mcp.history import fill
+            from app.ingestion.nse_mcp.history import fill
             res = fill(db, s, years)
             (mcp if res.get("bars") else kept).append(s.id)
         if i % 100 == 0:

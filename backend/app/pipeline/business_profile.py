@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import yfinance as yf
 from sqlalchemy.orm import Session
 
-from app.data.yfinance_client import _yf_symbol
+from app.ingestion.yfinance_client import _yf_symbol
 from app.infrastructure.database.models import Stock, StockBusinessProfile
 
 

@@ -15,7 +15,7 @@ is marked as such.
 | Need | Source in use today | Where |
 |---|---|---|
 | Financial statements, ratios, quarterly results, shareholding, top ratios | Screener.in (first), Yahoo Finance (fallback) | `ingestion/screener_*`, `pnl_history_client.py`, `quick_analysis/screener_annual.py` |
-| Exchange filings, results XBRL, annual reports, concalls, presentations, shareholding/pledge, IPOs | NSE (website feeds) | `ingestion/nse_*`, `bie/nse_filings.py` |
+| Exchange filings, results XBRL, annual reports, concalls, presentations, shareholding/pledge, IPOs | NSE (website feeds) | `ingestion/nse_*`, `ingestion/nse_filings.py` |
 | Announcements | BSE (`api.bseindia.com`) | `ingestion/bse_client.py` |
 | Corporate actions, price history for Yahoo gaps, live quotes, breadth | NSE MCP + NSE website | `nse_mcp/` |
 | Daily prices (adjusted) | Yahoo; NSE bhavcopy as the check | `prices/` |

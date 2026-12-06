@@ -41,7 +41,7 @@ def _day(v) -> str | None:
 
 def quote(symbol: str, series: str = "EQ", client=None) -> dict | None:
     """NSE's quote for one stock, or None when NSE has none (tries the SME series too)."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     n = client or NseFilings(pace=0.3)
     for s in (series, "BE", "SM", "ST"):
@@ -108,7 +108,7 @@ def apply_to_market(market: dict, q: dict) -> dict:
 
 def refresh_shares(db: Session, stocks: list[Stock] | None = None) -> dict:
     """Issued shares and market cap for every active stock, from NSE's quote."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     stocks = stocks or db.query(Stock).filter(Stock.is_active.is_(True)).all()
     n, done, missing = NseFilings(pace=0.3), 0, []

@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import NseCorporateAction, Stock
-from app.nse_mcp.client import NseMcpError, bhavcopy
+from app.ingestion.nse_mcp.client import NseMcpError, bhavcopy
 
 _RUPEES = re.compile(r"R[se]\.?\s*([0-9]+(?:\.[0-9]+)?)\s*/?-?\s*Per\s+Sh", re.I)
 YEARS = 5
@@ -56,7 +56,7 @@ def _from_website(symbol: str, since: date, today: date) -> list[dict]:
     global _website
     from urllib.parse import quote
 
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     if _website is None:
         _website = NseFilings()

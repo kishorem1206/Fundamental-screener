@@ -129,7 +129,7 @@ def parse_fx_reserves(rows: list[dict]) -> list[tuple[str, date, float]]:
 
 
 def ingest_mospi(db: Session) -> dict:
-    from app.nse_mcp.client import NseMcp
+    from app.ingestion.nse_mcp.client import NseMcp
 
     client = NseMcp(MOSPI_URL, timeout=45)
     this = date.today().year

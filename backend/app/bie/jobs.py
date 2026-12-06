@@ -125,7 +125,7 @@ def _model_steps(symbol: str) -> None:
     from app.bie import llm_assist
     from app.bie.audit import verify_pending
     from app.bie.kpis import ingest_sector_measures
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
     from app.infrastructure.database.models import Stock
     db = get_db()
     try:

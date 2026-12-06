@@ -69,7 +69,7 @@ The Orchestrator is the conductor. It:
 
 ### 3. Financial Data Collection Agent
 **Stage:** 2  
-**File:** `backend/app/data/yfinance_client.py`  
+**File:** `backend/app/ingestion/yfinance_client.py`  
 **Function:** `fetch_financial_data(exchange, symbol)`
 
 **What it does:**

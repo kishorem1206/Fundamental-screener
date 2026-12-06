@@ -46,7 +46,7 @@ def daily_quotes(tickers: list[str]) -> dict[str, dict]:
 
 
 def _gift_nifty() -> dict | None:
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     g = (NseFilings(pace=0.3)._json("marketStatus") or {}).get("giftnifty") or {}
     if not g.get("LASTPRICE"):

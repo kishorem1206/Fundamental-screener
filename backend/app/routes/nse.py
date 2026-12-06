@@ -1,10 +1,10 @@
-"""NSE's MCP servers: status, live quote, market breadth (app/nse_mcp/)."""
+"""NSE's MCP servers: status, live quote, market breadth (app/ingestion/nse_mcp/)."""
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
 from app.infrastructure.redis.client import cache_get_json, cache_set_json
-from app.nse_mcp.client import BHAVCOPY, MARKET, NseMcpError, bhavcopy, market
+from app.ingestion.nse_mcp.client import BHAVCOPY, MARKET, NseMcpError, bhavcopy, market
 
 router = APIRouter(prefix="/api/nse")
 

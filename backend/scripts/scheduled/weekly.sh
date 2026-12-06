@@ -12,7 +12,7 @@ if grep -qE '^NIGHTLY_RUNNER="?chain"?' .env 2>/dev/null; then
 fi
 $PY -m app.risk.runner --sebi --read-orders --credit --months 2 --refresh-decisions
 $PY -m app.ingestion.estimate_revisions_client
-$PY -m app.nse_mcp.runner --actions
+$PY -m app.ingestion.nse_mcp.runner --actions
 $PY -m app.prices.runner --shares   # NSE issued shares and market cap for every stock
 $PY -m scripts.update_ipo_universe
 $PY -m scripts.refresh_nifty_lists

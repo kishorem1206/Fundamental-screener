@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStage, AgentRun
-from app.data.yfinance_client import fetch_financial_data
+from app.ingestion.yfinance_client import fetch_financial_data
 from app.calculations.engine import compute_metrics
 from app.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
 from app.sectors.registry import get_framework

@@ -15,6 +15,6 @@ What this app uses them for:
     here with NSE's own factors
   * live price on the Combined Score and Portfolio pages; market breadth
 
-    cd backend && .venv/bin/python -m app.nse_mcp.runner --actions       # corporate actions, every stock
-    cd backend && .venv/bin/python -m app.nse_mcp.runner --fill-prices   # history for stocks with none stored
+    cd backend && .venv/bin/python -m app.ingestion.nse_mcp.runner --actions       # corporate actions, every stock
+    cd backend && .venv/bin/python -m app.ingestion.nse_mcp.runner --fill-prices   # history for stocks with none stored
 """

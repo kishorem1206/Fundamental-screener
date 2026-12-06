@@ -265,7 +265,7 @@ def read_outlook(pages: list[str], limit: int = 6) -> list[dict]:
 
 def choose_filings(raw: bytes, today: date) -> list[tuple[str, dict, date]]:
     """(kind, feed row, filing date) for the recent filings worth reading, newest first within each kind."""
-    from app.bie.nse_filings import _parse_datetime
+    from app.ingestion.nse_filings import _parse_datetime
 
     candidates: dict[str, list[tuple[dict, date]]] = {k: [] for k in _PER_KIND}
     seen: set[str] = set()
@@ -297,7 +297,7 @@ def ingest_sector_measures(db: Session, nse, stock: Stock, touch=lambda d: d) ->
         return {"skipped": "no announcements feed on file"}
     group = group_for(stock)
     today = date.today()
-    from app.bie.nse_filings import _parse_datetime
+    from app.ingestion.nse_filings import _parse_datetime
 
     chosen = choose_filings(raw, today)
 

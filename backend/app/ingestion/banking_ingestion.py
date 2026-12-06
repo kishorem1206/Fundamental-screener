@@ -5,7 +5,7 @@ Source: NSE (since 2026-12-05; was BSE). BSE's company lookup (PeerSmartSearch) 
 every request, so no BSE filing was reachable; the user's NSE-first rule decided the replacement.
 For each quarter two NSE documents are read:
   - NSE_XBRL: the standalone results data file from NSE's integrated-filing feed
-    (app/bie/nse_filings.py::NseFilings.results). Exact filed values for the P&L lines, GNPA %, NNPA %
+    (app/ingestion/nse_filings.py::NseFilings.results). Exact filed values for the P&L lines, GNPA %, NNPA %
     and ROA - HIGH confidence, no OCR or model involved.
   - NSE_FILING_OCR: the results PDF attached to NSE's "Outcome of Board Meeting" announcement, OCR'd and
     read by the model (Claude Haiku, or GPT-OSS in rollback mode) for what the data file doesn't carry:
@@ -366,7 +366,7 @@ def ingest_bank_filing(db: Session, company_id: str, symbol: str) -> list:
     """The latest quarter's NSE results (data file + results PDF) for a bank, every value stored with
     provenance. Returns the MetricDataPoint rows inserted. Never raises for "nothing found" — logs and
     returns an empty list, since a missing filing is a legitimate, poll-again-later state."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     session = nse_client._session()
     nse = NseFilings(session=session)
@@ -387,7 +387,7 @@ def backfill_bank_history(db: Session, company_id: str, symbol: str, years: int 
     """Walk back `years` of quarterly NSE results and ingest each one. Slow — one OCR+model pass per
     quarter that has a results PDF — intended to run once per company, not on every analysis (see the
     long-TTL gate in orchestrator.py)."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     session = nse_client._session()
     nse = NseFilings(session=session)

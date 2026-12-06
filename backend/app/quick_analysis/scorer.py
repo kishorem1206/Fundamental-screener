@@ -32,7 +32,7 @@ def classify(sector: str | None, industry: str | None, basic_industry: str | Non
 def quick_score(symbol: str, financial_data: dict, sector: str | None,
                 industry: str | None = None, basic_industry: str | None = None,
                 db=None, company_id: str | None = None, screener_pacer=None) -> QuickScore:
-    """`financial_data` is `app.data.yfinance_client.fetch_financial_data()`'s
+    """`financial_data` is `app.ingestion.yfinance_client.fetch_financial_data()`'s
     output (Yahoo, consolidated). Never raises — a company Yahoo can't serve
     comes back with `error` set and empty scores, so a bulk run keeps going.
 

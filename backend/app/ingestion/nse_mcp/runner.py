@@ -1,7 +1,7 @@
 """Bulk jobs against NSE's MCP servers. See the package docstring.
 
-    cd backend && .venv/bin/python -m app.nse_mcp.runner --actions [--symbols A,B] [--stale-days 30]
-    cd backend && .venv/bin/python -m app.nse_mcp.runner --fill-prices
+    cd backend && .venv/bin/python -m app.ingestion.nse_mcp.runner --actions [--symbols A,B] [--stale-days 30]
+    cd backend && .venv/bin/python -m app.ingestion.nse_mcp.runner --fill-prices
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from sqlalchemy import func
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import NseCorporateAction, PriceBar, Stock
-from app.nse_mcp import corporate_actions, history
+from app.ingestion.nse_mcp import corporate_actions, history
 
 
 def main() -> None:

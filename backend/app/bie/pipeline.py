@@ -24,7 +24,7 @@ from app.bie import annual_report_extract, brsr_extract, macro, xbrl
 from app.bie.derive import derive_company
 from app.bie.documents import archive, content_of, record_link_check
 from app.bie.evidence import clear_document_facts, record_fact, verify_fact
-from app.bie.nse_filings import NseFilings, ResultsFiling, _parse_datetime
+from app.ingestion.nse_filings import NseFilings, ResultsFiling, _parse_datetime
 from app.bie.results_extract import extract_results
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import BieFact, Document, Stock

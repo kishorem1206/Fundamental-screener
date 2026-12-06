@@ -13,8 +13,8 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import NseCorporateAction, Stock
-from app.nse_mcp import corporate_actions
-from app.nse_mcp.client import NseMcpError, bhavcopy
+from app.ingestion.nse_mcp import corporate_actions
+from app.ingestion.nse_mcp.client import NseMcpError, bhavcopy
 from app.prices import store
 
 SOURCE = "NSE"

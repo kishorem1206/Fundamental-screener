@@ -7,7 +7,7 @@ and accepting its gaps:
     switched from standalone 2026-09-15, same user directive/reasoning as
     pnl_history_client.py's module docstring: matches what yfinance already
     reports for Indian tickers, and what a conglomerate's real EPS is)
-    first, yfinance's annual income statement (app/data/yfinance_client.py,
+    first, yfinance's annual income statement (app/ingestion/yfinance_client.py,
     ~4-5 years for Indian stocks — confirmed shallow by direct probe,
     already consolidated by default) filling whatever years Screener
     didn't have.
@@ -35,7 +35,7 @@ import yfinance as yf
 from sqlalchemy.orm import Session
 
 from app.calculations.engine import MetricsCalculator
-from app.data.yfinance_client import fetch_financial_data
+from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.models import ValuationHistory
 from app.logger import logger
 

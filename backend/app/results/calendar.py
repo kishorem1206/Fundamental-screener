@@ -34,7 +34,7 @@ def sync(db: Session, today: date | None = None) -> dict:
     """Store NSE's calendar. A future meeting NSE no longer lists was moved, so
     its row goes. Raises if NSE does not answer: the caller still works through
     what is already due."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     today = today or date.today()
     start, end = today - timedelta(days=DAYS_BACK), today + timedelta(days=DAYS_AHEAD)

@@ -439,7 +439,7 @@ industry structure. (Regulatory risk is measured from SEBI's orders since
 ## NSE's MCP servers as a data source (2026-10-06)
 
 NSE publishes two MCP servers (https://www.nseindia.com/nse-mcp). The backend
-uses them directly (`backend/app/nse_mcp/`, a small JSON-RPC client — the `mcp`
+uses them directly (`backend/app/ingestion/nse_mcp/`, a small JSON-RPC client — the `mcp`
 library's client fails against them) and they are also in `.mcp.json` for
 Claude sessions.
 
@@ -485,8 +485,8 @@ The 500-row live-list tools time out; per-symbol quotes are used instead.
 
 ```bash
 cd backend
-.venv/bin/python -m app.nse_mcp.runner --actions       # corporate actions for every stock (about 1.5 hours first time; then monthly)
-.venv/bin/python -m app.nse_mcp.runner --fill-prices   # NSE history for stocks with none stored
+.venv/bin/python -m app.ingestion.nse_mcp.runner --actions       # corporate actions for every stock (about 1.5 hours first time; then monthly)
+.venv/bin/python -m app.ingestion.nse_mcp.runner --fill-prices   # NSE history for stocks with none stored
 ```
 
 ## Two changes to the older scores (2026-10-06, user's decisions)

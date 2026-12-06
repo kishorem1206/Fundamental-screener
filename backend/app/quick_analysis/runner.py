@@ -22,7 +22,7 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from app.data.yfinance_client import fetch_financial_data
+from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock
 from app.quick_analysis.scorer import QuickScore, SCORE_KEYS, quick_score

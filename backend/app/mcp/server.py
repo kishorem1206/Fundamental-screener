@@ -346,7 +346,7 @@ def get_historical_valuation(symbol: str) -> dict:
     app/ingestion/valuation_history_client.py's module docstring)."""
     from app.calculations.engine import compute_metrics
     from app.calculations.historical_valuation import compute_valuation_position
-    from app.data.yfinance_client import fetch_financial_data
+    from app.ingestion.yfinance_client import fetch_financial_data
     from app.infrastructure.database.models import BulkMetrics
 
     db = get_db()

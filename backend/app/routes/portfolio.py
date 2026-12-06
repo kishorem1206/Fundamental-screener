@@ -658,7 +658,7 @@ def reprice(user: CurrentUser = Depends(current_user)):
     """Latest NSE close for every listed stock the person holds, from NSE's bhavcopy server, and the latest
     AMFI NAV for every fund they hold by ISIN: for holdings from a CSV, a broker without a price feed, or entered by hand."""
     from app.infrastructure.database.models import Stock
-    from app.nse_mcp.client import NseMcpError, bhavcopy
+    from app.ingestion.nse_mcp.client import NseMcpError, bhavcopy
 
     db = get_db()
     try:

@@ -1,5 +1,5 @@
 """Tests for the quick-analysis (Yahoo-only) quarterly growth path —
-`app/data/yfinance_client.py`'s dated quarterly extraction and
+`app/ingestion/yfinance_client.py`'s dated quarterly extraction and
 `app/quick_analysis/quarterly_growth.py`'s scoring on top of it.
 
 Real bug this guards against (2026-09-27): `_df_to_dict()`'s `_fy_label()`
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from app.data.yfinance_client import _df_to_dict_dated, _try_keys_dated
+from app.ingestion.yfinance_client import _df_to_dict_dated, _try_keys_dated
 from app.quick_analysis.quarterly_growth import compute_quarterly_growth
 
 

@@ -108,7 +108,7 @@ def classify_and_score_unclassified(db: Session, limit: int | None = None) -> di
     first try, etc.). Same method as `nse_ipo_client.py::promote_recent_ipos()`
     — see that function's docstring for why Yahoo, not Screener, here.
     One bad company never aborts the batch; commits per company."""
-    from app.data.yfinance_client import fetch_financial_data
+    from app.ingestion.yfinance_client import fetch_financial_data
     from app.quick_analysis.runner import _Pacer, _is_throttled
     from app.quick_analysis.scorer import quick_score as run_quick_score
     from app.quick_analysis.store import upsert_quick_score

@@ -61,7 +61,7 @@ def _is_rating(item: dict) -> bool:
 def ingest(db: Session, start: date, end: date | None = None, log=print) -> dict:
     """Every rating letter filed by an active stock between `start` and `end`,
     month by month. Letters already stored are skipped. Never raises."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     end = end or date.today()
     nse = NseFilings(pace=1.0)
@@ -129,7 +129,7 @@ def reparse(db: Session, workers: int = 4, log=print) -> dict:
 
 def ingest_symbol(db: Session, stock: Stock, months: int = 24) -> dict:
     """One company's letters (used by tests and on demand). Never raises."""
-    from app.bie.nse_filings import NseFilings
+    from app.ingestion.nse_filings import NseFilings
 
     nse = NseFilings()
     today = date.today()

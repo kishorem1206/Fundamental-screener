@@ -56,7 +56,7 @@ def get_valuation_position(company_id: str):
         current_pb = (bulk.metrics or {}).get("pb_ratio") if bulk else None
         if current_pe is None:
             from app.calculations.engine import compute_metrics
-            from app.data.yfinance_client import fetch_financial_data
+            from app.ingestion.yfinance_client import fetch_financial_data
             try:
                 metrics = compute_metrics(fetch_financial_data(stock.exchange, stock.symbol))
                 current_pe = metrics.get("pe_ratio")
