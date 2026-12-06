@@ -92,7 +92,7 @@ def run_one(out: Path, stock_id: str, config: tuple[str, int], *, live_hosts: se
     from app.fundamental.pipeline import full_analysis_tasks
     from app.fundamental.pipeline.orchestrator import run_analysis_pipeline
     from app.routes.analysis.fundamental import create_analysis
-    from app.validation import advisor
+    from app.fundamental.validation import advisor
 
     subprocess.run([str(BACKEND / "scripts" / "bench_reset.sh"), "reset"], check=True, capture_output=True)
     # the seed predates migration 0076 (verification results): bring the bench copy to head, never another database

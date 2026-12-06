@@ -29,7 +29,7 @@ Rollback steps: `docs/development/rollback-runbook.md`.
 ## Switches (backend/.env)
 - `LLM_PRIMARY`: `groq` | `claude`.
 - `VALIDATION_MODE`: `record` (production) | `off`. Results in `fa_verification_results`
-  (`uv run python -m app.validation.gate --symbols X --dry-run`).
+  (`uv run python -m app.fundamental.validation.gate --symbols X --dry-run`).
 - `VALIDATION_ADVISOR`: `off` (default) | `on`: Opus advice on non-PASS findings, one billed call per analysis.
 - `NIGHTLY_RUNNER`: `script` (default) | `chain`: nightly/weekly steps via `app/jobs/nightly.py` under a cross-process
   lock shared with the backend's catch-up (`--dry-run` prints the order). `NIGHTLY_MAX_WORKERS` 1 = today's order.

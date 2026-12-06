@@ -42,7 +42,7 @@ def _ingests():
     from app.ingestion.trendlyne_client import ingest_research_reports
     from app.ingestion.valuation_history_client import ingest_valuation_history
     from app.ingestion.yfinance_extended_client import ingest_all as ingest_yfinance_extended
-    from app.interpretation.brand_extraction import ingest_company_brands
+    from app.fundamental.interpretation.brand_extraction import ingest_company_brands
 
     std = lambda f: (lambda db, s: f(db, company_id=s.id, symbol=s.symbol))  # noqa: E731
     return [

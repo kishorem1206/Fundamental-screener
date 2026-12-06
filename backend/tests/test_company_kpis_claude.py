@@ -1,4 +1,4 @@
-"""app/company_kpis/extract.py on Claude (plan 1g). Offline: ask() is faked, PDFs are built in memory."""
+"""app/fundamental/company_kpis/extract.py on Claude (plan 1g). Offline: ask() is faked, PDFs are built in memory."""
 from __future__ import annotations
 
 import io
@@ -6,7 +6,7 @@ import io
 import pypdf
 import pytest
 
-from app.company_kpis import extract
+from app.fundamental.company_kpis import extract
 from app.llm import client as llm
 from app.llm.schemas.company_kpis import DeckReading
 

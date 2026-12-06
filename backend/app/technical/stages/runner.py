@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
-from app.framework import price_stats
+from app.fundamental.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore
 from app.prices.benchmarks import BROAD_MARKET

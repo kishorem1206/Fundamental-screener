@@ -1,8 +1,8 @@
-"""Results calendar (app/results/). Offline."""
+"""Results calendar (app/fundamental/results/). Offline."""
 from datetime import date, datetime, timezone
 from types import SimpleNamespace as NS
 
-from app.results import calendar
+from app.fundamental.results import calendar
 
 
 def test_only_results_meetings_of_stocks_we_hold():
@@ -50,7 +50,7 @@ def test_checking_without_reading_does_not_use_up_a_try():
 
 
 def test_full_analysis_is_redone_once_for_a_new_quarter():
-    from app.results.full_analysis import is_due
+    from app.fundamental.results.full_analysis import is_due
 
     landed = datetime(2026, 11, 3, tzinfo=timezone.utc)
     before, after = datetime(2026, 10, 1, tzinfo=timezone.utc), datetime(2026, 11, 4, tzinfo=timezone.utc)
@@ -61,7 +61,7 @@ def test_full_analysis_is_redone_once_for_a_new_quarter():
 
 
 def test_yahoo_zeros_and_gaps_are_missing_not_numbers():
-    from app.results.estimates import parse
+    from app.fundamental.results.estimates import parse
 
     got = parse({"avg": 31.9, "low": 26.6, "high": 38.6, "yearAgoEps": 25.97, "numberOfAnalysts": 12.0}, {"avg": 31970000000, "yearAgoRevenue": 27150000000, "numberOfAnalysts": 21})
     assert got["eps_estimate"] == 31.9 and got["eps_analysts"] == 12 and got["revenue_estimate_cr"] == 3197.0 and got["revenue_year_ago_cr"] == 2715.0
@@ -72,7 +72,7 @@ def test_yahoo_zeros_and_gaps_are_missing_not_numbers():
 def test_past_reading_comes_from_the_matching_quarter_only():
     import pandas as pd
 
-    from app.results.estimates import past_reading
+    from app.fundamental.results.estimates import past_reading
 
     history = pd.DataFrame({"epsActual": [47.39, 52.41], "epsEstimate": [38.3, 47.0]}, index=pd.to_datetime(["2026-06-30", "2026-09-30"]))
     assert past_reading(history, "2026-09-30") == (47.0, 52.41)  # Navin Fluorine, Oct 2026
@@ -81,7 +81,7 @@ def test_past_reading_comes_from_the_matching_quarter_only():
 
 
 def test_a_surprise_needs_both_sources_to_agree_on_the_actual():
-    from app.results.estimates import different_basis
+    from app.fundamental.results.estimates import different_basis
 
     assert different_basis(8.29, 11.50)  # Sun Pharma, Sep 2026: a one-off charge in Screener's figure only
     assert not different_basis(14.73, 14.82)  # Narayana Hrudayalaya: rounding

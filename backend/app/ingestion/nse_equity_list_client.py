@@ -109,9 +109,9 @@ def classify_and_score_unclassified(db: Session, limit: int | None = None) -> di
     — see that function's docstring for why Yahoo, not Screener, here.
     One bad company never aborts the batch; commits per company."""
     from app.ingestion.yfinance_client import fetch_financial_data
-    from app.quick_analysis.runner import _Pacer, _is_throttled
-    from app.quick_analysis.scorer import quick_score as run_quick_score
-    from app.quick_analysis.store import upsert_quick_score
+    from app.fundamental.quick_analysis.runner import _Pacer, _is_throttled
+    from app.fundamental.quick_analysis.scorer import quick_score as run_quick_score
+    from app.fundamental.quick_analysis.store import upsert_quick_score
 
     query = db.query(Stock).filter(Stock.is_active.is_(True), Stock.sector.is_(None))
     if limit:
@@ -122,7 +122,7 @@ def classify_and_score_unclassified(db: Session, limit: int | None = None) -> di
     # called `fetch_financial_data` back-to-back with no pacing at all —
     # Yahoo started rejecting requests after ~88 of 960 companies, and every
     # one after that silently failed (confirmed: `failed=872` on that run).
-    # `_Pacer` is `app/quick_analysis/runner.py`'s own proven fix for this
+    # `_Pacer` is `app/fundamental/quick_analysis/runner.py`'s own proven fix for this
     # exact problem (spaces requests, exponential backoff 60s->15min on any
     # 429), reused here rather than re-solving the same problem worse.
     pacer = _Pacer(stocks_per_sec=1.5)

@@ -9,8 +9,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
 from app.config import config
-from app.framework import sector_rank, store
-from app.framework.decisions import best_alternative, replacement, values
+from app.fundamental.framework import sector_rank, store
+from app.fundamental.framework.decisions import best_alternative, replacement, values
 from app.infrastructure.database.models import FundamentalAnalysis, PortfolioHolding, Stock
 from app.logger import logger
 
@@ -128,7 +128,7 @@ def context(db: Session, stock: Stock, user_id: int | None = None) -> dict:
             if alt and row.classification in ("Replacement Candidate", "Improving / Watch", "Avoid") else None)
     explanation = detail.get("explanation")
     if not explanation:
-        from app.framework.explain import fallback, pack
+        from app.fundamental.framework.explain import fallback, pack
         explanation = fallback(pack(v, detail, alt))
     # Only the reader's own holding goes in their copy of the report.
     holding = db.query(PortfolioHolding).filter(PortfolioHolding.stock_id == stock.id, PortfolioHolding.user_id == user_id).all() if user_id else []

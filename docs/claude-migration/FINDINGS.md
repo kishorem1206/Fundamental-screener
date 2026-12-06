@@ -67,7 +67,7 @@ Each entry: what was found, the evidence, what was done.
 - Opus uses server-side `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); Haiku has none.
 - Groq fallback answers are flagged (`used_fallback`) and existing guards keep discarding them
   (`extract_json` sets `llm_client.last_used_fallback` per thread).
-- Number check (`validation/grounding.py`): a stored number must be printed in the text the model was sent;
+- Number check (`fundamental/validation/grounding.py`): a stored number must be printed in the text the model was sent;
   scale changes only where the prompt asks for them (EXACT, PERCENT, CONVERSIONS).
 - Annual-report locator: note areas (ppe, other_liabilities, raw_material, energy_cost, revenue_geography)
   read statement pages first, front matter as fallback; "other financial liabilities" gets its own peak;
@@ -103,7 +103,7 @@ Each entry: what was found, the evidence, what was done.
   (it asserts the database name first).
 
 ## Found in Phase 7 (pre-existing, not changed)
-- **Valuation uses a market-cap list cached for the day.** `framework/valuation.py::_universe(end)` is
+- **Valuation uses a market-cap list cached for the day.** `fundamental/framework/valuation.py::_universe(end)` is
   `lru_cache`d per process by date. A full analysis stores a fresh Screener market cap, but if the list was
   built earlier that day the valuation keeps the older cap scaled by price (PTCIL: 43,859.4 from the 19 Nov
   cap vs 43,796.0 fresh, 0.14%). Seen as a difference between a five-stock replay and a single-stock replay; in

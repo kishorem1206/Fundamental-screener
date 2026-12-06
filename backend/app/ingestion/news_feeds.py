@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import CompanyNews, MarketNews, Stock
 from app.logger import logger
-from app.risk.names import Matcher
+from app.fundamental.risk.names import Matcher
 
 FEEDS = [
     ("Economic Times", "https://economictimes.indiatimes.com/markets/stocks/news/rssfeeds/2146842.cms"),

@@ -92,8 +92,8 @@ client or calls `.chat()` directly outside `client.py` itself.
 | `app/ingestion/banking_ingestion.py:86` | `extract_metrics_from_ocr_text()` | Extracts CAR/gross-NPA/net-NPA/ROA/advances/deposits from OCR'd bank filing text (input capped `[:8000]` chars, `max_tokens=3000`) | dict matching `_REPORTED_FIELDS` |
 | `app/ingestion/earnings_call_client.py` | `extract_it_operational_metrics()`, `extract_fintech_operational_metrics()`, `extract_fmcg_operational_metrics()` | Sector-specific operational KPIs from concall transcripts (attrition/utilization/deal-TCV for IT; GTV/take-rate/contribution-margin for fintech; FMCG-specific KPIs) — input capped `[:16000]` chars, `max_tokens=3000` | one dict per sector, sector-specific keys |
 | `app/ingestion/quarterly_operating_metrics_ingestion.py:1006` | `extract_area(prompt_key, text, ...)` | Generic per-sector quarterly operating-metric extraction from NSE investor-presentation/concall text (input capped `[:8000]` chars, `max_tokens=3000`) | keyed by `_AREA_PROMPTS[prompt_key]` |
-| `app/interpretation/guidance_extraction.py:234` | `_extract_from_batch()` | Concall Intelligence Stage C3 — management guidance extraction (targets/ranges/periods), restricted to CEO/CFO/Deputy MD/COO/Chairman utterances by construction | `{"guidance_items": [...]}` |
-| `app/interpretation/guidance_extraction.py:455` | `_extract_topics_from_batch()` | Concall Topic-Sentiment Grid — tags each utterance with 1 of 10 fixed topics + sentiment | `{"topic_items": [...]}` |
+| `app/fundamental/interpretation/guidance_extraction.py:234` | `_extract_from_batch()` | Concall Intelligence Stage C3 — management guidance extraction (targets/ranges/periods), restricted to CEO/CFO/Deputy MD/COO/Chairman utterances by construction | `{"guidance_items": [...]}` |
+| `app/fundamental/interpretation/guidance_extraction.py:455` | `_extract_topics_from_batch()` | Concall Topic-Sentiment Grid — tags each utterance with 1 of 10 fixed topics + sentiment | `{"topic_items": [...]}` |
 
 Guidance/topic extraction is deliberately Groq-primary rather than using the
 Ollama-primary client the rest of the interpretation pipeline uses — local
@@ -105,15 +105,15 @@ items on first real test (see `guidance_extraction.py`'s own docstring).
 | File | Function | Purpose | Expected shape |
 |---|---|---|---|
 | `app/legacy/interpretation/llama_interpreter.py:58` | `_run_section()`, via `generate_report_blueprint()` | One call per modular blueprint section (`app/legacy/interpretation/prompts/sections.py` defines the sections) | `{content, key_points?}` or `{items: [...]}` depending on `content_type` |
-| `app/interpretation/brand_extraction.py:103` | `extract_brands(key_points)` | Extracts named brands (market share %, owned/licensed) from a company's Screener "Key Points" text; gated on `len(key_points) >= 400` chars | `{"brands": [...]}` |
+| `app/fundamental/interpretation/brand_extraction.py:103` | `extract_brands(key_points)` | Extracts named brands (market share %, owned/licensed) from a company's Screener "Key Points" text; gated on `len(key_points) >= 400` chars | `{"brands": [...]}` |
 
 ### Non-chat LLM-adjacent (embeddings, not chat completions)
 
-`app/interpretation/embeddings.py:23` — `embed_text(text)` (Concall
+`app/fundamental/interpretation/embeddings.py:23` — `embed_text(text)` (Concall
 Intelligence Stage C2). Calls Ollama's **native** `/api/embeddings` endpoint
 directly via `requests.post`, NOT through `LLMClient`/the OpenAI SDK (a
 different API shape). Model `qwen3-embedding`, 4096-dim. Used by
-`app/interpretation/concall_retrieval.py` for semantic similarity search over
+`app/fundamental/interpretation/concall_retrieval.py` for semantic similarity search over
 concall utterances. Returns `None` on any failure (never raises, never
 returns a zero vector — a zero vector would silently corrupt similarity
 search for every other chunk it's compared against).
@@ -122,7 +122,7 @@ search for every other chunk it's compared against).
 
 `app/fundamental/sectors/*.py` (only comment on a prior Groq-quota incident),
 `app/routes/*.py` (comment-only references to LLM provider quota/timing),
-`app/interpretation/concall_report_data.py` (explicit docstring: "no new LLM
+`app/fundamental/interpretation/concall_report_data.py` (explicit docstring: "no new LLM
 call here... render what's real, don't fabricate"),
 `app/legacy/interpretation/prompts/sections.py` (prompt text data, not a call site
 itself), `app/services/*.py`.
@@ -219,6 +219,6 @@ per explicit user instruction because Ollama-availability-dependent indexing
 stalled a live HDFC Bank analysis on the `sector_analysis` stage for 5+
 minutes. Documented in `docs/reviews/IMPLEMENTATION_PLAN.md`. Today's
 Ollama usage — the chat fallback in `app/llm/client.py` and the newer,
-narrower `app/interpretation/embeddings.py` (Concall Stage C2 only) — is a
+narrower `app/fundamental/interpretation/embeddings.py` (Concall Stage C2 only) — is a
 separate, later, deliberately smaller-scope reintroduction. Don't confuse
 the two if `IMPLEMENTATION_PLAN.md` comes up in a future search.

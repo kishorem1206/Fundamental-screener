@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.interpretation import brand_extraction as be
+from app.fundamental.interpretation import brand_extraction as be
 from app.llm import client as llm
 from app.llm.schemas.brands import Brand, Brands
 

@@ -1,4 +1,4 @@
-"""NSE results calendar, driving re-reads the day after results (app/results/).
+"""NSE results calendar, driving re-reads the day after results (app/fundamental/results/).
 
 Revision ID: 0049
 Revises: 0048

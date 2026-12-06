@@ -48,7 +48,7 @@ Every value in `.env.example` that isn't a placeholder is a safe local default; 
 
 ```
 backend/    FastAPI app (app/)
-  app/framework/    Stock Quality framework: six scores, momentum, decision engine, explanation
+  app/fundamental/framework/    Stock Quality framework: six scores, momentum, decision engine, explanation
   app/portfolio/    holdings, Kite link (read-only), portfolio analysis
   app/prices/       daily price store for stocks and NSE indices
   app/technical/    the merged technical screener (routes under /api/technical)

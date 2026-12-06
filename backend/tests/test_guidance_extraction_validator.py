@@ -4,7 +4,7 @@ guard added 2026-09-22.
 """
 from __future__ import annotations
 
-from app.interpretation.guidance_extraction import _validate_item
+from app.fundamental.interpretation.guidance_extraction import _validate_item
 
 _VALID_ITEM = {
     "metric": "capex", "category": "Capital Allocation", "period": "FY27",

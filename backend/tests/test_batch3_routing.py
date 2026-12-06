@@ -6,7 +6,7 @@ import json
 import pytest
 
 from app.bie import entities_llm, llm_assist
-from app.interpretation import guidance_extraction as ge
+from app.fundamental.interpretation import guidance_extraction as ge
 from app.llm import client as llm
 from app.llm.schemas.batch3 import GroupEntities, OperatingMeasures, ScreenFilters, SegmentMatches, guidance_schema, topic_schema
 from app.agents import chat_agent

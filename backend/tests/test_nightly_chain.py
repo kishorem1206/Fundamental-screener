@@ -50,9 +50,9 @@ def test_dependencies_point_backwards_and_only_three_steps_are_independent():
     for i, (name, deps, _) in enumerate(nightly.DAILY):
         assert all(names.index(d) < i for d in deps), name
     assert {n for n, deps, _ in nightly.DAILY if not deps} == {"app.portfolio.nightly", "app.prices.runner", "app.markets.macro.runner",
-                                                              "app.company_kpis.runner"}
+                                                              "app.fundamental.company_kpis.runner"}
     last, deps, _ = nightly.DAILY[-1]
-    assert last == "app.results.full_analysis" and set(deps) == set(names[:-1])
+    assert last == "app.fundamental.results.full_analysis" and set(deps) == set(names[:-1])
 
 
 @pytest.mark.parametrize("which", ["daily", "weekly"])
@@ -74,7 +74,7 @@ def test_a_failed_or_stuck_step_is_reported_and_the_chain_goes_on(monkeypatch, t
 
     monkeypatch.setattr(nightly.subprocess, "run", fake)
     out = nightly.run("daily", workers=1, lock_dir=tmp_path)
-    assert len(seen) == len(nightly.DAILY) and seen[-1] == "app.results.full_analysis"
+    assert len(seen) == len(nightly.DAILY) and seen[-1] == "app.fundamental.results.full_analysis"
     assert {f["step"]: f["outcome"][:4] for f in out["failed"]} == {"app.canslim.runner": "exit", "app.markets.macro.runner": "stop"}
 
 
@@ -104,7 +104,7 @@ def test_with_more_workers_the_independent_steps_run_beside_the_price_chain(monk
     assert macro[0] < prices[1]                                          # started before the price chain's first step ended
     chain = [spans[n] for n in nightly._PRICE_CHAIN]
     assert all(a[1] <= b[0] for a, b in zip(chain, chain[1:]))           # the price chain still one after another
-    full = spans.pop("app.results.full_analysis")
+    full = spans.pop("app.fundamental.results.full_analysis")
     assert full[0] >= max(end for _, end in spans.values())               # last, after every other step ended
 
 

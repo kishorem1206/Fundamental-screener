@@ -1,8 +1,8 @@
 """Stock Quality framework — Fundamental Score, its inputs, and the Trend label."""
 from app.fundamental.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS
-from app.framework import inputs
-from app.framework.fundamental import classify, compute_fundamental, weights_for
-from app.framework.trend import classify_trend
+from app.fundamental.framework import inputs
+from app.fundamental.framework.fundamental import classify, compute_fundamental, weights_for
+from app.fundamental.framework.trend import classify_trend
 
 
 def _fd(profit, eps, equity, market=None):
@@ -178,9 +178,9 @@ def test_a_cyclical_business_with_a_clear_direction_is_reported_by_direction():
 
 # ── Phase 5: Screener series, Business Quality, Quality ─────────────────────
 
-from app.framework import business_quality as bq
-from app.framework.quality import band, compute_quality
-from app.framework.screener_series import cagr
+from app.fundamental.framework import business_quality as bq
+from app.fundamental.framework.quality import band, compute_quality
+from app.fundamental.framework.screener_series import cagr
 
 
 def _series(rows: dict) -> dict:
@@ -286,7 +286,7 @@ def test_prefetched_pages_are_shared_by_every_ingest_and_errors_resurface(monkey
 
 def test_the_newest_day_wins_and_full_beats_quick_on_the_same_day(db):
     from datetime import date, datetime, timezone
-    from app.framework import store
+    from app.fundamental.framework import store
     from app.infrastructure.database.models import Stock
 
     now = datetime.now(timezone.utc)
@@ -305,7 +305,7 @@ def test_the_newest_day_wins_and_full_beats_quick_on_the_same_day(db):
 
 from datetime import date as _date, timedelta as _td
 
-from app.framework import price_stats, quantitative as qn, relative_strength as rs
+from app.fundamental.framework import price_stats, quantitative as qn, relative_strength as rs
 
 
 def _daily(start_value: float, daily_growth: float, days: int = 400, end=_date(2026, 10, 5), shock=None):
@@ -391,7 +391,7 @@ def test_why_holding_up_only_when_the_sector_is_weak_and_the_stock_is_ahead():
 
 # ── Phase 7: Technical and Valuation ────────────────────────────────────────
 
-from app.framework import technical as tech, valuation as val
+from app.fundamental.framework import technical as tech, valuation as val
 from app.technical.indicators.plugin import OHLCVBar
 
 
@@ -457,8 +457,8 @@ def test_own_history_and_sector_comparisons_score_cheaper_higher():
 
 # ── Phase 8: Quality Momentum and sector rank ───────────────────────────────
 
-from app.framework import momentum as mo, sector_rank
-from app.framework.screener_series import _published_by
+from app.fundamental.framework import momentum as mo, sector_rank
+from app.fundamental.framework.screener_series import _published_by
 
 
 def test_results_count_only_once_published():
@@ -500,7 +500,7 @@ def test_rank_uses_basic_industry_then_industry():
 
 # ── Phase 9: decision engine ────────────────────────────────────────────────
 
-from app.framework import decision as dec, explain as ex
+from app.fundamental.framework import decision as dec, explain as ex
 
 
 def _s(q, **kw):
@@ -693,7 +693,7 @@ def test_falling_returns_and_margins_pull_profitability_down():
 def test_relative_strength_peers_prefer_basic_industry_then_industry():
     from types import SimpleNamespace as NS
 
-    from app.framework import relative_strength as rs
+    from app.fundamental.framework import relative_strength as rs
 
     members = {"basic_industry": {"Ships": ["A", "B"]}, "industry": {"Manufacturing": ["A", "B", "C", "D", "E", "F", "G"]}}
 

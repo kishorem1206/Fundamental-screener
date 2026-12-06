@@ -1,6 +1,6 @@
-"""Tests for `app/quick_analysis/screener_quarterly_fallback.py` — the
+"""Tests for `app/fundamental/quick_analysis/screener_quarterly_fallback.py` — the
 Screener consolidated-quarterly fallback used when Yahoo's own quarterly
-data (`quick_analysis/quarterly_growth.py`) is empty or too thin (2026-09-28,
+data (`fundamental/quick_analysis/quarterly_growth.py`) is empty or too thin (2026-09-28,
 explicit user request, surfaced by WeWork India: Yahoo had a gap at
 2025-06-30 so no quarterly growth score was computable from Yahoo alone —
 Screener's own consolidated quarterly_results() has the real numbers).
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
-from app.quick_analysis import screener_quarterly_fallback as sqf
+from app.fundamental.quick_analysis import screener_quarterly_fallback as sqf
 
 
 def _fixture_company_id(db, symbol: str = "MARUTI") -> str:

@@ -5,7 +5,7 @@ pnl_history_client.py`, `screener_client.py::ingest_balance_sheet`, Stage
 P0) plus `ValuationHistory` (real historical price/P-E/P-B, also wired up
 in Stage P0) and computes every ratio, CAGR, trend, flag and score the P&L
 doc's sections 4-32 ask for — pure Python arithmetic, no LLM anywhere in
-this file. `app/interpretation/`'s local-Llama pipeline (Stage P2) will
+this file. `app/fundamental/interpretation/`'s local-Llama pipeline (Stage P2) will
 consume this module's output; it never recomputes any of it.
 
 Two things the source doc assumes are genuinely not available and are

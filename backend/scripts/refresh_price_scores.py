@@ -7,10 +7,10 @@ when it reports, but these change every day.
 """
 from __future__ import annotations
 
-from app.framework import price_stats, store
-from app.framework.decisions import refresh_all
-from app.framework.relative_strength import compute_relative_strength, why_holding_up
-from app.framework.technical import compute_technical
+from app.fundamental.framework import price_stats, store
+from app.fundamental.framework.decisions import refresh_all
+from app.fundamental.framework.relative_strength import compute_relative_strength, why_holding_up
+from app.fundamental.framework.technical import compute_technical
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock
 

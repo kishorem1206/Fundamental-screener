@@ -21,7 +21,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.company_kpis import extract, pages  # noqa: E402
+from app.fundamental.company_kpis import extract, pages
 from app.config import config  # noqa: E402
 from app.llm import client as llm  # noqa: E402
 

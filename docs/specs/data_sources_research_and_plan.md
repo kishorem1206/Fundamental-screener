@@ -14,7 +14,7 @@ is marked as such.
 
 | Need | Source in use today | Where |
 |---|---|---|
-| Financial statements, ratios, quarterly results, shareholding, top ratios | Screener.in (first), Yahoo Finance (fallback) | `ingestion/screener_*`, `pnl_history_client.py`, `quick_analysis/screener_annual.py` |
+| Financial statements, ratios, quarterly results, shareholding, top ratios | Screener.in (first), Yahoo Finance (fallback) | `ingestion/screener_*`, `pnl_history_client.py`, `fundamental/quick_analysis/screener_annual.py` |
 | Exchange filings, results XBRL, annual reports, concalls, presentations, shareholding/pledge, IPOs | NSE (website feeds) | `ingestion/nse_*`, `ingestion/nse_filings.py` |
 | Announcements | BSE (`api.bseindia.com`) | `ingestion/bse_client.py` |
 | Corporate actions, price history for Yahoo gaps, live quotes, breadth | NSE MCP + NSE website | `nse_mcp/` |
@@ -255,7 +255,7 @@ optional scrapes, about 35 to link from stock pages, the rest skipped.
 Each phase is small, uses official sources first, and ends with a check against
 the source. Phases can be done in any order; the first two give the most value.
 
-### Phase A — Risk and governance (fills framework gaps) — BUILT 2026-10-30 (`backend/app/risk/`)
+### Phase A — Risk and governance (fills framework gaps) — BUILT 2026-10-30 (`backend/app/fundamental/risk/`)
 1. **SEBI orders feed** → `sebi_orders` table; match order titles to company
    names, ISINs and promoter names (from shareholding filings). A recent order
    against the company or a promoter becomes a **governance red flag** in the

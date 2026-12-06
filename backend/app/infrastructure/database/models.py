@@ -208,10 +208,10 @@ class StockBusinessProfile(Base):
 
 
 class QuickScore(Base):
-    """Yahoo-only quick-analysis scores (app/quick_analysis/) — deliberately a
+    """Yahoo-only quick-analysis scores (app/fundamental/quick_analysis/) — deliberately a
     SEPARATE table from `fa_company_scores` (full-pipeline scores): the two are
     produced by different methods with different accuracy (see
-    app/quick_analysis/README.md) and must never be clubbed. One row per
+    app/fundamental/quick_analysis/README.md) and must never be clubbed. One row per
     company, upserted each time the quick analysis is re-run; `scored_at` is
     the date, `latest_fy` the newest fiscal year in the Yahoo data used."""
 
@@ -616,7 +616,7 @@ class ConcallChunk(Base):
     Postgres instance before this stage started (confirmed live via
     `pg_extension`, docker-compose's postgres image is `pgvector/pgvector:
     pg16`) — no new infrastructure, just a new table using it. Embedded
-    with `qwen3-embedding` (app/interpretation/embeddings.py) — see that
+    with `qwen3-embedding` (app/fundamental/interpretation/embeddings.py) — see that
     module's docstring for why, not EmbeddingGemma as the source doc names."""
 
     __tablename__ = "concall_chunks"
@@ -645,7 +645,7 @@ class ConcallChunk(Base):
 class ManagementGuidance(Base):
     """One structured guidance/outlook statement extracted from a
     management utterance — Concall Intelligence System, Stage C3. Local-
-    Llama-extracted (app/interpretation/guidance_extraction.py), restricted
+    Llama-extracted (app/fundamental/interpretation/guidance_extraction.py), restricted
     to CEO/CFO/Management-role utterances only (never an analyst's
     question — enforced upstream by the extraction call site, not by this
     schema). `status`/`change_midpoint` are computed deterministically in
@@ -701,7 +701,7 @@ class ManagementGuidance(Base):
 class ManagementCredibility(Base):
     """Deterministic guidance-consistency summary per (company, metric) —
     Concall Intelligence System, Stage C4. Computed purely in Python from
-    `ManagementGuidance.status` history (app/interpretation/credibility.py)
+    `ManagementGuidance.status` history (app/fundamental/interpretation/credibility.py)
     — no LLM involved. This is the CONSISTENCY signal (how often guidance
     for this metric was reiterated vs revised), not the doc's full "hit
     rate vs actual reported results" — that needs cross-referencing against
@@ -1667,7 +1667,7 @@ class IndexBar(Base):
 
 class FrameworkScore(Base):
     """One row per stock, per day, per basis — the framework's separate scores
-    (app/framework/). Rows are kept, not overwritten across days, because
+    (app/fundamental/framework/). Rows are kept, not overwritten across days, because
     Quality Momentum (framework section 10) needs the score as it stood 6 and
     12 months ago. `basis` is QUICK (Yahoo statements, whole universe) or FULL
     (after a full analysis); a reader prefers FULL when both exist.
@@ -2002,7 +2002,7 @@ class NseCorporateAction(Base):
     __table_args__ = (PrimaryKeyConstraint("stock_id", "ex_date", "purpose"),)
 
 
-# ── Risk: regulatory record and credit ratings (app/risk/) ──────────────────
+# ── Risk: regulatory record and credit ratings (app/fundamental/risk/) ──────────────────
 
 class SebiOrder(Base):
     """One order from SEBI's enforcement listing (sebi.gov.in → Enforcement →
@@ -2050,7 +2050,7 @@ class SebiOrderMatch(Base):
 
 class CreditRating(Base):
     """A credit rating letter a company filed with NSE (announcement subject
-    "Credit Rating"), read by app/risk/rating_text.py. `parsed` is False when
+    "Credit Rating"), read by app/fundamental/risk/rating_text.py. `parsed` is False when
     no rating on the Indian scale could be found in the letter; such a row is
     shown (with its filing link) but never used for a flag."""
 
@@ -2197,7 +2197,7 @@ class CanslimScore(Base):
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-# ── Results calendar (app/results/) ──────────────────────────────────────────
+# ── Results calendar (app/fundamental/results/) ──────────────────────────────────────────
 
 class ResultsCalendar(Base):
     """A board meeting to consider financial results, from NSE's event calendar.
@@ -2215,7 +2215,7 @@ class ResultsCalendar(Base):
     quarter: Mapped[str | None] = mapped_column(String, nullable=True)
     last_tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Analysts' consensus for the quarter being reported, read before the meeting (app/results/estimates.py)
+    # Analysts' consensus for the quarter being reported, read before the meeting (app/fundamental/results/estimates.py)
     eps_estimate: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
     eps_low: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
     eps_high: Mapped[float | None] = mapped_column(Numeric(16, 2), nullable=True)
@@ -2373,7 +2373,7 @@ class ConvergenceSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-# ── Company KPIs (app/company_kpis/) ─────────────────────────────────────────
+# ── Company KPIs (app/fundamental/company_kpis/) ─────────────────────────────────────────
 
 class CompanyDeck(Base):
     """One company's quarterly filing and how reading it went, one row a quarter, so
@@ -2738,7 +2738,7 @@ class AuthUsage(Base):
 
 
 class VerificationResult(Base):
-    """One deterministic check on a company's data (app/validation/, plan Phase 2). Recorded in shadow mode:
+    """One deterministic check on a company's data (app/fundamental/validation/, plan Phase 2). Recorded in shadow mode:
     nothing acts on these yet. A run's rows share run_id."""
 
     __tablename__ = "fa_verification_results"

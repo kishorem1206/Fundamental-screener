@@ -1,4 +1,4 @@
-"""Tests for `app/quick_analysis/other_income_flag.py` — the other-income
+"""Tests for `app/fundamental/quick_analysis/other_income_flag.py` — the other-income
 dependency signal (2026-09-28, explicit user request, surfaced by I S T
 Limited: Other Income was 78-88% of PBT across its last 3 quarters, and
 Yahoo's own quarterly data was perfectly sufficient for growth scoring, so
@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
-from app.quick_analysis import other_income_flag as oif
+from app.fundamental.quick_analysis import other_income_flag as oif
 
 
 def _synthetic_company_id(db, symbol: str) -> str:

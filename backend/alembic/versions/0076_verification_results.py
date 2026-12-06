@@ -1,4 +1,4 @@
-"""Deterministic validation results (app/validation/, Claude migration plan Phase 2), recorded in shadow mode.
+"""Deterministic validation results (app/fundamental/validation/, Claude migration plan Phase 2), recorded in shadow mode.
 
 Revision ID: 0076
 Revises: 0075

@@ -88,7 +88,7 @@ def test_flows_do_not_reach_any_score():
     import pathlib
 
     for name in ("decision", "decisions", "quality", "business_quality", "relative_strength", "fundamental", "quantitative", "technical", "valuation"):
-        assert "app.markets.macro" not in pathlib.Path(f"app/framework/{name}.py").read_text()
+        assert "app.markets.macro" not in pathlib.Path(f"app/fundamental/framework/{name}.py").read_text()
 
 
 def test_estimates_treat_zero_as_missing_and_prefer_next_year():
@@ -113,11 +113,11 @@ def test_a_jump_from_a_split_is_not_a_revision():
 def test_estimates_are_shown_never_scored(monkeypatch):
     import pathlib
 
-    from app.framework import quantitative as q
+    from app.fundamental.framework import quantitative as q
     from app.ingestion import estimate_revisions_client as e
 
     assert "earnings_revisions" not in q._WEIGHTS and "earnings_revisions" not in q._WEIGHTS_LENDER
-    for f in pathlib.Path("app/framework").glob("*.py"):
+    for f in pathlib.Path("app/fundamental/framework").glob("*.py"):
         assert "estimate_revisions_client" not in f.read_text().replace("(app/ingestion/estimate_revisions_client.py)", ""), f
     row = NS(period="+1y", eps_now=10.0, revision_90d_pct=None, revision_30d_pct=1.5, up_30d=1, down_30d=0, analysts=2, on_date=date(2026, 10, 30))
     monkeypatch.setattr(e, "latest", lambda db, sid: row)
@@ -126,7 +126,7 @@ def test_estimates_are_shown_never_scored(monkeypatch):
 
 def test_rss_with_cdata_and_news_matching():
     from app.ingestion.news_feeds import parse_rss
-    from app.risk.names import Matcher
+    from app.fundamental.risk.names import Matcher
 
     xml = """<rss><channel><title>x</title><item><title><![CDATA[Asian Paints&#39; profit jumps]]></title><link><![CDATA[https://x.in/a]]></link>
     <description><![CDATA[<p>Up 7%</p>]]></description><pubDate><![CDATA[Fri, 30 Oct 2026 15:14:09 +0530]]></pubDate></item>

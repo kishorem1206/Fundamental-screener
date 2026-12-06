@@ -51,7 +51,7 @@ def _event_to_dict(row: GovernanceEvent) -> dict:
 @router.get("/{company_id:path}/credit-ratings")
 def get_credit_ratings(company_id: str):
     """What the rating agencies say, for the full analysis report. Never used in any score."""
-    from app.risk.record import credit_for_stock
+    from app.fundamental.risk.record import credit_for_stock
 
     db = get_db()
     try:

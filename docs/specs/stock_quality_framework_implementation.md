@@ -1,7 +1,7 @@
 # Stock Quality framework — how it is implemented
 
 Spec: `stock_quality_portfolio_replacement_agent_framework.md` (22 sections).
-Code: `backend/app/framework/`. This file is updated as each phase lands.
+Code: `backend/app/fundamental/framework/`. This file is updated as each phase lands.
 
 The framework's scores are the headline scores of the app. The older six
 category scores (`backend/app/fundamental/calculations/scoring.py`) are unchanged and feed
@@ -25,7 +25,7 @@ Refresh: scores are written whenever the quick scorer or a full analysis runs.
 
 ```bash
 cd backend
-.venv/bin/python -m app.quick_analysis.runner --limit 3000 --force   # whole universe
+.venv/bin/python -m app.fundamental.quick_analysis.runner --limit 3000 --force   # whole universe
 .venv/bin/python -m scripts.backfill_framework_scores                # FULL rows from stored analyses
 ```
 
@@ -101,7 +101,7 @@ about 56 companies).
 "Is this a good business?" Measured from Screener's annual statements
 (consolidated when Screener has five or more consolidated years, otherwise
 standalone; never mixed) and shareholding, NSE pledge data, and the concall
-guidance tracker. Code: `backend/app/framework/business_quality.py`.
+guidance tracker. Code: `backend/app/fundamental/framework/business_quality.py`.
 
 | Part | Weight (lender) | Measure |
 |---|---|---|
@@ -142,7 +142,7 @@ needs relative strength and arrives with phase 6.
 "Are the measurable numbers getting better or worse?" Changes and statistical
 behaviour only. Levels of growth, margins and returns stay in the Fundamental
 Score; returns against benchmarks stay in Relative Strength (section 18).
-Code: `backend/app/framework/quantitative.py`.
+Code: `backend/app/fundamental/framework/quantitative.py`.
 
 | Part | Weight (lender) | Measure | Source |
 |---|---|---|---|
@@ -160,7 +160,7 @@ companies). Quality Score change over time arrives with Quality Momentum.
 ## Relative Strength Score (section 6) — built in phase 6
 
 Price behaviour against the market, the sector and same-sector stocks.
-Code: `backend/app/framework/relative_strength.py`, `price_stats.py`.
+Code: `backend/app/fundamental/framework/relative_strength.py`, `price_stats.py`.
 
 | Part | Weight | Measure |
 |---|---|---|
@@ -187,7 +187,7 @@ none. It explains; it does not change any score.
 Price and volume structure and timing, on the stored daily bars (split-adjusted
 closes, so a bonus issue is not a crash), using the technical screener's own
 engines for RSI (Wilder, matches TradingView), MACD 12/26/9 and RSI divergence.
-Code: `backend/app/framework/technical.py`. Checked against the screener: ITC
+Code: `backend/app/fundamental/framework/technical.py`. Checked against the screener: ITC
 RSI 53.13 vs 53.14 live; MACD −1.292 / signal −1.731 / histogram 0.439 vs the
 MACD scan's −1.286 / −1.722 / 0.436.
 
@@ -208,7 +208,7 @@ Quality gate: the decision engine (phase 9) can only call it tactical.
 
 ## Valuation Score (section 8) — built in phase 7
 
-Higher is cheaper. Code: `backend/app/framework/valuation.py`.
+Higher is cheaper. Code: `backend/app/fundamental/framework/valuation.py`.
 
 Market value: Screener's market cap on the day it was read, moved to the as-of
 date by the split-adjusted close (so splits and bonuses cannot distort it);
@@ -240,7 +240,7 @@ a longer price backfill would extend it.
 
 ## Quality Momentum (section 10) — built in phase 8
 
-Quality now against 6 and 12 months ago. Code: `backend/app/framework/momentum.py`.
+Quality now against 6 and 12 months ago. Code: `backend/app/fundamental/framework/momentum.py`.
 Stored on `fw_scores` as `quality_change_6m`, `quality_change_12m` and
 `quality_direction`, with both earlier readings in `detail.momentum`.
 
@@ -270,14 +270,14 @@ Caveat: a one-off in a company's annual figures moves the rebuilt score too
 ## Sector-relative quality (section 11) — built in phase 8
 
 Rank of Quality within the stock's NSE sector, computed when read from every
-stock's latest Quality (`backend/app/framework/sector_rank.py`): "#3 of 30"
+stock's latest Quality (`backend/app/fundamental/framework/sector_rank.py`): "#3 of 30"
 with a Top 10% / 25% / 40% / 50% / Bottom 50% label. Sectors with fewer than
 five scored stocks get no rank. Core-candidate rule for phase 9: Quality ≥ 50
 and preferably Top 40% within the sector.
 
 ## Decision engine (sections 13, 15, 16, 17, 20, 21, 22) — built in phase 9
 
-Fixed rules in `backend/app/framework/decision.py`; stored as `classification`
+Fixed rules in `backend/app/fundamental/framework/decision.py`; stored as `classification`
 and `action` on `fw_scores`, with size, matrix row, gates, reasons and the
 business interpretation in `detail.decision`. The language model writes the
 explanation only (`explain.py`).
@@ -329,7 +329,7 @@ fixed-text explanation is used. Cached on the row by a hash of the inputs.
 
 **Refresh:** each scoring decides that stock against its sector as it stands;
 the quick runner re-decides every stock at the end of a run of 50+ stocks
-(`app.framework.decisions.refresh_all`, no network calls).
+(`app.fundamental.framework.decisions.refresh_all`, no network calls).
 
 ## Portfolio (sections 12, 13, 14, and the end of 16) — built in phase 10
 
@@ -523,7 +523,7 @@ Score stops rating a deteriorating business as if nothing had changed.
 
 ## Risk: SEBI orders and credit ratings (Phase A, 2026-10-30)
 
-Code: `backend/app/risk/`. Tables: `sebi_orders`, `sebi_order_matches`,
+Code: `backend/app/fundamental/risk/`. Tables: `sebi_orders`, `sebi_order_matches`,
 `credit_ratings` (migration 0043).
 
 **SEBI orders.** Source: sebi.gov.in → Enforcement → Orders, read through the
@@ -531,7 +531,7 @@ listing page's own AJAX call (25 orders a page, newest first; it answers only
 inside the listing page's session). Read back to October 2021: 7,874 orders,
 with 360 listed companies named at least once.
 Titles are matched to companies by our name and NSE's official name
-(EQUITY_L.csv), conservatively (`risk/names.py`): one- and two-word names must
+(EQUITY_L.csv), conservatively (`fundamental/risk/names.py`): one- and two-word names must
 read "X Limited/Ltd" after a joining word, the longer of two overlapping names
 wins, "X Group companies" names every stock starting with X. Each match has a
 role:
@@ -571,7 +571,7 @@ fails the core gate ("governance: SEBI order …").
 corporate announcements with subject "Credit Rating"; one query covers every
 company for a month. The announcement carries only a generic line, so the rating
 is read from the company's own letter (PDF, first four pages) by
-`risk/rating_text.py`: agency (from the rating's prefix), long- and short-term
+`fundamental/risk/rating_text.py`: agency (from the rating's prefix), long- and short-term
 rating on the Indian scale, outlook or rating watch, action, previous rating,
 instrument, rationale link. The action is read from the cover letter only,
 because the agency rationale often attached after it contains "factors that could
@@ -595,9 +595,9 @@ is next scored. The stock detail on the Combined Score page shows the record wit
 links to each order.
 
     cd backend
-    .venv/bin/python -m app.risk.runner --sebi --read-orders      # new orders since the last run, then read them
-    .venv/bin/python -m app.risk.runner --credit --months 2       # recent rating letters
-    .venv/bin/python -m app.risk.runner --refresh-decisions       # re-apply classifications with current flags
+    .venv/bin/python -m app.fundamental.risk.runner --sebi --read-orders      # new orders since the last run, then read them
+    .venv/bin/python -m app.fundamental.risk.runner --credit --months 2       # recent rating letters
+    .venv/bin/python -m app.fundamental.risk.runner --refresh-decisions       # re-apply classifications with current flags
 
 ## Portfolio sources (Phase B, 2026-10-30)
 
@@ -748,7 +748,7 @@ The notes' reversal ranking was not built.
 
 ## Results calendar (2026-10-31)
 
-`backend/app/results/`, table `results_calendar` (migration 0049), shown on Market & Macro.
+`backend/app/fundamental/results/`, table `results_calendar` (migration 0049), shown on Market & Macro.
 NSE's event calendar (`/api/event-calendar`) gives each board meeting; only those for
 financial results are kept. The daily job works through meetings before today: it reads
 Screener for those stocks only, forcing past the usual "read within a week" skip, re-scores
@@ -758,7 +758,7 @@ after five tries. A missed day only delays the work. A moved meeting is dropped 
 no longer lists it.
 
 What updates when: a stock that reports gets its Quick score, Combined scores and decision
-refreshed, and its full analysis redone if it has one (`results/full_analysis.py`, at most 10
+refreshed, and its full analysis redone if it has one (`fundamental/results/full_analysis.py`, at most 10
 a night, marked `started_by = scheduler`). Relative Strength and Technical refresh daily for
 every stock. Valuation and every other score change only when a stock reports.
 

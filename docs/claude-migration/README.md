@@ -12,7 +12,7 @@ kept as the fallback. The approved plan (revision 4) is `~/.claude/plans/fizzy-n
 
 Related code and data:
 - Adapter: `backend/app/llm/client.py` (`ask`, `extract_json`), prices `backend/app/llm/pricing.py`, schemas `backend/app/llm/schemas/`
-- Number check: `backend/app/validation/grounding.py`
+- Number check: `backend/app/fundamental/validation/grounding.py`
 - Bench tooling: `backend/app/bench/` (trace, SOURCE_REPLAY), `backend/scripts/bench_env.sh`, `bench_reset.sh`,
   `baseline_capture.py`, `idempotency_audit.py`, `dedupe_metric_ledger.py`
 - Gold sets (verified): `backend/tests/gold/` (see its README)

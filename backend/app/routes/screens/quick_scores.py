@@ -1,6 +1,6 @@
 """Quick-analysis (Yahoo-only) scores — same filters/sorting as
 /api/company-scores but over `fa_quick_scores`, a separate table: quick and
-full-pipeline scores are never mixed. See app/quick_analysis/README.md for
+full-pipeline scores are never mixed. See app/fundamental/quick_analysis/README.md for
 how closely they track (overall error ~1.6 points on 18 analysed companies).
 
     GET /api/quick-scores?min_growth=70&max_valuation=40&sector=Healthcare&sort_by=overall

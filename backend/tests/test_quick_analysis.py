@@ -1,4 +1,4 @@
-"""app/quick_analysis — Yahoo-only quick scoring. Formulas are imported from
+"""app/fundamental/quick_analysis — Yahoo-only quick scoring. Formulas are imported from
 the full pipeline, so these tests cover only what the package adds: the
 never-raise bulk contract, refinement-approximation invariants, and the
 Yahoo rate-limit pacer."""
@@ -10,9 +10,9 @@ import pytest
 
 from app.fundamental.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, recompute_overall
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
-from app.quick_analysis.approx import approximate_refinement
-from app.quick_analysis.runner import _Pacer, _is_throttled
-from app.quick_analysis.scorer import classify, quick_score
+from app.fundamental.quick_analysis.approx import approximate_refinement
+from app.fundamental.quick_analysis.runner import _Pacer, _is_throttled
+from app.fundamental.quick_analysis.scorer import classify, quick_score
 
 CATS = ("growth", "profitability", "cash_flow", "balance_sheet", "efficiency", "valuation")
 
@@ -127,8 +127,8 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.infrastructure.database.models import CompanyScore, QuickScore as QuickScoreRow  # noqa: E402
-from app.quick_analysis.scorer import QuickScore  # noqa: E402
-from app.quick_analysis.store import METHOD_VERSION, recently_scored_ids, upsert_quick_score  # noqa: E402
+from app.fundamental.quick_analysis.scorer import QuickScore
+from app.fundamental.quick_analysis.store import METHOD_VERSION, recently_scored_ids, upsert_quick_score
 
 _T0 = datetime(2026, 9, 24, tzinfo=timezone.utc)
 

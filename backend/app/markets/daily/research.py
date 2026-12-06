@@ -35,7 +35,7 @@ def readings(db: Session) -> dict:
     hit = cache_get_json(_KEY)
     if hit:
         return hit
-    from app.framework import store
+    from app.fundamental.framework import store
     from app.markets.structure import brief
 
     out: dict[str, dict] = {}

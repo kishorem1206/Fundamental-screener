@@ -59,7 +59,7 @@ Result, against the Phase 0 baseline (`reports/baseline/2026-12-05/comparison_ro
 3. **Migration 0076 down and up**: `alembic downgrade 0075` on `screener_bench` removed
    `fa_verification_results`; a PTCIL replay with `VALIDATION_MODE=off` completed with the trace identical to the
    pre-Phase-2 rollback drill. Its one table difference (valuation market cap 43,796.0 vs 43,859.4) comes from the
-   day-cached market-cap list in `framework/valuation.py` (single-stock vs five-stock process; FINDINGS.md), not
+   day-cached market-cap list in `fundamental/framework/valuation.py` (single-stock vs five-stock process; FINDINGS.md), not
    the downgrade. `alembic upgrade head` restored the table; a PTCIL replay with validation on was identical to
    the downgraded run in analysis, stages, tables and trace, plus its 93 PASS rows.
 

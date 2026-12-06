@@ -1,4 +1,4 @@
-"""SEBI orders, their company matches, and credit ratings (app/risk/).
+"""SEBI orders, their company matches, and credit ratings (app/fundamental/risk/).
 
 Revision ID: 0043
 Revises: 0042

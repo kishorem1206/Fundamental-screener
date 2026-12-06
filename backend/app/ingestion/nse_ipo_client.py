@@ -243,8 +243,8 @@ def promote_recent_ipos(db: Session, since: date) -> dict:
     already succeeded."""
     from app.ingestion.yfinance_client import fetch_financial_data
     from app.infrastructure.database.models import QuickScore as StoredScore, Stock
-    from app.quick_analysis.scorer import quick_score as run_quick_score
-    from app.quick_analysis.store import upsert_quick_score
+    from app.fundamental.quick_analysis.scorer import quick_score as run_quick_score
+    from app.fundamental.quick_analysis.store import upsert_quick_score
 
     issues = (
         db.query(IPOIssue)

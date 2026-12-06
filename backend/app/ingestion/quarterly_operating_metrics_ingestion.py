@@ -1073,10 +1073,10 @@ def extract_area(prompt_key: str, text: str, llm_client=None, prefix: str = "") 
 
 
 def _grounded(extracted: dict, area_text: str, symbol: str) -> dict:
-    """Numbers not printed in the text the model was sent are set to null before storing (app/validation/
+    """Numbers not printed in the text the model was sent are set to null before storing (app/fundamental/validation/
     grounding.py, brought in 2026-12-05). These prompts ask for some conversions (US$ bn as mn, % as bps),
     so those scale changes are accepted; a number computed from others is not."""
-    from app.validation.grounding import CONVERSIONS, ground
+    from app.fundamental.validation.grounding import CONVERSIONS, ground
 
     kept, dropped = ground(extracted or {}, area_text[:_MAX_CHARS_PER_AREA], scales=CONVERSIONS)
     if dropped:

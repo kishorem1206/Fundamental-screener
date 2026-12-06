@@ -302,9 +302,9 @@ def ingest_earnings_call_transcript(
         except Exception as e:
             logger.warning("earnings_call_client: extraction failed", symbol=symbol, error=str(e))
             continue
-        # Only numbers printed in the text the model was sent are stored (app/validation/grounding.py);
+        # Only numbers printed in the text the model was sent are stored (app/fundamental/validation/grounding.py);
         # the fintech prompt asks for % as bps, so scale changes of x100 / x1000 are accepted.
-        from app.validation.grounding import CONVERSIONS, ground
+        from app.fundamental.validation.grounding import CONVERSIONS, ground
 
         extracted, dropped = ground(extracted or {}, text[:_MAX_CHARS], scales=CONVERSIONS)
         if dropped:

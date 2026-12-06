@@ -53,6 +53,6 @@ def db() -> Session:
 
 def page_with(extracted: dict | None, text: str = "") -> str:
     """A fake page that actually contains the numbers a fake extraction returns: extracted numbers are
-    only stored when they are printed in the source text (app/validation/grounding.py)."""
+    only stored when they are printed in the source text (app/fundamental/validation/grounding.py)."""
     numbers = [str(v) for v in (extracted or {}).values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
     return " ".join([text, *numbers]).strip()

@@ -11,8 +11,8 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.convergence import risk_reward, score, settings
-from app.framework import price_stats, store
-from app.framework.decisions import values
+from app.fundamental.framework import price_stats, store
+from app.fundamental.framework.decisions import values
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import ConvergenceHistory, ConvergenceScore, StageScore, Stock
 from app.prices.benchmarks import BROAD_MARKET

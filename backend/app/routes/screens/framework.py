@@ -1,4 +1,4 @@
-"""Stock Quality framework scores (app/framework/), with the convergence read
+"""Stock Quality framework scores (app/fundamental/framework/), with the convergence read
 (app/convergence/) and the Stage Screener's results alongside them."""
 import csv
 import io
@@ -12,7 +12,7 @@ from app.auth import CurrentUser, current_user
 from app.convergence import runner as convergence_runner
 from app.convergence import settings as convergence_settings
 from app.convergence.score import CLASSES
-from app.framework import sector_rank, store
+from app.fundamental.framework import sector_rank, store
 from app.markets.structure import brief as market_brief
 from app.technical.trendlines import brief as trendline_brief
 from app.infrastructure.database.client import get_db
@@ -226,9 +226,9 @@ def stock_scores(symbol: str):
             raise HTTPException(404, f"No framework scores for '{symbol}' yet")
         peers = [(r.stock_id, s.basic_industry, s.industry, float(r.quality) if r.quality is not None else None)
                  for r in store.latest_for_all(db) if (s := db.get(Stock, r.stock_id)) is not None and s.sector == stock.sector]
-        from app.framework.decisions import best_alternative, replacement, values
+        from app.fundamental.framework.decisions import best_alternative, replacement, values
 
-        from app.risk.record import for_stock
+        from app.fundamental.risk.record import for_stock
 
         alt = best_alternative(db, stock, stock.id)
         try:
@@ -267,8 +267,8 @@ def stock_scores(symbol: str):
 def explain_stock(symbol: str, model: bool = True):
     """Plain-language reasoning for the stock's decision (gpt-oss, checked
     against the decision; fixed text when the model is unavailable)."""
-    from app.framework.decisions import best_alternative, values
-    from app.framework.explain import explain
+    from app.fundamental.framework.decisions import best_alternative, values
+    from app.fundamental.framework.explain import explain
 
     db = get_db()
     try:

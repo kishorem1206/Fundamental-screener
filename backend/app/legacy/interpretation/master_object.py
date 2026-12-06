@@ -165,7 +165,7 @@ def build_master_company_object(db: Session, analysis: FundamentalAnalysis) -> d
     # no DB access of its own — the retrieved excerpts just ride along on
     # the master object like every other field.
     try:
-        from app.interpretation.concall_retrieval import search_similar_chunks
+        from app.fundamental.interpretation.concall_retrieval import search_similar_chunks
         pl_intelligence["management_commentary"] = {
             "margin_headroom": search_similar_chunks(
                 db, company_id, "Why did margin decline or expand? Cost pressure or pricing commentary", top_k=3),

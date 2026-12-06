@@ -603,7 +603,7 @@ def section_with_number(pdf_bytes: bytes, value: float) -> str | None:
     weren't found. Used for figures quoted in the front matter, whose page says nothing about basis."""
     import hashlib
 
-    from app.validation.grounding import find_numbers, locate
+    from app.fundamental.validation.grounding import find_numbers, locate
 
     if not _LAST_SCAN or _LAST_SCAN.get("sha") != hashlib.sha256(pdf_bytes).hexdigest():
         return None

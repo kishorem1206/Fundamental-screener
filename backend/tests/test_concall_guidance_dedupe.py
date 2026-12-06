@@ -3,7 +3,7 @@ DB needed (operates on already-fetched ManagementGuidance rows)."""
 from __future__ import annotations
 
 from app.infrastructure.database.models import ManagementGuidance
-from app.interpretation.concall_report_data import _dedupe_guidance
+from app.fundamental.interpretation.concall_report_data import _dedupe_guidance
 
 
 def _row(**kwargs):

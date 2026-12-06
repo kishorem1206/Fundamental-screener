@@ -129,7 +129,7 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     contract as every other calc module here.
 
     `allow_fallback=False` (quick_analysis's DB-persisted Screener path,
-    2026-09-28 — see quick_analysis/screener_quarterly_fallback.py) disables
+    2026-09-28 — see fundamental/quick_analysis/screener_quarterly_fallback.py) disables
     the STANDALONE fallback below: that caller's own brief is "consolidated
     only, leave it blank otherwise," same `allow_fallback` contract
     `quarterly_intelligence/__init__.py::compute_quarterly_intelligence()`

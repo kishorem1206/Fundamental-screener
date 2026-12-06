@@ -523,7 +523,7 @@ sources for every score: `stock_quality_framework_implementation.md`.
 - **Screener first in the quick scorer:** one plain-HTTP read of each company's two
   Screener pages (`ingestion/screener_pages.py`) feeds every existing Screener ingest;
   then the full analysis's `apply_screener_primary_overrides()`. Yahoo only fills gaps.
-- **Framework layer** (`backend/app/framework/`): Fundamental, Business Quality,
+- **Framework layer** (`backend/app/fundamental/framework/`): Fundamental, Business Quality,
   Quality (70/30), Quantitative, Relative Strength, Technical, Valuation, Trend,
   Quality Momentum (point-in-time reconstruction until recorded history exists),
   sector rank, decision engine, gpt-oss explanation checked against the decision.

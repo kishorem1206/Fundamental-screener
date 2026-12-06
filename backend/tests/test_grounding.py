@@ -1,9 +1,9 @@
-"""app/validation/grounding.py, on snippets taken from the batch-2 pilot documents."""
+"""app/fundamental/validation/grounding.py, on snippets taken from the batch-2 pilot documents."""
 from __future__ import annotations
 
 import pytest
 
-from app.validation.grounding import CONVERSIONS, PERCENT, amount_unit, declared_units, find_numbers, ground, is_grounded, locate, to_crore
+from app.fundamental.validation.grounding import CONVERSIONS, PERCENT, amount_unit, declared_units, find_numbers, ground, is_grounded, locate, to_crore
 
 INFY_GEO = ("North America 1,00,167(56.1%) Europe 51,454 (28.8%) Rest of the World 15,927(8.9%) "
             "India 5,102 (2.9%) Total 1,78,650")

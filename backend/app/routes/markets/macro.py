@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 
 from app.auth import CurrentUser, current_user
 
-from app.results.estimates import different_basis, doubtful
+from app.fundamental.results.estimates import different_basis, doubtful
 from app.infrastructure.database.client import get_db
 from app.markets.macro.overview import overview
 
@@ -67,7 +67,7 @@ def results_day(on: str, user: CurrentUser = Depends(current_user)):
 
     from sqlalchemy import text
 
-    from app.framework.screener_series import quarterly
+    from app.fundamental.framework.screener_series import quarterly
     from app.infrastructure.database.models import ResultsCalendar as RC, Stock
 
     def num(v):

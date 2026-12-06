@@ -1,13 +1,13 @@
-"""Company KPI reader (app/company_kpis/). Offline: the model's reply is faked."""
+"""Company KPI reader (app/fundamental/company_kpis/). Offline: the model's reply is faked."""
 import inspect
 import re
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
-from app.company_kpis import extract, runner
-from app.results import estimates
-from app.company_kpis.pages import Page
-from app.quick_analysis.runner import needs_screener_read
+from app.fundamental.company_kpis import extract, runner
+from app.fundamental.results import estimates
+from app.fundamental.company_kpis.pages import Page
+from app.fundamental.quick_analysis.runner import needs_screener_read
 from app.routes.analysis.company_kpis import period_key
 
 PAGE = Page(5, "Q2 FY27 Operational KPIs Occupancy 49.2% 52.0% 41.2% Q2 FY27 Q2 FY26 Q1 FY27 OP Consultations 5,07,114 4,27,595 ARPOB 63,413")

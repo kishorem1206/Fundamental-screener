@@ -1097,7 +1097,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     # reader should see the verdict before anything else, not after 7+ pages.
     _render_investment_snapshot(story, analysis, ai, scores, S, W)
 
-    from app.interpretation.price_chart import build_price_charts
+    from app.fundamental.interpretation.price_chart import build_price_charts
     price_charts = build_price_charts(symbol, exchange)
     _render_price_chart(story, price_charts, S, W, only="1y", title="1-Year Price Performance")
 
@@ -1119,7 +1119,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     # ── Business & Interpretation (Report Blueprint, Stage L3 of the Llama
     # Report Interpretation Architecture — local-Llama-generated, validated
     # narrative, additive alongside the existing AI Analysis section below;
-    # see app/interpretation/. Empty/missing blueprint renders nothing —
+    # see app/fundamental/interpretation/. Empty/missing blueprint renders nothing —
     # this pipeline stage is best-effort and never blocks the report. The
     # 6 pnl_-prefixed sections are rendered in their own dedicated P&L
     # section below instead, not here — see _render_blueprint_sections.) ───
@@ -1172,7 +1172,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
             _render_blueprint_sections(story, pnl_narrative_sections, S)
 
     # ── Management Commentary (Concall Intelligence System, Stage C5) ──────────
-    from app.interpretation.concall_report_data import build_concall_report_data
+    from app.fundamental.interpretation.concall_report_data import build_concall_report_data
     concall_data = build_concall_report_data(db, company_id) if company_id else {}
     _render_concall_section(story, concall_data, extras.get("concall_highlights"), S, W)
 

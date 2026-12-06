@@ -57,11 +57,11 @@ class Settings(BaseSettings):
     # The key is read from backend/.env and passed to the SDK explicitly; never export it in a shell
     # (the Claude Code CLI would then bill the API instead of the user's subscription).
     llm_primary: str = "groq"
-    # Deterministic validation (app/validation/, plan Phase 2): "record" stores every check's result and acts on
+    # Deterministic validation (app/fundamental/validation/, plan Phase 2): "record" stores every check's result and acts on
     # none; "off" skips it. Off until the user approves migration 0076 on the production database (the bench sets
     # VALIDATION_MODE=record in scripts/bench_env.sh). "enforce" is a later step that needs the user's approval.
     validation_mode: str = "off"
-    # Opus advisory verifier (app/validation/advisor.py, plan Phase 6): "on" sends an analysis's non-PASS findings
+    # Opus advisory verifier (app/fundamental/validation/advisor.py, plan Phase 6): "on" sends an analysis's non-PASS findings
     # to Opus once for a likely cause and a suggested action. Advice only: it never changes a status or a value.
     # Off by default because each analysis it runs on is a billed Opus call; turning it on needs the user's approval.
     validation_advisor: str = "off"
@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     # compat) API for embeddings. The doc calls for "EmbeddingGemma"
     # specifically; `qwen3-embedding` is what's actually pulled locally
     # (confirmed via `ollama list`), used instead rather than pulling a new
-    # model. See app/interpretation/embeddings.py's module docstring.
+    # model. See app/fundamental/interpretation/embeddings.py's module docstring.
     ollama_base_url: str = "http://localhost:11434"
     embedding_model: str = "qwen3-embedding"
     embedding_dims: int = 4096
@@ -130,7 +130,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     gemini_model: str = "gemini-3.8-flash"
-    company_kpi_model: str = "gemini-3.5-flash-lite"   # app/company_kpis/: reads each filing's PDF, charts included
+    company_kpi_model: str = "gemini-3.5-flash-lite"   # app/fundamental/company_kpis/: reads each filing's PDF, charts included
 
     @property
     def cors_origins_list(self) -> list[str]:

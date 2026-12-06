@@ -12,12 +12,12 @@ plan will move it to a DAG runner with the same order first).
 Data collection (Screener statements, NSE quote and filings, Yahoo extras) -> ingestion of filings (annual
 report areas, quarterly KPIs, earnings calls, bank results) -> metric calculation -> scores -> sector and peers ->
 risks and catalysts -> AI analysis (Opus in Claude mode, Groq otherwise) -> framework scores -> report check ->
-deterministic validation (shadow, `backend/app/validation/`) -> report generation.
+deterministic validation (shadow, `backend/app/fundamental/validation/`) -> report generation.
 
 ## Sources (user rules)
 NSE first for anything NSE publishes; Screener for statements; ROCE only from Screener; credit ratings shown
 in the editorial report only, never in a score. Every extracted number must be printed in its source
-(`backend/app/validation/grounding.py`).
+(`backend/app/fundamental/validation/grounding.py`).
 
 ## Switches (backend/.env)
 - `LLM_PRIMARY`: `groq` (production today) or `claude`. Rollback steps: `docs/development/rollback-runbook.md`.

@@ -4,7 +4,7 @@ analysis as stored, without re-running it.
 
     cd backend && .venv/bin/python -m scripts.backfill_framework_scores
 """
-from app.framework import engine, store
+from app.fundamental.framework import engine, store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
 from app.fundamental.sectors.registry import get_framework

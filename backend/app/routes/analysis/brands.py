@@ -1,5 +1,5 @@
 """Structured brand intelligence — read-only. See
-app/interpretation/brand_extraction.py's module docstring.
+app/fundamental/interpretation/brand_extraction.py's module docstring.
 """
 from __future__ import annotations
 

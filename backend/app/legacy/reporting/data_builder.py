@@ -314,7 +314,7 @@ def build_report_context(analysis_id: str, db: Session) -> dict:
     # tracking data from Stages C0-C4, computed fresh at render time (same
     # pattern as pnl_analysis above). No narrative LLM stage exists for
     # this yet, so this renders the real data as-is.
-    from app.interpretation.concall_report_data import build_concall_report_data
+    from app.fundamental.interpretation.concall_report_data import build_concall_report_data
     concall_data = build_concall_report_data(db, company_id) if company_id else {"latest_transcript": None}
 
     # Premium PDF System, Stages B1/B4/B6/B7 — same shared builder

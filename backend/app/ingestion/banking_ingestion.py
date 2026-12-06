@@ -279,9 +279,9 @@ def _ingest_quarter(db: Session, company_id: str, *, results=None, announcement:
             _store_results_pdf(db, company_id, pdf_url, pdf_bytes)
             results_text = _results_text(pdf_bytes)
             ocr_vals = extract_metrics_from_ocr_text(results_text) or {}
-            # Only figures printed in the text the model was sent are used (app/validation/grounding.py);
+            # Only figures printed in the text the model was sent are used (app/fundamental/validation/grounding.py);
             # the data file's values are exact and need no such check.
-            from app.validation.grounding import PERCENT, ground
+            from app.fundamental.validation.grounding import PERCENT, ground
 
             ocr_vals, dropped = ground(ocr_vals, results_text[:8000], scales=PERCENT)
             if dropped:

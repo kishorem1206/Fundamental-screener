@@ -32,7 +32,7 @@ would switch to API billing.
 | Covers | development and research sessions | flagged findings in real analyses |
 | Changes values | never | never |
 | Replaces deterministic validation | no | no |
-Deterministic validation (`backend/app/validation/`) checks the stored data itself and is the only one that
+Deterministic validation (`backend/app/fundamental/validation/`) checks the stored data itself and is the only one that
 can mark data REJECT.
 
 ## Handoffs

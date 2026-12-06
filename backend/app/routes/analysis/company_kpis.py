@@ -1,11 +1,11 @@
-"""What each company published in its quarterly filing (app/company_kpis/). Reference only:
+"""What each company published in its quarterly filing (app/fundamental/company_kpis/). Reference only:
 nothing here feeds a score, a gate or a decision."""
 import re
 import threading
 
 from fastapi import APIRouter, HTTPException
 
-from app.company_kpis import extract, runner
+from app.fundamental.company_kpis import extract, runner
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CompanyDeck, CompanyKpi, CompanyPlan, Stock
 

@@ -10,7 +10,7 @@ import numpy as np
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
-from app.framework import price_stats
+from app.fundamental.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageScore, Stock, TrendlineLine, TrendlineScore
 from app.technical.stages.indicators import _rsi

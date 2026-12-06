@@ -796,7 +796,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
         logger.warning("annual_report_ingestion: locator failed", symbol=symbol, error=str(e))
         return inserted
 
-    from app.validation.grounding import PERCENT, amount_unit, declared_units, find_numbers, locate, to_crore
+    from app.fundamental.validation.grounding import PERCENT, amount_unit, declared_units, find_numbers, locate, to_crore
 
     # Each area's page text, read once; the unit most of the report declares is the default for an amount
     # whose own page states none.
@@ -849,7 +849,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
 
         period = _parse_period(extracted.get("period_label"), fallback_date)
         # Every number stored must be printed in the text the model was sent, and amounts are stored in
-        # crore whatever unit the page uses (Maruti reports in INR million, PTCIL in lakhs; app/validation/
+        # crore whatever unit the page uses (Maruti reports in INR million, PTCIL in lakhs; app/fundamental/validation/
         # grounding.py). Brought in on 2026-12-05 after the batch-2 pilot.
         sent = text[:area_max_chars(area)]
         hits = find_numbers(sent)

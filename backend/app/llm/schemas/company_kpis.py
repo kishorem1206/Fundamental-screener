@@ -1,4 +1,4 @@
-"""Structured output for app/company_kpis/extract.py on Claude (plan 1g). The same shape the prompts already
+"""Structured output for app/fundamental/company_kpis/extract.py on Claude (plan 1g). The same shape the prompts already
 describe ({"kpis": [...], "plans": [...]}); one schema for both passes, so the second pass reuses the cached
 PDF. extract.clean() still checks every value against the page it cites."""
 from __future__ import annotations

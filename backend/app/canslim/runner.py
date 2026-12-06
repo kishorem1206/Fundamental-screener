@@ -10,9 +10,9 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.canslim import score as sc
-from app.framework import price_stats, sector_rank, store
+from app.fundamental.framework import price_stats, sector_rank, store
 from app.prices.benchmarks import MARKET
-from app.framework.screener_series import annual, cagr, quarterly
+from app.fundamental.framework.screener_series import annual, cagr, quarterly
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CanslimScore, ShareholdingScreener, Stock
 

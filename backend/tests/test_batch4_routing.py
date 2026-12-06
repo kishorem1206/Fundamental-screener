@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.bie import editorial
-from app.framework import explain as fx
+from app.fundamental.framework import explain as fx
 from app.llm import client as llm
 from app.llm.schemas.batch3 import DecisionExplanation, EditorialNarrative
 from app.agents import chat_agent

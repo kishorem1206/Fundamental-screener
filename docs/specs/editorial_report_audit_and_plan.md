@@ -48,7 +48,7 @@ Of these, three come from other NSE routes: share count (NSE's equity-meta `issu
 | Beta, return vs Nifty | Yahoo (Mindful says 1.21; the deep report has its own) | MCP `get_stock_vs_index`; fallback computed from NSE bars against NSE index bars | Report, deep report's cost of equity |
 | Index values, index P/E/P/B/yield | Already NSE files | Keep; MCP only to fill gaps | Market pages, macro |
 | Breadth, VIX | Mixed | NSE (bhavcopy breadth, MCP `get_market_mood`) | Market Structure, Market & Macro |
-| Peer price performance | Yahoo (`interpretation/peer_price_performance.py`) | NSE bars (MCP `compare_stocks` to check) | Report peers |
+| Peer price performance | Yahoo (`fundamental/interpretation/peer_price_performance.py`) | NSE bars (MCP `compare_stocks` to check) | Report peers |
 | Live intraday price | NSE website, with Yahoo as fallback | Add MCP `cm_get_stock_quote` and `cm_get_live_indices` as the second source; Yahoo becomes last resort | Live prices |
 | Intraday 5-minute bars (portfolio day chart) | Yahoo | No NSE source: **keep Yahoo**, labelled THIRD-PARTY | Portfolio |
 | Global macro (Brent, US 10Y, gold, DXY) | Yahoo/FRED | No NSE source: keep | Market & Macro |

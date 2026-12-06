@@ -25,5 +25,5 @@ Return one JSON object and nothing else:
 Rules:
 - Never change a value, and never upgrade a status because a finding looks plausible.
 - This check covers research sessions only. It does not replace the app's deterministic validation
-  (backend/app/validation/), which checks the stored data itself.
+  (backend/app/fundamental/validation/), which checks the stored data itself.
 - Do not judge whether a stock is a good investment.

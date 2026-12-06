@@ -1,5 +1,5 @@
 """Structured output for the batch 1e-3 call sites: concall guidance and topic tone
-(app/interpretation/guidance_extraction.py), the deep report's group entities, segment industries and
+(app/fundamental/interpretation/guidance_extraction.py), the deep report's group entities, segment industries and
 operating measures (app/bie/entities_llm.py, app/bie/llm_assist.py), and the technical screener's
 natural-language filters (app/agents/chat_agent.py).
 
@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, create_model
 
 @lru_cache(maxsize=None)
 def guidance_schema() -> type[BaseModel]:
-    from app.interpretation import guidance_extraction as g
+    from app.fundamental.interpretation import guidance_extraction as g
 
     Item = create_model(
         "GuidanceItem",
@@ -40,7 +40,7 @@ def guidance_schema() -> type[BaseModel]:
 
 @lru_cache(maxsize=None)
 def topic_schema() -> type[BaseModel]:
-    from app.interpretation import guidance_extraction as g
+    from app.fundamental.interpretation import guidance_extraction as g
 
     Item = create_model(
         "TopicItem",
@@ -92,7 +92,7 @@ class EditorialNarrative(BaseModel):
 
 
 class DecisionExplanation(BaseModel):
-    """app/framework/explain.py"""
+    """app/fundamental/framework/explain.py"""
     summary: str = Field(description="3-5 sentences")
     major_risks: list[str]
     what_would_change_it: str = Field(description="1 sentence")

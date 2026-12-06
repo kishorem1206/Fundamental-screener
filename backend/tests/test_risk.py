@@ -1,13 +1,13 @@
-"""Phase A: SEBI orders and credit ratings (app/risk/). Offline — no network, no database."""
+"""Phase A: SEBI orders and credit ratings (app/fundamental/risk/). Offline — no network, no database."""
 from datetime import date
 from types import SimpleNamespace as NS
 
-from app.framework import decision as dec
-from app.framework.quality import compute_quality
-from app.risk import record
-from app.risk.names import Matcher
-from app.risk.rating_text import parse
-from app.risk.sebi_orders import classify_outcome, kind_of, largest_amount, operative_part
+from app.fundamental.framework import decision as dec
+from app.fundamental.framework.quality import compute_quality
+from app.fundamental.risk import record
+from app.fundamental.risk.names import Matcher
+from app.fundamental.risk.rating_text import parse
+from app.fundamental.risk.sebi_orders import classify_outcome, kind_of, largest_amount, operative_part
 
 # ── rating letters ───────────────────────────────────────────────────────────
 

@@ -54,7 +54,7 @@ This roadmap:
 |---|---|---|
 | D6/A10 | Interest coverage 91.57× "from Yahoo" | Screener (`_metric_sources.interest_coverage = SCREENER`, `pnl_engine.py:214`). Filing-based ≈145×, not 138× (EBIT ÷ interest would give a different figure again) |
 | D15 | "near breakout" with the line +14.7% away | The flag comes from a recent breakout event (`technical/stages/runner.py:68-69`). +14.7% is the daily trendline, a separate screen |
-| D8 | Contradiction | Correct, but display-only: no effect on scores or gates (`framework/decision.py:60-85` uses no sector flags) |
+| D8 | Contradiction | Correct, but display-only: no effect on scores or gates (`fundamental/framework/decision.py:60-85` uses no sector flags) |
 
 ---
 

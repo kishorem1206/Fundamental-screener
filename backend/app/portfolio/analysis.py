@@ -26,8 +26,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.framework import price_stats, store
-from app.framework.decisions import best_alternative, values
+from app.fundamental.framework import price_stats, store
+from app.fundamental.framework.decisions import best_alternative, values
 from app.infrastructure.database.models import FrameworkScore, PortfolioHolding, PortfolioSettings, Stock
 
 DEFAULTS = {

@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 
 from app.legacy.interpretation.blueprint_validator import validate_blueprint
-from app.interpretation.context_builder import build_context
+from app.fundamental.interpretation.context_builder import build_context
 from app.legacy.interpretation.prompts.sections import SECTIONS, STRICT_SYSTEM_RULES
 from app.llm.client import local_llm_client
 from app.logger import logger

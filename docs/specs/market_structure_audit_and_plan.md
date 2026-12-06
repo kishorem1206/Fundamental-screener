@@ -19,7 +19,7 @@ Written before any code changed, as the brief asks. Every figure here was measur
 | Stock prices | `price_bars_daily`: 2,613 stocks, adjusted closes | The two faults in section 5 | Fix, then reuse |
 | Constituents | `index_constituents`: 33 indices | Nifty CPSE and Nifty 200. No history before 5 Oct 2026 | Add the two lists. Membership history starts accumulating now |
 | Sector mapping | `benchmarks.py` maps every stock to an index: 1,521 official, 759 closest, 344 with no index | Nothing | Reuse. The 344 show "no sector index", never a stand-in |
-| Stock relative strength | `app/technical/stages/indicators.py` (Mansfield, weekly), `app/framework/relative_strength.py` (returns against the index) | Index against benchmark, RS-Ratio, RS-Momentum, RRG | New module. The stock calculations stay untouched |
+| Stock relative strength | `app/technical/stages/indicators.py` (Mansfield, weekly), `app/fundamental/framework/relative_strength.py` (returns against the index) | Index against benchmark, RS-Ratio, RS-Momentum, RRG | New module. The stock calculations stay untouched |
 | Breadth | `/api/nse/breadth` asks an external MCP server for one day's advances and declines. That server currently fails to connect | Moving-average breadth, highs and lows, history, per-universe | Calculate from stored prices, so there is no outside dependency |
 | Price structure | Moving averages and swing points in the stage and trendline engines | A state for an index | Reuse those functions on index bars |
 | Page parts | `SettingsPanel`, `GuideBook`, hand-drawn SVG charts, `brief.py` pattern for sharing a reading between pages | RRG chart | Reuse; the RRG is new SVG |

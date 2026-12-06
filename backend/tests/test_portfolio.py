@@ -94,7 +94,7 @@ def test_alternatives_are_like_for_like_not_just_the_same_sector(monkeypatch):
     """A shipbuilder must not be compared with a defence maker because both are Capital Goods."""
     from types import SimpleNamespace as NS
 
-    from app.framework import decisions
+    from app.fundamental.framework import decisions
 
     industries = {"SHIP": "Ship Building & Allied Services", "SHIP2": "Ship Building & Allied Services", "DEFENCE": "Aerospace & Defense"}
 

@@ -28,7 +28,7 @@ def resolve(db: Session, key: str) -> Stock | None:
 
 
 def _framework(db: Session, stock: Stock) -> dict | None:
-    from app.framework import store
+    from app.fundamental.framework import store
 
     s = store.latest(db, stock.id)
     if s is None:

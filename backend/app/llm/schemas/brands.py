@@ -1,4 +1,4 @@
-"""Brand extraction output (app/interpretation/brand_extraction.py)."""
+"""Brand extraction output (app/fundamental/interpretation/brand_extraction.py)."""
 from __future__ import annotations
 
 from typing import Literal

@@ -1,12 +1,12 @@
-"""app/validation/advisor.py (plan Phase 6). Offline: ask() is faked; no model is called."""
+"""app/fundamental/validation/advisor.py (plan Phase 6). Offline: ask() is faked; no model is called."""
 from __future__ import annotations
 
 import pydantic
 import pytest
 
 from app.llm import client as llm
-from app.validation import advisor, gate
-from app.validation.result import PASS, REJECT, REQUIRES_RETRIEVAL, WARNING, CheckResult
+from app.fundamental.validation import advisor, gate
+from app.fundamental.validation.result import PASS, REJECT, REQUIRES_RETRIEVAL, WARNING, CheckResult
 
 C = "NSE:TEST"
 

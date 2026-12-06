@@ -465,7 +465,7 @@ within a week is not read again):
 ```bash
 cd backend
 .venv/bin/python -m app.prices.runner                               # bring prices up to date first
-.venv/bin/python -m app.quick_analysis.runner --limit 3000 --force  # quick scores + framework scores + decisions
+.venv/bin/python -m app.fundamental.quick_analysis.runner --limit 3000 --force  # quick scores + framework scores + decisions
 .venv/bin/python -m scripts.backfill_framework_scores               # FULL rows from completed full analyses
 ```
 
@@ -646,15 +646,15 @@ curl -s localhost:3002/api/nse/quote/ITC               # live quote
 ## Regulatory record and credit ratings
 
 SEBI's enforcement orders and the credit rating letters companies file with NSE
-(`backend/app/risk/`). A serious SEBI order fails the framework's core gate.
+(`backend/app/fundamental/risk/`). A serious SEBI order fails the framework's core gate.
 Credit ratings affect nothing: they appear only in the Editorial Report.
 
 ```bash
 cd backend
-.venv/bin/python -m app.risk.runner --sebi --read-orders   # weekly: new SEBI orders, then read the ones naming a company
-.venv/bin/python -m app.risk.runner --credit --months 2    # weekly: recent rating letters (all companies, month by month)
-.venv/bin/python -m app.risk.runner --refresh-decisions    # re-apply classifications with the current flags (seconds)
-.venv/bin/python -m app.risk.runner --reparse-credit       # only after changing rating_text.py: read every stored letter again
+.venv/bin/python -m app.fundamental.risk.runner --sebi --read-orders   # weekly: new SEBI orders, then read the ones naming a company
+.venv/bin/python -m app.fundamental.risk.runner --credit --months 2    # weekly: recent rating letters (all companies, month by month)
+.venv/bin/python -m app.fundamental.risk.runner --refresh-decisions    # re-apply classifications with the current flags (seconds)
+.venv/bin/python -m app.fundamental.risk.runner --reparse-credit       # only after changing rating_text.py: read every stored letter again
 ```
 
 First fill (done 2026-10-30): `--sebi --since 2021-10-01 --read-orders` and
@@ -704,8 +704,8 @@ The daily job re-reads a company only after its result date on the results calen
 The operating numbers, segments and future plans each company publishes, read from its quarterly investor presentation, or its results press release when it has no deck. Found on the Combined Score page's stock rows and in the Full Analysis **Company KPIs** tab. Every number was found printed on the page it links to. Nothing here feeds a score.
 
 ```bash
-cd backend && .venv/bin/python -m app.company_kpis.runner --symbols RAINBOW,TCS   # one company now
-cd backend && .venv/bin/python -m app.company_kpis.runner                         # what is due, for an hour at most
+cd backend && .venv/bin/python -m app.fundamental.company_kpis.runner --symbols RAINBOW,TCS   # one company now
+cd backend && .venv/bin/python -m app.fundamental.company_kpis.runner                         # what is due, for an hour at most
 ```
 
 It uses Gemini (`GEMINI_API_KEY`, model `company_kpi_model` in `app/config.py`), which reads the PDF itself. Each quarter is read once, holdings first, then the largest companies. When the day's Gemini allowance runs out, the rest stay due for the next night.
@@ -832,7 +832,7 @@ Weights and gates are on the page under Method. Saving rebuilds today's read; ea
 
 Two `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
 
-- **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; trendlines; convergence; macro, FPI, news; company KPIs from new filings; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
+- **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.fundamental.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; trendlines; convergence; macro, FPI, news; company KPIs from new filings; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
 - **Weekly, Sunday 09:00:** SEBI orders, rating letters, decisions, estimates, corporate actions, new IPOs, NSE's index lists. Log: `backend/cache/scheduled_weekly.log`
 
 They start Docker if it is off. A Mac that is asleep runs the job when it wakes; one

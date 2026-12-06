@@ -1,4 +1,4 @@
-"""app/validation/ (plan Phase 2): every band boundary on synthetic figures, the price checks, the gate's
+"""app/fundamental/validation/ (plan Phase 2): every band boundary on synthetic figures, the price checks, the gate's
 mapping of the older checks, and Screener's real Maruti FY2026 lines read from the database (read-only)."""
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.validation import gate
-from app.validation.checks import common, prices, statements
-from app.validation.result import PASS, REJECT, REQUIRES_RETRIEVAL, WARNING, CheckResult
+from app.fundamental.validation import gate
+from app.fundamental.validation.checks import common, prices, statements
+from app.fundamental.validation.result import PASS, REJECT, REQUIRES_RETRIEVAL, WARNING, CheckResult
 
 C = "NSE:TEST"
 # Screener, Maruti consolidated FY2026 (crore)

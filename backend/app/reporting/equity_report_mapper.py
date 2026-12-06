@@ -1555,7 +1555,7 @@ def _calendar(db: Session, company_id: str) -> dict | None:
 # ── Concall tab (deliberately excludes "promises"/Open Management
 # Commitments — the user asked for that to stay out of the report) ─────────
 def _concall(db: Session, company_id: str, extras: dict) -> dict | None:
-    from app.interpretation.concall_report_data import build_concall_report_data
+    from app.fundamental.interpretation.concall_report_data import build_concall_report_data
     data = build_concall_report_data(db, company_id)
     if not data or not data.get("latest_transcript"):
         return None

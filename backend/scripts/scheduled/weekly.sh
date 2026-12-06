@@ -10,7 +10,7 @@ if grep -qE '^NIGHTLY_RUNNER="?chain"?' .env 2>/dev/null; then
   echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"
   exit 0
 fi
-$PY -m app.risk.runner --sebi --read-orders --credit --months 2 --refresh-decisions
+$PY -m app.fundamental.risk.runner --sebi --read-orders --credit --months 2 --refresh-decisions
 $PY -m app.ingestion.estimate_revisions_client
 $PY -m app.ingestion.nse_mcp.runner --actions
 $PY -m app.prices.runner --shares   # NSE issued shares and market cap for every stock

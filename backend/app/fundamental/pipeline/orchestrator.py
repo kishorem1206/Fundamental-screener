@@ -26,7 +26,7 @@ from app.ingestion.screener_client import ingest_cash_flow_schedules as screener
 from app.ingestion.screener_client import ingest_ratios as screener_ingest_ratios
 from app.ingestion.screener_client import ingest_quarterly_metrics as screener_ingest_quarterly_metrics
 from app.ingestion.screener_client import ingest_company_summary as screener_ingest_company_summary
-from app.interpretation.brand_extraction import ingest_company_brands
+from app.fundamental.interpretation.brand_extraction import ingest_company_brands
 from app.ingestion.earnings_call_client import ingest_earnings_call_transcript
 from app.ingestion.yfinance_extended_client import ingest_all as ingest_yfinance_extended
 from app.ingestion.shareholding_client import ingest_shareholding
@@ -777,13 +777,11 @@ def _task_concall(ctx: PipelineContext) -> None:
             try:
                 from app.ingestion.nse_concall_client import find_transcript_filings, ingest_transcript
                 from app.ingestion.concall_parser import parse_and_store_utterances
-                from app.interpretation.concall_retrieval import embed_transcript
-                from app.interpretation.guidance_extraction import (
-                    extract_guidance_for_transcript, extract_topic_sentiment_for_transcript,
-                )
-                from app.interpretation.credibility import compute_credibility, sync_promises
+                from app.fundamental.interpretation.concall_retrieval import embed_transcript
+                from app.fundamental.interpretation.guidance_extraction import extract_guidance_for_transcript, extract_topic_sentiment_for_transcript
+                from app.fundamental.interpretation.credibility import compute_credibility, sync_promises
                 from app.ingestion.arthneeti_client import ingest_concall_highlights
-                from app.interpretation.concall_highlights_fallback import generate_highlights_fallback
+                from app.fundamental.interpretation.concall_highlights_fallback import generate_highlights_fallback
                 from app.infrastructure.database.models import ConcallHighlight
 
                 filings = find_transcript_filings(symbol, lookback_days=120)
@@ -1837,10 +1835,10 @@ def _task_framework_scores(ctx: PipelineContext) -> None:
     if "stock" in ctx:
         stock = ctx.stock
     try:
-        # ── Stock Quality framework scores (app/framework/) from this
+        # ── Stock Quality framework scores (app/fundamental/framework/) from this
         # analysis's final scores and metrics. Never fails the pipeline. ──────
         try:
-            from app.framework import engine as framework, store as framework_store
+            from app.fundamental.framework import engine as framework, store as framework_store
             from app.fundamental.sectors.registry import get_framework as _fw_sector
             _fw_name = _fw_sector(stock.sector or "", industry=stock.industry or "",
                                   basic_industry=stock.basic_industry or "").sector_name
@@ -1884,10 +1882,10 @@ def _task_validation(ctx: PipelineContext) -> None:
     if "stock" in ctx:
         stock = ctx.stock
     try:
-        # ── Deterministic validation (app/validation/, Claude migration Phase 2), shadow mode: records the
+        # ── Deterministic validation (app/fundamental/validation/, Claude migration Phase 2), shadow mode: records the
         # statement identities, price checks and the two checks above in fa_verification_results; changes no
         # stage, score or output, and runs in its own session (never raises). ──
-        from app.validation import gate as validation_gate
+        from app.fundamental.validation import gate as validation_gate
         validation_gate.run(stock.id, analysis_id=analysis_id, metric_validations=analysis.metric_validations,
                             report_check=(analysis.metrics or {}).get("_report_check"))
     finally:

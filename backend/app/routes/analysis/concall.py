@@ -14,7 +14,7 @@ from fastapi import APIRouter
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import ConcallHighlight, ConcallTranscript
-from app.interpretation.concall_report_data import build_concall_report_data
+from app.fundamental.interpretation.concall_report_data import build_concall_report_data
 
 router = APIRouter(prefix="/api/concall")
 

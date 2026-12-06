@@ -12,8 +12,8 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import CompanyBrand, ConcallHighlight, ConcallTranscript, FundamentalAnalysis
-from app.interpretation.peer_price_performance import compute_rebased_performance
-from app.interpretation.price_chart import build_price_charts
+from app.fundamental.interpretation.peer_price_performance import compute_rebased_performance
+from app.fundamental.interpretation.price_chart import build_price_charts
 from app.reporting.change_log import build_change_log
 from app.reporting.source_ledger import build_source_ledger
 

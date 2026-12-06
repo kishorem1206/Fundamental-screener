@@ -218,7 +218,7 @@ def test_roce_is_screeners_own_published_figure_everywhere(db):
     assert metrics["roce_trend"] in ("DETERIORATING", "STRONGLY_DETERIORATING") and metrics["roce_peak"] == 59.0
     assert metrics["roce_3y_avg"] == 53.0 and metrics["roce_cycle_position"] == 0.0 and sources["roce"] == "SCREENER_RATIOS"
     # the framework's annual series reads the same row
-    from app.framework.screener_series import annual
+    from app.fundamental.framework.screener_series import annual
     for period, sales in (("2023-03-31", 100.0), ("2024-03-31", 110.0), ("2025-03-31", 120.0), ("2026-03-31", 130.0)):
         for key, v in (("pnl_sales", sales), ("reserves", 50.0), ("equity_capital", 10.0)):
             metric_store.insert_metric_value(db, company_id="TEST:ROCE", metric_key=key, period=period, value=v, unit="cr",

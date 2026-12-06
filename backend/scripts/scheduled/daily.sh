@@ -13,8 +13,8 @@ if grep -qE '^NIGHTLY_RUNNER="?chain"?' .env 2>/dev/null; then
 fi
 $PY -m app.portfolio.nightly
 $PY -m app.prices.runner
-$PY -m app.results.runner
-$PY -m app.results.estimates
+$PY -m app.fundamental.results.runner
+$PY -m app.fundamental.results.estimates
 $PY -m scripts.refresh_price_scores
 $PY -m app.canslim.runner
 $PY -m app.technical.stages.runner
@@ -27,6 +27,6 @@ $PY -m app.technical.opportunities.build --snapshot
 $PY -m app.markets.daily.runner
 $PY -m app.convergence.runner
 $PY -m app.markets.macro.runner
-$PY -m app.company_kpis.runner
-$PY -m app.results.full_analysis
+$PY -m app.fundamental.company_kpis.runner
+$PY -m app.fundamental.results.full_analysis
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"

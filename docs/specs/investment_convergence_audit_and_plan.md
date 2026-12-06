@@ -12,15 +12,15 @@ So there is no formula to preserve or fix. The plan adds a number without giving
 
 | Component | What exists | What is missing | Plan |
 |---|---|---|---|
-| Fundamental Score | `framework/fundamental.py`: growth, profitability, cash flow, balance sheet, efficiency, plus 20% new inputs, by sector weight. No valuation inside | Nothing | Reuse unchanged |
-| Quality Score | `framework/quality.py`: 70% Fundamental + 30% Business Quality, capped at 49 on a governance red flag | Nothing | Reuse. It is the first dimension, because it already contains Fundamental |
-| Technical Score | `framework/technical.py`: daily trend structure, 50- and 200-day averages, RSI, MACD, volume, breakout, base, reversal. No benchmark returns inside | No weekly stage | Reuse unchanged |
+| Fundamental Score | `fundamental/framework/fundamental.py`: growth, profitability, cash flow, balance sheet, efficiency, plus 20% new inputs, by sector weight. No valuation inside | Nothing | Reuse unchanged |
+| Quality Score | `fundamental/framework/quality.py`: 70% Fundamental + 30% Business Quality, capped at 49 on a governance red flag | Nothing | Reuse. It is the first dimension, because it already contains Fundamental |
+| Technical Score | `fundamental/framework/technical.py`: daily trend structure, 50- and 200-day averages, RSI, MACD, volume, breakout, base, reversal. No benchmark returns inside | No weekly stage | Reuse unchanged |
 | Combined Score | `CombinedScore.tsx`, `/api/framework/scores`: six scores, no blend | A number to rank by, reward/risk, stage | Enhance this page. No new page |
-| Decision engine | `framework/decision.py`: seven classifications, action, size | Stage, reward/risk | Keep unchanged. The new classification sits beside it |
+| Decision engine | `fundamental/framework/decision.py`: seven classifications, action, size | Stage, reward/risk | Keep unchanged. The new classification sits beside it |
 | CANSLIM | `app/canslim`: 7 letters, separate page, feeds nothing | Nothing | Shown for reference only. Its letters repeat Fundamental (C, A), Relative Strength (N, L) and the market (M), so scoring it would double-count |
 | Stage Analysis | `app/technical/stages`: four stages, sub-stages, confidence, history | Not on this page | Read its results. The engine stays unchanged |
-| Relative Strength | `framework/relative_strength.py`: against the **Nifty 50**, sector, peers, resilience, drawdown, near high | Nifty 500 windows, direction | Reuse the score. Add 1, 3, 6 and 12 month figures against the Nifty 500 as new display fields |
-| Valuation | `framework/valuation.py`: P/E and P/B against own history and peers, PEG, EV/EBITDA, FCF yield, deep report value. Lenders use P/B | Margin of safety is only shown inside the components | Reuse unchanged. Show margin of safety where a deep report exists |
+| Relative Strength | `fundamental/framework/relative_strength.py`: against the **Nifty 50**, sector, peers, resilience, drawdown, near high | Nifty 500 windows, direction | Reuse the score. Add 1, 3, 6 and 12 month figures against the Nifty 500 as new display fields |
+| Valuation | `fundamental/framework/valuation.py`: P/E and P/B against own history and peers, PEG, EV/EBITDA, FCF yield, deep report value. Lenders use P/B | Margin of safety is only shown inside the components | Reuse unchanged. Show margin of safety where a deep report exists |
 | Risk/Reward | **Nothing.** Only an exit rule for Tactical stocks in `decision.py` | All of it | New: `app/convergence/risk_reward.py` |
 | Market direction | CANSLIM's M, Market & Macro page | Not on this page | One context line. It changes no score, because it would move every stock equally |
 | History | `fw_scores` keeps one row per stock per day, but only 4 dates exist, and the daily price refresh overwrites the latest row | Stage, reward/risk, combined score, classification changes | New daily table. Read older dates from `fw_scores` and `stage_history` |
