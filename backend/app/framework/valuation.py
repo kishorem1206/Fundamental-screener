@@ -34,7 +34,7 @@ from functools import lru_cache
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import VALUATION_SCORE_CONFIG, _score_metric
+from app.fundamental.calculations.scoring import VALUATION_SCORE_CONFIG, _score_metric
 from app.framework.screener_series import cagr
 
 _WEIGHTS = {"pe_vs_history": 0.25, "pe_vs_sector": 0.20, "peg": 0.15, "ev_ebitda": 0.10, "fcf_yield": 0.15, "deep_report": 0.15}

@@ -12,7 +12,7 @@ import math
 
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 
 _TREND_SCORE = {
     "STRONGLY_IMPROVING": 95.0, "IMPROVING": 80.0, "STABLE": 65.0, "VOLATILE": 45.0,

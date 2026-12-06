@@ -3,13 +3,7 @@ values, weighted-sum arithmetic, `components`/`algorithm_version` always
 present."""
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.scoring import (
-    ALGORITHM_VERSION,
-    compute_master_score,
-    score_m1_sector_margin_percentile,
-    score_m3_doubling_velocity,
-    score_m4_eqi,
-)
+from app.fundamental.calculations.pl_intelligence.scoring import ALGORITHM_VERSION, compute_master_score, score_m1_sector_margin_percentile, score_m3_doubling_velocity, score_m4_eqi
 
 
 def test_m1_boundaries():

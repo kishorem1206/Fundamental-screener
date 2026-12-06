@@ -120,7 +120,7 @@ search for every other chunk it's compared against).
 
 ### Confirmed NOT calling an LLM
 
-`app/sectors/*.py` (only comment on a prior Groq-quota incident),
+`app/fundamental/sectors/*.py` (only comment on a prior Groq-quota incident),
 `app/routes/*.py` (comment-only references to LLM provider quota/timing),
 `app/interpretation/concall_report_data.py` (explicit docstring: "no new LLM
 call here... render what's real, don't fabricate"),

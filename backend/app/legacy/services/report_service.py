@@ -401,7 +401,7 @@ def _render_pnl_dashboard_header(story: list, pnl: dict, S: dict, W: float) -> N
     badge from the same `trend_direction()` used everywhere else in this
     report) and a large Revenue vs. Operating Profit chart, both ahead of
     the detailed 12-year table."""
-    from app.calculations.engine import trend_direction
+    from app.fundamental.calculations.engine import trend_direction
 
     table = pnl.get("table") or {}
     fiscal_years = pnl.get("fiscal_years") or []
@@ -1140,11 +1140,11 @@ def generate_pdf_report(analysis_id: str, db) -> str:
 
     # ── Profit & Loss Analysis (P&L Analysis System, Stage P3) — 10Y+TTM
     # table, CAGR/margin cards and deterministic flags from
-    # app/calculations/pnl_engine.py, computed fresh here (not persisted
+    # app/fundamental/calculations/pnl_engine.py, computed fresh here (not persisted
     # separately — same "fetch fresh at render time" pattern as live_price
     # above), plus the 6 pnl_ narrative sections from the same blueprint
     # used above. ────────────────────────────────────────────────────────────
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
     # Real bug found 2026-09-13: `sector` here is company_info's macro
     # sector ("Financial Services"), not the framework's actual sector name
     # ("NBFCs" etc.) that pnl_engine's _FINANCIAL_SECTORS gate checks
@@ -1181,7 +1181,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     story.append(Paragraph("Key Financial Metrics", S["section"]))
     story.append(Paragraph(
         "Trend badges compare the metric's most recent period-over-period move against its own history "
-        "(see app/calculations/engine.py::trend_direction) — shown only where enough historical data exists.",
+        "(see app/fundamental/calculations/engine.py::trend_direction) — shown only where enough historical data exists.",
         S["caption"]
     ))
     story.append(Spacer(1, 0.2 * cm))

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 

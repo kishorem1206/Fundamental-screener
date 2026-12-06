@@ -1,6 +1,6 @@
 """Peer-candidate selection — extracted from `orchestrator.py::_find_peers()`
 so the P&L Analysis Engine's peer-percentile work
-(`app/calculations/pl_intelligence/peer_engine.py`) can reuse the exact same
+(`app/fundamental/calculations/pl_intelligence/peer_engine.py`) can reuse the exact same
 selection algorithm instead of re-implementing it. `_find_peers` itself now
 calls this function too, so there is exactly one peer-selection
 implementation in the codebase, not two that can silently drift apart.
@@ -15,7 +15,7 @@ lakh-cr mkt cap) and Ashok Leyland (Rs9,900cr) — both truck/bus makers —
 ahead of ACE's real peers (BEML, Ajax Engineering, TIL — all genuinely
 `basic_industry="Construction Vehicles"`) purely because they're much larger
 companies within that same coarse industry bucket. `basic_industry` is NSE's
-finer classification tier (same one `app/sectors/registry.py::get_framework()`
+finer classification tier (same one `app/fundamental/sectors/registry.py::get_framework()`
 already prefers first, for the identical reason) — trying it first means a
 company's real business-model peers are never crowded out by unrelated,
 larger companies that only share the broader industry code.

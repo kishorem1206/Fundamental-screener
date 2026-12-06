@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.balance_sheet_intelligence import leverage, roce, snapshot, working_capital
+from app.fundamental.calculations.balance_sheet_intelligence import leverage, roce, snapshot, working_capital
 
 # ── snapshot.py: fiscal-year bridge + unit conversion ───────────────────────
 

@@ -1,4 +1,4 @@
-"""Tests for `app/calculations/quarterly_growth.py` — the recent-quarters-
+"""Tests for `app/fundamental/calculations/quarterly_growth.py` — the recent-quarters-
 first growth score (2026-09-27 brief). Pure-function tests for the block
 math, plus a real-data regression test on Anthem Biosciences: the exact
 company this feature was built to fix (its FY revenue_cagr_3y of 26% scores
@@ -6,13 +6,8 @@ company this feature was built to fix (its FY revenue_cagr_3y of 26% scores
 down against the 4 quarters before that)."""
 from __future__ import annotations
 
-from app.calculations.quarterly_growth import (
-    _block_avg_delta_pp,
-    _block_growth_pct,
-    _weighted_growth_pct,
-    compute_quarterly_growth,
-)
-from app.calculations.scoring import _annual_growth_score, _growth_score
+from app.fundamental.calculations.quarterly_growth import _block_avg_delta_pp, _block_growth_pct, _weighted_growth_pct, compute_quarterly_growth
+from app.fundamental.calculations.scoring import _annual_growth_score, _growth_score
 from app.infrastructure.database import metric_store
 
 

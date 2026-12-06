@@ -7,12 +7,8 @@ for a healthy, core-business-driven company.
 """
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.diagnostics import (
-    margin_cascade_break,
-    margin_stability_score,
-    operating_leverage,
-)
-from app.calculations.pl_intelligence.earnings_quality import compute_eqi
+from app.fundamental.calculations.pl_intelligence.diagnostics import margin_cascade_break, margin_stability_score, operating_leverage
+from app.fundamental.calculations.pl_intelligence.earnings_quality import compute_eqi
 
 
 def test_compute_eqi_uses_revenue_not_ebitda():

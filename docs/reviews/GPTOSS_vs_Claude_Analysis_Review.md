@@ -275,7 +275,7 @@ Missing:
 | Problem | A false "Below-Par EBIT Margin" flag, a wrong revenue-driver model and irrelevant KPIs (utilisation, attrition) |
 | Solution | Route by NSE basic industry: a Software Products / CPaaS template (gross margin, pass-through share, volumes, NRR, customers above ₹1 Cr, concentration) with its own thresholds |
 | Benefit | Correct flags and drivers |
-| Files | `app/sectors/it_services.py`, `app/sectors/__init__`/registry, `get_framework` |
+| Files | `app/fundamental/sectors/it_services.py`, `app/fundamental/sectors/__init__`/registry, `get_framework` |
 | New data | Partly (KPIs from presentations via company KPIs) |
 | Complexity | Medium–high |
 | Dependencies | The user's decision on the template's thresholds |
@@ -293,12 +293,12 @@ Missing:
    - Files: `app/llm/schemas/ai_analysis.py`, `app/llm/ai_schema.py`.
    - Acceptance: an unsupported sentence is removed and recorded in `_checks`.
 3. **Replace the model-made 0–100 quality scores (A16)** with deterministic sub-scores, or remove them.
-4. **Interest cover from NSE XBRL (D6)**: finance cost from the filing (NSE-first rule). Files: `app/calculations/engine.py`.
+4. **Interest cover from NSE XBRL (D6)**: finance cost from the filing (NSE-first rule). Files: `app/fundamental/calculations/engine.py`.
 5. **Fix the label contradictions (D9, D10, D15)**:
    - "Margin Expansion Candidate" vs compression;
    - recalibrate "Asset Liquidation Supported";
    - "near breakout" only within N% of the line with volume confirmation.
-   - Files: `app/calculations/pl_intelligence`, the cash-flow intelligence modules, `app/technical/stages`.
+   - Files: `app/fundamental/calculations/pl_intelligence`, the cash-flow intelligence modules, `app/technical/stages`.
 6. **Events into the risk register (D18)**: regulatory orders and court rulings with amounts become risks. Files: `app/risk/runner.py`, the BIE risk register. New data: no (already ingested).
 7. **Segments (D13)**: check the NSE segment XBRL for TANLA; if two segments are filed, the extraction is wrong.
 8. **Peer-lens robustness**: at least 4 usable peers, or the lens is shown but not blended; a manual peer override (Route Mobile needs the user's decision). Files: `app/bie/valuation.py`, `app/bie/peers.py`.

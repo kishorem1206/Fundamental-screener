@@ -1,5 +1,5 @@
 // Maps the ~35 sector-framework buckets the backend already resolves
-// (`app/sectors/registry.py`, one per `.py` file there) onto NSE's own
+// (`app/fundamental/sectors/registry.py`, one per `.py` file there) onto NSE's own
 // published two-tier "Macro-economic Sector -> Sector" classification —
 // the same taxonomy documented per-file in
 // `docs/specs/Sector analysis framework/*.md` (each file's

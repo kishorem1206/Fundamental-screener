@@ -11,7 +11,7 @@ been tried.
 DB-first, ingest-on-miss (2026-09-28 follow-up correction — the first
 version of this module fetched Screener live on every call, every scan;
 the user pointed out that's needlessly slow on a repeat scan). Reads the
-`qtr_*` ledger first (`app.calculations.quarterly_growth.compute_quarterly_growth()`
+`qtr_*` ledger first (`app.fundamental.calculations.quarterly_growth.compute_quarterly_growth()`
 — the SAME function the full pipeline uses); only on a genuine miss does it
 call `quarterly_results_client.py::ingest_quarterly_results()` (the
 existing, already-tested Screener ingestion path — persists to
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.calculations.quarterly_growth import compute_quarterly_growth as _compute_from_ledger
+from app.fundamental.calculations.quarterly_growth import compute_quarterly_growth as _compute_from_ledger
 from app.logger import logger
 
 

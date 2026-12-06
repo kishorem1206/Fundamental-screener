@@ -2,7 +2,7 @@
 
 The full pipeline nudges profitability / balance sheet / cash flow by up to
 +/-10 points using three intelligence engines that read the Screener ledger
-(see app/calculations/score_refinement.py). This module reproduces the same
+(see app/fundamental/calculations/score_refinement.py). This module reproduces the same
 step from Yahoo statements, reusing the SAME formulas — `_bounded_blend`, the
 archetype classifiers and the proxy tables are imported, not copied — and
 only substituting Yahoo-derived INPUTS:
@@ -41,16 +41,14 @@ revenue line, not the same red flag it is for a non-financial company).
 """
 from __future__ import annotations
 
-from app.calculations.balance_sheet_intelligence import sector_routing
-from app.calculations.balance_sheet_intelligence.archetype import classify_archetype
-from app.calculations.cash_flow_intelligence.archetype import classify_cash_flow_archetype
-from app.calculations.cash_flow_intelligence.conversion import cfo_operating_profit_ratio
-from app.calculations.cash_flow_intelligence.volatility import classify_cfo_volatility
-from app.calculations.governance_scoring import clamp_score, compute_governance_penalty
-from app.calculations.score_refinement import (
-    _BS_ARCHETYPE_PROXY, _bounded_blend, _derive_cashflow_proxy_score,
-)
-from app.calculations.scoring import classify_overall_rating, recompute_overall
+from app.fundamental.calculations.balance_sheet_intelligence import sector_routing
+from app.fundamental.calculations.balance_sheet_intelligence.archetype import classify_archetype
+from app.fundamental.calculations.cash_flow_intelligence.archetype import classify_cash_flow_archetype
+from app.fundamental.calculations.cash_flow_intelligence.conversion import cfo_operating_profit_ratio
+from app.fundamental.calculations.cash_flow_intelligence.volatility import classify_cfo_volatility
+from app.fundamental.calculations.governance_scoring import clamp_score, compute_governance_penalty
+from app.fundamental.calculations.score_refinement import _BS_ARCHETYPE_PROXY, _bounded_blend, _derive_cashflow_proxy_score
+from app.fundamental.calculations.scoring import classify_overall_rating, recompute_overall
 from app.quick_analysis.other_income_flag import compute_other_income_dependency
 
 # The engine's red-flag penalty (5 pts per triggered flag) can't be observed

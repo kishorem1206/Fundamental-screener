@@ -1185,7 +1185,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
     # Cement/Paper above. Uses `production_volume_growth` as the final
     # metric_key (NOT `volume_growth_yoy` — MetalsSector's key_metrics()
     # declares this metric under a different name than CementSector's,
-    # confirmed against app/sectors/metals.py before writing this).
+    # confirmed against app/fundamental/sectors/metals.py before writing this).
     # `ebitda_per_tonne`/`cost_per_tonne` reuse the same shared metric_key
     # names as Cement/Paper (no collision risk — a company belongs to
     # exactly one sector). Prefers a DIRECTLY-reported EBITDA/tonne over
@@ -1329,11 +1329,11 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
 
 def _bank_stocks(db: Session):
     """Active stocks that resolve to the Banks sector framework — same
-    resolution the pipeline itself uses (app/sectors/registry.py), not a
+    resolution the pipeline itself uses (app/fundamental/sectors/registry.py), not a
     separate ad-hoc text filter, so this never drifts from what
     orchestrator.py actually treats as a bank."""
     from app.infrastructure.database.models import Stock
-    from app.sectors.registry import get_framework
+    from app.fundamental.sectors.registry import get_framework
 
     candidates = (
         db.query(Stock)

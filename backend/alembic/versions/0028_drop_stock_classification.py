@@ -2,7 +2,7 @@
 manually-synced ~1610-row shadow copy of the sector/industry/basic_industry/
 macro_sector data `stocks` now carries directly (stocks was expanded to the
 same ~1610-company universe from this table's own data, then this table's
-two live callers — app/routes/screens/screening.py and app/sectors/
+two live callers — app/routes/screens/screening.py and app/fundamental/sectors/
 classification_map.py's data source — were repointed at `stocks`). Single
 source of truth from here on, no more manual sync scripts.
 

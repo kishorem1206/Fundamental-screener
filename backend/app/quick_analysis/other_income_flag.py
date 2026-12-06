@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.calculations.quarterly_intelligence.flags import _OTHER_INCOME_DEPENDENCY_RATIO
+from app.fundamental.calculations.quarterly_intelligence.flags import _OTHER_INCOME_DEPENDENCY_RATIO
 from app.infrastructure.database import metric_store
 from app.logger import logger
 

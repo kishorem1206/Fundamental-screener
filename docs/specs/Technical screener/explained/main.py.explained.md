@@ -172,9 +172,9 @@ Once running, visit `http://localhost:3001/docs` in your browser. You get a Swag
 | `app/config.py` | Server port, CORS origins, env |
 | `app/logger.py` | Structured logging |
 | `app/middleware/correlation.py` | Correlation ID middleware |
-| `app/routes/platform/health.py` | `/health` route |
+| `app/routes/health.py` | `/health` route |
 | `app/routes/universes.py` | `/universes` routes |
-| `app/routes/platform/stocks.py` | `/stocks` routes |
+| `app/routes/stocks.py` | `/stocks` routes |
 | `app/agents/registry.py` | Agent registry singleton |
 | `app/agents/universe_agent.py` | Registered on startup |
 | `app/agents/classification_agent.py` | Registered on startup |

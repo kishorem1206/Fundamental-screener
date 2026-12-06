@@ -45,7 +45,7 @@ import statistics
 
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 from app.framework.screener_series import annual
 
 _WEIGHTS = {"durability": 0.25, "margin_resilience": 0.20, "predictability": 0.15, "capital_allocation": 0.15,
@@ -145,7 +145,7 @@ def capital_allocation(series: dict, lender: bool) -> dict:
 def promoter_behaviour(db: Session, company_id: str, as_of=None) -> dict:
     from datetime import date
 
-    from app.calculations.governance_scoring import compute_governance_penalty
+    from app.fundamental.calculations.governance_scoring import compute_governance_penalty
     from app.infrastructure.database.models import ShareholdingScreener
 
     all_rows = (db.query(ShareholdingScreener).filter(ShareholdingScreener.company_id == company_id,

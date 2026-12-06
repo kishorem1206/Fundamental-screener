@@ -2,7 +2,7 @@
 8 rules independently true/false-tested with synthetic facts."""
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.rules import evaluate_all_rules
+from app.fundamental.calculations.pl_intelligence.rules import evaluate_all_rules
 
 
 def test_no_rules_fire_on_empty_facts():

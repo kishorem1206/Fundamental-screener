@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.calculations.cash_flow_intelligence import compute_cash_flow_intelligence, coverage
+from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence, coverage
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 

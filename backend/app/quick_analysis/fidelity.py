@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import statistics
 
-from app.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, classify_overall_rating, recompute_overall
+from app.fundamental.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, classify_overall_rating, recompute_overall
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CompanyScore, FundamentalAnalysis, Stock
 from app.quick_analysis.scorer import quick_score

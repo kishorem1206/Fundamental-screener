@@ -1,10 +1,10 @@
 """Architecture v2 Stage 5 consistency check: every metric_id every sector
 framework's key_metrics() declares should have a matching entry in
-app/metrics/registry.py (built in Stage 0 by walking these same files'
+app/fundamental/metrics/registry.py (built in Stage 0 by walking these same files'
 ASTs). If this ever reports a gap, either a sector file added a new
 SectorMetric since Stage 0's registry was generated, or a typo diverged the
 two. Not run automatically (no startup-time cost/risk added to the app) —
-run manually after touching any app/sectors/*.py file.
+run manually after touching any app/fundamental/sectors/*.py file.
 
 Usage: cd backend && .venv/bin/python scripts/check_metric_registry_consistency.py
 """
@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.metrics.registry import METRIC_REGISTRY
-from app.sectors.registry import list_frameworks, get_framework
+from app.fundamental.metrics.registry import METRIC_REGISTRY
+from app.fundamental.sectors.registry import list_frameworks, get_framework
 
 
 def main() -> int:
@@ -34,10 +34,10 @@ def main() -> int:
               f"is present in METRIC_REGISTRY ({len(METRIC_REGISTRY)} entries).")
         return 0
 
-    print(f"FOUND {len(gaps)} metric(s) not in app/metrics/registry.py:")
+    print(f"FOUND {len(gaps)} metric(s) not in app/fundamental/metrics/registry.py:")
     for sector_name, metric_id in gaps:
         print(f"  {sector_name:20s} -> '{metric_id}'")
-    print("\nAdd these to METRIC_REGISTRY (app/metrics/registry.py) or fix the typo in the sector file.")
+    print("\nAdd these to METRIC_REGISTRY (app/fundamental/metrics/registry.py) or fix the typo in the sector file.")
     return 1
 
 

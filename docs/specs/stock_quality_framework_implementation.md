@@ -4,7 +4,7 @@ Spec: `stock_quality_portfolio_replacement_agent_framework.md` (22 sections).
 Code: `backend/app/framework/`. This file is updated as each phase lands.
 
 The framework's scores are the headline scores of the app. The older six
-category scores (`backend/app/calculations/scoring.py`) are unchanged and feed
+category scores (`backend/app/fundamental/calculations/scoring.py`) are unchanged and feed
 into them. The scores are stored separately and never averaged into one number.
 
 ## Where scores are stored
@@ -491,7 +491,7 @@ cd backend
 
 ## Two changes to the older scores (2026-10-06, user's decisions)
 
-**ROCE is Screener's own figure on every page.** `backend/app/calculations/screener_roce.py`
+**ROCE is Screener's own figure on every page.** `backend/app/fundamental/calculations/screener_roce.py`
 reads Screener's yearly "ROCE %" row (`bs_ratio_roce_percent`, consolidated when
 it has two or more years, else standalone) and is the only source for: the Key
 Metrics value, the ROCE series and trend label, 3- and 5-year averages, peak,

@@ -2,7 +2,7 @@
 
 Consolidated when Screener has at least five consolidated years, otherwise
 standalone — never a mix of the two inside one series. Return on capital
-employed is Screener's own published yearly ROCE (calculations/screener_roce.py),
+employed is Screener's own published yearly ROCE (fundamental/calculations/screener_roce.py),
 left out for a year whose net worth was negative, which is flagged instead.
 Return on equity is net profit / average net worth from the same statements.
 """
@@ -51,8 +51,8 @@ def annual(db: Session, company_id: str, as_of=None) -> dict:
     basis = "CONSOLIDATED" if len(cons) >= _MIN_CONSOLIDATED_YEARS else "STANDALONE"
     table = {p: r for p, r in by_basis[basis].items() if "sales" in r}
     years = sorted(table)
-    # ROCE is Screener's own published yearly figure (calculations/screener_roce.py), not a formula of ours
-    from app.calculations import screener_roce
+    # ROCE is Screener's own published yearly figure (fundamental/calculations/screener_roce.py), not a formula of ours
+    from app.fundamental.calculations import screener_roce
     published = screener_roce.series(db, company_id)["values"]
     for prev, cur in zip(years, years[1:]):
         a, b = table[prev], table[cur]

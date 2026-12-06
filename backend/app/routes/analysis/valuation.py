@@ -43,7 +43,7 @@ def get_valuation_position(company_id: str):
     """Current P/E and (if available) P/B vs this company's own historical
     median/percentile. Current P/E is read from fa_bulk_metrics if present
     (Stage 2's cache), falling back to a live yfinance fetch."""
-    from app.calculations.historical_valuation import compute_valuation_position
+    from app.fundamental.calculations.historical_valuation import compute_valuation_position
 
     db = get_db()
     try:
@@ -55,7 +55,7 @@ def get_valuation_position(company_id: str):
         current_pe = (bulk.metrics or {}).get("pe_ratio") if bulk else None
         current_pb = (bulk.metrics or {}).get("pb_ratio") if bulk else None
         if current_pe is None:
-            from app.calculations.engine import compute_metrics
+            from app.fundamental.calculations.engine import compute_metrics
             from app.ingestion.yfinance_client import fetch_financial_data
             try:
                 metrics = compute_metrics(fetch_financial_data(stock.exchange, stock.symbol))

@@ -1,6 +1,6 @@
-# backend/app/routes/platform/stocks.py — Beginner Explanation
+# backend/app/routes/stocks.py — Beginner Explanation
 
-> **Source file:** `backend/app/routes/platform/stocks.py`
+> **Source file:** `backend/app/routes/stocks.py`
 
 ---
 

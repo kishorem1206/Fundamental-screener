@@ -1,9 +1,9 @@
 """IT services quarterly KPIs: storage, derived revenue/employee, bridge into scoring."""
 from __future__ import annotations
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.ingestion import quarterly_operating_metrics_ingestion as q
-from app.sectors.ledger_bridge import inject_ledger_bridge
+from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
 
 _CO = "NSE:SUNTV"  # blank company
 _P = "2026-06-30"

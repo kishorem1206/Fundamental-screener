@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.calculations.pnl_engine import compute_pnl_analysis
+from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 

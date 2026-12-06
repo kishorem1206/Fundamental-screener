@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.calculations.balance_sheet_intelligence.persistence import sync_to_metric_ledger
+from app.fundamental.calculations.balance_sheet_intelligence.persistence import sync_to_metric_ledger
 from app.infrastructure.database.models import MetricDataPoint, Stock
 from app.main import app
 

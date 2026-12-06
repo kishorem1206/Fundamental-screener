@@ -4,7 +4,7 @@ Backs the "ROE & Valuation" tab. The slider re-simulation runs client-side
 (a TypeScript port of `simulate()`, like the mentor's own page — instant, and
 it keeps working in the offline HTML export); this endpoint returns the
 company's starting state, diagnostics and the five preset scenarios. All maths lives in
-`app/calculations/bank_roe_engine.py` (a tested port of the mentor's
+`app/fundamental/calculations/bank_roe_engine.py` (a tested port of the mentor's
 IDFC FIRST ROE simulator); this module only assembles inputs from the
 yfinance snapshot, the Screener-sourced quarterly ledger and the historical
 valuation table. Compute-on-read, no persistence.
@@ -13,13 +13,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from app.calculations import bank_roe_engine as eng
+from app.fundamental.calculations import bank_roe_engine as eng
 from app.ingestion import yfinance_client
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock, ValuationHistory
 from app.logger import logger
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.registry import get_framework
 
 router = APIRouter(prefix="/api/bank-roe")
 

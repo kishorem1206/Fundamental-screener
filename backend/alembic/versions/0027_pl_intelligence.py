@@ -1,7 +1,7 @@
 """P&L Analysis Engine — P&L Intelligence, Milestone 3. Persists the M1-M5
 Master Score, rule-based diagnostics, margin trends, standalone-vs-
 consolidated structural analysis, and earnings-quality results computed by
-`app/calculations/pl_intelligence/`. Point-in-time persisted (not
+`app/fundamental/calculations/pl_intelligence/`. Point-in-time persisted (not
 compute-on-read like `pnl_engine.py`) because the Master Score needs to
 stay reproducible under a given `algorithm_version` even as the underlying
 ledger grows (spec Rule 7) — the unique constraint on

@@ -34,7 +34,7 @@ from datetime import date, datetime, timezone
 import yfinance as yf
 from sqlalchemy.orm import Session
 
-from app.calculations.engine import MetricsCalculator
+from app.fundamental.calculations.engine import MetricsCalculator
 from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.models import ValuationHistory
 from app.logger import logger

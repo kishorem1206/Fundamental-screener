@@ -5,7 +5,7 @@ import type {
 } from "../../types";
 import ChartCard, { ChartEmptyState, LegendDot } from "../charts/ChartCard";
 
-/* ── Client-side port of `simulate()` in backend/app/calculations/bank_roe_engine.py
+/* ── Client-side port of `simulate()` in backend/app/fundamental/calculations/bank_roe_engine.py
    (itself a line-for-line port of the mentor's IDFC FIRST ROE simulator).
    Kept in sync by the backend parity tests; runs here so sliders are instant
    and still work in the offline HTML export. ─────────────────────────────── */

@@ -1,4 +1,4 @@
-"""Tests for `app/calculations/bank_roe_engine.py` — the port of the
+"""Tests for `app/fundamental/calculations/bank_roe_engine.py` — the port of the
 mentor's IDFC FIRST ROE simulator. The reference numbers below were
 produced by running his own JavaScript `simulate()` (extracted verbatim
 from idfc-first-roe-simulator.html) in Node with the same starting state,
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations import bank_roe_engine as eng
+from app.fundamental.calculations import bank_roe_engine as eng
 
 MENTOR_START = {"px0": 85.90, "bv0": 56.10, "sh0": 862.0, "roe0": 0.09}
 
@@ -127,8 +127,8 @@ def test_scoring_metrics_fall_back_to_engine_roe_and_never_zero_fill():
 
 
 def test_banking_and_nbfc_frameworks_expose_and_compute_the_new_metrics():
-    from app.sectors.banking import BankingSector
-    from app.sectors.nbfc import NBFCSector
+    from app.fundamental.sectors.banking import BankingSector
+    from app.fundamental.sectors.nbfc import NBFCSector
     for fw in (BankingSector(), NBFCSector()):
         names = {m.name for m in fw.key_metrics()}
         assert {"sustainable_growth_gap", "pb_roe_premium_pct"} <= names

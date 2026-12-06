@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.calculations.balance_sheet_intelligence import leverage
+from app.fundamental.calculations.balance_sheet_intelligence import leverage
 from app.llm.ai_schema import normalise
 from app.prices import nse_market, nse_stocks
 

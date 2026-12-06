@@ -97,7 +97,7 @@ formalization of existing code:
   risk: a Q4 quarter-end ISO date is textually identical to that year's
   fiscal-year-end date, so reusing the annual `pnl_` namespace would let a
   quarterly row silently overwrite an annual one for the same date.
-- **`backend/app/calculations/quarterly_intelligence/`** — a new compute
+- **`backend/app/fundamental/calculations/quarterly_intelligence/`** — a new compute
   package: QoQ/YoY growth, margin-trend classification (reuses
   `pl_intelligence/margin_trends.py`'s existing classifier, not
   reimplemented), and 4 deterministic red-flag rules (sequential
@@ -123,14 +123,14 @@ spec → check the Area Registry → gap-analysis → build only what's missing
 metrics" methodology:
 
 ### Commodities → Chemicals
-First sector done (`app/sectors/commodities_chemicals.py`, renamed from
+First sector done (`app/fundamental/sectors/commodities_chemicals.py`, renamed from
 `chemicals.py` to match the spec file's naming). 4 new metrics wired:
 `raw_material_cost_pct`, `energy_cost_pct`, `export_revenue_pct`,
 `rd_to_revenue_pct` — all now **universal** areas other sectors reuse for
 free (see below).
 
 ### Commodities → Construction Materials (Cement)
-`app/sectors/cement.py`. 5 metrics wired: `volume_growth_yoy`,
+`app/fundamental/sectors/cement.py`. 5 metrics wired: `volume_growth_yoy`,
 `realisation_per_tonne`, `cost_per_tonne`, `ebitda_per_tonne`,
 `capacity_utilization`. Real find: UltraTech's MD&A has a clean
 current+prior-year table with a directly-stated per-tonne cost/energy/
@@ -140,7 +140,7 @@ the raw-material and freight figures *swapped* (a real, reproduced LLM
 field-confusion risk, not a hypothetical one).
 
 ### Commodities → Forest Materials (Paper)
-**New sector framework** (`app/sectors/commodities_forest_materials.py`) —
+**New sector framework** (`app/fundamental/sectors/commodities_forest_materials.py`) —
 previously `'paper & paper products'` fell through to `GenericSector`.
 Wired into `registry.py` and `classification_map.py`. 3 metrics free via
 universal-area reuse (`raw_material_cost_pct`/`energy_cost_pct`/
@@ -153,7 +153,7 @@ production volume, a small known imprecision left as-is there since it
 wasn't worth revisiting.
 
 ### Commodities → Metals & Mining
-`app/sectors/metals.py` (`MetalsSector` + `MiningSector`, already
+`app/fundamental/sectors/metals.py` (`MetalsSector` + `MiningSector`, already
 existed). Real bug fixed: `ebitda_per_tonne`/`cost_per_tonne` were
 modeled in **USD** — real Indian disclosures state these in **INR** (USD
 is only how the global LME benchmark *price* is quoted, a different
@@ -164,7 +164,7 @@ derived one** when both are available, with a dedicated regression test
 proving the reported value is never silently overwritten.
 
 ### Consumer Discretionary → Automobile and Auto Components
-`app/sectors/automobile.py` + `auto_ancillaries.py` (already existed). 4
+`app/fundamental/sectors/automobile.py` + `auto_ancillaries.py` (already existed). 4
 metrics wired (`volume_growth_yoy`, `asp_growth`, `market_share`,
 `dealer_inventory_days`) from a new `automobile_operating_metrics` area.
 Two free renames (`rd_to_revenue`→`rd_to_revenue_pct`,
@@ -333,9 +333,9 @@ backend/app/ingestion/
   quarterly_operating_metrics_ingestion.py  — NEW, quarterly sector KPI engine (investor presentations)
   nse_investor_presentation_client.py — NEW, fetch client for investor presentations
 
-backend/app/calculations/quarterly_intelligence/  — NEW package, QoQ/YoY + margin trend + flags
+backend/app/fundamental/calculations/quarterly_intelligence/  — NEW package, QoQ/YoY + margin trend + flags
 
-backend/app/sectors/
+backend/app/fundamental/sectors/
   commodities_chemicals.py            — renamed from chemicals.py, 4 metrics wired
   cement.py                           — 5 metrics wired, unit-corrected
   commodities_forest_materials.py     — NEW sector framework
@@ -350,7 +350,7 @@ backend/app/infrastructure/database/metric_store.py — new NSE_INVESTOR_PRESENT
 frontend/src/components/sections/QuarterlySection.tsx — NEW Quarterly tab
 
 docs/specs/Sector analysis framework/*.md  — all 21 files cross-referenced
-backend/app/sectors/*.py (25 files)                — all cross-referenced
+backend/app/fundamental/sectors/*.py (25 files)                — all cross-referenced
 ```
 
 
@@ -364,7 +364,7 @@ backend/app/sectors/*.py (25 files)                — all cross-referenced
 
 **Hand-verified data (source MANUAL, each row keeps filing URL + quote + corroboration)** — done because the Groq daily quota was exhausted; use as ground truth to grade the LLM path: 8 hospitals (occupancy, ARPOB, ALOS, ARPP, beds), 9 FMCG (volume growth, USG, price-mix, Nestle premium share), 9 banks x 10 ratios (HDFC Bank skipped: results filing is cover/image only). Traps found and recorded: Medanta prose ARPOB typo (70,224 vs table 70,244); SBI/Federal decks mix subsidiary figures with bank figures; AU board-outcome ROA is un-annualised; mentor's IDFC CRAR 15.60% is the MARCH figure (Jun-26 is 15.05%); Fortis/Narayana quote ARPOB per YEAR (converted /365, marked CALCULATED).
 
-**Bank/NBFC ROE method** (mentor's `idfc-first-roe-simulator.html`): `app/calculations/bank_roe_engine.py`, route `/api/bank-roe/{id}`, tab `BankRoeSection.tsx`, scoring metrics `sustainable_growth_gap` + `pb_roe_premium_pct`. Parity-tested against his JS.
+**Bank/NBFC ROE method** (mentor's `idfc-first-roe-simulator.html`): `app/fundamental/calculations/bank_roe_engine.py`, route `/api/bank-roe/{id}`, tab `BankRoeSection.tsx`, scoring metrics `sustainable_growth_gap` + `pb_roe_premium_pct`. Parity-tested against his JS.
 
 **Every surface** (a test now guards this — `tests/test_sector_kpi_surfaces.py`): Quarterly tab KPI cards show source/confidence/link; PDF has two new auto-numbered sections (`bankRoe`, `sectorKpis`; pdf-renderer/src/index.ts numbers sections in draw order); offline HTML export bundle includes `/quarterly-intelligence/` and `/bank-roe/`; quarterly figures feed sector SCORES via `ledger_bridge.QUARTERLY_FALLBACKS` (rates/levels only — never absolute flows like pre_sales_value). Adding a sector to `quarterly_sector_kpis._SECTOR_METRICS` now flows through all of these; a new UNIT must also get a formatter in QuarterlySection.tsx and `_KPI_UNIT_FORMATS` (tests fail otherwise).
 
@@ -392,7 +392,7 @@ backend/app/sectors/*.py (25 files)                — all cross-referenced
 - Not disclosed comparably / not built: pricing and billing rates, subcontractor ratio, recurring-revenue %, deal pipeline, software ARR/NRR/CAC/LTV, hardware units/ASP/channel inventory, vertical mix beyond BFSI, service-line mix (AI/cloud %), employee pyramid. Coforge, LTIM, Tata Elxsi, KPIT, Mastek, Sonata, BSOFT, Cyient, Happiest Minds, OFSS: filings scanned or absent in window but not hand-verified this pass. LLM cascade path unvalidated live (quota).
 
 ## Services -> Services (2026-09-20)
-- Gap found: no Services framework existed; 35 of the 79 "Services" stocks (Diversified Commercial Services, BPO/KPO, Trading & Distributors, Transport Related Services, Consulting) fell to Generic. Added `ServicesSector` (`app/sectors/services.py`; revenue/PAT CAGR, EBITDA margin, ROCE, receivable/WC days, D/E, FCF/PAT, P/E, EV/EBITDA scored; headcount, attrition, order-book cover display) and routed those NSE basic industries to it. Transport operators, ports/roads/airports stay on Logistics/Aviation/Infrastructure.
+- Gap found: no Services framework existed; 35 of the 79 "Services" stocks (Diversified Commercial Services, BPO/KPO, Trading & Distributors, Transport Related Services, Consulting) fell to Generic. Added `ServicesSector` (`app/fundamental/sectors/services.py`; revenue/PAT CAGR, EBITDA margin, ROCE, receivable/WC days, D/E, FCF/PAT, P/E, EV/EBITDA scored; headcount, attrition, order-book cover display) and routed those NSE basic industries to it. Transport operators, ports/roads/airports stay on Logistics/Aviation/Infrastructure.
 - Quarterly cascade: Services, Logistics, Aviation, Infrastructure share prompt `services` / prefix `svc` (headcount, attrition, utilisation, passengers, load factor, ASK, yield, CASK, CASK ex-fuel, cargo MT, TEU, shipments, TCE, orders, growth via shared `qtr_volume_growth_yoy`). Units Mn, Bn, USD/day formatted on frontend + PDF; QUARTERLY_FALLBACKS now accepts several keys per metric (attrition, utilisation).
 - Hand-read Q1 FY27 (MANUAL): IndiGo (ASK, load factor, yield, CASK, CASK ex-fuel), GMR Airports (30.5 mn pax), CONCOR (1.4 mn TEU, +9%), Delhivery (322 mn shipments, +55.2% - inflated by Ecom Express), VRL (+9% volume), Gateway Distriparks (TEU), Quess (482,214 headcount), TeamLease (341,330), Awfis (76% occupancy).
 - Traps: IndiGo's +2.9% is ASK capacity not traffic; Delhivery growth is acquisition-led; Quess release has a 469k sub-count next to 482k total; APSEZ states domestic (115.3 MMT) and international (22.8 MMT) separately with no total, so nothing stored.
@@ -440,7 +440,7 @@ backend/app/sectors/*.py (25 files)                — all cross-referenced
 - **Still not captured**: DISCOM receivable days, coal stock days, heat rate, fuel cost per unit, PPA tenor/tariff by asset, NTPC/NHPC/SJVN/Tata Power quarterly PLF and generation (would need OCR of NHPC's deck or NTPC's operational-data release).
 
 ## Utilities -> Utilities (2026-09-20)
-- **Framework fix**: the "Utilities" framework used to inherit Power's scale (PLF, T&D losses, DISCOM receivable days) - wrong for water/waste. New `app/sectors/other_utilities.py` (`UtilitiesSector`): growth, EBITDA margin, ROCE, receivable days, D/E, FCF/PAT, order-book cover and book-to-bill for water/waste contractors, plus display collection efficiency, waste processed (kt/quarter) and treatment capacity (MLD). Test-guarded: no PLF/T&D/DISCOM metrics.
+- **Framework fix**: the "Utilities" framework used to inherit Power's scale (PLF, T&D losses, DISCOM receivable days) - wrong for water/waste. New `app/fundamental/sectors/other_utilities.py` (`UtilitiesSector`): growth, EBITDA margin, ROCE, receivable days, D/E, FCF/PAT, order-book cover and book-to-bill for water/waste contractors, plus display collection efficiency, waste processed (kt/quarter) and treatment capacity (MLD). Test-guarded: no PLF/T&D/DISCOM metrics.
 - **Routing**: 'integrated power utilities' (Tata Power, Adani Power, Torrent, CESC, Reliance Infra) -> Power (the Power spec covers integrated utilities); 'gas transmission/marketing' (GAIL) moved from Power to Oil & Gas; water/waste stay Utilities. City-gas distribution (IGL, MGL, ATGL, Petronet) stays in Oil & Gas because that spec has its own gas-distribution chapter; the Utilities spec's gas-distribution items are extracted there.
 - **Quarterly cascade**: Utilities (prompt `utilities`, prefix `util`: order inflow/backlog + derived growth/book-to-bill/backlog-to-TTM-revenue, waste, treatment MLD, customers, collection efficiency, network km) and Oil & Gas gained city-gas fields (`cgd_volume_mmscmd`, `_mmscm`, growth via the shared `qtr_volume_growth_yoy`, CNG stations, domestic PNG connections lakh, margin/SCM). New units tpd, MLD, km, MMSCMD, MMSCM, lakh, INR/SCM formatted on frontend + PDF.
 - **Hand-read Q1 FY27 (MANUAL)**: WABAG (order book ~Rs 19,400 Cr excluding framework contracts, intake 3,400 Cr, book-to-bill 3.83), Ion Exchange (order book 2,473 Cr, call), EnviroInfra (3,693.8 Cr), Refex (1,635 Cr), EMS (2,328.91 Cr), Antony Waste (~850 kt processed, ~550 kt collected in the quarter, approximate), IGL (9.66 MMSCMD, +6%), MGL (4.766 MMSCMD, +7.01%), ATGL (303 MMSCM, +13%, 707 CNG stations).

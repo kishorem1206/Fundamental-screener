@@ -33,10 +33,8 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.calculations.quarterly_growth import (
-    _MARGIN_TREND_SCORE_CONFIG, _METRIC_WEIGHTS, _block_avg_delta_pp, _block_growth_pct, _weighted_growth_pct,
-)
-from app.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric, compute_scores
+from app.fundamental.calculations.quarterly_growth import _MARGIN_TREND_SCORE_CONFIG, _METRIC_WEIGHTS, _block_avg_delta_pp, _block_growth_pct, _weighted_growth_pct
+from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric, compute_scores
 from app.framework.business_quality import compute_business_quality
 from app.framework.fundamental import compute_fundamental
 from app.framework.quality import compute_quality
@@ -49,7 +47,7 @@ _MIN_YEARS = 4
 
 
 def _quarterly_growth(q: dict) -> dict | None:
-    """The existing quarterly growth score (calculations/quarterly_growth.py),
+    """The existing quarterly growth score (fundamental/calculations/quarterly_growth.py),
     fed with the quarters published by the date in question."""
     periods = q["quarters"][-12:]
     if len(periods) < 8:

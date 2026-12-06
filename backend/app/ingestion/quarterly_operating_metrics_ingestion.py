@@ -87,7 +87,7 @@ area this session):
   `qtr_volume_growth_yoy` key plus a new `qtr_consumer_durables_market_share`
   key (mirroring Automobile's `qtr_automobile_market_share`) — directly
   fills the two `available_from_yfinance=False` fields in
-  `app/sectors/consumer_durables.py` (`volume_growth_yoy`, `market_share`).
+  `app/fundamental/sectors/consumer_durables.py` (`volume_growth_yoy`, `market_share`).
 - **Hotels & Restaurants** (Chalet Hotels): a genuine ROW-based table
   ("Hospitality: Geography/Segment wise performance", a "Combined
   Portfolio" total row), like Cement's — confirmed exact live: ADR
@@ -96,7 +96,7 @@ area this session):
   was checked and rejected — its only occupancy/ADR/RevPAR content is a
   multi-panel bar-chart infographic, the same failure mode as the
   rejected Ambuja Cement page. Fills the three NA fields in
-  `app/sectors/hotels.py` (`occupancy_rate`, `arr`, `revpar`); `sssg`
+  `app/fundamental/sectors/hotels.py` (`occupancy_rate`, `arr`, `revpar`); `sssg`
   is a QSR/restaurant metric under this same framework, not addressed
   here — no restaurant-chain deck was checked this round.
 - **Retail** (Trent): a clean single-panel company-wide "AT A GLANCE"
@@ -1011,7 +1011,7 @@ _AREA_PROMPTS = {
     ),
 }
 
-# Sector name (as resolved by app.sectors.registry.get_framework) -> locator
+# Sector name (as resolved by app.fundamental.sectors.registry.get_framework) -> locator
 # area key (app/ingestion/annual_report_locator.py's _AREA_TERMS) -> prompt
 # key (_AREA_PROMPTS above) -> metric_key prefix.
 _SECTOR_CONFIG = {
@@ -1876,7 +1876,7 @@ def _store_order_ratios(db, company_id, prefix, period, statement_type, source_u
 
     backlog = by_key.get(f"qtr_{prefix}_order_backlog")
     if backlog is not None:
-        from app.calculations.quarterly_intelligence.series import quarter_series
+        from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
         sales = quarter_series(db, company_id, "qtr_sales", statement_type)
         last4 = [p for p in sorted(sales) if p <= period][-4:]
         # four quarters ending at `period`: first one must be ~9 months before it

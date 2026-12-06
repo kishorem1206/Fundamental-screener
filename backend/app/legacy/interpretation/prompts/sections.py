@@ -262,7 +262,7 @@ SECTIONS: dict[str, dict] = {
     },
 
     # ── P&L Analysis Engine ("P&L Intelligence") — a separate, newer,
-    # additive module (app/calculations/pl_intelligence/) alongside the
+    # additive module (app/fundamental/calculations/pl_intelligence/) alongside the
     # 6 pnl_* sections above. Prefixed "pl_" (not "pnl_") specifically so
     # old vs. new P&L narrative stays visually distinct in this file, even
     # though both share the exact same STRICT_SYSTEM_RULES/
@@ -347,7 +347,7 @@ SECTIONS: dict[str, dict] = {
     },
 
     # ── Balance Sheet Analysis Engine — a separate, additive module
-    # (app/calculations/balance_sheet_intelligence/), prefixed "bs_" for the
+    # (app/fundamental/calculations/balance_sheet_intelligence/), prefixed "bs_" for the
     # same reason "pl_" is distinct from "pnl_" above: its own visually
     # distinct namespace in this file despite sharing the exact same
     # STRICT_SYSTEM_RULES/pipeline, no new plumbing.
@@ -429,7 +429,7 @@ SECTIONS: dict[str, dict] = {
     },
 
     # ── Cash Flow Analysis Engine — a separate, additive module
-    # (app/calculations/cash_flow_intelligence/), prefixed "cf_" for its own
+    # (app/fundamental/calculations/cash_flow_intelligence/), prefixed "cf_" for its own
     # namespace, same STRICT_SYSTEM_RULES/pipeline as every section above.
     # Primary-sourced from Screener.in's undocumented "schedules" API.
     "cf_reconciliation_and_conversion": {

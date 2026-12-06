@@ -1,6 +1,6 @@
 """Regression tripwire for the EXISTING `pnl_engine.py`, written before any
 new `pl_intelligence/` code touches shared helpers it depends on
-(`app/calculations/engine.py::calculate_cagr`/`safe_div`/`trend_direction`,
+(`app/fundamental/calculations/engine.py::calculate_cagr`/`safe_div`/`trend_direction`,
 `metric_store.py`). Per the P&L Analysis Engine plan's Stage 0 boundary:
 nothing in this file should ever need to change as new P&L Intelligence
 code is added — if it does, something leaked across the boundary.
@@ -14,7 +14,7 @@ no fault of the engine itself.
 """
 from __future__ import annotations
 
-from app.calculations.pnl_engine import calc_margin_series, compute_pnl_analysis
+from app.fundamental.calculations.pnl_engine import calc_margin_series, compute_pnl_analysis
 from app.infrastructure.database.models import Stock
 
 _FIXTURE_SYMBOL = "JYOTHYLAB"

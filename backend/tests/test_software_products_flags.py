@@ -4,7 +4,7 @@ Scores, weights and thresholds are unchanged; red flags feed no score."""
 from __future__ import annotations
 
 from app.bie.sector import DEFAULT_DRIVER, DRIVERS
-from app.sectors.it_services import ITServicesSector
+from app.fundamental.sectors.it_services import ITServicesSector
 
 FW = ITServicesSector()
 PRODUCTS, SERVICES = "Software Products", "Computers - Software & Consulting"

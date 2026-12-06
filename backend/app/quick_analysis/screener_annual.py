@@ -84,6 +84,6 @@ def refresh(db: Session, stock: Stock, max_age_days: float = FRESH_DAYS) -> dict
 
 
 def apply(metrics: dict, db: Session, company_id: str, sector_framework: str) -> dict:
-    from app.calculations.screener_metrics_override import apply_screener_primary_overrides
+    from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
 
     return apply_screener_primary_overrides(metrics, db, company_id, sector_name=sector_framework)

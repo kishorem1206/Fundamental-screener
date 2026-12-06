@@ -8,7 +8,7 @@ constraint instead of refreshing the row.
 """
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.persistence import save_pl_score
+from app.fundamental.calculations.pl_intelligence.persistence import save_pl_score
 from app.infrastructure.database.models import (
     PlDiagnostics,
     PlIncomeQuality,

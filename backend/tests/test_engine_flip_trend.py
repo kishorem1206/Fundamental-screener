@@ -1,4 +1,4 @@
-"""Regression tests for `app/calculations/engine.py::flip_trend` — a real
+"""Regression tests for `app/fundamental/calculations/engine.py::flip_trend` — a real
 bug found live: Debt/Equity is a "lower is better" metric (falling
 leverage is good), but `debt_trend` was built by feeding its raw value
 series straight into `trend_direction()`, which only knows UP/DOWN in
@@ -17,7 +17,7 @@ exposed (`debt_trend` in `compute_all()`, and `inventory_days_trend` /
 """
 from __future__ import annotations
 
-from app.calculations.engine import MetricsCalculator, flip_trend, trend_direction
+from app.fundamental.calculations.engine import MetricsCalculator, flip_trend, trend_direction
 
 
 def test_flip_trend_inverts_improving_and_deteriorating():

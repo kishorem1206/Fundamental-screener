@@ -24,7 +24,7 @@ from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import AnalysisStage, FundamentalAnalysis, Stock
 from app.infrastructure.database import metric_store
 from app.logger import logger
-from app.metrics.registry import metrics_for_sector
+from app.fundamental.metrics.registry import metrics_for_sector
 from app.fundamental.pipeline.orchestrator import STAGES, run_analysis_pipeline
 from app.fundamental.pipeline.full_analysis_service import analysis_to_dict as _analysis_to_dict
 
@@ -344,8 +344,8 @@ def get_historical_valuation(symbol: str) -> dict:
     in the response states exactly how much history this is based on, since
     it's rarely a true 10 years for Indian stocks (see
     app/ingestion/valuation_history_client.py's module docstring)."""
-    from app.calculations.engine import compute_metrics
-    from app.calculations.historical_valuation import compute_valuation_position
+    from app.fundamental.calculations.engine import compute_metrics
+    from app.fundamental.calculations.historical_valuation import compute_valuation_position
     from app.ingestion.yfinance_client import fetch_financial_data
     from app.infrastructure.database.models import BulkMetrics
 
@@ -379,7 +379,7 @@ def get_sector_requirements(sector_name: str) -> dict:
     grouped by category — Architecture v2 Stage 5. Derived live from that
     sector's real scoring code, not a separate config file that could drift
     out of sync with it."""
-    from app.sectors.registry import get_framework
+    from app.fundamental.sectors.registry import get_framework
 
     framework = get_framework(sector_name)
     if framework.sector_name == "Generic" and sector_name.lower() != "generic":

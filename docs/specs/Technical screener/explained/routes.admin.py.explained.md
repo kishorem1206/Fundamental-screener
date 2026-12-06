@@ -1,6 +1,6 @@
-# backend/app/routes/platform/admin.py — Beginner Explanation
+# backend/app/routes/admin.py — Beginner Explanation
 
-> **Source file:** `backend/app/routes/platform/admin.py`
+> **Source file:** `backend/app/routes/admin.py`
 
 ---
 

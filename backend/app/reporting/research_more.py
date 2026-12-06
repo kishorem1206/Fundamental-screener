@@ -138,7 +138,7 @@ def industry(db: Session, stock: Stock) -> dict:
     # the company's own operating measures
     kpis = []
     try:
-        from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+        from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
         q = compute_quarterly_sector_kpis(db, stock.id, _framework_sector(db, stock.id))
         for m in (q.get("metrics") or [])[:6]:
             series = m.get("series") or {}
@@ -170,7 +170,7 @@ def industry(db: Session, stock: Stock) -> dict:
 
 # ── D. organic vs acquired growth; economic-cycle sensitivity ──────────────────────────────────────────────────
 def _sales(db: Session, stock_id: str) -> dict[str, float]:
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 
     t = (compute_pnl_analysis(db, stock_id).get("table") or {}).get("sales") or {}
     return {y: float(v) for y, v in t.items() if v and re.fullmatch(r"\d{4}-\d{2}-\d{2}", y)}   # fiscal years only, not "TTM"
@@ -266,7 +266,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     # implied by Screener's EPS (net profit ÷ EPS), which Screener restates for splits and bonuses. The stored
     # book value per share uses today's face value for every year, so it is wrong for any year before a split
     # or bonus (HDFC Bank FY25 ₹682 vs FY26 ₹381 after its 1:1 bonus).
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 
     table = compute_pnl_analysis(db, stock.id).get("table") or {}
     profit, eps_by = table.get("net_profit") or {}, table.get("eps") or {}
@@ -322,7 +322,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     wacc = ((v.get("cost_of_capital") or {}).get("wacc"))
     shares, net_liquid, tax = v.get("shares"), v.get("net_liquid"), v.get("tax_rate")
     try:
-        from app.calculations.pl_intelligence.cascade import build_income_cascade
+        from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
         cascade = build_income_cascade(db, stock.id, statement_type="CONSOLIDATED") or build_income_cascade(db, stock.id, statement_type="STANDALONE")
     except Exception:  # noqa: BLE001
         db.rollback()

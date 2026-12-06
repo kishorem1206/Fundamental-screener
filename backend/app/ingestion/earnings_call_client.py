@@ -16,9 +16,9 @@ Two layers, deliberately separate:
   2. One targeted LLM call per sector-specific extraction schema, over the
      same located-and-density-ranked text: `extract_it_operational_metrics()`
      (attrition_rate/utilization_rate/deal_wins_tcv, declared in
-     app/sectors/it_services.py, built 2026-09-12) and
+     app/fundamental/sectors/it_services.py, built 2026-09-12) and
      `extract_fintech_operational_metrics()` (gtv_growth/take_rate/
-     contribution_margin/merchant_count, declared in app/sectors/fintech.py,
+     contribution_margin/merchant_count, declared in app/fundamental/sectors/fintech.py,
      built 2026-09-17 — confirmed live that Pine Labs' own transcript
      discusses GTV growth and take-rate trend by name in exactly this kind
      of prepared-remarks/Q&A text). `_EXTRACTION_JOBS` is the registry of
@@ -64,7 +64,7 @@ _IT_OPERATIONAL_PROMPT = (
 )
 
 # Fintech schema added 2026-09-17, for the new FintechSector
-# (app/sectors/fintech.py) — confirmed live on Pine Labs' own concall
+# (app/fundamental/sectors/fintech.py) — confirmed live on Pine Labs' own concall
 # transcript that management discusses GTV growth and take-rate trend by
 # name ("the 4% GTV growth...", "our take rate... in the flow business...
 # 28 bps") in exactly this kind of prepared-remarks/Q&A text, the same

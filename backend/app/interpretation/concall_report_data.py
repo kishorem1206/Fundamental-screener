@@ -1,7 +1,7 @@
 """Shared query layer for rendering Concall Intelligence data into both PDF
 report paths — Stage C5, extended by the Premium PDF System's Stages B2/B3/
 B5 (2026-09-14: topic-sentiment grid, quarter-over-quarter change detection,
-guidance consistency score). Mirrors app/calculations/pnl_engine.py's role
+guidance consistency score). Mirrors app/fundamental/calculations/pnl_engine.py's role
 for the P&L section: one function both renderers call, computed fresh at
 render time — the B3 diff and B5 score are pure Python over already-stored
 rows, no new LLM call here, same discipline as "render what's real, don't

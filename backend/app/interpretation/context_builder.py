@@ -305,7 +305,7 @@ def _balance_sheet_intelligence_context(master: dict, section_id: str) -> dict:
 
     if section_id == "bs_coverage_summary":
         coverage = bsi.get("coverage") or {}
-        from app.calculations.balance_sheet_intelligence.coverage import top_source_gaps
+        from app.fundamental.calculations.balance_sheet_intelligence.coverage import top_source_gaps
         return {
             **common,
             "coverage_pct": coverage.get("coverage_pct"),
@@ -355,7 +355,7 @@ def _cash_flow_intelligence_context(master: dict, section_id: str) -> dict:
 
     if section_id == "cf_coverage_summary":
         coverage = cfi.get("coverage") or {}
-        from app.calculations.cash_flow_intelligence.coverage import top_source_gaps
+        from app.fundamental.calculations.cash_flow_intelligence.coverage import top_source_gaps
         return {
             **common,
             "coverage_pct": coverage.get("coverage_pct"),

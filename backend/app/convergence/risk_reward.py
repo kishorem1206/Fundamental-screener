@@ -12,7 +12,7 @@
 """
 from __future__ import annotations
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 
 _SCORE = [(0.5, 10), (1.0, 30), (1.5, 50), (2.0, 65), (3.0, 85), (4.0, 100)]
 

@@ -31,7 +31,7 @@ scopes). `pnl_engine.py::_series` still reads `statement_type="CONSOLIDATED"`
 explicitly (unchanged — every one of its existing callers keeps seeing
 exactly what they always have, per the P&L Analysis Engine plan's Stage 0
 "don't break the existing engine" boundary). This mirrors what
-`MetricsCalculator` (app/calculations/engine.py) already gets from yfinance
+`MetricsCalculator` (app/fundamental/calculations/engine.py) already gets from yfinance
 for Indian tickers — confirmed live: yfinance's `financials` for LT.NS sums
 to the same ballpark as arthneeti's consolidated quarters, not Screener's
 standalone ones — so CONSOLIDATED stays the default read for the existing
@@ -250,7 +250,7 @@ def ingest_pnl_history(db: Session, company_id: str, symbol: str) -> list:
                 # because these pnl_ metric_keys are new and nothing else in the
                 # codebase queries them expecting ISO-only periods (unlike
                 # get_latest_period_value's max()-over-dates elsewhere). The P&L
-                # calc engine (app/calculations/pnl_engine.py) fetches this
+                # calc engine (app/fundamental/calculations/pnl_engine.py) fetches this
                 # separately and never mixes it into a CAGR window.
                 period = "TTM"
             else:

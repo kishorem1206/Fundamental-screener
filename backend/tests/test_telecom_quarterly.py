@@ -1,10 +1,10 @@
 """Telecom quarterly KPIs: storage, derived metrics, results-filing layer, bridge."""
 from __future__ import annotations
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.ingestion import quarterly_operating_metrics_ingestion as q
-from app.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as M
-from app.sectors.ledger_bridge import inject_ledger_bridge
+from app.fundamental.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as M
+from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
 
 _CO = "NSE:SUNTV"
 _P = "2026-06-30"
@@ -88,5 +88,5 @@ def test_trai_parser_computes_shares_and_rejects_a_table_that_does_not_reconcile
 
 def test_trai_source_is_registered_and_labelled():
     from app.infrastructure.database import metric_store
-    from app.calculations.quarterly_sector_kpis import SOURCE_LABELS
+    from app.fundamental.calculations.quarterly_sector_kpis import SOURCE_LABELS
     assert "TRAI_REPORT" in metric_store.VALID_SOURCES and "TRAI_REPORT" in SOURCE_LABELS

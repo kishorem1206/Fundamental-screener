@@ -1,4 +1,4 @@
-"""Tests for `app/calculations/screener_metrics_override.py` (Screener.in as
+"""Tests for `app/fundamental/calculations/screener_metrics_override.py` (Screener.in as
 Primary Source of Truth, Milestone 2 — P&L overrides). Mocks
 `pnl_engine.compute_pnl_analysis()`'s return shape (already confirmed exact
 against the live code: `growth.sales_cagr/profit_cagr/eps_cagr` keyed
@@ -10,7 +10,7 @@ covered by its own test files).
 """
 from __future__ import annotations
 
-from app.calculations import screener_metrics_override as smo
+from app.fundamental.calculations import screener_metrics_override as smo
 
 _FAKE_PNL_RESULT = {
     "period": "2026-03-31",
@@ -37,7 +37,7 @@ def _base_metrics() -> dict:
 
 
 def test_pnl_overrides_apply_correct_windows_and_values(monkeypatch):
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
 
@@ -55,14 +55,14 @@ def test_pnl_overrides_never_touch_the_7y_window(monkeypatch):
     """pnl_engine.py computes a 7y CAGR window but engine.py has no
     `revenue_cagr_7y` key anywhere — confirm this override never invents
     one."""
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
     assert "revenue_cagr_7y" not in result
 
 
 def test_pnl_overrides_leave_untouched_keys_byte_identical(monkeypatch):
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
     assert result["ebitda_margin"] == 25.0
@@ -70,7 +70,7 @@ def test_pnl_overrides_leave_untouched_keys_byte_identical(monkeypatch):
 
 
 def test_metric_sources_records_only_touched_keys(monkeypatch):
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
     sources = result["_metric_sources"]
@@ -90,7 +90,7 @@ def test_growth_widget_value_wins_over_pnl_engine_calculated_cagr(monkeypatch):
     calculated pat_cagr_3y comes back None on a loss-to-profit turnaround
     (a window endpoint <= 0), but Screener's own displayed widget still
     shows a number for that case — the widget value must win when present."""
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
 
     def _fake_latest(db, company_id, metric_key, statement_type):
         widget_values = {"screener_pat_cagr_3y": 36.0, "screener_revenue_cagr_3y": 19.0}
@@ -112,7 +112,7 @@ def test_growth_widget_lookup_failure_falls_back_to_pnl_engine(monkeypatch):
     """A DB error reading the widget snapshot must not block the
     pnl_engine.py calculated CAGR from still being applied — matches this
     module's degrade-gracefully contract."""
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
 
     def _boom(db, company_id, metric_key, statement_type):
         raise RuntimeError("db unavailable")
@@ -126,7 +126,7 @@ def test_growth_widget_lookup_failure_falls_back_to_pnl_engine(monkeypatch):
 def test_never_overwrites_with_none(monkeypatch):
     """A Screener-sourced None (e.g. pnl_engine has no data at all yet for
     this company) must never blank out a working yfinance value."""
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
     assert result["revenue_cagr_3y"] == 10.0
@@ -137,7 +137,7 @@ def test_never_overwrites_with_none(monkeypatch):
 def test_never_raises_on_pnl_engine_exception(monkeypatch):
     def _boom(*a, **k):
         raise RuntimeError("db down")
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", _boom)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", _boom)
     metrics = _base_metrics()
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
     assert result["roe"] == 15.0  # unchanged, no exception propagated
@@ -165,14 +165,14 @@ _FAKE_CASCADE = {"2026-03-31": {"ebitda": 900.0, "ebit": 800.0, "revenue": 5000.
 
 def _patch_bsi_and_cascade(monkeypatch, bsi_result=_FAKE_BSI_RESULT, cascade=_FAKE_CASCADE):
     monkeypatch.setattr(
-        "app.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence",
+        "app.fundamental.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence",
         lambda *a, **k: bsi_result,
     )
     monkeypatch.setattr(
-        "app.calculations.pl_intelligence.cascade.build_income_cascade",
+        "app.fundamental.calculations.pl_intelligence.cascade.build_income_cascade",
         lambda *a, **k: cascade,
     )
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
 
 
 def test_balance_sheet_overrides_apply_correct_values(monkeypatch):
@@ -200,7 +200,7 @@ def test_roce_is_screeners_own_published_figure_everywhere(db):
     """One ROCE on every page: Screener's yearly "ROCE %" row sets the latest
     value, series, trend, averages and peak/trough, replacing other formulas."""
     from datetime import datetime, timezone
-    from app.calculations import screener_roce
+    from app.fundamental.calculations import screener_roce
     from app.infrastructure.database import metric_store
     from app.infrastructure.database.models import Stock
 
@@ -242,8 +242,8 @@ def test_balance_sheet_overrides_skip_when_no_period(monkeypatch):
 def test_balance_sheet_overrides_never_raise(monkeypatch):
     def _boom(*a, **k):
         raise RuntimeError("db down")
-    monkeypatch.setattr("app.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", _boom)
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
+    monkeypatch.setattr("app.fundamental.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", _boom)
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
     metrics = _base_metrics()
     metrics["roce"] = 7.0
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
@@ -267,8 +267,8 @@ def _patch_sr_values(monkeypatch, values: dict[str, float | None]):
         v = values.get(metric_key)
         return _fake_row(v) if v is not None else None
     monkeypatch.setattr("app.infrastructure.database.metric_store.get_latest_period_value", _fake_get_latest_period_value)
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
-    monkeypatch.setattr("app.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", lambda *a, **k: {"period": None})
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
+    monkeypatch.setattr("app.fundamental.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", lambda *a, **k: {"period": None})
 
 
 def test_valuation_overrides_apply_correct_values(monkeypatch):
@@ -314,8 +314,8 @@ def test_valuation_overrides_never_raise(monkeypatch):
     def _boom(*a, **k):
         raise RuntimeError("db down")
     monkeypatch.setattr("app.infrastructure.database.metric_store.get_latest_period_value", _boom)
-    monkeypatch.setattr("app.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
-    monkeypatch.setattr("app.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", lambda *a, **k: {"period": None})
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: {})
+    monkeypatch.setattr("app.fundamental.calculations.balance_sheet_intelligence.compute_balance_sheet_intelligence", lambda *a, **k: {"period": None})
     metrics = _base_metrics()
     metrics["pe_ratio"] = 30.0
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")

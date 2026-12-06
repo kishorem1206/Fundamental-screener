@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.calculations.quarterly_intelligence.series import quarter_series
+from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 
 _EVENT_LABELS = {"ACQUISITION": "Acquisition", "RESTRUCTURING": "Restructuring", "SCHEME_OF_ARRANGEMENT": "Scheme of arrangement",
                  "LITIGATION": "Litigation", "REGULATORY_ORDER": "Regulatory order"}

@@ -6,11 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.cash_flow_intelligence import (
-    reconciliation,
-    snapshot,
-    working_capital_impact,
-)
+from app.fundamental.calculations.cash_flow_intelligence import reconciliation, snapshot, working_capital_impact
 from app.infrastructure.database.models import Stock
 
 _FIXTURE_SYMBOL = "MARUTI"

@@ -149,13 +149,13 @@ def build_master_company_object(db: Session, analysis: FundamentalAnalysis) -> d
     insider_rows = (db.query(InsiderActivity).filter_by(company_id=company_id)
                     .order_by(InsiderActivity.transaction_date.desc()).limit(10).all())
 
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
     pnl_analysis = compute_pnl_analysis(db, company_id, sector_name=sector_analysis.get("sector_name"))
 
     # P&L Analysis Engine ("P&L Intelligence") — a separate, additive
     # module alongside the existing pnl_analysis above (Stage 0 boundary:
-    # the older engine is untouched). See app/calculations/pl_intelligence/.
-    from app.calculations.pl_intelligence import compute_pl_intelligence
+    # the older engine is untouched). See app/fundamental/calculations/pl_intelligence/.
+    from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
     pl_intelligence = compute_pl_intelligence(db, company_id, sector_name=sector_analysis.get("sector_name"))
 
     # Stage 21's management-commentary retrieval — reuses the EXISTING
@@ -176,23 +176,23 @@ def build_master_company_object(db: Session, analysis: FundamentalAnalysis) -> d
         pl_intelligence["management_commentary"] = {"margin_headroom": [], "earnings_quality": []}
 
     # Balance Sheet Analysis Engine — a separate, additive module (see
-    # app/calculations/balance_sheet_intelligence/). Blends Screener.in
+    # app/fundamental/calculations/balance_sheet_intelligence/). Blends Screener.in
     # (net worth/leverage/archetype/common-size) with the existing
     # yfinance-sourced `metrics` (already computed above, same dict the
     # PDF's Working-Capital chart reads) for working-capital ratios
     # Screener's condensed balance sheet can't separate out.
-    from app.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+    from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
     balance_sheet_intelligence = compute_balance_sheet_intelligence(
         db, company_id, sector_name=sector_analysis.get("sector_name"), yfinance_metrics=metrics,
     )
 
     # Cash Flow Analysis Engine — a separate, additive module (see
-    # app/calculations/cash_flow_intelligence/). Primary-sourced from
+    # app/fundamental/calculations/cash_flow_intelligence/). Primary-sourced from
     # Screener.in's undocumented "schedules" API, cross-checked against
     # yfinance; reuses balance_sheet_intelligence's own working_capital
     # DSO/DIO/DPO series (just computed above) as a receivables/inventory-
     # growth proxy rather than recomputing.
-    from app.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
+    from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
     cash_flow_intelligence = compute_cash_flow_intelligence(
         db, company_id, sector_name=sector_analysis.get("sector_name"), yfinance_metrics=metrics,
         balance_sheet_intelligence_result=balance_sheet_intelligence,

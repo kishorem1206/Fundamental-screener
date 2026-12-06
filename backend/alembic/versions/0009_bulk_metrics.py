@@ -1,11 +1,11 @@
 """fa_bulk_metrics: Architecture v2 Stage 2 — a lightweight, whole-universe
 cache of compute_metrics() output (deterministic, yfinance-derived, no LLM)
 per stock, refreshed by a bounded/resumable batch job
-(app/screening/bulk_metrics.py). Distinct from fa_analyses (the heavyweight
+(app/fundamental/screening/bulk_metrics.py). Distinct from fa_analyses (the heavyweight
 13-stage pipeline result, currently only ~15 stocks) and fa_metric_data_points
 (the multi-source provenance ledger for operational/banking-specific
 metrics) — this table exists purely so the declarative screening engine
-(app/screening/engine.py) has real breadth to run rules against.
+(app/fundamental/screening/engine.py) has real breadth to run rules against.
 
 Revision ID: 0009
 Revises: 0008

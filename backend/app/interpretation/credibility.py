@@ -5,7 +5,7 @@ Stage C4. Pure deterministic Python, no LLM anywhere in this file.
 `status` history Stage C3 already computed (NEW/REITERATED/UPGRADED/
 DOWNGRADED) per company+metric. It is NOT the source doc's full "hit rate
 vs actual reported results" — that needs a metric-name mapping bridge to
-real subsequent P&L figures (app/calculations/pnl_engine.py) that doesn't
+real subsequent P&L figures (app/fundamental/calculations/pnl_engine.py) that doesn't
 exist yet, deliberately left as future work rather than approximated with
 something that would look more authoritative than it is.
 

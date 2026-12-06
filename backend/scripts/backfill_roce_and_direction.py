@@ -2,7 +2,7 @@
 re-running them:
 
   1. ROCE everywhere is Screener's own published figure
-     (app/calculations/screener_roce.py) — the stored metrics' ROCE value,
+     (app/fundamental/calculations/screener_roce.py) — the stored metrics' ROCE value,
      series, trend and averages are replaced.
   2. Profitability is direction-aware (scoring.py::profitability_direction) —
      the stored profitability score moves by the difference between the new
@@ -11,11 +11,11 @@ re-running them:
 
     cd backend && .venv/bin/python -m scripts.backfill_roce_and_direction
 """
-from app.calculations import screener_roce
-from app.calculations.scoring import classify_overall_rating, compute_scores
+from app.fundamental.calculations import screener_roce
+from app.fundamental.calculations.scoring import classify_overall_rating, compute_scores
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.registry import get_framework
 
 _TRENDS = ("roce_trend", "roe_trend", "roa_trend", "ebitda_margin_trend", "pat_margin_trend")
 

@@ -1,10 +1,10 @@
 """Fixes from the TANLA report review (2026-12-06): payable days vs the cash conversion cycle, net debt across
 dates, revenue per employee's unit, the deleveraging catalyst, conviction vs wording."""
-from app.calculations.balance_sheet_intelligence import snapshot
-from app.calculations.balance_sheet_intelligence.working_capital import compute_working_capital_blend
+from app.fundamental.calculations.balance_sheet_intelligence import snapshot
+from app.fundamental.calculations.balance_sheet_intelligence.working_capital import compute_working_capital_blend
 from app.llm.ai_schema import check_conviction
 from app.fundamental.pipeline.orchestrator import _has_net_cash, _identify_catalysts
-from app.sectors.it_services import ITServicesSector
+from app.fundamental.sectors.it_services import ITServicesSector
 
 SCREENER = {"debtor_days": {"2025-03-31": 76.0, "2026-03-31": 82.0},
             "cash_conversion_cycle": {"2025-03-31": 76.0, "2026-03-31": 82.0}}   # no days_payable: cycle = debtor days

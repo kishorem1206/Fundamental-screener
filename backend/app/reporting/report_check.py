@@ -33,7 +33,7 @@ def _compare(name: str, places: dict[str, float | None], *, rel: float | None = 
 
 
 def _screener_latest(db: Session, company_id: str, sector_name: str | None) -> dict:
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
     from app.routes.analysis.history_charts import _screener_ratio_series
 
     pnl = compute_pnl_analysis(db, company_id)
@@ -42,7 +42,7 @@ def _screener_latest(db: Session, company_id: str, sector_name: str | None) -> d
     roce = _screener_ratio_series(db, company_id, "bs_ratio_roce_percent")
     pli_pct = None
     try:
-        from app.calculations.pl_intelligence import compute_pl_intelligence
+        from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
         pli_pct = (((compute_pl_intelligence(db, company_id, sector_name=sector_name) or {}).get("peer_percentiles") or {})
                    .get("pat_margin") or {}).get("percentile")
     except Exception as exc:  # noqa: BLE001

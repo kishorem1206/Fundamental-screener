@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from app.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, recompute_overall
+from app.fundamental.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, recompute_overall
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
 from app.quick_analysis.approx import approximate_refinement
 from app.quick_analysis.runner import _Pacer, _is_throttled

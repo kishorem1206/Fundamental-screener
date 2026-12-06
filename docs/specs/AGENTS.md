@@ -131,7 +131,7 @@ The Orchestrator is the conductor. It:
 
 ### 7. Ratio Calculation Engine
 **Stage:** 6  
-**File:** `backend/app/calculations/engine.py`  
+**File:** `backend/app/fundamental/calculations/engine.py`  
 **Class:** `MetricsCalculator`  
 **Function:** `compute_metrics(financial_data)` → calls `MetricsCalculator(financial_data).compute_all()`
 
@@ -202,7 +202,7 @@ Therefore: `FCF = OCF + CapEx` (NOT `OCF - CapEx`).
 
 ### 9. Sector Detection & Analysis Agent
 **Stage:** 8  
-**File:** `backend/app/sectors/registry.py`  
+**File:** `backend/app/fundamental/sectors/registry.py`  
 **Function:** `get_framework(sector_name)` → `SectorFramework`
 
 **What it does:**
@@ -285,13 +285,13 @@ Therefore: `FCF = OCF + CapEx` (NOT `OCF - CapEx`).
 
 ### 12. Scoring Engine
 **Stage:** 11  
-**File:** `backend/app/calculations/scoring.py`  
+**File:** `backend/app/fundamental/calculations/scoring.py`  
 **Functions:** `compute_scores()`, `compute_data_quality()`, `compute_confidence()`
 
 **What it does:**
 - Maps each metric to a 0-100 score using piecewise linear thresholds
 - Weights 6 categories: Growth, Profitability, Cash Flow, Balance Sheet, Efficiency, Valuation
-- Sector weight overrides for 39 sector_names (`UNIVERSAL_WEIGHTS` default + `SECTOR_WEIGHTS` per-sector, `backend/app/calculations/scoring.py`)
+- Sector weight overrides for 39 sector_names (`UNIVERSAL_WEIGHTS` default + `SECTOR_WEIGHTS` per-sector, `backend/app/fundamental/calculations/scoring.py`)
 - Computes weighted average as `overall` score (0-100)
 - Classifies: POOR (<35) / WEAK (35-50) / FAIR (50-65) / GOOD (65-80) / STRONG (≥80) — see `classify_overall_rating()`
 - `compute_data_quality()`: based on metric completeness and historical depth
@@ -308,7 +308,7 @@ expensive" signal, kept fully independent of `overall`. Freed weight was
 redistributed proportionally across the other 5 categories, not handed to
 any one of them — every dict still sums to exactly 1.00. The SAME numbers
 are mirrored in each `SectorFramework` subclass's own `SECTOR_WEIGHTS`
-class attribute (`backend/app/sectors/*.py`) — that copy only feeds the
+class attribute (`backend/app/fundamental/sectors/*.py`) — that copy only feeds the
 display-only `sector_analysis.sector_weights` API field, but must be kept
 in sync by hand whenever `scoring.py`'s weights change, or the UI's
 "sector weights" panel will show different numbers than what the `overall`
@@ -434,10 +434,10 @@ This is not yet implemented — agents pass data through the DB JSONB columns.
 
 ## How to Add a New Sector Framework
 
-1. Create `backend/app/sectors/my_sector.py`:
+1. Create `backend/app/fundamental/sectors/my_sector.py`:
 
 ```python
-from app.sectors.base import SectorFramework, SectorMetric, SectorRedFlag
+from app.fundamental.sectors.base import SectorFramework, SectorMetric, SectorRedFlag
 
 class MySector(SectorFramework):
     sector_name = "My Sector"
@@ -458,9 +458,9 @@ class MySector(SectorFramework):
         return "My Sector Framework v1"
 ```
 
-2. Register in `backend/app/sectors/registry.py`:
+2. Register in `backend/app/fundamental/sectors/registry.py`:
 ```python
-from app.sectors.my_sector import MySector
+from app.fundamental.sectors.my_sector import MySector
 
 SECTOR_MAP = {
     "My Sector": MySector,
@@ -473,9 +473,9 @@ SECTOR_MAP = {
 
 ## Scoring Weight Override for a New Sector
 
-In `backend/app/calculations/scoring.py`, add to `SECTOR_WEIGHTS` — AND mirror
+In `backend/app/fundamental/calculations/scoring.py`, add to `SECTOR_WEIGHTS` — AND mirror
 the identical dict in the new sector's own `SectorFramework` subclass's
-`SECTOR_WEIGHTS` class attribute under `backend/app/sectors/`, or the
+`SECTOR_WEIGHTS` class attribute under `backend/app/fundamental/sectors/`, or the
 display-only `sector_analysis.sector_weights` API field will show different
 numbers than what actually computed `overall`. Keep `valuation` low (0.02–0.10
 across every existing sector, see §12 above) unless the sector has a specific,

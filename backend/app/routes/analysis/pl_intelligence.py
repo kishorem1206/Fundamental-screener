@@ -19,7 +19,7 @@ from typing import Literal
 
 from fastapi import APIRouter
 
-from app.calculations.pl_intelligence import compute_pl_intelligence
+from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis
 

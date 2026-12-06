@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.calculations.pnl_engine import compute_pnl_analysis
+from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, ValuationHistory

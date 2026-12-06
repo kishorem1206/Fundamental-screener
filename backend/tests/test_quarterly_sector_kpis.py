@@ -1,11 +1,11 @@
-"""Tests for `app/calculations/quarterly_sector_kpis.py` — the read-side
+"""Tests for `app/fundamental/calculations/quarterly_sector_kpis.py` — the read-side
 compute function surfacing the Quarterly Sector KPI Extraction Engine's
 data. Mirrors the real end-to-end shape confirmed live on Maruti Suzuki
 (`qtr_automobile_units_sold`/`qtr_volume_growth_yoy` for FY2026-27 Q1).
 """
 from __future__ import annotations
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.infrastructure.database import metric_store
 
 _COMPANY_ID = "NSE:MARUTI"
@@ -73,7 +73,7 @@ def test_prefers_consolidated_when_both_exist(db):
 
 
 def test_mining_and_specialty_chemicals_alias_to_shared_metric_sets():
-    from app.calculations.quarterly_sector_kpis import _SECTOR_METRICS
+    from app.fundamental.calculations.quarterly_sector_kpis import _SECTOR_METRICS
     assert _SECTOR_METRICS["Mining"] is _SECTOR_METRICS["Metals"]
     assert _SECTOR_METRICS["Specialty Chemicals"] is _SECTOR_METRICS["Chemicals"]
 

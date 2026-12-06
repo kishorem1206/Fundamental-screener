@@ -1,18 +1,12 @@
-"""Tests for `app/calculations/score_refinement.py` — the explicit "fold
+"""Tests for `app/fundamental/calculations/score_refinement.py` — the explicit "fold
 the new intelligence engines into the overall score" deliverable. Pins the
 blend bounds (`_MAX_ADJUSTMENT`) so a future change to the proxy tables
 can't silently make a single category score move further than intended.
 """
 from __future__ import annotations
 
-from app.calculations.score_refinement import (
-    _MAX_ADJUSTMENT,
-    apply_score_refinement,
-    refine_balance_sheet_score,
-    refine_cashflow_score,
-    refine_profitability_score,
-)
-from app.calculations.scoring import recompute_overall
+from app.fundamental.calculations.score_refinement import _MAX_ADJUSTMENT, apply_score_refinement, refine_balance_sheet_score, refine_cashflow_score, refine_profitability_score
+from app.fundamental.calculations.scoring import recompute_overall
 
 # ── refine_cashflow_score ────────────────────────────────────────────────────
 

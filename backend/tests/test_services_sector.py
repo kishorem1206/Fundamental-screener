@@ -1,11 +1,11 @@
 """Services framework routing + services quarterly KPIs."""
 from __future__ import annotations
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.ingestion import quarterly_operating_metrics_ingestion as q
-from app.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as M
-from app.sectors.ledger_bridge import inject_ledger_bridge
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as M
+from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
+from app.fundamental.sectors.registry import get_framework
 
 _CO = "NSE:SUNTV"
 _P = "2026-06-30"

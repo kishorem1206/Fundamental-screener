@@ -5,7 +5,7 @@ No modifications to existing records.
 from fastapi import APIRouter, Query
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.registry import get_framework
 
 router = APIRouter(prefix="/api/stocks")
 
@@ -30,7 +30,7 @@ def list_sectors():
 @router.get("/sector-counts")
 def sector_counts():
     """Count of tracked stocks per resolved sector FRAMEWORK (one of the 34
-    `app/sectors/*.py` frameworks + Generic) — not the raw `stocks.sector`
+    `app/fundamental/sectors/*.py` frameworks + Generic) — not the raw `stocks.sector`
     column grouped as-is. The raw column is too coarse to be useful here:
     e.g. every NBFC, bank, and insurer alike carries `sector="Financial
     Services"`, so grouping on it directly would show one inflated bucket

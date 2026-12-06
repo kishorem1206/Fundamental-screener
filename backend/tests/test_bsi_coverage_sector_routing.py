@@ -6,8 +6,8 @@ AVAILABLE and never silently omitted.
 """
 from __future__ import annotations
 
-from app.calculations.balance_sheet_intelligence import coverage, sector_routing
-from app.calculations.balance_sheet_intelligence.canonical_fields import STRUCTURALLY_ABSENT
+from app.fundamental.calculations.balance_sheet_intelligence import coverage, sector_routing
+from app.fundamental.calculations.balance_sheet_intelligence.canonical_fields import STRUCTURALLY_ABSENT
 
 _FULL_FACTS = {
     "cash": 66.9, "receivables": 5000.0, "inventory": 3000.0, "payables": 2000.0,
@@ -207,7 +207,5 @@ def test_is_inventory_material_unknown_sector_defaults_true():
 
 
 def test_inventory_material_and_light_sector_sets_never_overlap():
-    from app.calculations.balance_sheet_intelligence.canonical_fields import (
-        INVENTORY_LIGHT_SECTORS, INVENTORY_MATERIAL_SECTORS,
-    )
+    from app.fundamental.calculations.balance_sheet_intelligence.canonical_fields import INVENTORY_LIGHT_SECTORS, INVENTORY_MATERIAL_SECTORS
     assert INVENTORY_MATERIAL_SECTORS.isdisjoint(INVENTORY_LIGHT_SECTORS)

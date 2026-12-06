@@ -15,7 +15,7 @@ from datetime import datetime
 
 from app.infrastructure.database import metric_store
 from app.ingestion import earnings_call_client as ecc
-from app.sectors.fmcg import FMCGSector
+from app.fundamental.sectors.fmcg import FMCGSector
 
 
 class _FakeLLM:

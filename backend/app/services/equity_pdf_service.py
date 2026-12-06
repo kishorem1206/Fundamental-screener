@@ -40,38 +40,38 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     from app.reporting.premium_report_data import build_premium_extras
     extras = build_premium_extras(db, company_id, analysis) if company_id else {}
 
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
     pnl = compute_pnl_analysis(
         db, company_id, sector_name=sector_analysis.get("sector_name")
     ) if company_id else {}
 
     # P&L Analysis Engine ("P&L Intelligence") — a separate, additive
     # computation alongside the older `pnl` above (Stage 0 boundary; see
-    # app/calculations/pl_intelligence/'s package docstring). Folded into
+    # app/fundamental/calculations/pl_intelligence/'s package docstring). Folded into
     # this SAME combined PDF as new pages, per the user's own choice, not a
     # second standalone document.
-    from app.calculations.pl_intelligence import compute_pl_intelligence
+    from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
     pl_intelligence = compute_pl_intelligence(
         db, company_id, sector_name=sector_analysis.get("sector_name")
     ) if company_id else {}
 
     # Balance Sheet Analysis Engine — a separate, additive computation
-    # alongside pnl/pl_intelligence above (see app/calculations/
+    # alongside pnl/pl_intelligence above (see app/fundamental/calculations/
     # balance_sheet_intelligence/'s package docstring). Blends Screener.in
     # with the yfinance-sourced `analysis.metrics` (already computed by the
     # pipeline's ratio_calculations stage) for working-capital ratios.
-    from app.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+    from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
     balance_sheet_intelligence = compute_balance_sheet_intelligence(
         db, company_id, sector_name=sector_analysis.get("sector_name"), yfinance_metrics=analysis.metrics or {},
     ) if company_id else {}
 
     # Cash Flow Analysis Engine — a separate, additive computation alongside
-    # the three above (see app/calculations/cash_flow_intelligence/'s
+    # the three above (see app/fundamental/calculations/cash_flow_intelligence/'s
     # package docstring). Primary-sourced from Screener.in's undocumented
     # "schedules" API; reuses balance_sheet_intelligence's own
     # working_capital DSO/DIO/DPO series (just computed above) rather than
     # recomputing.
-    from app.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
+    from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
     cash_flow_intelligence = compute_cash_flow_intelligence(
         db, company_id, sector_name=sector_analysis.get("sector_name"), yfinance_metrics=analysis.metrics or {},
         balance_sheet_intelligence_result=balance_sheet_intelligence,
@@ -79,7 +79,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
 
     # Sector-specific operating KPIs (NSE filings) and, for lenders, the ROE/P-B
     # analysis — additive sections; both are None when not applicable.
-    from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+    from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
     from app.routes.analysis.bank_roe import bank_roe_for_stock
     from app.infrastructure.database.models import Stock
     sector_kpis = compute_quarterly_sector_kpis(db, company_id, sector_analysis.get("sector_name")) if company_id else None

@@ -8,11 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.pl_intelligence.cascade import build_income_cascade
-from app.calculations.pl_intelligence.cost_structure import (
-    compute_cost_ratio_deltas,
-    compute_cost_ratios,
-)
+from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
+from app.fundamental.calculations.pl_intelligence.cost_structure import compute_cost_ratio_deltas, compute_cost_ratios
 from app.infrastructure.database.models import Stock
 
 _FIXTURE_SYMBOL = "MARUTI"

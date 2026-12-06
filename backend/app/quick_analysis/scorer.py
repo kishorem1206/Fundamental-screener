@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.calculations.engine import compute_metrics
-from app.calculations.scoring import compute_scores
+from app.fundamental.calculations.engine import compute_metrics
+from app.fundamental.calculations.scoring import compute_scores
 from app.quick_analysis.approx import approximate_refinement
 from app.quick_analysis.quarterly_growth import compute_quarterly_growth
 from app.quick_analysis.screener_quarterly_fallback import compute_quarterly_growth_from_screener
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.registry import get_framework
 
 SCORE_KEYS = ("growth", "profitability", "cash_flow", "balance_sheet", "efficiency", "valuation", "overall")
 

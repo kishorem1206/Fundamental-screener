@@ -1,4 +1,4 @@
-"""Regression tests for `app/calculations/engine.py::calculate_cagr` — a
+"""Regression tests for `app/fundamental/calculations/engine.py::calculate_cagr` — a
 real bug found live-testing Tata Technologies' cash-flow historical trends:
 a series with a positive start but a NEGATIVE end value (legitimate for
 cash-flow figures, which can cross zero) made `(end / start) ** (1/years)`
@@ -9,7 +9,7 @@ downstream with "type complex doesn't define __round__" inside
 """
 from __future__ import annotations
 
-from app.calculations.engine import calculate_cagr
+from app.fundamental.calculations.engine import calculate_cagr
 
 
 def test_positive_start_negative_end_returns_none_not_complex():

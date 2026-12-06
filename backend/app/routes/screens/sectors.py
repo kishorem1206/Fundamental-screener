@@ -2,13 +2,13 @@
 declarative "which metrics does this sector need" view
 (SectorFramework.required_metric_ids(), derived from each sector's real
 key_metrics() rather than a separate config file — see that method's
-docstring in app/sectors/base.py for why).
+docstring in app/fundamental/sectors/base.py for why).
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from app.sectors.registry import get_framework, list_frameworks
+from app.fundamental.sectors.registry import get_framework, list_frameworks
 
 router = APIRouter(prefix="/api/sectors")
 

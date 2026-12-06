@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 from app.ingestion import quarterly_operating_metrics_ingestion as q
-from app.sectors.ledger_bridge import QUARTERLY_FALLBACKS, inject_ledger_bridge
+from app.fundamental.sectors.ledger_bridge import QUARTERLY_FALLBACKS, inject_ledger_bridge
 
 _CO = "TEST:CAPGOODS"  # a company that exists only inside each test's transaction, so no real data can leak into the checks
 _P = "2026-06-30"
@@ -120,5 +120,5 @@ def test_construction_shares_the_order_book_engine(db):
 
 
 def test_vehicle_industries_route_to_capital_goods_not_construction():
-    from app.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as m
+    from app.fundamental.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as m
     assert m["tractors"] == "Capital Goods" and m["construction vehicles"] == "Capital Goods"

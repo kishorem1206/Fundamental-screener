@@ -3,12 +3,7 @@
 CAGR."""
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.doubling_velocity import (
-    cagr_doubling,
-    classify_doubling_speed,
-    compare_doubling_velocity,
-    empirical_doubling,
-)
+from app.fundamental.calculations.pl_intelligence.doubling_velocity import cagr_doubling, classify_doubling_speed, compare_doubling_velocity, empirical_doubling
 
 
 def test_empirical_doubling_walks_backward_from_latest():

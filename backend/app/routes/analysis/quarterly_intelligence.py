@@ -4,7 +4,7 @@ surface. Compute-on-read, same pattern as `pl_intelligence.py`/
 request rather than reading a persisted table.
 
 Also surfaces the Quarterly Sector KPI Extraction Engine's data (2026-09-20,
-`app/calculations/quarterly_sector_kpis.py`) under the same response, keyed
+`app/fundamental/calculations/quarterly_sector_kpis.py`) under the same response, keyed
 `"sector_kpis"` — a separate compute function, since it's sector-specific
 and `available: false` for the ~29 sectors with no configured quarterly
 area, but kept on this one endpoint so the frontend needs only one fetch
@@ -16,8 +16,8 @@ from typing import Literal
 
 from fastapi import APIRouter
 
-from app.calculations.quarterly_intelligence import compute_quarterly_intelligence
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_intelligence import compute_quarterly_intelligence
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis
 

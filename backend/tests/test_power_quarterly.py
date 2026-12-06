@@ -1,9 +1,9 @@
 """Power quarterly KPIs: storage, derived growth/margins, bridge (thermal PLF vs renewable CUF)."""
 from __future__ import annotations
 
-from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
+from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.ingestion import quarterly_operating_metrics_ingestion as q
-from app.sectors.ledger_bridge import inject_ledger_bridge
+from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
 
 _CO = "NSE:SUNTV"
 _P = "2026-06-30"
@@ -89,5 +89,5 @@ def test_benchmark_series_never_decides_the_statement_basis(db):
 
 def test_cea_source_registered():
     from app.infrastructure.database import metric_store
-    from app.calculations.quarterly_sector_kpis import SOURCE_LABELS
+    from app.fundamental.calculations.quarterly_sector_kpis import SOURCE_LABELS
     assert "CEA_REPORT" in metric_store.VALID_SOURCES and "CEA_REPORT" in SOURCE_LABELS

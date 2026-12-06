@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.balance_sheet_intelligence import archetype, historical_trends, red_flags
+from app.fundamental.calculations.balance_sheet_intelligence import archetype, historical_trends, red_flags
 
 # ── historical_trends.py ─────────────────────────────────────────────────────
 

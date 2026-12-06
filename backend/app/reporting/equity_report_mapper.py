@@ -867,7 +867,7 @@ _PL_VELOCITY_NOTES = {
 
 
 def _pnl_intelligence(pli: dict) -> dict | None:
-    """Maps `compute_pl_intelligence()`'s output (app/calculations/
+    """Maps `compute_pl_intelligence()`'s output (app/fundamental/calculations/
     pl_intelligence/) into the PDF's `pnlIntelligence` section — additive
     and structurally parallel to `_financials(pnl)` above, reading the
     NEWER, separate P&L Analysis Engine rather than `pnl_engine.py`'s
@@ -1153,7 +1153,7 @@ _CF_ARCHETYPE_TONE = {
 
 
 def _cash_flow_intelligence(cfi: dict) -> dict | None:
-    """Maps `compute_cash_flow_intelligence()`'s output (app/calculations/
+    """Maps `compute_cash_flow_intelligence()`'s output (app/fundamental/calculations/
     cash_flow_intelligence/) into the PDF's `cashFlowIntelligence` section —
     additive, structurally parallel to `_balance_sheet_intelligence()`
     above, folded into the same combined PDF as new pages after it
@@ -1748,7 +1748,7 @@ def _fmt_kpi(value: float, unit: str) -> str:
 
 
 def _sector_kpis(kpis: dict | None) -> dict | None:
-    """Maps `compute_quarterly_sector_kpis()` (app/calculations/
+    """Maps `compute_quarterly_sector_kpis()` (app/fundamental/calculations/
     quarterly_sector_kpis.py) into the PDF's `sectorKpis` section — the
     physical/operating KPIs (occupancy, ARPOB, GRM, volume growth, bookings...)
     from NSE filings. Every value carries its source in the notes so the
@@ -1788,7 +1788,7 @@ def _sector_kpis(kpis: dict | None) -> dict | None:
 
 
 def _bank_roe(br: dict | None) -> dict | None:
-    """Maps `compute_bank_roe_analysis()` (app/calculations/bank_roe_engine.py,
+    """Maps `compute_bank_roe_analysis()` (app/fundamental/calculations/bank_roe_engine.py,
     a port of the mentor's IDFC FIRST ROE simulator) into the PDF's
     `bankRoe` section. Same numbers the dashboard tab shows."""
     if not br or not br.get("available"):

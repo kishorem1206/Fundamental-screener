@@ -29,7 +29,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 from app.framework import price_stats
 from app.infrastructure.database.models import Stock
 from app.prices import benchmarks

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.cash_flow_intelligence import conversion, fcf, financing, investing
+from app.fundamental.calculations.cash_flow_intelligence import conversion, fcf, financing, investing
 
 # ── investing.py ─────────────────────────────────────────────────────────────
 

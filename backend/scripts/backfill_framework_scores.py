@@ -7,7 +7,7 @@ analysis as stored, without re-running it.
 from app.framework import engine, store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
-from app.sectors.registry import get_framework
+from app.fundamental.sectors.registry import get_framework
 
 
 def main() -> None:

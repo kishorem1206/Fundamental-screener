@@ -1,5 +1,5 @@
 """Stock Quality framework — Fundamental Score, its inputs, and the Trend label."""
-from app.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS
+from app.fundamental.calculations.scoring import SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS
 from app.framework import inputs
 from app.framework.fundamental import classify, compute_fundamental, weights_for
 from app.framework.trend import classify_trend
@@ -675,7 +675,7 @@ def test_adjustment_factor_is_read_from_nse_wording():
 
 
 def test_falling_returns_and_margins_pull_profitability_down():
-    from app.calculations.scoring import _profitability_score, compute_scores, profitability_direction, _PROFITABILITY_WEIGHTS
+    from app.fundamental.calculations.scoring import _profitability_score, compute_scores, profitability_direction, _PROFITABILITY_WEIGHTS
     level = {"ebitda_margin": 34.0, "pat_margin": 25.0, "roe": 31.0, "roce": 48.0}
     base = _profitability_score(level)
     falling = {**level, "ebitda_margin_trend": "DETERIORATING", "pat_margin_trend": "STABLE",

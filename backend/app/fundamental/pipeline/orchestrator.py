@@ -11,13 +11,13 @@ from datetime import datetime, timezone
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStage, AgentRun
 from app.ingestion.yfinance_client import fetch_financial_data
-from app.calculations.engine import compute_metrics
-from app.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
-from app.sectors.registry import get_framework
-from app.sectors.base import metric_status
-from app.sectors.banking_data_bridge import inject_banking_bridge
-from app.sectors.ledger_bridge import inject_ledger_bridge
-from app.sectors.framework_loader import load_framework_doc
+from app.fundamental.calculations.engine import compute_metrics
+from app.fundamental.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
+from app.fundamental.sectors.registry import get_framework
+from app.fundamental.sectors.base import metric_status
+from app.fundamental.sectors.banking_data_bridge import inject_banking_bridge
+from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
+from app.fundamental.sectors.framework_loader import load_framework_doc
 from app.ingestion.banking_ingestion import ingest_bank_filing
 from app.ingestion.annual_report_ingestion import ingest_annual_report
 from app.ingestion.screener_client import ingest_balance_sheet as screener_ingest_balance_sheet
@@ -448,7 +448,7 @@ def _task_bank_screener_quarterly(ctx: PipelineContext) -> None:
             # NSE's annual-report locator simply won't find a CASA section
             # for an NBFC — same graceful "N/A, not crash" pattern already
             # used everywhere else in this pipeline. See
-            # app/sectors/nbfc.py's NBFCSector._compute_special_metric for
+            # app/fundamental/sectors/nbfc.py's NBFCSector._compute_special_metric for
             # the other half of this (reads the same bridge dict
             # BankingSector does — the metric_ids genuinely overlap).
 
@@ -1172,7 +1172,7 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                 # don't see stale pre-override values. Never fails the pipeline —
                 # same degrade-gracefully contract as every other calc module.
                 try:
-                    from app.calculations.screener_metrics_override import apply_screener_primary_overrides
+                    from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
                     apply_screener_primary_overrides(metrics, db, stock.id, sector_name=framework.sector_name)
                     _update_analysis(db, analysis, metrics=metrics)
                 except Exception as e:
@@ -1187,7 +1187,7 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                 unavailable_metric_names = []
                 for sm in framework.key_metrics_for(basic_industry):
                     # For metrics not available from yfinance, try the generic
-                    # ledger bridge first (app/sectors/ledger_bridge.py), then
+                    # ledger bridge first (app/fundamental/sectors/ledger_bridge.py), then
                     # fall back to sector-specific compute. Real bug found
                     # 2026-09-12: this call site builds the actually-displayed
                     # key_metrics list and was calling _compute_special_metric
@@ -1384,7 +1384,7 @@ def _task_scoring(ctx: PipelineContext) -> None:
             # back to the annual score alone, same degrade-gracefully
             # contract as every other best-effort block in this stage.
             try:
-                from app.calculations.quarterly_growth import compute_quarterly_growth
+                from app.fundamental.calculations.quarterly_growth import compute_quarterly_growth
                 qg = compute_quarterly_growth(db, stock.id)
                 if qg is not None:
                     metrics["quarterly_growth_score"] = qg["score"]
@@ -1465,7 +1465,7 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
             _ai_model = config.llm_model
             margin_directions = None
             try:  # the same labels the report's "Margin trend" card shows (P&L engine, Screener cascade)
-                from app.calculations.pl_intelligence import compute_pl_intelligence
+                from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
                 _m = (compute_pl_intelligence(db, stock.id, sector_name=(sector_analysis or {}).get("sector_name")) or {}).get("margins") or {}
                 margin_directions = {"ebitda_margin": _m.get("ebitda_margin_direction"), "pat_margin": _m.get("margin_direction")}
                 if (sector_analysis or {}).get("sector_name") in {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}:
@@ -1551,8 +1551,8 @@ def _task_pl_intelligence(ctx: PipelineContext) -> None:
         _set_stage(db, analysis, "pl_intelligence_scoring", "RUNNING", 10, "Computing P&L Intelligence score")
         pli_result = None
         try:
-            from app.calculations.pl_intelligence import compute_pl_intelligence
-            from app.calculations.pl_intelligence.persistence import save_pl_score, sync_to_metric_ledger
+            from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
+            from app.fundamental.calculations.pl_intelligence.persistence import save_pl_score, sync_to_metric_ledger
             pli_sector_name = sector_analysis.get("sector_name") if sector_analysis else None
             pli_result = compute_pl_intelligence(db, stock.id, sector_name=pli_sector_name)
             if pli_result.get("period"):
@@ -1594,8 +1594,8 @@ def _task_balance_sheet_intelligence(ctx: PipelineContext) -> None:
         _set_stage(db, analysis, "balance_sheet_intelligence_scoring", "RUNNING", 10, "Computing Balance Sheet Intelligence")
         bsi_result = None
         try:
-            from app.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
-            from app.calculations.balance_sheet_intelligence.persistence import sync_to_metric_ledger as sync_bsi_to_metric_ledger
+            from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+            from app.fundamental.calculations.balance_sheet_intelligence.persistence import sync_to_metric_ledger as sync_bsi_to_metric_ledger
             bsi_sector_name = sector_analysis.get("sector_name") if sector_analysis else None
             bsi_result = compute_balance_sheet_intelligence(
                 db, stock.id, sector_name=bsi_sector_name, yfinance_metrics=analysis.metrics or {},
@@ -1639,8 +1639,8 @@ def _task_cash_flow_intelligence(ctx: PipelineContext) -> None:
         _set_stage(db, analysis, "cash_flow_intelligence_scoring", "RUNNING", 10, "Computing Cash Flow Intelligence")
         cfi_result = None
         try:
-            from app.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
-            from app.calculations.cash_flow_intelligence.persistence import sync_to_metric_ledger as sync_cfi_to_metric_ledger
+            from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
+            from app.fundamental.calculations.cash_flow_intelligence.persistence import sync_to_metric_ledger as sync_cfi_to_metric_ledger
             cfi_sector_name = sector_analysis.get("sector_name") if sector_analysis else None
             cfi_result = compute_cash_flow_intelligence(
                 db, stock.id, sector_name=cfi_sector_name, yfinance_metrics=analysis.metrics or {},
@@ -1681,8 +1681,8 @@ def _task_quarterly_analysis(ctx: PipelineContext) -> None:
         # intelligence-scoring stages above. ────────────────────────────────
         _set_stage(db, analysis, "quarterly_analysis", "RUNNING", 10, "Computing Quarterly Analysis")
         try:
-            from app.calculations.quarterly_intelligence import compute_quarterly_intelligence
-            from app.calculations.quarterly_intelligence.persistence import sync_to_metric_ledger as sync_qtr_to_metric_ledger
+            from app.fundamental.calculations.quarterly_intelligence import compute_quarterly_intelligence
+            from app.fundamental.calculations.quarterly_intelligence.persistence import sync_to_metric_ledger as sync_qtr_to_metric_ledger
             qtr_result = compute_quarterly_intelligence(db, stock.id)
             if qtr_result.get("period"):
                 sync_qtr_to_metric_ledger(db, stock.id, qtr_result["period"], qtr_result)
@@ -1789,8 +1789,8 @@ def _task_score_refinement(ctx: PipelineContext) -> None:
         # pipeline. ──────────────────────────────────────────────────
         _set_stage(db, analysis, "score_refinement", "RUNNING", 10, "Refining overall score with intelligence-engine signals")
         try:
-            from app.calculations.governance_scoring import compute_governance_penalty
-            from app.calculations.score_refinement import apply_score_refinement
+            from app.fundamental.calculations.governance_scoring import compute_governance_penalty
+            from app.fundamental.calculations.score_refinement import apply_score_refinement
             if analysis.scores:
                 governance_result = compute_governance_penalty(db, stock.id)
                 refined_scores = apply_score_refinement(analysis.scores, pli_result, bsi_result, cfi_result,
@@ -1841,7 +1841,7 @@ def _task_framework_scores(ctx: PipelineContext) -> None:
         # analysis's final scores and metrics. Never fails the pipeline. ──────
         try:
             from app.framework import engine as framework, store as framework_store
-            from app.sectors.registry import get_framework as _fw_sector
+            from app.fundamental.sectors.registry import get_framework as _fw_sector
             _fw_name = _fw_sector(stock.sector or "", industry=stock.industry or "",
                                   basic_industry=stock.basic_industry or "").sector_name
             framework.score_company(db, stock.id, framework_store.FULL, analysis.scores or {},
@@ -2049,7 +2049,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
     non-yfinance fields the Sector tab shows for the subject — e.g.
     hospitals' bed_occupancy_pct/arpob/alos_days/arpp, hotels'
     occupancy_rate/arr/revpar, telecom's arpu/churn_pct — see each
-    `app/sectors/*.py`'s `key_metrics()`), using the SUBJECT's own resolved
+    `app/fundamental/sectors/*.py`'s `key_metrics()`), using the SUBJECT's own resolved
     `framework` so every peer's column lines up on the same metric
     definitions even if a peer's own sector string would resolve slightly
     differently. Reads only whatever a peer already has on file in
@@ -2060,7 +2060,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
     """
     from app.infrastructure.database.models import Stock
     from app.fundamental.pipeline.peer_selection import select_peer_candidates
-    from app.sectors.ledger_bridge import inject_ledger_bridge
+    from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
 
     # Widened 2026-09-16 (cfo_to_pat/current_ratio/interest_coverage/
     # ebit_margin/pat_cagr_3y added) so the Sector Key Metrics panel's new
@@ -2114,7 +2114,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
             # one definition for subject and peers: the subject's EBITDA margin, ROCE, ROE and CAGRs come from
             # Screener (apply_screener_primary_overrides), so each peer's do too, from what is already stored
             try:
-                from app.calculations.screener_metrics_override import apply_screener_primary_overrides
+                from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
                 apply_screener_primary_overrides(peer_m, db, p.id, sector_name=framework.sector_name if framework else None)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Peer Screener override failed for %s: %s", p.id, exc)
@@ -2444,7 +2444,7 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         # Pull from sector_analysis["key_metrics"] rather than the generic yfinance
         # `metrics` dict — this is where the ingested banking-specific figures
         # (NIM/GNPA/NNPA/CASA/credit_cost/CAR/cost_to_income/PCR/slippage) actually
-        # live, per app/sectors/banking_data_bridge.py. Falling back to `metrics`
+        # live, per app/fundamental/sectors/banking_data_bridge.py. Falling back to `metrics`
         # here would silently drop every one of them from the LLM's context.
         key_metrics_summary = {
             entry["name"]: entry["value"]

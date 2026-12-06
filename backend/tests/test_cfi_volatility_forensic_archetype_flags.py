@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.cash_flow_intelligence import archetype, forensic_patterns, red_flags, volatility
+from app.fundamental.calculations.cash_flow_intelligence import archetype, forensic_patterns, red_flags, volatility
 
 # ── volatility.py ────────────────────────────────────────────────────────────
 

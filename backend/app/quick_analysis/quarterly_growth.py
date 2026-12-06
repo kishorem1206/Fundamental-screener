@@ -1,5 +1,5 @@
 """Quick-analysis (Yahoo-only) counterpart to
-`app/calculations/quarterly_growth.py` — same recent-quarters-first brief,
+`app/fundamental/calculations/quarterly_growth.py` — same recent-quarters-first brief,
 but reading from `fetch_financial_data()`'s `quarterly` block instead of the
 Screener-sourced `qtr_*` ledger, since quick analysis has no DB ingestion
 step to depend on.
@@ -34,9 +34,9 @@ via `yoy_delta_pp()`, not a percent-growth rate (a ratio doesn't have a
 meaningful "growth rate" of its own)."""
 from __future__ import annotations
 
-from app.calculations.quarterly_growth import _METRIC_WEIGHTS, _weighted_growth_pct
-from app.calculations.quarterly_intelligence.growth import yoy_delta_pp, yoy_growth
-from app.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric
+from app.fundamental.calculations.quarterly_growth import _METRIC_WEIGHTS, _weighted_growth_pct
+from app.fundamental.calculations.quarterly_intelligence.growth import yoy_delta_pp, yoy_growth
+from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric
 
 _METRIC_KEYS = {
     "revenue": ("revenue", "revenue_cagr_3y"),

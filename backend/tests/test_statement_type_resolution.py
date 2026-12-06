@@ -6,7 +6,7 @@ test for the real GPT-Healthcare-shaped integration scenario.
 """
 from __future__ import annotations
 
-from app.calculations.statement_type_resolution import prefer_current_statement_type
+from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
 
 
 def test_prefers_the_more_recent_period():

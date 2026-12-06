@@ -127,7 +127,7 @@ class AgentRun(Base):
 
 class BulkMetrics(Base):
     """Whole-universe cache of compute_metrics() output — Architecture v2
-    Stage 2. One row per stock, refreshed by app/screening/bulk_metrics.py's
+    Stage 2. One row per stock, refreshed by app/fundamental/screening/bulk_metrics.py's
     bounded batch job. Deliberately separate from FundamentalAnalysis.metrics
     (same shape, but that only exists for the ~15 stocks that have gone
     through a full 13-stage analysis) — this table exists so the declarative
@@ -705,7 +705,7 @@ class ManagementCredibility(Base):
     — no LLM involved. This is the CONSISTENCY signal (how often guidance
     for this metric was reiterated vs revised), not the doc's full "hit
     rate vs actual reported results" — that needs cross-referencing against
-    real subsequent P&L figures (app/calculations/pnl_engine.py) via a
+    real subsequent P&L figures (app/fundamental/calculations/pnl_engine.py) via a
     metric-name mapping bridge that doesn't exist yet, deliberately left as
     future work rather than approximated."""
 
@@ -1148,14 +1148,14 @@ class AnalysisStage(Base):
 ### ~1610-company universe and became the single source of truth, so the
 ### second copy (and the manual sync scripts that used to keep it aligned)
 ### was retired rather than maintained forever. See `app/routes/screens/screening.py`
-### and `app/sectors/classification_map.py` for the callers that used to
+### and `app/fundamental/sectors/classification_map.py` for the callers that used to
 ### depend on this table; both now read `Stock` directly.
 
 
 class PlScoreComponents(Base):
     """M1-M5 weighted P&L Master Score, one row per (company, period,
     statement_type, algorithm_version) — P&L Analysis Engine, Milestone 3
-    (`app/calculations/pl_intelligence/scoring.py`). Point-in-time
+    (`app/fundamental/calculations/pl_intelligence/scoring.py`). Point-in-time
     persisted (unlike `pnl_engine.py`'s compute-on-read pattern) so a score
     stays reproducible under its `algorithm_version` even as the ledger
     grows — see migration 0027's docstring."""
@@ -1193,7 +1193,7 @@ class PlScoreComponents(Base):
 
 
 class PlDiagnostics(Base):
-    """One row per fired rule-based flag (`app/calculations/
+    """One row per fired rule-based flag (`app/fundamental/calculations/
     pl_intelligence/rules.py`), P&L Analysis Engine Milestone 3."""
 
     __tablename__ = "pl_diagnostics"

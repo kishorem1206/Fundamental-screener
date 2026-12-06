@@ -153,14 +153,14 @@ def screen_stocks(
 
 # ── Declarative rule-based screening (Architecture v2 Stage 2) ─────────────
 # Distinct from the taxonomy browser above: this evaluates real metric
-# thresholds (app/screening/rules.yaml) via app/screening/engine.py, over
-# the whole active stock universe (app/screening/bulk_metrics.py's cache) —
+# thresholds (app/fundamental/screening/rules.yaml) via app/fundamental/screening/engine.py, over
+# the whole active stock universe (app/fundamental/screening/bulk_metrics.py's cache) —
 # not just a sector/industry filter.
 
 @router.get("/rules")
 def list_screening_rules():
     """Every declarative rule set available to /run/{name}."""
-    from app.screening.engine import list_rule_sets
+    from app.fundamental.screening.engine import list_rule_sets
     return {"rule_sets": list_rule_sets()}
 
 
@@ -168,7 +168,7 @@ def list_screening_rules():
 def run_screening_rule(rule_set_name: str, limit: int = Query(default=2000, ge=1, le=5000)):
     """Evaluate one rule set against every stock it applies to — PASS/FAIL/
     INSUFFICIENT_DATA per stock, with the per-rule values that produced it."""
-    from app.screening.engine import evaluate_rule_set
+    from app.fundamental.screening.engine import evaluate_rule_set
     db = get_db()
     try:
         return evaluate_rule_set(db, rule_set_name, limit=limit)
@@ -177,7 +177,7 @@ def run_screening_rule(rule_set_name: str, limit: int = Query(default=2000, ge=1
 
 
 def _run_bulk_metrics_batch(max_companies_per_run: int):
-    from app.screening.bulk_metrics import refresh_bulk_metrics
+    from app.fundamental.screening.bulk_metrics import refresh_bulk_metrics
     db = get_db()
     try:
         result = refresh_bulk_metrics(db, max_companies_per_run=max_companies_per_run)

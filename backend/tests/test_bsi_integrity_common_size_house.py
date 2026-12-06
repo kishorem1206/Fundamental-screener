@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.calculations.balance_sheet_intelligence import common_size, integrity, snapshot, sources_applications
+from app.fundamental.calculations.balance_sheet_intelligence import common_size, integrity, snapshot, sources_applications
 from app.infrastructure.database.models import Stock
 
 _MANUFACTURING_SYMBOL = "MARUTI"

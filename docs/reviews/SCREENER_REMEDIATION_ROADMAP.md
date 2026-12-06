@@ -115,7 +115,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | Objective | No IT-services-only flags or drivers for a software-products business. Scoring weights unchanged |
 | Root cause (VERIFIED) | `classification_map.py:214` maps 'software products' to Information Technology → `ITServicesSector`. Rules `it_services.py:230-280` are written for services. `bie/sector.py:73` driver text. Existing templates checked: telecom (operator ARPU), fintech, services and generic; **none fits CPaaS or software products** |
 | Changes | 1. `ITServicesSector._check_rule`: skip the services-only flags for basic industry "Software Products". The rules affected are the EBIT 12–16 "Below-Par", attrition, and utilisation/headcount items (Q5: confirm the list). Implemented by passing `basic_industry` through `financial_data` (already available in `company_info`).<br>2. `bie/sector.py` `DRIVERS`: add a "Software Products" key (precedent: Life/General Insurance are keyed by basic industry). Proposed text: "Revenue = customers × usage or licences × price per unit; recurring share and net retention" (wording: Q5) |
-| Files | `backend/app/sectors/it_services.py`, `backend/app/bie/sector.py`, tests |
+| Files | `backend/app/fundamental/sectors/it_services.py`, `backend/app/bie/sector.py`, tests |
 | Do not touch | `SECTOR_WEIGHTS`, metric thresholds, `compute_sector_score`, the registry |
 | Tests | TANLA metrics (EBIT 13.67): no "Below-Par" flag; Infosys-like basic industry "Computers - Software & Consulting": the flag still fires at 14%. Sector score identical before and after for 3 stocks. Driver text by basic industry |
 | Acceptance | The TANLA risk list loses only the services flags; scores identical; IT-services stocks unchanged |

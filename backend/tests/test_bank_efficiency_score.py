@@ -6,7 +6,7 @@ record (merged into `metrics` by the orchestrator from
 the metric is genuinely missing — not as a permanent constant."""
 from __future__ import annotations
 
-from app.calculations.scoring import _bank_efficiency_score, _nbfc_efficiency_score
+from app.fundamental.calculations.scoring import _bank_efficiency_score, _nbfc_efficiency_score
 
 
 def test_falls_back_to_neutral_when_cost_to_income_missing():

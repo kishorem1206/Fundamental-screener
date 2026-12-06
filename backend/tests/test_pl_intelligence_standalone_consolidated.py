@@ -6,13 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.calculations.pl_intelligence.standalone_consolidated import (
-    _classify_csr,
-    compute_csr,
-    compute_pat_structural_ratio,
-    flag_conglomerate,
-    subsidiary_contribution,
-)
+from app.fundamental.calculations.pl_intelligence.standalone_consolidated import _classify_csr, compute_csr, compute_pat_structural_ratio, flag_conglomerate, subsidiary_contribution
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 

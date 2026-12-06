@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import FundamentalAnalysis
 from app.infrastructure.database import metric_store
-from app.sectors.registry import get_framework
-from app.sectors import banking_data_bridge
+from app.fundamental.sectors.registry import get_framework
+from app.fundamental.sectors import banking_data_bridge
 from app.legacy.reporting import charts
 
 # ── Report category -> metric key groupings ────────────────────────────────
@@ -295,7 +295,7 @@ def build_report_context(analysis_id: str, db: Session) -> dict:
     # The blueprint's 6 pnl_-prefixed narrative sections are split out from
     # the general "Business & Interpretation" list so they render in their
     # own dedicated P&L section instead — see banking_report.html.jinja.
-    from app.calculations.pnl_engine import compute_pnl_analysis
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
     # Real bug found 2026-09-13: `sector` here is company_info's macro
     # sector ("Financial Services"), not the framework's actual sector name
     # ("Banks") that pnl_engine's _FINANCIAL_SECTORS gate checks against —

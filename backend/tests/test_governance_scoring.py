@@ -1,4 +1,4 @@
-"""Tests for `app/calculations/governance_scoring.py` — the promoter-
+"""Tests for `app/fundamental/calculations/governance_scoring.py` — the promoter-
 pledge / promoter-holding-decline penalty (2026-09-28, explicit user
 request: promoter holding data was ingested and displayed but never
 touched a score).
@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from app.calculations.governance_scoring import _MAX_PENALTY, compute_governance_penalty
+from app.fundamental.calculations.governance_scoring import _MAX_PENALTY, compute_governance_penalty
 from app.infrastructure.database.models import GovernanceEvent, Shareholding, Stock
 
 

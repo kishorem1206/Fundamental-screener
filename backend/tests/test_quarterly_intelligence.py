@@ -1,15 +1,12 @@
-"""Tests for `app/calculations/quarterly_intelligence/` — pure-function
+"""Tests for `app/fundamental/calculations/quarterly_intelligence/` — pure-function
 tests for growth/margin-trend/flags, no DB needed, same style as
 `test_pnl_history_growth_widget.py`.
 """
 from __future__ import annotations
 
-from app.calculations.quarterly_intelligence import margin_trend as qi_margin_trend
-from app.calculations.quarterly_intelligence.flags import (
-    margin_inflection_flags,
-    sequential_deceleration_flags,
-)
-from app.calculations.quarterly_intelligence.growth import qoq_delta_pp, qoq_growth, yoy_delta_pp, yoy_growth
+from app.fundamental.calculations.quarterly_intelligence import margin_trend as qi_margin_trend
+from app.fundamental.calculations.quarterly_intelligence.flags import margin_inflection_flags, sequential_deceleration_flags
+from app.fundamental.calculations.quarterly_intelligence.growth import qoq_delta_pp, qoq_growth, yoy_delta_pp, yoy_growth
 
 
 def test_qoq_growth_basic_sequence():
@@ -65,7 +62,7 @@ def test_margin_trend_reuses_pl_intelligence_classifier():
     """Confirms this package calls the existing pl_intelligence classifier
     rather than reimplementing EXPANSION/STABLE/COMPRESSION/VOLATILE logic
     for a second cadence."""
-    from app.calculations.pl_intelligence.margin_trends import classify_margin_direction as pl_classifier
+    from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction as pl_classifier
     assert qi_margin_trend.classify_margin_direction is pl_classifier
 
 

@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from app.calculations import quarterly_sector_kpis as qsk
+from app.fundamental.calculations import quarterly_sector_kpis as qsk
 from app.infrastructure.database import metric_store
 from app.reporting import equity_report_mapper as erm
-from app.sectors import ledger_bridge
-from app.sectors.registry import _FRAMEWORKS
+from app.fundamental.sectors import ledger_bridge
+from app.fundamental.sectors.registry import _FRAMEWORKS
 
 _ROOT = Path(__file__).resolve().parents[2]
 _FRONTEND_KPI = (_ROOT / "frontend/src/components/sections/QuarterlySection.tsx").read_text()

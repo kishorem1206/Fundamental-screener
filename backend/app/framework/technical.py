@@ -30,7 +30,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 from app.prices import store
 from app.technical.divergence.engine import DivergenceConfig, detect_rsi_divergence
 from app.technical.indicators.plugin import OHLCVBar

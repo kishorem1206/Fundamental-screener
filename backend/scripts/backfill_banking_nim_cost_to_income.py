@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.infrastructure.database.client import get_session_factory  # noqa: E402
 from app.infrastructure.database.models import Stock  # noqa: E402
 from app.ingestion.quarterly_operating_metrics_ingestion import ingest_quarterly_operating_metrics  # noqa: E402
-from app.sectors.registry import get_framework  # noqa: E402
+from app.fundamental.sectors.registry import get_framework
 
 _TARGET_SECTORS = ("Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans")
 _FRESH_SOURCES = ("NSE_INVESTOR_PRESENTATION", "NSE_RESULTS_PRESS_RELEASE", "NSE_CONCALL")

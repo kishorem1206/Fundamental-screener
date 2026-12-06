@@ -13,8 +13,8 @@ from typing import Literal
 
 from fastapi import APIRouter
 
-from app.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
-from app.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
+from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis
 

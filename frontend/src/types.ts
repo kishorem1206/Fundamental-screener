@@ -348,7 +348,7 @@ export interface PeerEntry {
   ev_to_ebitda?: number | null;
   peg_ratio?: number | null;
   // Sector-specific key metrics (e.g. hospitals' bed_occupancy_pct/arpob/
-  // alos_days/arpp — see app/sectors/*.py's key_metrics()), keyed by the
+  // alos_days/arpp — see app/fundamental/sectors/*.py's key_metrics()), keyed by the
   // same metric `name` used in SectorAnalysis.key_metrics. Only populated
   // for metric ids this peer already has on file in metric_store — most
   // peers that haven't themselves been analyzed on this platform will show
@@ -775,7 +775,7 @@ export interface FullAnalysis {
 }
 
 // P&L Analysis Engine ("P&L Intelligence") — matches
-// backend/app/calculations/pl_intelligence/__init__.py::compute_pl_intelligence()'s
+// backend/app/fundamental/calculations/pl_intelligence/__init__.py::compute_pl_intelligence()'s
 // output, served by GET /api/pl-intelligence/{company_id}. A separate live
 // fetch (like history-charts/premium), not part of FullAnalysis.
 export interface PlCascadePeriod {
@@ -915,7 +915,7 @@ export interface PlIntelligence {
 // Quarterly Report Extraction Engine, Tier 1 — separate fetch
 // (`/api/quarterly-intelligence/{companyId}`), same compute-on-read pattern
 // as PlIntelligence above. Mirrors
-// `app/calculations/quarterly_intelligence/__init__.py::compute_quarterly_intelligence()`'s
+// `app/fundamental/calculations/quarterly_intelligence/__init__.py::compute_quarterly_intelligence()`'s
 // output shape exactly.
 export interface QuarterlyFlag {
   flag: string;
@@ -983,7 +983,7 @@ export interface QuarterlySectorKpis {
 
 // Balance Sheet Analysis Engine — separate fetch (`/api/balance-sheet-intelligence/{companyId}`),
 // same pattern as PlIntelligence above. Mirrors
-// `app/calculations/balance_sheet_intelligence/__init__.py`'s output shape
+// `app/fundamental/calculations/balance_sheet_intelligence/__init__.py`'s output shape
 // exactly (field-for-field, including which sub-objects are just `{}` when
 // a company/period has no data, e.g. `working_capital` for a bank).
 export interface BsRiskFlag {
@@ -1094,7 +1094,7 @@ export interface BalanceSheetIntelligence {
 
 // Cash Flow Analysis Engine — separate fetch (`/api/cash-flow-intelligence/{companyId}`),
 // same pattern as BalanceSheetIntelligence above. Mirrors
-// `app/calculations/cash_flow_intelligence/__init__.py`'s output shape
+// `app/fundamental/calculations/cash_flow_intelligence/__init__.py`'s output shape
 // exactly. Primary-sourced from Screener.in's undocumented "schedules" API.
 export interface CfRiskFlag {
   flag_id: string;

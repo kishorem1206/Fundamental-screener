@@ -13,7 +13,7 @@ from datetime import date
 
 import numpy as np
 
-from app.calculations.scoring import _score_metric
+from app.fundamental.calculations.scoring import _score_metric
 
 _PROXIMITY = [(-8, 25), (-3, 60), (0, 100), (2, 100), (5, 80), (8, 50), (15, 20), (30, 5)]
 _DRY_UP = [(0.5, 100), (0.7, 85), (0.9, 60), (1.1, 35), (1.4, 10)]

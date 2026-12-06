@@ -1,6 +1,6 @@
 """valuation_history: Architecture v2 Stage 4 — historical P/E and P/B per
 fiscal year, computed from real historical prices (not the "current price /
-historical EPS" proxy app/calculations/engine.py's implied_pe_series()
+historical EPS" proxy app/fundamental/calculations/engine.py's implied_pe_series()
 already had). Each year's EPS/book-value-per-share is taken from whichever
 source actually has it for that year (Screener.in's profit_loss()/
 balance_sheet(), ~11 years deep; yfinance's annual financials as a filler

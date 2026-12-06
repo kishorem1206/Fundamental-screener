@@ -6,10 +6,7 @@ company with actual industry peers in the `stocks` table.
 """
 from __future__ import annotations
 
-from app.calculations.pl_intelligence.peer_engine import (
-    _percentile,
-    compute_peer_margin_percentiles,
-)
+from app.fundamental.calculations.pl_intelligence.peer_engine import _percentile, compute_peer_margin_percentiles
 from app.infrastructure.database.models import Stock
 
 

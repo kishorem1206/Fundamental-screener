@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.calculations.scoring import GROWTH_SCORE_CONFIG, SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, _score_metric
+from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, _score_metric
 from app.framework import inputs
 from app.framework.screener_series import cagr
 

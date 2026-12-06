@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.calculations.pl_intelligence import compute_pl_intelligence
+from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 
