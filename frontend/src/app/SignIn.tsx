@@ -1,6 +1,6 @@
 // The door: sign in, ask for an account, choose a new password, or see why the app is closed.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { authCall, type Account, type AuthConfig } from "../auth";
+import { authCall, type Account, type AuthConfig } from "./auth";
 
 type Mode = "signin" | "request" | "requested";
 

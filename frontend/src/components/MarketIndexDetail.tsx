@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api";
-import { QUADRANT } from "./marketStatus";
+import { QUADRANT } from "../shared/lib/marketStatus";
 import type { BreadthDay, MarketRow } from "./MarketStructurePage";
-import { useLiveTick } from "../useLive";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 export interface MarketMember { stock_id: string; symbol: string; company_name: string; close: number; ret_1m: number | null; ret_3m: number | null; vs_index_1m: number | null; vs_index_3m: number | null; stage: number | null; sub_stage: string | null }
 export interface MarketIndexPage { reading: MarketRow; benchmark: string; prices: { date: string; close: number; fast: number | null; slow: number | null }[]; rs: { date: string; rs_ratio: number; rs_momentum: number }[];

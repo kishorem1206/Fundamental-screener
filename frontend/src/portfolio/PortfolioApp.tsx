@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import "./pf.css";
 import type { HoldingsResponse } from "./types";
-import { useLiveTick } from "../useLive";
+import { useLiveTick } from "../shared/hooks/useLive";
 import {
   DATE_PRESETS, DateRangeProvider, PrivacyProvider, SymbolProvider, invalidatePortfolio, tint, useDateRange, usePf, usePrivacy, useSymbolFilter,
 } from "./shared";

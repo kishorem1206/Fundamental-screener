@@ -3,9 +3,9 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { CalendarClock, TrendingDown, Target, Banknote, ArrowUpCircle, ArrowRightCircle } from "lucide-react";
 import { api } from "../../api";
 import type { FullAnalysis, EarningsCalendarResponse, CorporateActionItem, ForwardEstimateItem, AnalystConsensusEntry, BrokerReportItem } from "../../types";
-import KpiCard from "../charts/KpiCard";
-import ChartCard from "../charts/ChartCard";
-import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../charts/ChartCard";
+import KpiCard from "../../shared/charts/KpiCard";
+import ChartCard from "../../shared/charts/ChartCard";
+import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../../shared/charts/ChartCard";
 
 // Prefer IndianAPI's rating distribution (has real buy/hold/sell %) over
 // Yahoo's (mean target only, no distribution) when both are on file —

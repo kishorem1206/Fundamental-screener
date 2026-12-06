@@ -1,16 +1,16 @@
 // Stocks under a falling resistance line, before the breakout. An independent screen:
 // nothing here reads into or feeds another score.
-import { StockGlance } from "./StockGlance";
+import { StockGlance } from "../shared/components/StockGlance";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CircleHelp, Download, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { api } from "../api";
 import TrendlineChart, { type LifeLine, type TrendlineStock } from "./TrendlineChart";
 import TrendlineGuide from "./TrendlineGuide";
 import TrendlineEvidence from "./TrendlineEvidence";
-import SettingsPanel from "./SettingsPanel";
-import { TRENDLINE_STATUS as STATUS } from "./trendlineStatus";
-import { QUADRANT, marketTitle, type MarketBrief } from "./marketStatus";
-import { useLiveTick } from "../useLive";
+import SettingsPanel from "../shared/components/SettingsPanel";
+import { TRENDLINE_STATUS as STATUS } from "../shared/lib/trendlineStatus";
+import { QUADRANT, marketTitle, type MarketBrief } from "../shared/lib/marketStatus";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 export interface TrendlineRow { stock_id: string; symbol: string; company_name: string; sector: string | null; close: number; resistance: number; distance_pct: number; touches: number; quality: number; volume_ratio: number | null;
   dry_up: number | null; dried_up: boolean; accumulation: number | null; accumulating: boolean; improving: boolean; contraction: number | null; tightening: boolean; vcp: boolean; rsi: number | null; rs: number | null; pressure: number | null;

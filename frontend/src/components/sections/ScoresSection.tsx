@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { Check, X, MinusCircle } from "lucide-react";
 import { api } from "../../api";
 import type { FullAnalysis, PiotroskiScore, SourceLedgerEntry } from "../../types";
-import ChartCard from "../charts/ChartCard";
-import RadarScoreChart from "../charts/RadarScoreChart";
-import DonutChart from "../charts/DonutChart";
-import type { DonutSlice } from "../charts/DonutChart";
+import ChartCard from "../../shared/charts/ChartCard";
+import RadarScoreChart from "../../shared/charts/RadarScoreChart";
+import DonutChart from "../../shared/charts/DonutChart";
+import type { DonutSlice } from "../../shared/charts/DonutChart";
 
 const TIER_COLOR: Record<number, string> = { 1: "var(--accent-green)", 2: "var(--accent-gold)", 3: "var(--text-secondary)" };
 

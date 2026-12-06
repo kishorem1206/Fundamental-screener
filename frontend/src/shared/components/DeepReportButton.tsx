@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Loader2, RefreshCw, Sheet } from "lucide-react";
-import { api } from "../api";
+import { api } from "../../api";
 
 export interface DeepReportStatus {
   symbol: string;

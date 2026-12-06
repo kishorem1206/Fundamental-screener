@@ -8,7 +8,7 @@ import { api } from "../../api";
 import MoverTable, { pct, plain, signTone, type Col } from "./MoverTable";
 import { C } from "./columns";
 import { Accumulation, Closing, Delivery, Expansion, HighsLows, ResearchShortlist, SectorRotation, UnusualVolume } from "./sections";
-import { openGlance } from "../StockGlance";
+import { openGlance } from "../../shared/components/StockGlance";
 import type { DailyRow, DailySession, Research, SectorIndex } from "./types";
 
 const DIM = "var(--text-dim)", INK = "var(--text-secondary)", TEXT = "var(--text-primary)";

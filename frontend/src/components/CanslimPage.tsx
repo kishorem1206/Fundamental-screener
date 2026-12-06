@@ -1,10 +1,10 @@
 // CANSLIM screen for every stock. A separate read: nothing here feeds the framework's scores.
-import { StockGlance } from "./StockGlance";
+import { StockGlance } from "../shared/components/StockGlance";
 import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp } from "lucide-react";
 import { api } from "../api";
 import CanslimGuide from "./CanslimGuide";
-import { useLiveTick } from "../useLive";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 type Letter = "c" | "a" | "n" | "s" | "l" | "i" | "m";
 type SortKey = Letter | "canslim" | "peer_quality" | "combined";

@@ -1,6 +1,6 @@
 // Admin: the kill switches, who is waiting for approval, every account and what it may do, and the audit log.
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
-import { errorText, useAuth } from "../auth";
+import { errorText, useAuth } from "../app/auth";
 
 type Row = {
   id: number; email: string; name: string | null; avatar_url: string | null; role: "admin" | "member";

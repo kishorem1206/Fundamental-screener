@@ -3,7 +3,7 @@ import { api } from "../../api";
 import type {
   BankRoeAnalysis, BankRoeSimParams, BankRoeSimulation, BankRoeYearRow, FullAnalysis,
 } from "../../types";
-import ChartCard, { ChartEmptyState, LegendDot } from "../charts/ChartCard";
+import ChartCard, { ChartEmptyState, LegendDot } from "../../shared/charts/ChartCard";
 
 /* ── Client-side port of `simulate()` in backend/app/fundamental/calculations/bank_roe_engine.py
    (itself a line-for-line port of the mentor's IDFC FIRST ROE simulator).

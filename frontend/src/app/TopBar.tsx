@@ -1,9 +1,9 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Search, ArrowLeft, LayoutGrid, Zap, SlidersHorizontal, Layers, CandlestickChart, Briefcase, Globe, TrendingUp, Activity, ChevronDown, Moon, Sparkles, Spline, Sun, LogOut, ShieldCheck, KeyRound } from "lucide-react";
-import { authCall, useAuth } from "../auth";
-import { useTheme } from "../theme";
-import { liveTime, useLive } from "../useLive";
-import { findStocks } from "../stockSearch";
+import { authCall, useAuth } from "./auth";
+import { useTheme } from "./theme";
+import { liveTime, useLive } from "../shared/hooks/useLive";
+import { findStocks } from "./stockSearch";
 import type { Stock } from "../types";
 
 export type Section = "combined" | "explore" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "assistant" | "portfolio" | "market" | "macro" | "daily" | "assumptions" | "admin";

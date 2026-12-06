@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, InsiderActivityItem, BusinessSegmentItem, BrandItem } from "../../types";
-import ChartCard from "../charts/ChartCard";
-import SegmentRevenueChart from "../charts/SegmentRevenueChart";
+import ChartCard from "../../shared/charts/ChartCard";
+import SegmentRevenueChart from "../../shared/charts/SegmentRevenueChart";
 
 function BrandPortfolio({ brands }: { brands: BrandItem[] }) {
   if (brands.length === 0) return null;

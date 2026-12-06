@@ -13,7 +13,7 @@ on 2026-11-12.
 | Column definitions | `frontend/src/components/daily/columns.tsx` |
 | Unusual volume, Expansion, Highs & lows, Closing strength, Accumulation, Delivery activity, Sector rotation, Research shortlist | `frontend/src/components/daily/sections.tsx` |
 | Types | `frontend/src/components/daily/types.ts` |
-| Drawer "Open Stage chart / Trendline chart" | `frontend/src/components/StockGlance.tsx` (`openOnPage`), `App.tsx` |
+| Drawer "Open Stage chart / Trendline chart" | `frontend/src/shared/components/StockGlance.tsx` (`openOnPage`), `App.tsx` |
 
 ## Backend and endpoints
 

@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
-import { StockGlance } from "./StockGlance";
+import { StockGlance } from "../shared/components/StockGlance";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, SlidersHorizontal } from "lucide-react";
 import { api } from "../api";
-import CompanyKpis from "./CompanyKpis";
-import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "./trendlineStatus";
-import { QUADRANT, marketTitle, type MarketBrief } from "./marketStatus";
+import CompanyKpis from "../shared/components/CompanyKpis";
+import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "../shared/lib/trendlineStatus";
+import { QUADRANT, marketTitle, type MarketBrief } from "../shared/lib/marketStatus";
 import ConvergencePanel, { Methodology, RESEARCH_COLOR, STAGE_DOT, stageName, type Convergence } from "./ConvergencePanel";
-import { useLiveTick } from "../useLive";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 // Combined Score: the framework's scores side by side with the convergence read. The
 // combined number only ranks; eligibility gates set the research class, so no decision

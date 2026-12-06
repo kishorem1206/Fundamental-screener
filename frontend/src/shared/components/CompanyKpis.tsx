@@ -2,7 +2,7 @@
 // Reference only: nothing here feeds a score.
 import { useCallback, useEffect, useState } from "react";
 import { FileText, RefreshCw } from "lucide-react";
-import { api } from "../api";
+import { api } from "../../api";
 
 interface Cell { value: number; page: number; url: string | null }
 interface Row { segment: string; metric: string; unit: string | null; values: Record<string, Cell> }

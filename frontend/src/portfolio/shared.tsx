@@ -247,17 +247,7 @@ export const tooltipCursorLine = { stroke: GREEN, strokeWidth: 1, strokeDasharra
 export const tooltipCursorBar = { fill: tint("green", 0.06) };
 export const axisTick = { fill: "var(--pf-muted)", fontSize: 11 };
 
-export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const blob = new Blob([[headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join("\n")], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
+export { downloadCsv } from "../shared/lib/csv";
 
 /** Click-to-sort for a table: sort key, direction, and a header renderer. */
 export function useSort<T>(rows: T[], initial: keyof T, initialDesc = true) {

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { api } from "../../api";
 import type { FullAnalysis, BlueprintSection, BusinessSegmentItem } from "../../types";
-import ChartCard from "../charts/ChartCard";
-import DonutChart from "../charts/DonutChart";
-import type { DonutSlice } from "../charts/DonutChart";
+import ChartCard from "../../shared/charts/ChartCard";
+import DonutChart from "../../shared/charts/DonutChart";
+import type { DonutSlice } from "../../shared/charts/DonutChart";
 
 const SEGMENT_COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-gold-bright)", "var(--accent-sky)", "var(--accent-red)"];
 

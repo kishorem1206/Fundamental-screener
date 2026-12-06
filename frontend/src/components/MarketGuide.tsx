@@ -1,5 +1,5 @@
 // Explanation of the Market Structure page. Rules mirror backend/app/markets/structure/; update them together.
-import GuideBook, { Bands, Box, Heading, type GuidePage } from "./GuideBook";
+import GuideBook, { Bands, Box, Heading, type GuidePage } from "../shared/components/GuideBook";
 
 function pages(): GuidePage[] {
   return [

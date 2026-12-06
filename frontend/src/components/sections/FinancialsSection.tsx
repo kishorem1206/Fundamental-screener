@@ -3,8 +3,8 @@ import {
 } from "recharts";
 import type { FullAnalysis } from "../../types";
 import TrendChart from "../TrendChart";
-import ChartCard, { LegendDot, axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../charts/ChartCard";
-import ComboTrendChart from "../charts/ComboTrendChart";
+import ChartCard, { LegendDot, axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../../shared/charts/ChartCard";
+import ComboTrendChart from "../../shared/charts/ComboTrendChart";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";

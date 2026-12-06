@@ -1,7 +1,7 @@
 // Review: every stock held against the best stock in its basic industry that passes the quality
 // gate (framework sections 12-13): classification, quality, size after the checks, the final
 // action and why; and, for new money, stocks that pass the gate outside sectors at your limit.
-import { StockGlance } from "../../components/StockGlance";
+import { StockGlance } from "../../shared/components/StockGlance";
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { AMBER, AccountMark, BORDER, Card, GREEN, LoadingDot, MUTED, PageHeader, RED, SymbolBadge, ThemedPage, fmtCurrency, tint, usePf, usePrivacy } from "../shared";

@@ -2,7 +2,7 @@
 // "Wadilal"), so matching ignores spaces and punctuation. Only when nothing matches outright
 // does it accept a close spelling, then names that open the same way ("Universe 2 India" for
 // Univastu India), which leaves the choice to you.
-import type { Stock } from "./types";
+import type { Stock } from "../types";
 
 const OPENING = 4;
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");

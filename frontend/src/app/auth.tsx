@@ -1,7 +1,7 @@
 // Who is signed in (backend app/auth). The whole app sits behind <AuthGate>; any API call that
 // comes back "sign in first", "locked" or "change your password" sends the gate back to /api/auth/me.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import SignIn from "./components/SignIn";
+import SignIn from "./SignIn";
 
 export type Account = {
   id: number; email: string; name: string | null; role: "admin" | "member"; status: string;

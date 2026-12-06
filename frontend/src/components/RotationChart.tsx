@@ -1,7 +1,7 @@
 // Relative rotation graph: RS-Ratio across, RS-Momentum up, with each index's recent path.
 // Hand-drawn SVG, because the four quadrants and trails need exact control.
 import { useEffect, useRef, useState } from "react";
-import { QUADRANT } from "./marketStatus";
+import { QUADRANT } from "../shared/lib/marketStatus";
 
 export interface TrailPoint { date: string; x: number; y: number }
 export interface RotationPoint { index_name: string; label: string; quadrant: string; rs_ratio: number; rs_momentum: number; trail: TrailPoint[] }

@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, QuarterlyIntelligence, QuarterlySectorKpiMetric } from "../../types";
-import ChartCard, { ChartEmptyState } from "../charts/ChartCard";
-import ComboTrendChart from "../charts/ComboTrendChart";
+import ChartCard, { ChartEmptyState } from "../../shared/charts/ChartCard";
+import ComboTrendChart from "../../shared/charts/ComboTrendChart";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 
 function fmtSectorKpiValue(value: number | null | undefined, unit: string): string {

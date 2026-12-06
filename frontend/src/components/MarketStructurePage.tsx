@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleHelp, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api";
-import { QUADRANT } from "./marketStatus";
+import { QUADRANT } from "../shared/lib/marketStatus";
 import MarketGuide from "./MarketGuide";
 import MarketIndexDetail from "./MarketIndexDetail";
 import RotationChart, { type RotationPoint } from "./RotationChart";
-import SettingsPanel from "./SettingsPanel";
-import { useLiveTick } from "../useLive";
+import SettingsPanel from "../shared/components/SettingsPanel";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 export interface MarketRow extends RotationPoint { group: string; members_id: string | null; rank: number | null; rel_1m: number | null; rel_3m: number | null; rel_6m: number | null; rel_12m: number | null; abs_1m: number | null; abs_3m: number | null;
   price_state: string | null; opportunity: string; weakening: string | null; reason: string | null; close: number | null; as_of: string }

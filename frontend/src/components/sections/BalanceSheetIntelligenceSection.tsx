@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, BalanceSheetIntelligence, BsRiskFlag } from "../../types";
-import ChartCard, { ChartEmptyState } from "../charts/ChartCard";
+import ChartCard, { ChartEmptyState } from "../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {

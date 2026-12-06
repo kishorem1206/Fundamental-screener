@@ -1,6 +1,6 @@
 """How much each person actually uses the app.
 
-The browser (frontend/src/usage.ts) counts time only while the tab is visible and the person
+The browser (frontend/src/app/usage.ts) counts time only while the tab is visible and the person
 has moved, typed, clicked or scrolled in the last two minutes, and reports it about once a
 minute with the page they were on. The server never credits more than the wall-clock time
 since that person's previous report, so an inflated report cannot add time. Seconds are

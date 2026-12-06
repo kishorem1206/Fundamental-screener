@@ -11,7 +11,7 @@ import {
   deleteChatSession,
 } from "../technical/api";
 import { useVoiceInput } from "../useVoiceInput";
-import type { Section } from "./TopBar";
+import type { Section } from "../app/TopBar";
 import "../technical/technical.css";
 
 // ─── Cinematic mountain background ───────────────────────────────────────────

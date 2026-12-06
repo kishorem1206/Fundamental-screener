@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import DeepReportButton from "./DeepReportButton";
+import DeepReportButton from "../shared/components/DeepReportButton";
 
 export interface Lenses {
   revenue: number; profit_before_tax: number; profit_after_tax: number; free_cash_flow: number | null;

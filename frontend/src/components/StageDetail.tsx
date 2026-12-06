@@ -1,11 +1,11 @@
 // One stock's stage: chart, history, the conditions for and against, what comes next.
-import { StockGlance } from "./StockGlance";
+import { StockGlance } from "../shared/components/StockGlance";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Minus, Star, X } from "lucide-react";
 import { api } from "../api";
 import StageChart, { type StageWeek } from "./StageChart";
 import { StageChip, STAGE_COLOR, type StageRow } from "./StageScreener";
-import { useLiveTick } from "../useLive";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 interface Condition { key: string; label: string; met: boolean | null; weight: number; value: string }
 interface Spell { stage: number; start: string; end: string; weeks: number; first: number; last: number }

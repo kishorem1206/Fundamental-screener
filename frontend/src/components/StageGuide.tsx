@@ -1,6 +1,6 @@
 // Explanation of the Stage Screener. The rules and defaults here mirror
 // backend/app/technical/stages/classify.py and settings.py; update them together.
-import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, TITLE_FONT, type GuidePage } from "./GuideBook";
+import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, TITLE_FONT, type GuidePage } from "../shared/components/GuideBook";
 
 const STAGES: { stage: number; name: string; swatch: string; asks: string; why: string; tests: [string, string][]; note: string }[] = [
   { stage: 1, name: "Basing", swatch: "#3b78c9", asks: "Has a falling stock stopped falling and started moving sideways?",

@@ -522,7 +522,7 @@ User reported Pine Labs' Cash Flow tab blank and ROCE/EBIT Margin showing "—" 
 
 **Verification**: 331 backend tests (up from 325, +6 for the BSE-fallback decision logic), live-verified via a real fresh orchestrator pipeline run for Pine Labs (`FA-2026-000007`) with all 18 stages completing cleanly, and the same for the cache-TTL fix's target companies (re-confirmed Coforge/Tata Technologies/Pine Labs all now resolve to real CONSOLIDATED data). `tsc --noEmit` clean (Peer Positioning scatter chart also gained on-chart name+value labels in the same pass, a separate small UX ask from the same bug report).
 
-**Files**: `backend/app/fundamental/pipeline/orchestrator.py` (`_has_consolidated_rows`, `_CONSOLIDATED_GAP_RETRY_TTL`), `backend/app/ingestion/bse_client.py` (`find_latest_annual_report`/`download_annual_report`, new), `backend/app/ingestion/annual_report_ingestion.py` (`_fetch_nse_annual_report`/`_fetch_bse_annual_report`, `ingest_annual_report()` restructured), `backend/tests/ingestion/test_annual_report_bse_fallback.py` (new), `frontend/src/components/charts/PeerScatterChart.tsx`.
+**Files**: `backend/app/fundamental/pipeline/orchestrator.py` (`_has_consolidated_rows`, `_CONSOLIDATED_GAP_RETRY_TTL`), `backend/app/ingestion/bse_client.py` (`find_latest_annual_report`/`download_annual_report`, new), `backend/app/ingestion/annual_report_ingestion.py` (`_fetch_nse_annual_report`/`_fetch_bse_annual_report`, `ingest_annual_report()` restructured), `backend/tests/ingestion/test_annual_report_bse_fallback.py` (new), `frontend/src/shared/charts/PeerScatterChart.tsx`.
 
 ---
 

@@ -2,11 +2,11 @@ import { useState, useEffect, useMemo } from "react";
 import { Building2, Layers, Wallet, CheckCircle2, ArrowUpDown } from "lucide-react";
 import { api } from "../api";
 import type { TaxonomyCombination, ScreenedStock, FullAnalysis } from "../types";
-import KpiCard from "./charts/KpiCard";
-import ChartCard from "./charts/ChartCard";
-import IndustryTreemap from "./charts/IndustryTreemap";
+import KpiCard from "../shared/charts/KpiCard";
+import ChartCard from "../shared/charts/ChartCard";
+import IndustryTreemap from "../shared/charts/IndustryTreemap";
 import SectorCounts from "./SectorCounts";
-import ScoreScreener from "./ScoreScreener";
+import ScoreScreener from "../shared/components/ScoreScreener";
 
 interface Props {
   onAnalysisStarted: (analysisId: string) => void;

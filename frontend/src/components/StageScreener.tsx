@@ -5,10 +5,10 @@ import { ArrowDown, ArrowUp, CircleHelp, Download, RefreshCw, SlidersHorizontal,
 import { api } from "../api";
 import StageDetail from "./StageDetail";
 import StageGuide from "./StageGuide";
-import SettingsPanel from "./SettingsPanel";
-import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "./trendlineStatus";
-import { QUADRANT, marketTitle, type MarketBrief } from "./marketStatus";
-import { useLiveTick } from "../useLive";
+import SettingsPanel from "../shared/components/SettingsPanel";
+import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "../shared/lib/trendlineStatus";
+import { QUADRANT, marketTitle, type MarketBrief } from "../shared/lib/marketStatus";
+import { useLiveTick } from "../shared/hooks/useLive";
 
 export interface StageRow { stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null; close: number | null; sma30: number | null;
   sma10: number | null; sma_slope_pct: number | null; sma_distance_pct: number | null; rs: number | null; rs_change: number | null; rsi: number | null; volume_ratio: number | null;
@@ -17,7 +17,7 @@ export interface StageRow { stock_id: string; symbol: string; company_name: stri
   rs_improving: boolean | null; next_stage: number | null; opportunity: boolean; near_breakout: boolean; provisional: boolean; pending: number | null; watched: boolean; trendline: TrendlineBrief | null; market: MarketBrief | null }
 export interface StageOverview { total: number; unclassified: number; stages: Record<string, number>; sub_stages: Record<string, number>; new_stage_2: number; stage_2_rs: number;
   opportunities: number; transition_watch: number; as_of: string | null; week_end: string | null; provisional: boolean; computed_at: string | null; new_weeks: number; recalculating: boolean; sectors: string[] }
-export type { Setting as StageThreshold } from "./SettingsPanel";
+export type { Setting as StageThreshold } from "../shared/components/SettingsPanel";
 
 type Preset = "" | "opportunities" | "new_stage_2" | "stage_2_rs" | "transition_watch" | "watchlist";
 type SortKey = "symbol" | "company_name" | "sector" | "close" | "stage" | "confidence" | "sma30" | "sma_slope_pct" | "sma_distance_pct" | "rs" | "rsi" | "volume_ratio" | "high_distance_pct" | "weeks_in_stage";

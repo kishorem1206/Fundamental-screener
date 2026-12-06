@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import type { FullAnalysis } from "../../types";
-import DeepReportButton from "../DeepReportButton";
+import DeepReportButton from "../../shared/components/DeepReportButton";
 
 type Lens = { dcf: number | null; sotp: number | null; relative: number | null; average: number | null; gap: number | null };
 export interface DeepReportSummary {

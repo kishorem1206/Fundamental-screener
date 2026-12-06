@@ -1,5 +1,5 @@
 // Full-screen explanation of the CANSLIM page. The bands here mirror backend/app/canslim/score.py.
-import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, TITLE_FONT, type GuidePage } from "./GuideBook";
+import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, TITLE_FONT, type GuidePage } from "../shared/components/GuideBook";
 
 const LETTERS: { letter: string; name: string; asks: string; why: string; bands: [string, string][]; note?: string }[] = [
   { letter: "C", name: "Current earnings", asks: "Is profit in the latest quarter well above the same quarter last year?",

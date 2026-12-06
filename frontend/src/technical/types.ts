@@ -8,7 +8,7 @@ export interface ChatSession {
   created_at: string;
 }
 
-export interface AssistantAction { type: "page" | "watch" | "view"; label: string; page?: import("../components/TopBar").Section; analysis_id?: string; go?: boolean }
+export interface AssistantAction { type: "page" | "watch" | "view"; label: string; page?: import("../app/TopBar").Section; analysis_id?: string; go?: boolean }
 
 export interface ChatMessage {
   id: string;

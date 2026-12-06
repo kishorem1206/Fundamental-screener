@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, PlIntelligence, PlDoublingResult } from "../../types";
-import ChartCard, { ChartEmptyState } from "../charts/ChartCard";
-import WaterfallChart from "../charts/WaterfallChart";
-import DonutChart from "../charts/DonutChart";
-import PercentileBar from "../charts/PercentileBar";
+import ChartCard, { ChartEmptyState } from "../../shared/charts/ChartCard";
+import WaterfallChart from "../../shared/charts/WaterfallChart";
+import DonutChart from "../../shared/charts/DonutChart";
+import PercentileBar from "../../shared/charts/PercentileBar";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {

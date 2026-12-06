@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, PeerPerformanceSeries } from "../../types";
 import { peBenchmarkCell, peBenchmarkNote } from "../../peBenchmark";
-import ChartCard from "../charts/ChartCard";
-import PeerScatterChart from "../charts/PeerScatterChart";
-import RebasedPerformanceChart from "../charts/RebasedPerformanceChart";
-import PercentileBar from "../charts/PercentileBar";
+import ChartCard from "../../shared/charts/ChartCard";
+import PeerScatterChart from "../../shared/charts/PeerScatterChart";
+import RebasedPerformanceChart from "../../shared/charts/RebasedPerformanceChart";
+import PercentileBar from "../../shared/charts/PercentileBar";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";

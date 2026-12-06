@@ -28,15 +28,15 @@ import type { CreditRatings, RatingItem } from "./CombinedScore";
 import { api } from "../api";
 import { peBenchmarkCell, peBenchmarkNote } from "../peBenchmark";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import ComboTrendChart from "./charts/ComboTrendChart";
+import ComboTrendChart from "../shared/charts/ComboTrendChart";
 import TrendChart from "./TrendChart";
-import WaterfallChart from "./charts/WaterfallChart";
-import type { WaterfallStep } from "./charts/WaterfallChart";
-import DonutChart from "./charts/DonutChart";
-import type { DonutSlice } from "./charts/DonutChart";
-import RadarScoreChart from "./charts/RadarScoreChart";
-import PeerScatterChart from "./charts/PeerScatterChart";
-import RebasedPerformanceChart from "./charts/RebasedPerformanceChart";
+import WaterfallChart from "../shared/charts/WaterfallChart";
+import type { WaterfallStep } from "../shared/charts/WaterfallChart";
+import DonutChart from "../shared/charts/DonutChart";
+import type { DonutSlice } from "../shared/charts/DonutChart";
+import RadarScoreChart from "../shared/charts/RadarScoreChart";
+import PeerScatterChart from "../shared/charts/PeerScatterChart";
+import RebasedPerformanceChart from "../shared/charts/RebasedPerformanceChart";
 import {
   AcquisitionsCard, CyclicalityCard, FairValuesCard, Grid, IndustryCard, LensesCards, MacroCard, ManagementCard, OwnershipCard,
   ReturnsCard, SegmentsCard, TechnicalPositionCard, TrendTableCard, ValueChainCard, VariantProvider,

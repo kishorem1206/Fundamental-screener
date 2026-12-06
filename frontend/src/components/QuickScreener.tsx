@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import ScoreScreener from "./ScoreScreener";
+import ScoreScreener from "../shared/components/ScoreScreener";
 
 interface Props {
   onAnalyse: (stockId: string) => void;

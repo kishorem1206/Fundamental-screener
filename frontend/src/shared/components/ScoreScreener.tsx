@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { GlanceName } from "./StockGlance";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { api } from "../api";
-import type { CompanyScoreRow, QuickGrowthKey, ScoreKey } from "../types";
+import { api } from "../../api";
+import type { CompanyScoreRow, QuickGrowthKey, ScoreKey } from "../../types";
 
 type DisplayKey = ScoreKey | QuickGrowthKey;
 

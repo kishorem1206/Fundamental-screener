@@ -2,8 +2,8 @@
 // 50 / 100, search, CSV export, watchlist star, and the stock name opens the "across the app" drawer.
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Download, Star } from "lucide-react";
-import { downloadCsv } from "../../portfolio/shared";
-import { openGlance } from "../StockGlance";
+import { downloadCsv } from "../../shared/lib/csv";
+import { openGlance } from "../../shared/components/StockGlance";
 import type { DailyRow } from "./types";
 
 export type Col = { key: keyof DailyRow; id?: string; nosort?: boolean; label: string; title?: string; fmt: (r: DailyRow) => ReactNode; tone?: (r: DailyRow) => string | undefined; csv?: (r: DailyRow) => unknown };

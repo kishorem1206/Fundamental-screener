@@ -4,7 +4,7 @@
 // any page opens with openGlance(). Display only: every number is the page's own stored reading.
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { api } from "../api";
+import { api } from "../../api";
 
 export type Glance = {
   stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null;

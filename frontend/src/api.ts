@@ -39,7 +39,7 @@ export const api = {
   marketResearch: (preset: string) => req<{ total: number; results: import("./components/MarketStructurePage").ResearchRow[] }>(`/market/research?${new URLSearchParams({ preset })}`),
   marketUniverse: () => req<{ index_name: string; label: string; group: string; enabled: boolean }[]>("/market/universe"),
   saveMarketUniverse: (index_name: string, enabled: boolean) => req<{ saved: boolean }>("/market/universe", { method: "PUT", body: JSON.stringify({ index_name, enabled }) }),
-  marketSettings: () => req<{ recalculating: boolean; settings: import("./components/SettingsPanel").Setting[] }>("/market/settings"),
+  marketSettings: () => req<{ recalculating: boolean; settings: import("./shared/components/SettingsPanel").Setting[] }>("/market/settings"),
   saveMarketSettings: (changes: Record<string, number>) => req<Record<string, number>>("/market/settings", { method: "PUT", body: JSON.stringify(changes) }),
   rebuildMarket: () => req<{ started: boolean }>("/market/recalculate", { method: "POST" }),
   transcribeAudio: async (audio: Blob) => {
@@ -57,7 +57,7 @@ export const api = {
   researchContext: (symbol: string) =>
     req<import("./types").ResearchContext>(`/bie/${encodeURIComponent(symbol)}/research-context`),
   bieStatus: (symbol: string) =>
-    req<import("./components/DeepReportButton").DeepReportStatus>(`/bie/${encodeURIComponent(symbol)}/status`),
+    req<import("./shared/components/DeepReportButton").DeepReportStatus>(`/bie/${encodeURIComponent(symbol)}/status`),
   bieBuild: (symbol: string) =>
     req<{ status: string }>(`/bie/${encodeURIComponent(symbol)}/build`, { method: "POST" }),
   bieReports: () =>
@@ -174,13 +174,13 @@ export const api = {
     req<Record<string, number>>("/framework/convergence/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) }),
   recalculateConvergence: () => req<{ started: boolean }>("/framework/convergence/recalculate", { method: "POST" }),
   frameworkExportUrl: (params: Record<string, string>, format: "csv" | "xlsx") => `${BASE}/framework/export?${new URLSearchParams({ ...params, format })}`,
-  companyKpis: (symbol: string) => req<import("./components/CompanyKpis").CompanyKpiData>(`/company-kpis/${encodeURIComponent(symbol)}`),
+  companyKpis: (symbol: string) => req<import("./shared/components/CompanyKpis").CompanyKpiData>(`/company-kpis/${encodeURIComponent(symbol)}`),
   readCompanyKpis: (symbol: string) => req<{ started: boolean }>(`/company-kpis/${encodeURIComponent(symbol)}/read`, { method: "POST" }),
   trendlineOverview: (params: Record<string, string>) => req<import("./components/TrendlinePage").TrendlineOverview>(`/trendlines/overview?${new URLSearchParams(params)}`),
   trendlineScores: (params: Record<string, string>) => req<{ total: number; results: import("./components/TrendlinePage").TrendlineRow[] }>(`/trendlines/scores?${new URLSearchParams(params)}`),
   trendlineStock: (stockId: string, timeframe: string) => req<import("./components/TrendlineChart").TrendlineStock>(`/trendlines/stock?${new URLSearchParams({ stock_id: stockId, timeframe })}`),
   trendlineEvidence: (timeframe: string, nifty: boolean) => req<import("./components/TrendlineEvidence").TrendlineEvidenceData>(`/trendlines/evidence?${new URLSearchParams({ timeframe, nifty_500: String(nifty) })}`),
-  trendlineSettings: () => req<{ recalculating: boolean; settings: import("./components/SettingsPanel").Setting[] }>("/trendlines/settings"),
+  trendlineSettings: () => req<{ recalculating: boolean; settings: import("./shared/components/SettingsPanel").Setting[] }>("/trendlines/settings"),
   saveTrendlineSettings: (changes: Record<string, number>) => req<Record<string, number>>("/trendlines/settings", { method: "PUT", body: JSON.stringify(changes) }),
   rescanTrendlines: () => req<{ started: boolean }>("/trendlines/recalculate", { method: "POST" }),
   trendlineExportUrl: (params: Record<string, string>) => `${BASE}/trendlines/export?${new URLSearchParams(params)}`,
@@ -191,7 +191,7 @@ export const api = {
   resultsCalendar: (month?: string) => req<import("./components/ResultsCalendar").ResultsMonth>(`/macro/results-calendar${month ? `?month=${month}` : ""}`),
   resultsDay: (on: string) => req<import("./components/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
   macroOverview: () => req<import("./components/MacroPage").MacroOverview>(`/macro/overview`),
-  stockGlance: (key: string) => req<import("./components/StockGlance").Glance>(`/stocks/glance/${encodeURIComponent(key)}`),
+  stockGlance: (key: string) => req<import("./shared/components/StockGlance").Glance>(`/stocks/glance/${encodeURIComponent(key)}`),
   dailySession: (on?: string) => req<import("./components/daily/types").DailySession>(`/daily/session${on ? `?on=${on}` : ""}`),
   dailyResearch: () => req<import("./components/daily/types").Research>(`/daily/research`),
   dailySessions: () => req<{ sessions: string[] }>(`/daily/sessions`),

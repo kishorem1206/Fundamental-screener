@@ -36,11 +36,11 @@ function RangeSwitcher({ value, onChange, disabledKeys }: {
 }
 import { api } from "../../api";
 import TrendChart from "../TrendChart";
-import ChartCard, { LegendDot } from "../charts/ChartCard";
-import ComboTrendChart from "../charts/ComboTrendChart";
-import WaterfallChart from "../charts/WaterfallChart";
-import type { WaterfallStep } from "../charts/WaterfallChart";
-import PriceHistoryChart from "../charts/PriceHistoryChart";
+import ChartCard, { LegendDot } from "../../shared/charts/ChartCard";
+import ComboTrendChart from "../../shared/charts/ComboTrendChart";
+import WaterfallChart from "../../shared/charts/WaterfallChart";
+import type { WaterfallStep } from "../../shared/charts/WaterfallChart";
+import PriceHistoryChart from "../../shared/charts/PriceHistoryChart";
 
 function ChangeLogCallout({ changeLog }: { changeLog: ChangeLogData | null }) {
   if (!changeLog || !changeLog.has_material_change) return null;
