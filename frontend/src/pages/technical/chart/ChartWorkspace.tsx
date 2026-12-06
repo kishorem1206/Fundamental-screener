@@ -20,9 +20,9 @@ function when(t: number, tf: ChartTf): string {
   return INTRADAY_TFS.includes(tf) ? `${day} ${d.toLocaleTimeString("en-IN", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false })}` : day;
 }
 
-export interface WorkspaceProps { symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void; onHandle?: (h: ChartHandle | null) => void; toolbarExtra?: React.ReactNode; sidePanel?: React.ReactNode }
+export interface WorkspaceProps { symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void; onHandle?: (h: ChartHandle | null) => void; toolbarExtra?: React.ReactNode; subToolbar?: React.ReactNode; sidePanel?: React.ReactNode }
 
-export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarExtra, sidePanel }: WorkspaceProps) {
+export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarExtra, subToolbar, sidePanel }: WorkspaceProps) {
   const colors = useChartColors();
   const [type, setType] = useState<ChartType>("candles");
   const [meta, setMeta] = useState<CandlesResponse | null>(null);
@@ -114,6 +114,7 @@ export function ChartWorkspace({ symbol, tf, onSymbol, onTf, onHandle, toolbarEx
         {toolbarExtra}
       </div>
 
+      {subToolbar && <div className="flex flex-wrap items-center gap-2 px-6 py-2 shrink-0" style={{ borderBottom: "1px solid var(--border-subtle)" }}>{subToolbar}</div>}
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-6 py-2 text-xs shrink-0" style={{ color: "var(--text-secondary)" }}>
         <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{meta?.name ?? symbol}</span>
         <span>{meta?.symbol} · {tf}</span>

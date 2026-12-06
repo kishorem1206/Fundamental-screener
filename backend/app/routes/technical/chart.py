@@ -164,3 +164,50 @@ def delete_chart_template(name: str, user: CurrentUser = Depends(current_user)):
         return {"deleted": gone}
     finally:
         db.close()
+
+
+# ── per-user content: drawings (Phase 6) ───────────────────────────────────────────────────────────────────────────
+@router.get("/chart/drawings")
+def list_chart_drawings(symbol: str, user: CurrentUser = Depends(current_user)):
+    from app.glance import resolve
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, "drawings": store.list_drawings(db, user.id, stock.id)}
+    finally:
+        db.close()
+
+
+@router.put("/chart/drawings")
+def save_chart_drawing(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from fastapi.responses import JSONResponse
+
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_drawing(db, user.id, body)
+        db.commit()
+        return out
+    except store.VersionConflict as exc:
+        db.rollback()
+        return JSONResponse(status_code=409, content={"detail": "changed elsewhere", "current": exc.args[0]})
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/chart/drawings/{drawing_id}")
+def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        gone = store.delete_drawing(db, user.id, drawing_id)
+        db.commit()
+        return {"deleted": gone}
+    finally:
+        db.close()

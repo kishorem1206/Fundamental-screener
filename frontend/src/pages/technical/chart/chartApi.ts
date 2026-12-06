@@ -53,3 +53,9 @@ export interface Template { name: string; specs: IndicatorSpec[]; updated_at: st
 export const listTemplates = () => req<{ templates: Template[] }>("/technical/chart/templates");
 export const saveTemplate = (name: string, specs: IndicatorSpec[]) => req<Template>("/technical/chart/templates", { method: "PUT", body: JSON.stringify({ name, specs }) });
 export const deleteTemplate = (name: string) => req<{ deleted: boolean }>(`/technical/chart/templates/${encodeURIComponent(name)}`, { method: "DELETE" });
+
+// ── drawings (Phase 6) ────────────────────────────────────────────────────────────────────────────────────────────
+import type { Drawing } from "./drawings/DrawingsPrimitive";
+export const listDrawings = (symbol: string) => req<{ stock_id: string; drawings: Drawing[] }>(`/technical/chart/drawings?symbol=${encodeURIComponent(symbol)}`);
+export const saveDrawing = (d: Drawing) => req<Drawing>("/technical/chart/drawings", { method: "PUT", body: JSON.stringify(d) });
+export const deleteDrawing = (id: string) => req<{ deleted: boolean }>(`/technical/chart/drawings/${encodeURIComponent(id)}`, { method: "DELETE" });

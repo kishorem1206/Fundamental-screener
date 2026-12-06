@@ -2774,3 +2774,24 @@ class ChartIndicatorTemplate(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     specs: Mapped[list] = mapped_column(JSON, nullable=False)          # [{"id", "params", "style"}]
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ChartDrawing(Base):
+    """One drawing a user made on a stock's chart (trendline, channel, Fibonacci, text, measure …). Points are candle
+    time and price, never pixels, so a drawing shows on any timeframe whose range holds it. User content only."""
+
+    __tablename__ = "chart_drawings"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)                    # client-made uuid
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    stock_id: Mapped[str] = mapped_column(String, nullable=False)
+    tf_scope: Mapped[str] = mapped_column(String, nullable=False, default="all")  # "all" or one timeframe
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    points: Mapped[list] = mapped_column(JSON, nullable=False)                    # [{"t": epoch, "p": price}]
+    style: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    text: Mapped[str | None] = mapped_column(String, nullable=True)
+    locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("ix_chart_drawings_user_stock", "user_id", "stock_id"),)
