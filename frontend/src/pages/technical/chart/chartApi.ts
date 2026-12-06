@@ -162,7 +162,7 @@ export const getSector = (symbol: string) => {
 import type { ChartType as ChartTypeId } from "./engine/transforms";
 export interface ScaleState { mode: 0 | 1 | 2 | 3; invert: boolean; auto: boolean; left: boolean; lockRatio: boolean }
 export const DEFAULT_SCALE: ScaleState = { mode: 0, invert: false, auto: true, left: false, lockRatio: false };
-export interface CellState { symbol: string; tf: ChartTf; type: ChartTypeId; specs: IndicatorSpec[]; compare: string | null; overlays?: string[]; adj?: boolean; scale?: ScaleState }
+export interface CellState { symbol: string; tf: ChartTf; type: ChartTypeId; specs: IndicatorSpec[]; compare: string | null; overlays?: string[]; adj?: boolean; scale?: ScaleState; typeOpts?: TypeOpts }
 export interface LayoutState { grid: 1 | 2 | 4; sync: { symbol: boolean; tf: boolean; crosshair: boolean }; active: number; charts: CellState[] }
 export interface SavedLayout { name: string; layout: LayoutState; updated_at: string }
 export const listLayouts = () => req<{ layouts: SavedLayout[] }>("/technical/chart/layouts");
@@ -196,3 +196,18 @@ export interface ChartSettings {
 }
 export const getChartSettings = () => req<{ settings: ChartSettings; updated_at: string | null }>("/technical/chart/settings");
 export const saveChartSettings = (settings: ChartSettings) => req<{ settings: ChartSettings }>("/technical/chart/settings", { method: "PUT", body: JSON.stringify({ settings }) });
+
+// ── W2: price-built chart types and session profiles ──────────────────────────────────────────────────────────────
+export interface TypeOpts { box?: number; reversal?: number; lines?: number; sessions?: number }
+export interface ConstructItem {
+  t: number; o?: number; h?: number; l?: number; c?: number; up?: boolean; forming?: boolean;
+  v?: number; from?: number; thick?: boolean; top?: number; bottom?: number; box?: number; boxes?: number;
+  row?: number; poc?: number; vah?: number; val?: number; rows?: { p: number; n: number; letters?: string }[];
+}
+export interface ConstructResponse { stock_id: string; type: string; items: ConstructItem[]; params: Record<string, number | null>; source: string; note: string | null }
+export function getConstruct(symbol: string, type: string, tf: ChartTf, adj: boolean, o: TypeOpts = {}) {
+  const p = new URLSearchParams({ type, tf });
+  if (adj) p.set("adj", "true");
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && !Number.isNaN(v)) p.set(k, String(v));
+  return req<ConstructResponse>(`/technical/chart/${encodeURIComponent(symbol)}/construct?${p.toString()}`);
+}

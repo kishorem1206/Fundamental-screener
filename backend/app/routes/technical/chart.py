@@ -219,6 +219,30 @@ def chart_signals(symbol: str):
         db.close()
 
 
+@router.get("/chart/{symbol:path}/construct")
+def chart_construct(symbol: str, type: str, tf: str = "1D", adj: bool = False, box: float | None = Query(None, gt=0),
+                    reversal: float | None = Query(None, gt=0), lines: int = Query(3, ge=1, le=10), sessions: int = Query(20, ge=1, le=90)):
+    """Price-built chart types (W2): Renko, line break, Kagi, point & figure, range bars, TPO and session volume
+    profile, computed now from the chart's candles (app/technical/chart/constructions.py). Nothing is stored."""
+    from app.technical.bollinger.sessions import IST
+    from app.technical.chart import candles as ch
+    from app.technical.chart import constructions as k
+    from app.technical.chart.sector import resolve
+    if type not in k.TYPES:
+        raise HTTPException(status_code=400, detail=f"type must be one of {', '.join(k.TYPES)}")
+    if not ch.valid_tf(tf):
+        raise HTTPException(status_code=400, detail=f"unknown timeframe {tf}")
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, **k.build(db, stock.id, type, tf, datetime.now(IST), adj=adj, box=box, reversal=reversal,
+                                                 lines=lines, sessions=sessions)}
+    finally:
+        db.close()
+
+
 @router.get("/chart/patterns/catalog")
 def chart_pattern_catalog():
     from app.technical.chart.patterns import NOTE

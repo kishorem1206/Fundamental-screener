@@ -30,7 +30,7 @@ function hit(d: Drawing, m: Mapper, x: number, y: number, W: number): boolean {
   }
 }
 
-export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null, onRecord?: () => void) {
+export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null, onRecord?: () => void, hideAll = false) {
   const recordCb = useRef(onRecord);
   recordCb.current = onRecord;
   const prim = useRef(new DrawingsPrimitive());
@@ -55,7 +55,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   useEffect(() => { setSelectedId(null); setTool(null); past.current = []; future.current = []; setHistN(0); reload(); }, [reload]);
 
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
-  const visible = all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
+  // hideAll: price-built chart types (W2), where a drawing's time position has no meaning
+  const visible = hideAll ? [] : all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });

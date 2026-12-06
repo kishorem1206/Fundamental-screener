@@ -8,6 +8,7 @@ import { ChartWorkspace, when, type Nav } from "../ChartWorkspace";
 import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type CatalogItem, type CellState, type ChartCandle,
   type ChartSettings, type IndicatorSpec, type ScaleState } from "../chartApi";
 import { useChartContext } from "../context/useChartContext";
+import { isConstructed } from "../engine/transforms";
 import { DrawingBar } from "../drawings/DrawingBar";
 import type { DrawKind } from "../drawings/DrawingsPrimitive";
 import { useDrawings } from "../drawings/useDrawings";
@@ -104,14 +105,15 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const scale = cell.scale ?? DEFAULT_SCALE;
   const overlays = cell.overlays ?? [];
   const [handle, setHandle] = useState<ChartHandle | null>(null);
-  const { errors, values } = useIndicatorLayer(handle, symbol, tf, specs, adj);
+  const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
+  const { errors, values } = useIndicatorLayer(handle, symbol, tf, built ? [] : specs, adj);
   const replaying = active && replayT !== null;
-  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index));
+  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index), isConstructed(cell.type));
   useEffect(() => { if (active) onToolChange(dr.tool); }, [dr.tool, active]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const cmp = useCompare(handle, symbol, tf, compare);
-  const ov = useOverlays(handle, symbol, tf, overlays);
-  const pat = usePatterns(handle, symbol, tf, active && side === "patterns", prefs, adj);
-  const ctx = useChartContext(handle, symbol, tf, settings);
+  const cmp = useCompare(handle, symbol, tf, built ? null : compare);
+  const ov = useOverlays(handle, symbol, tf, built ? [] : overlays);
+  const pat = usePatterns(handle, symbol, tf, active && side === "patterns" && !built, prefs, adj);
+  const ctx = useChartContext(handle, symbol, tf, built ? { ...settings, events: { earnings: false, dividends: false, splits: false, trendlines: false } } : settings);
   const catalog = useCatalog();
   const intraday = isIntraday(tf);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -224,7 +226,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       <ChartWorkspace compact={grid > 1} symbol={symbol} tf={tf} onHandle={setHandle} type={cell.type} adj={adj} scale={scale} settings={settings}
                       onScaleChange={(p: Partial<ScaleState>) => onChange({ scale: { ...scale, ...p } })} onScaleMenu={onScaleMenu}
                       replayT={active ? replayT : null} onCandles={active ? onCandles : undefined}
-                      nav={active ? nav : null} legendExtra={legendExtra}
+                      nav={active ? nav : null} legendExtra={legendExtra} typeOpts={cell.typeOpts} onTypeOpts={(o) => onChange({ typeOpts: o })}
                       onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
       {controls}{sub}{sidePanel}
       {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}

@@ -5,13 +5,14 @@
 // label and countdown on the last price, the user's colours, grid, crosshair and watermark.
 import { useEffect, useRef } from "react";
 import {
-  AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart,
+  AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType, createChart,
   createTextWatermark, type IChartApi, type IPriceLine, type ISeriesApi, type ITextWatermarkPluginApi, type SeriesType, type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { DEFAULT_SCALE, type ChartCandle, type ChartSettings, type ScaleState } from "../chartApi";
+import { DEFAULT_SCALE, type ChartCandle, type ChartSettings, type ConstructItem, type ScaleState } from "../chartApi";
 import { alpha, type ChartColors } from "./colors";
-import { heikinAshi, type ChartType } from "./transforms";
+import { makeView, type CustomKind } from "./customSeries";
+import { heikinAshi, isConstructed, type ChartType } from "./transforms";
 
 export interface ChartHandle { chart: IChartApi; main: ISeriesApi<SeriesType>; candles: ChartCandle[] }
 
@@ -24,6 +25,7 @@ interface Props {
   scale?: ScaleState;
   settings?: ChartSettings;
   title?: string;              // shown on the last-price label (symbol name, countdown)
+  constructed?: ConstructItem[] | null;    // W2: the price-built types' items (Renko … session profiles)
   watermark?: string;
   onScaleChange?: (patch: Partial<ScaleState>) => void;
   onScaleMenu?: (x: number, y: number) => void;
@@ -42,12 +44,19 @@ function palette(k: ChartColors, s?: ChartSettings) {
            borderUp: sy.borderUp || sy.up || k.up, borderDown: sy.borderDown || sy.down || k.down };
 }
 
+const CUSTOM: CustomKind[] = ["volume_candles", "hlc_area", "columns", "high_low", "kagi", "pnf", "tpo", "svp"];
+
 function mainSeries(chart: IChartApi, type: ChartType, k: ChartColors, s?: ChartSettings): ISeriesApi<SeriesType> {
   const p = palette(k, s);
   const common = { priceLineVisible: true, lastValueVisible: s?.scales?.lastValue !== false };
+  if ((CUSTOM as string[]).includes(type)) {
+    return chart.addCustomSeries(makeView(type as CustomKind, { up: p.up, down: p.down, line: k.line, text: k.text, accent: k.accent }), { ...common }) as unknown as ISeriesApi<SeriesType>;
+  }
   switch (type) {
     case "bars": return chart.addSeries(BarSeries, { ...common, upColor: p.up, downColor: p.down, thinBars: false });
     case "line": return chart.addSeries(LineSeries, { ...common, color: k.line, lineWidth: 2 });
+    case "line_markers": return chart.addSeries(LineSeries, { ...common, color: k.line, lineWidth: 2, pointMarkersVisible: true, pointMarkersRadius: 2.5 });
+    case "step": return chart.addSeries(LineSeries, { ...common, color: k.line, lineWidth: 2, lineType: LineType.WithSteps });
     case "area": return chart.addSeries(AreaSeries, { ...common, lineColor: k.line, topColor: alpha(k.line, 0.3), bottomColor: alpha(k.line, 0.02) });
     case "baseline": return chart.addSeries(BaselineSeries, { ...common, topLineColor: p.up, bottomLineColor: p.down,
       topFillColor1: alpha(p.up, 0.25), topFillColor2: alpha(p.up, 0.03), bottomFillColor1: alpha(p.down, 0.03), bottomFillColor2: alpha(p.down, 0.25) });
@@ -56,9 +65,22 @@ function mainSeries(chart: IChartApi, type: ChartType, k: ChartColors, s?: Chart
   }
 }
 
-function seriesData(cands: ChartCandle[], type: ChartType, k: ChartColors, s?: ChartSettings) {
+function seriesData(cands: ChartCandle[], type: ChartType, k: ChartColors, s?: ChartSettings, built?: ConstructItem[] | null) {
+  if (isConstructed(type)) {
+    const items = built ?? [];
+    if (type === "kagi") return items.map((x) => ({ time: t(x.t), value: x.v, from: x.from, thick: x.thick }));
+    if (type === "pnf") return items.map((x) => ({ time: t(x.t), top: x.top, bottom: x.bottom, box: x.box, up: x.up }));
+    if (type === "tpo" || type === "svp") return items.map((x) => ({ time: t(x.t), o: x.o, h: x.h, l: x.l, c: x.c, row: x.row, poc: x.poc, vah: x.vah, val: x.val, rows: x.rows }));
+    const p = palette(k, s);
+    return items.map((x) => {      // renko, line break, range: candles
+      const base = { time: t(x.t), open: x.o, high: x.h, low: x.l, close: x.c };
+      return x.forming ? { ...base, color: "rgba(0,0,0,0)", borderColor: k.accent, wickColor: k.accent } : { ...base, color: x.up ? p.up : p.down, borderColor: x.up ? p.up : p.down, wickColor: x.up ? p.up : p.down };
+    });
+  }
   const rows = type === "heikin" ? heikinAshi(cands) : cands;
-  if (type === "line" || type === "area" || type === "baseline") return rows.map((c) => ({ time: t(c.t), value: c.c }));
+  if (type === "line" || type === "area" || type === "baseline" || type === "line_markers" || type === "step") return rows.map((c) => ({ time: t(c.t), value: c.c }));
+  if (type === "volume_candles" || type === "hlc_area" || type === "columns" || type === "high_low")
+    return rows.map((c, i) => ({ time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v ?? 0, prev: i ? rows[i - 1].c : c.o, faint: !c.done || c.partial }));
   const p = palette(k, s);
   return rows.map((c) => {
     const up = c.c >= c.o, col = up ? p.up : p.down;
@@ -82,7 +104,7 @@ function paneAt(chart: IChartApi, y: number): { index: number; top: number } | n
   return null;
 }
 
-export function ChartView({ candles, resetKey, type, colors, intraday, scale = DEFAULT_SCALE, settings, title, watermark, onScaleChange,
+export function ChartView({ candles, resetKey, type, colors, intraday, scale = DEFAULT_SCALE, settings, title, watermark, constructed, onScaleChange,
                             onScaleMenu, onNeedMore, onHover, onUserHover, onReady }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -244,8 +266,8 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     const chart = chartRef.current, main = mainRef.current, vol = volRef.current;
     if (!chart || !main || !vol) return;
     const range = chart.timeScale().getVisibleRange();
-    main.setData(seriesData(candles, type, colors, settings) as never);
-    vol.setData(candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, c.done ? 0.45 : 0.2) })));
+    main.setData(seriesData(candles, type, colors, settings, constructed) as never);
+    vol.setData(isConstructed(type) ? [] : candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, c.done ? 0.45 : 0.2) })));
     if (!candles.length) { onReady?.({ chart, main, candles }); return; }
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;
@@ -253,7 +275,7 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     } else if (range) chart.timeScale().setVisibleRange(range);
     onReady?.({ chart, main, candles });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, type, colors, resetKey, symKey]);
+  }, [candles, type, colors, resetKey, symKey, constructed]);
 
   // high and low of the candles in view, as dashed price lines
   const showHL = !!settings?.scales?.highLow;

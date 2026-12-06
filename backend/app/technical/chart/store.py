@@ -101,7 +101,9 @@ def delete_drawing(db: Session, user_id: int, drawing_id: str) -> bool:
 
 # ── layouts (Phase 10) ──────────────────────────────────────────────────────────────────────────────────────────────
 GRIDS = (1, 2, 4)
-CHART_TYPES = {"candles", "hollow", "heikin", "bars", "line", "area", "baseline"}
+CHART_TYPES = {"candles", "hollow", "heikin", "bars", "line", "area", "baseline",
+               "volume_candles", "line_markers", "step", "hlc_area", "columns", "high_low",          # W2
+               "renko", "line_break", "kagi", "pnf", "range", "tpo", "svp"}
 MAX_LAYOUT_BYTES = 64_000
 
 

@@ -2,10 +2,23 @@
 // candle saying where it came from, the live refresh, replay cut-off, and the legend drawn over the chart (status
 // line, OHLC, then whatever the cell adds: indicators, screener signals). The controls live in the shell (W1).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LIVE_POLL_MS, getCandles, isIndex, isIntraday, mergeSince, parseTf, type CandlesResponse, type ChartCandle, type ChartSettings, type ChartTf, type ScaleState } from "./chartApi";
+import { LIVE_POLL_MS, getCandles, getConstruct, isIndex, isIntraday, mergeSince, parseTf, type CandlesResponse, type ChartCandle, type ChartSettings, type ChartTf,
+  type ConstructItem, type ConstructResponse, type ScaleState, type TypeOpts } from "./chartApi";
 import { ChartView, type ChartHandle } from "./engine/ChartView";
 import { useChartColors } from "./engine/colors";
-import type { ChartType } from "./engine/transforms";
+import { CHART_TYPES, isConstructed, type ChartType } from "./engine/transforms";
+
+/** The price-built items as candles (for the legend, the drawings' time mapping and replay). */
+function asCandles(type: ChartType, items: ConstructItem[]): ChartCandle[] {
+  return items.map((x) => {
+    let o = x.o ?? 0, h = x.h ?? 0, l = x.l ?? 0, c = x.c ?? 0;
+    if (type === "kagi") { o = x.from ?? 0; c = x.v ?? 0; h = Math.max(o, c); l = Math.min(o, c); }
+    if (type === "pnf") { const top = (x.top ?? 0) + (x.box ?? 0); o = x.up ? x.bottom ?? 0 : top; c = x.up ? top : x.bottom ?? 0; h = top; l = x.bottom ?? 0; }
+    return { t: x.t, o, h, l, c, v: null, done: !x.forming, partial: false, src: type };
+  });
+}
+const OPT_LABEL: Record<string, string> = { box: "box", reversal: "reversal", lines: "lines", sessions: "sessions" };
+const OPTS_FOR: Partial<Record<ChartType, (keyof TypeOpts)[]>> = { renko: ["box"], range: ["box"], kagi: ["reversal"], pnf: ["box", "reversal"], line_break: ["lines"], tpo: ["sessions"], svp: ["sessions"] };
 
 const fmt = (x: number | null | undefined, d = 2) => (x === null || x === undefined ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const fmtVol = (v: number | null) => (v === null ? "—" : v >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `${(v / 1e5).toFixed(2)} L` : v.toLocaleString("en-IN"));
@@ -55,10 +68,11 @@ export interface WorkspaceProps {
   nav?: Nav | null;
   legendExtra?: (t: number | null) => React.ReactNode;           // the cell's own legend rows, for the hovered candle
   compact?: boolean;
+  typeOpts?: TypeOpts; onTypeOpts?: (o: TypeOpts) => void;     // W2: box, reversal, lines, sessions
 }
 
 export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale, settings, onScaleChange, onScaleMenu, replayT = null,
-                                 onCandles, onUserHover, onMeta, nav, legendExtra, compact }: WorkspaceProps) {
+                                 onCandles, onUserHover, onMeta, nav, legendExtra, compact, typeOpts = {}, onTypeOpts }: WorkspaceProps) {
   const colors = useChartColors();
   const [meta, setMeta] = useState<CandlesResponse | null>(null);
   const [cands, setCands] = useState<ChartCandle[]>([]);
@@ -153,8 +167,24 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
   const title = left !== null ? `${shortSym}  ${mmss(left)}` : shortSym;
   void tick;
 
+  // W2: price-built types come from the server, rebuilt when a candle changes
+  const built = isConstructed(type);
+  const [made, setMade] = useState<ConstructResponse | null>(null);
+  const [madeErr, setMadeErr] = useState<string | null>(null);
+  const optsKey = JSON.stringify(typeOpts);
+  const lastC = cands[cands.length - 1];
+  useEffect(() => {
+    if (!built) { setMade(null); return; }
+    let off = false;
+    setMadeErr(null);
+    getConstruct(symbol, type, tf, adj, typeOpts).then((r) => { if (!off) setMade(r); }).catch((e: Error) => { if (!off) { setMade(null); setMadeErr(e.message); } });
+    return () => { off = true; };
+  }, [built, symbol, type, tf, adj, optsKey, cands.length, lastC?.c]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const builtItems = useMemo(() => (made && made.type === type ? (replayT === null ? made.items : made.items.filter((x) => x.t <= replayT)) : []), [made, type, replayT]);
+
   useEffect(() => { onCandles?.(cands); }, [cands, onCandles]);
-  const shownCands = useMemo(() => (replayT === null ? cands : cands.filter((c) => c.t <= replayT)), [cands, replayT]);
+  const timeCands = useMemo(() => (replayT === null ? cands : cands.filter((c) => c.t <= replayT)), [cands, replayT]);
+  const shownCands = useMemo(() => (built ? asCandles(type, builtItems) : timeCands), [built, type, builtItems, timeCands]);
   const last = shownCands[shownCands.length - 1] ?? null;
   const shown = hover ?? last;
   const prev = shown ? shownCands[shownCands.findIndex((c) => c.t === shown.t) - 1] : undefined;
@@ -171,7 +201,7 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
   return (
     <div className="flex flex-1 min-h-0 min-w-0 flex-col">
       <div className={`relative flex-1 min-h-0 min-w-0 ${compact ? "px-1 pb-1" : "px-2 pb-2"}`}>
-        <ChartView candles={shownCands} resetKey={loadedKey} type={type} colors={colors} intraday={isIntraday(tf)} scale={scale} settings={settings}
+        <ChartView candles={shownCands} resetKey={built ? `${loadedKey}|${type}|${made ? "y" : "n"}` : loadedKey} type={type} constructed={built ? builtItems : null} colors={colors} intraday={isIntraday(tf)} scale={scale} settings={settings}
                    title={title} watermark={shortSym} onScaleChange={onScaleChange} onScaleMenu={onScaleMenu}
                    onNeedMore={loadMore} onHover={setHover} onUserHover={onUserHover} onReady={onReady} />
         <div className="absolute left-3 top-1 z-10 text-xs pointer-events-none max-w-[70%]" aria-label="Legend" style={{ color: "var(--text-secondary)" }}>
@@ -189,6 +219,24 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
               {st.change !== false && chg !== null && chgPct !== null && <span style={{ color: valColor }}>{up ? "+" : ""}{fmt(chg)} ({up ? "+" : ""}{chgPct.toFixed(2)}%)</span>}
               {st.volume !== false && <span>Vol <b>{fmtVol(shown.v)}</b></span>}
               <span title="Where this candle came from" style={{ color: "var(--text-dim)" }}>{shown.src}{!shown.done ? " · forming" : ""}{shown.partial ? " · partial" : ""}</span>
+            </div>
+          )}
+          {built && (
+            <div className="flex flex-wrap items-center gap-2 pointer-events-auto" aria-label="Chart type settings">
+              <span style={{ color: "var(--accent-gold-bright)" }}>{CHART_TYPES.find((c) => c.id === type)?.label}</span>
+              {made && Object.entries(made.params).filter(([k, v]) => v !== null && k !== "period_minutes").map(([k, v]) => (
+                <span key={k}>{k === "atr14" ? "ATR 14" : k} {typeof v === "number" ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : v}</span>
+              ))}
+              {(OPTS_FOR[type] ?? []).map((k) => (
+                <label key={k} className="flex items-center gap-1">set {OPT_LABEL[k]}
+                  <input key={`${type}-${k}-${typeOpts[k] ?? ""}`} defaultValue={typeOpts[k] ?? ""} placeholder="auto" aria-label={`${type} ${k}`} className="w-16 px-1 rounded"
+                         style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}
+                         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                         onBlur={(e) => { const v = e.target.value.trim(); onTypeOpts?.({ ...typeOpts, [k]: v === "" ? undefined : Number(v) }); }} />
+                </label>
+              ))}
+              <span style={{ color: "var(--text-dim)" }}>{made?.source ? `from ${made.source}` : ""}{made?.note ? ` · ${made.note}` : ""} · indicators and comparisons show on time-based types</span>
+              {madeErr && <span style={{ color: "var(--accent-red)" }}>{madeErr}</span>}
             </div>
           )}
           {legendExtra?.(hover ? hover.t : null)}

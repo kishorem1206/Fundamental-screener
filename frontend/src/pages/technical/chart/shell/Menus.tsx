@@ -2,7 +2,7 @@
 // the price axis).
 import { useEffect, useRef, useState } from "react";
 import { CHART_TIMEFRAMES, normalizeTf, parseTf, tfLabel, type ScaleState } from "../chartApi";
-import { CHART_TYPES, type ChartType } from "../engine/transforms";
+import { CHART_TYPES, NOT_BUILT, type ChartType } from "../engine/transforms";
 
 export const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 
@@ -88,8 +88,16 @@ export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: s
 export function ChartTypeMenu({ type, onType }: { type: ChartType; onType: (t: ChartType) => void }) {
   const cur = CHART_TYPES.find((c) => c.id === type);
   return (
-    <Dropdown label={<>{cur?.label ?? "Candles"} ▾</>} title="Chart type" ariaLabel="Chart type">
-      {(close) => CHART_TYPES.map((c) => <MenuItem key={c.id} active={c.id === type} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>)}
+    <Dropdown label={<>{cur?.label ?? "Candles"} ▾</>} title="Chart type" ariaLabel="Chart type" width="w-72">
+      {(close) => <>
+        {CHART_TYPES.map((c, i) => (
+          <div key={c.id}>
+            {i > 0 && CHART_TYPES[i - 1].group !== c.group && <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />}
+            {c.id === "tpo" && NOT_BUILT.map((n) => <MenuItem key={n.label} disabled title={n.why} onClick={() => {}}>{n.label} <span className="text-xs">(not available)</span></MenuItem>)}
+            <MenuItem active={c.id === type} title={c.note} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>
+          </div>
+        ))}
+      </>}
     </Dropdown>
   );
 }
