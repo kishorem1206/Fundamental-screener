@@ -125,8 +125,8 @@ export function QuickSearch({ commands, onClose }: { commands: Command[]; onClos
 }
 
 export const SHORTCUTS: [string, string][] = [
-  ["⌥T", "Trendline"], ["⌥H", "Horizontal line"], ["⌥V", "Vertical line"], ["⌥F", "Fib retracement"], ["⌥⇧R", "Rectangle"],
-  ["Esc", "Cancel drawing / unselect"], ["Delete", "Remove the selected drawing"], ["⌘Z / Ctrl+Z", "Undo"], ["⌘⇧Z / Ctrl+Y", "Redo"],
+  ["⌥T", "Trendline"], ["⌥H", "Horizontal line"], ["⌥V", "Vertical line"], ["⌥J", "Horizontal ray"], ["⌥C", "Crossline"], ["⌥F", "Fib retracement"], ["⌥⇧R", "Rectangle"],
+  ["Esc", "Cancel drawing / unselect"], ["Enter / double-click", "Finish a path or polyline"], ["Long press", "Candle values at the pointer"], ["Delete", "Remove the selected drawing"], ["⌘Z / Ctrl+Z", "Undo"], ["⌘⇧Z / Ctrl+Y", "Redo"],
   ["⌘K / Ctrl+K", "Quick search"], ["/", "Indicators"], ["⌥R", "Reset the chart view"], ["⌥S", "Screenshot"], ["⇧F", "Full screen"],
   ["A–Z, 0–9", "Start typing to change symbol"], ["Wheel on price axis", "Stretch or squeeze prices"], ["Drag price axis", "Scale prices"],
   ["Double-click an axis", "Reset that axis"], ["Right-click price axis", "Scale menu"],
@@ -139,7 +139,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
       <table className="w-full"><tbody>{SHORTCUTS.map(([k, v]) => (
         <tr key={k} style={{ borderTop: "1px solid var(--border-subtle)" }}><td className="py-1 pr-2 font-mono" style={{ color: "var(--accent-gold-bright)" }}>{k}</td><td className="py-1">{v}</td></tr>
       ))}</tbody></table>
-      <p className="mt-3" style={{ color: "var(--text-dim)" }}>On Windows and Linux use Alt for ⌥ and Ctrl for ⌘. More tools and their shortcuts arrive with W3 and W4.</p>
+      <p className="mt-3" style={{ color: "var(--text-dim)" }}>On Windows and Linux use Alt for ⌥ and Ctrl for ⌘. Pitchforks, Gann, patterns, Elliott waves, cycles and positions arrive with W4.</p>
     </aside>
   );
 }

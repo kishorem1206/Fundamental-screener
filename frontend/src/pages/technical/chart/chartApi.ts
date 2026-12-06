@@ -102,6 +102,17 @@ import type { Drawing } from "./drawings/DrawingsPrimitive";
 export const listDrawings = (symbol: string) => req<{ stock_id: string; drawings: Drawing[] }>(`/technical/chart/drawings?symbol=${encodeURIComponent(symbol)}`);
 export const saveDrawing = (d: Drawing) => req<Drawing>("/technical/chart/drawings", { method: "PUT", body: JSON.stringify(d) });
 export const deleteDrawing = (id: string) => req<{ deleted: boolean }>(`/technical/chart/drawings/${encodeURIComponent(id)}`, { method: "DELETE" });
+/** W3 Image drawing: upload a picture (PNG, JPEG, WebP, GIF ≤ 2 MB) to the user's own store; returns its URL. */
+export async function uploadChartImage(file: File): Promise<string> {
+  const data = await new Promise<string>((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => bad(new Error("could not read the file"));
+    r.readAsDataURL(file);
+  });
+  const out = await req<{ name: string; url: string }>("/technical/chart/images", { method: "POST", body: JSON.stringify({ content_type: file.type, data }) });
+  return out.url;
+}
 
 // ── multi-timeframe matrix (Phase 7) ──────────────────────────────────────────────────────────────────────────────
 export interface MtfRow {

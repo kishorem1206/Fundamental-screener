@@ -1,36 +1,28 @@
-// Drawing and measuring on the chart: place points with the chosen tool, select, move, resize, edit, delete. Every
-// drawing is saved per user (PUT with its version; a change from another tab reloads the list).
+// Drawing and measuring on the chart (W3): place points with the chosen tool (tools.ts), select, move, resize, edit,
+// delete; pointer modes (cross, dot, arrow, demonstration, eraser), magnet (weak, strong, indicators), stay in drawing
+// mode, lock / hide / remove, order, undo and redo. Every drawing is saved per user (PUT with its version; a change
+// from another tab reloads the list).
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { UTCTimestamp } from "lightweight-charts";
 import { deleteDrawing, listDrawings, normalizeTf, saveDrawing, type ChartTf } from "../chartApi";
 import type { ChartHandle } from "../engine/ChartView";
-import { DrawingsPrimitive, FIB_RET, type DrawKind, type Drawing } from "./DrawingsPrimitive";
-import { distToSegment, makeMapper, type Mapper, type Pt } from "./geometry";
+import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./DrawingsPrimitive";
+import { makeMapper, type Pt } from "./geometry";
+import { TOOLS, hitTool, type XY } from "./tools";
 
-export const NEED: Record<DrawKind, number> = { trendline: 2, ray: 2, arrow: 2, hline: 1, vline: 1, rect: 2, channel: 3, fib_retracement: 2,
-  fib_extension: 3, text: 1, measure: 2, regression: 2, freehand: 0 };
+export type PointerMode = "cross" | "dot" | "arrow" | "demo" | "eraser";
+export interface DrawPrefs { mode: PointerMode; magnet: "off" | "weak" | "strong"; snapIndicators: boolean; stay: boolean; lockAll: boolean;
+  lockIndicators: boolean; hideDrawings: boolean; hideIndicators: boolean; removeLocked: boolean }
+export const DEFAULT_PREFS: DrawPrefs = { mode: "cross", magnet: "off", snapIndicators: false, stay: false, lockAll: false, lockIndicators: false,
+  hideDrawings: false, hideIndicators: false, removeLocked: false };
+/** Kinds that place a fixed number of points (the rest: 0 = drag, -1 = until double-click or Enter). */
+export const NEED: Record<string, number> = Object.fromEntries(Object.values(TOOLS).map((t) => [t.kind, t.need]));
+export const POSITION_KINDS = ["long_position", "short_position"];
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-function hit(d: Drawing, m: Mapper, x: number, y: number, W: number): boolean {
-  const P = d.points.map((p) => [m.toX(p.t), m.toY(p.p)] as [number | null, number | null]);
-  const ok = (i: number) => P[i] && P[i][0] !== null && P[i][1] !== null;
-  const seg = (i: number, j: number) => ok(i) && ok(j) && distToSegment(x, y, P[i][0]!, P[i][1]!, P[j][0]!, P[j][1]!) < 6;
-  switch (d.kind) {
-    case "hline": return ok(0) && Math.abs(y - P[0][1]!) < 6;
-    case "vline": return ok(0) && Math.abs(x - P[0][0]!) < 6;
-    case "rect": case "measure": return ok(0) && ok(1) && x >= Math.min(P[0][0]!, P[1][0]!) - 4 && x <= Math.max(P[0][0]!, P[1][0]!) + 4 && y >= Math.min(P[0][1]!, P[1][1]!) - 4 && y <= Math.max(P[0][1]!, P[1][1]!) + 4;
-    case "text": return ok(0) && x >= P[0][0]! - 4 && x <= P[0][0]! + 8 * Math.max(4, (d.text || "Text").length) && y >= P[0][1]! - 16 && y <= P[0][1]! + 4;
-    case "fib_retracement": {
-      if (!ok(0) || !ok(1) || x < Math.min(P[0][0]!, P[1][0]!) - 4) return false;
-      return FIB_RET.some((f) => { const yy = m.toY(d.points[1].p + (d.points[0].p - d.points[1].p) * f); return yy !== null && Math.abs(y - yy) < 5; });
-    }
-    case "ray": return seg(0, 1) || (ok(0) && ok(1) && (() => { const dx = P[1][0]! - P[0][0]!, dy = P[1][1]! - P[0][1]!; const k = dx ? (W - P[0][0]!) / dx : 0; return distToSegment(x, y, P[0][0]!, P[0][1]!, P[0][0]! + dx * k, P[0][1]! + dy * k) < 6; })());
-    case "freehand": return d.points.some((_, i) => i > 0 && seg(i - 1, i));
-    default: return seg(0, 1) || seg(1, 2);
-  }
-}
-
-export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null, onRecord?: () => void, hideAll = false) {
+export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null, onRecord?: () => void, hideAll = false,
+                            prefs: DrawPrefs = DEFAULT_PREFS, indicatorLines: (t: number) => number[] = () => []) {
   const recordCb = useRef(onRecord);
   recordCb.current = onRecord;
   const prim = useRef(new DrawingsPrimitive());
@@ -39,6 +31,10 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const stockId = useRef<string>("");
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const linesRef = useRef(indicatorLines);
+  linesRef.current = indicatorLines;
   const ref = useRef({ all, tool, selectedId, tf });
   ref.current = { all, tool, selectedId, tf };
 
@@ -55,8 +51,9 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   useEffect(() => { setSelectedId(null); setTool(null); past.current = []; future.current = []; setHistN(0); reload(); }, [reload]);
 
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
-  // hideAll: price-built chart types (W2), where a drawing's time position has no meaning
-  const visible = hideAll ? [] : all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
+  // hideAll: price-built chart types (W2), where a drawing's time position has no meaning; prefs.hideDrawings: Hide menu
+  const inScope = all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
+  const visible = hideAll || prefs.hideDrawings ? [] : inScope;
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
@@ -75,61 +72,118 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   }, [handle, handle?.candles]);
   useEffect(() => { prim.current.update({ drawings: visible, selected: selectedId }); });
 
+  // the pointer: cross (crosshair lines), dot, arrow, demonstration, eraser
+  useEffect(() => {
+    if (!handle) return;
+    const el = handle.chart.chartElement();
+    const dot = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'><circle cx='6' cy='6' r='3' fill='%23f5b942'/></svg>\") 6 6, auto";
+    const eraser = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18'><rect x='3' y='7' width='12' height='7' rx='2' fill='%23ef4444' transform='rotate(-30 9 10)'/></svg>\") 9 9, auto";
+    const m = prefs.mode;
+    el.style.cursor = tool ? "crosshair" : m === "dot" || m === "demo" ? dot : m === "arrow" ? "default" : m === "eraser" ? eraser : "";
+    const lines = m === "cross" || !!tool;
+    handle.chart.applyOptions({ crosshair: { vertLine: { visible: lines, labelVisible: true }, horzLine: { visible: lines, labelVisible: true } } });
+  }, [handle?.chart, prefs.mode, tool]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // pointer handling on the chart element (capture phase: the chart does not pan while a drawing is being made or moved)
   useEffect(() => {
     if (!handle) return;
     const el = handle.chart.chartElement(), chart = handle.chart;
     let draft: Drawing | null = null, fixed: Pt[] = [];
     let drag: { d: Drawing; handle: number | null; x: number; y: number; orig: Pt[] } | null = null;
-    const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    const inPane = (x: number, y: number) => x < chart.timeScale().width() && y < (chart.panes()[0]?.getHeight() ?? 0);
+    let press: number | undefined;
+    const pos = (e: PointerEvent | MouseEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const paneH = () => chart.panes()[0]?.getHeight() ?? 0;
+    const inPane = (x: number, y: number) => x < chart.timeScale().width() && y < paneH();
     const mapper = () => prim.current.state.mapper;
-    const pt = (x: number, y: number): Pt | null => { const m = mapper(); if (!m) return null; const t = m.fromX(x), p = m.fromY(y); return t === null || p === null ? null : { t: m.snap(t), p }; };
+    const env = () => envFor(prim.current.state, chart.timeScale().width(), paneH(), () => prim.current.update({}));
+    const xyOf = (d: Drawing): XY[] => { const e = env(); return e ? d.points.map(e.xy).filter((p): p is XY => p !== null) : []; };
+    /** The candle time and price under the pointer, snapped by the magnet: weak within 14 px, strong always; to
+     *  open/high/low/close of the candle there, or to an indicator line when that is on. */
+    const pt = (x: number, y: number): Pt | null => {
+      const m = mapper(); if (!m) return null;
+      const t0 = m.fromX(x), p0 = m.fromY(y);
+      if (t0 === null || p0 === null) return null;
+      const t = m.snap(t0);
+      const pr = prefsRef.current;
+      if (pr.magnet === "off") return { t, p: p0 };
+      const c = prim.current.state.candles.find((k) => k.t === t);
+      const levels = [...(c ? [c.o, c.h, c.l, c.c] : []), ...(pr.snapIndicators ? linesRef.current(t) : [])];
+      let best: number | null = null, bestD = Infinity;
+      for (const v of levels) { const vy = m.toY(v); if (vy === null) continue; const dd = Math.abs(vy - y); if (dd < bestD) { bestD = dd; best = v; } }
+      return best !== null && (pr.magnet === "strong" || bestD <= 14) ? { t, p: best } : { t, p: p0 };
+    };
     const hold = (on: boolean) => chart.applyOptions({ handleScroll: !on, handleScale: !on });
     const finish = (d: Drawing) => {
       draft = null; fixed = [];
       prim.current.update({ draft: null });
-      setAll((cur) => [...cur, d]); setSelectedId(d.id); setTool(null); hold(false);
+      if (d.kind === "zoom") {          // Zoom in: the box becomes the visible time range (nothing is saved)
+        const [a, b] = [Math.min(d.points[0].t, d.points[1].t), Math.max(d.points[0].t, d.points[1].t)];
+        hold(false); setTool(null);
+        if (b > a) try { chart.timeScale().setVisibleRange({ from: a as UTCTimestamp, to: b as UTCTimestamp }); } catch { /* outside the data */ }
+        return;
+      }
+      setAll((cur) => [...cur, d]); setSelectedId(d.id); hold(false);
+      if (!prefsRef.current.stay) setTool(null);
       record(null, d);
       persist(d);
     };
+    const locked = (d: Drawing) => d.locked || prefsRef.current.lockAll;
+    const remove1 = (d: Drawing) => { record(d, null); setAll((cur) => cur.filter((x) => x.id !== d.id)); setSelectedId(null); deleteDrawing(d.id).catch(() => reload()); };
 
     const down = (e: PointerEvent) => {
       const { x, y } = pos(e);
       if (!inPane(x, y) || e.button !== 0) return;
       const m = mapper(); if (!m) return;
       const { tool: t, all: drawings, selectedId: sel, tf: tfNow } = ref.current;
+      if (prefsRef.current.mode === "demo") prim.current.update({ ripples: [...prim.current.state.ripples, { x, y, at: performance.now() }] });
       if (t) {
         e.preventDefault(); e.stopPropagation(); hold(true);
         const p = pt(x, y); if (!p) return;
-        if (!draft) draft = { id: uuid(), stock_id: stockId.current, tf_scope: t === "measure" ? tfNow : "all", kind: t, points: [], style: { color: t === "measure" ? "#22c55e" : "#f5b942", width: 1.5 }, text: t === "text" ? "Text" : null, locked: false, version: 0 };
-        if (t === "freehand") { fixed = [p]; draft.points = [p]; prim.current.update({ draft }); return; }
+        const def = TOOLS[t];
+        const need = def?.need ?? 2;
+        if (!draft) draft = { id: uuid(), stock_id: stockId.current, tf_scope: t === "measure" || t === "date_range" || t === "price_range" ? tfNow : "all", kind: t, points: [],
+                              style: { color: def?.color ?? (t === "measure" ? "#22c55e" : "#f5b942"), width: def?.width ?? 1.5 }, text: def?.text ?? null, locked: false, version: 0 };
+        if (need === 0) { fixed = [p]; draft.points = [p]; prim.current.update({ draft }); return; }
         fixed.push(p);
-        if (fixed.length >= NEED[t]) return finish({ ...draft, points: fixed });
+        if (need > 0 && fixed.length >= need) return finish({ ...draft, points: fixed });
         draft.points = [...fixed, p];
         prim.current.update({ draft });
         return;
       }
-      const vis = drawings.filter((d) => d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow);
+      const vis = drawings.filter((d) => !d.style.hidden && (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow));
+      const e2 = env(); if (!e2) return;
+      const got = [...vis].sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e2, xyOf(d), x, y));
+      if (prefsRef.current.mode === "eraser") {
+        if (got && !locked(got)) { e.preventDefault(); e.stopPropagation(); remove1(got); }
+        return;
+      }
       const selD = vis.find((d) => d.id === sel);
-      if (selD && !selD.locked) {
+      if (selD && !locked(selD)) {
         const hIdx = selD.points.findIndex((q) => { const qx = m.toX(q.t), qy = m.toY(q.p); return qx !== null && qy !== null && Math.hypot(qx - x, qy - y) < 8; });
         if (hIdx >= 0) { e.preventDefault(); e.stopPropagation(); hold(true); drag = { d: selD, handle: hIdx, x, y, orig: selD.points.map((q) => ({ ...q })) }; return; }
       }
-      const W = chart.timeScale().width();
-      const got = [...vis].reverse().find((d) => hit(d, m, x, y, W));
       if (got) {
         setSelectedId(got.id);
-        if (!got.locked) { e.preventDefault(); e.stopPropagation(); hold(true); drag = { d: got, handle: null, x, y, orig: got.points.map((q) => ({ ...q })) }; }
-      } else setSelectedId(null);
+        if (!locked(got)) { e.preventDefault(); e.stopPropagation(); hold(true); drag = { d: got, handle: null, x, y, orig: got.points.map((q) => ({ ...q })) }; }
+      } else {
+        setSelectedId(null);
+        // values tooltip on long press: the candle under the pointer
+        window.clearTimeout(press);
+        press = window.setTimeout(() => {
+          const tt = m.fromX(x); if (tt === null) return;
+          const c = prim.current.state.candles.find((k) => k.t === m.snap(tt));
+          if (c) setNote(`O ${c.o} · H ${c.h} · L ${c.l} · C ${c.c}${c.v !== null ? ` · Vol ${c.v.toLocaleString("en-IN")}` : ""}`);
+        }, 600);
+      }
     };
 
     const move = (e: PointerEvent) => {
+      window.clearTimeout(press);
       const { x, y } = pos(e);
       const m = mapper(); if (!m) return;
       if (draft && ref.current.tool) {
         const p = pt(x, y); if (!p) return;
-        if (ref.current.tool === "freehand") {
+        if ((TOOLS[ref.current.tool]?.need ?? 2) === 0) {
           if (e.buttons !== 1) return;
           const last = draft.points[draft.points.length - 1], lx = m.toX(last.t), ly = m.toY(last.p);
           if (lx !== null && ly !== null && Math.hypot(lx - x, ly - y) < 3) return;
@@ -141,15 +195,17 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (!drag) return;
       e.preventDefault(); e.stopPropagation();
       const dx = x - drag.x, dy = y - drag.y;
+      const k = drag.d.kind;
+      const keepT = k === "hline" || k === "horizontal_ray", keepP = k === "vline";
       let pts: Pt[];
       if (drag.handle !== null) {
         const p = pt(x, y); if (!p) return;
-        pts = drag.orig.map((q, i) => (i === drag!.handle ? (drag!.d.kind === "hline" ? { t: q.t, p: p.p } : drag!.d.kind === "vline" ? { t: p.t, p: q.p } : p) : q));
+        pts = drag.orig.map((q, i) => (i === drag!.handle ? (keepT && k === "hline" ? { t: q.t, p: p.p } : keepP ? { t: p.t, p: q.p } : p) : q));
       } else {
         pts = drag.orig.map((q) => {
           const qx = m.toX(q.t), qy = m.toY(q.p);
           const t = qx === null ? q.t : (m.fromX(qx + dx) ?? q.t), p = qy === null ? q.p : (m.fromY(qy + dy) ?? q.p);
-          return { t: drag!.d.kind === "hline" ? q.t : t, p: drag!.d.kind === "vline" ? q.p : p };
+          return { t: k === "hline" ? q.t : t, p: keepP ? q.p : p };
         });
       }
       const moved = { ...drag.d, points: pts };
@@ -157,7 +213,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     };
 
     const up = (e: PointerEvent) => {
-      if (draft && ref.current.tool === "freehand") {
+      window.clearTimeout(press);
+      if (draft && ref.current.tool && (TOOLS[ref.current.tool]?.need ?? 2) === 0) {
         e.stopPropagation();
         if (draft.points.length > 1) finish({ ...draft }); else { draft = null; prim.current.update({ draft: null }); hold(false); }
         return;
@@ -169,32 +226,33 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       drag = null;
     };
 
+    // open-ended tools (path, polyline) finish on a double-click or Enter
+    const done = () => { if (draft && ref.current.tool && (TOOLS[ref.current.tool]?.need ?? 2) === -1 && fixed.length >= 2) finish({ ...draft, points: [...fixed] }); };
+    const dbl = (e: MouseEvent) => { if (draft) { e.preventDefault(); e.stopPropagation(); done(); } };
+
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+      if (e.key === "Enter") done();
       if (e.key === "Escape") { draft = null; fixed = []; prim.current.update({ draft: null }); setTool(null); setSelectedId(null); hold(false); }
       if ((e.key === "Delete" || e.key === "Backspace") && ref.current.selectedId) {
         const d = ref.current.all.find((x) => x.id === ref.current.selectedId);
-        if (d && !d.locked) { record(d, null); setAll((cur) => cur.filter((x) => x.id !== d.id)); setSelectedId(null); deleteDrawing(d.id).catch(() => reload()); }
+        if (d && !locked(d)) remove1(d);
       }
     };
     el.addEventListener("pointerdown", down, true);
     el.addEventListener("pointermove", move, true);
+    el.addEventListener("dblclick", dbl, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("keydown", key);
     return () => {
-      el.removeEventListener("pointerdown", down, true); el.removeEventListener("pointermove", move, true);
+      el.removeEventListener("pointerdown", down, true); el.removeEventListener("pointermove", move, true); el.removeEventListener("dblclick", dbl, true);
       window.removeEventListener("pointerup", up, true); window.removeEventListener("keydown", key); hold(false);
     };
-  }, [handle?.chart, persist, reload, record]);
+  }, [handle?.chart, persist, reload, record]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = visible.find((d) => d.id === selectedId) ?? null;
-  const update = (patch: Partial<Drawing>) => {
-    if (!selected) return;
-    const d = { ...selected, ...patch };
-    record(selected, d);
-    setAll((cur) => cur.map((x) => (x.id === d.id ? d : x)));
-    persist(d);
-  };
+  const save = (before: Drawing, d: Drawing) => { record(before, d); setAll((cur) => cur.map((x) => (x.id === d.id ? d : x))); persist(d); };
+  const update = (patch: Partial<Drawing>) => { if (selected) save(selected, { ...selected, ...patch }); };
   const remove = () => {
     if (!selected) return;
     record(selected, null);
@@ -218,6 +276,29 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const undo = () => { const op = past.current.pop(); if (!op) return; future.current.push(op); apply(op.before, op.after); setHistN((n) => n + 1); };
   const redo = () => { const op = future.current.pop(); if (!op) return; past.current.push(op); apply(op.after, op.before); setHistN((n) => n + 1); };
   void histN;
+
+  // object tree and the Remove / Lock / Hide menus
+  const patchOne = (id: string, patch: Partial<Drawing> | ((d: Drawing) => Partial<Drawing>)) => {
+    const d = ref.current.all.find((x) => x.id === id); if (!d) return;
+    save(d, { ...d, ...(typeof patch === "function" ? patch(d) : patch) });
+  };
+  const removeAll = (includeLocked: boolean, kinds?: string[]) => {
+    const go = inScope.filter((d) => (includeLocked || !d.locked) && (!kinds || kinds.includes(d.kind)));
+    for (const d of go) { record(d, null); deleteDrawing(d.id).catch(() => reload()); }
+    const ids = new Set(go.map((d) => d.id));
+    setAll((cur) => cur.filter((x) => !ids.has(x.id))); setSelectedId(null);
+    return go.length;
+  };
+  const removeOne = (id: string) => {
+    const d = ref.current.all.find((x) => x.id === id); if (!d) return;
+    record(d, null); setAll((cur) => cur.filter((x) => x.id !== id)); if (ref.current.selectedId === id) setSelectedId(null);
+    deleteDrawing(id).catch(() => reload());
+  };
+  const reorder = (id: string, dir: 1 | -1) => {
+    const zs = inScope.map((d) => d.style.z ?? 0);
+    patchOne(id, (d) => ({ style: { ...d.style, z: (dir > 0 ? Math.max(...zs) : Math.min(...zs)) + dir } }));
+  };
   return { tool, setTool, selected, update, remove, count: visible.length, note, clearNote: () => setNote(null),
-           undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, all: visible };
+           undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, all: inScope,
+           select: setSelectedId, patchOne, removeAll, removeOne, reorder };
 }

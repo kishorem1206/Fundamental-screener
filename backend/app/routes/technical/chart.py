@@ -49,6 +49,9 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
                 fetched = {"error": str(exc)[:200]}
             watch(db, stock.id, "opened")
             intraday = ch.has_intraday(db, stock.id)
+        elif ch.is_intraday(tf) and not stock.is_index:
+            from app.technical.bollinger.gapfill import fill_on_open
+            fetched = fill_on_open(db, stock.id)        # days missed while the backend was off: once a day per stock
         cands, more = ch.window(ch.series(db, stock.id, tf, datetime.now(IST), adj=adj), limit, to, since)
         sources: dict[str, int] = {}
         for c in cands:
@@ -456,6 +459,37 @@ def save_chart_drawing(body: dict = Body(...), user: CurrentUser = Depends(curre
         raise HTTPException(status_code=400, detail=str(exc))
     finally:
         db.close()
+
+
+@router.post("/chart/images")
+def upload_chart_image(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    """W3 Image drawing: {content_type, data (base64)} → {name, url}. PNG, JPEG, WebP or GIF up to 2 MB."""
+    import base64
+    import binascii
+
+    from app.technical.chart import store
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=400, detail="data must be base64")
+    try:
+        name = store.save_image(user.id, str(body.get("content_type") or ""), data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return {"name": name, "url": f"/api/technical/chart/images/{name}"}
+
+
+@router.get("/chart/images/{name}")
+def get_chart_image(name: str, user: CurrentUser = Depends(current_user)):
+    from fastapi.responses import Response
+
+    from app.technical.chart import store
+    got = store.read_image(user.id, name)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no such image")
+    return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.delete("/chart/drawings/{drawing_id}")

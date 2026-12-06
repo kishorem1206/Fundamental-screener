@@ -45,9 +45,18 @@ def delete_template(db: Session, user_id: int, name: str) -> bool:
 
 
 # ── drawings (Phase 6) ──────────────────────────────────────────────────────────────────────────────────────────────
-KINDS = {"trendline", "ray", "hline", "vline", "channel", "rect", "fib_retracement", "fib_extension", "text", "arrow",
-         "measure", "freehand", "regression"}
+KINDS = {
+    # Phase 6
+    "trendline", "ray", "hline", "vline", "channel", "rect", "fib_retracement", "fib_extension", "text", "arrow",
+    "measure", "freehand", "regression",
+    # W3: lines, channels, measurers, arrows, brushes, shapes, text and notes, content, emoji
+    "info_line", "extended_line", "trend_angle", "horizontal_ray", "crossline", "flat_channel", "disjoint_channel",
+    "price_range", "date_range", "arrow_marker", "arrow_up", "arrow_down", "highlighter", "rotated_rect", "path", "circle",
+    "ellipse", "polyline", "triangle", "arc", "curve", "double_curve", "note", "price_note", "pin", "table", "callout",
+    "comment", "price_label", "signpost", "flag_mark", "image", "idea", "emoji",
+}
 MAX_POINTS = 500
+MAX_TEXT = 2000           # W3: a table drawing holds its cells as text
 
 
 class VersionConflict(Exception):
@@ -84,7 +93,7 @@ def save_drawing(db: Session, user_id: int, d: dict) -> dict:
         row.version += 1
     row.tf_scope = str(d.get("tf_scope") or "all")
     row.kind, row.points, row.style = kind, [{"t": float(x["t"]), "p": float(x["p"])} for x in pts], d.get("style") or {}
-    row.text = (d.get("text") or None) and str(d["text"])[:500]
+    row.text = (d.get("text") or None) and str(d["text"])[:MAX_TEXT]
     row.locked, row.updated_at = bool(d.get("locked")), _now()
     db.flush()
     return _drawing(row)
@@ -209,3 +218,37 @@ def save_settings(db: Session, user_id: int, settings: dict) -> dict:
         row.settings, row.updated_at = settings, _now()
     db.flush()
     return {"settings": row.settings, "updated_at": row.updated_at.isoformat()}
+
+
+# ── images for the Image drawing (W3): the user's own uploads, in MinIO under their user id ─────────────────────────
+IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
+MAX_IMAGE = 2 * 1024 * 1024
+
+
+def save_image(user_id: int, content_type: str, data: bytes) -> str:
+    """Store an uploaded image; return its name (uuid.ext). The key carries the user id, so only they can read it."""
+    import uuid
+
+    from app.infrastructure.storage.minio_client import put_document
+    ext = IMAGE_TYPES.get(content_type)
+    if ext is None:
+        raise ValueError("PNG, JPEG, WebP or GIF only")
+    if not data or len(data) > MAX_IMAGE:
+        raise ValueError("an image must be at most 2 MB")
+    name = f"{uuid.uuid4().hex}.{ext}"
+    if put_document(f"chart-images/{user_id}/{name}", data, content_type) is None:
+        raise RuntimeError("the image store is unreachable")
+    return name
+
+
+def read_image(user_id: int, name: str) -> tuple[bytes, str] | None:
+    import re
+
+    from app.infrastructure.storage.minio_client import get_document
+    if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp|gif)", name):
+        return None
+    data = get_document(f"chart-images/{user_id}/{name}")
+    if data is None:
+        return None
+    ctype = {v: k for k, v in IMAGE_TYPES.items()}[name.rsplit(".", 1)[1]]
+    return data, ctype

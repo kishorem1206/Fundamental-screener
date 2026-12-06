@@ -14,7 +14,8 @@ import { loadPrefs, savePrefs, type PatternPrefs } from "./patterns/usePatterns"
 import { BottomBar, RightStrip, type SideId, RANGES } from "./shell/Bars";
 import { QuickSearch, SettingsDialog, type Command } from "./shell/Dialogs";
 import { Icon } from "./shell/icons";
-import { GROUPS, LeftRail } from "./shell/LeftRail";
+import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
+import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { ChartTypeMenu, IntervalMenu, ScaleMenu } from "./shell/Menus";
 import { SymbolSearch } from "./shell/SymbolSearch";
 import type { DrawKind } from "./drawings/DrawingsPrimitive";
@@ -39,6 +40,9 @@ const fmtAt = (t: number, tf: ChartTf) => new Date(t * 1000).toISOString().slice
 const UNDOABLE: (keyof CellState)[] = ["specs", "compare", "overlays", "type", "adj"];
 type LogEntry = { kind: "drawing"; cell: number } | { kind: "layout"; before: LayoutState; after: LayoutState };
 const iconBtn = (on = false) => ({ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: on ? "rgba(var(--accent-gold-rgb),0.15)" : undefined });
+
+/** Alt shortcuts from the tool registry ("⌥T", "⌥⇧R"). */
+const SHORTCUT_TOOLS = RAIL_TOOLS.filter((t) => t.key?.startsWith("⌥")).map((t) => ({ id: t.id, shift: t.key!.includes("⇧"), code: `Key${t.key!.slice(-1)}` }));
 
 export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void }) {
   const tf = normalizeTf(tfIn);          // screener pages send their own codes ("15M"): read in the chart's notation
@@ -66,6 +70,11 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
   const [showQuick, setShowQuick] = useState(false);
   const [seed, setSeed] = useState<{ text: string; n: number } | undefined>(undefined);
   const [tool, setToolState] = useState<DrawKind | null>(null);
+  const [drawCount, setDrawCount] = useState(0);
+  const [drawPrefs, setDrawPrefsState] = useState<DrawPrefs>(() => {
+    try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem("chart_draw_prefs_v1") ?? "{}") }; } catch { return DEFAULT_PREFS; }
+  });
+  const setDrawPrefs = (p: DrawPrefs) => { setDrawPrefsState(p); localStorage.setItem("chart_draw_prefs_v1", JSON.stringify(p)); };
 
   const active = layout.charts[layout.active] ?? layout.charts[0];
   const scale = active.scale ?? DEFAULT_SCALE;
@@ -191,9 +200,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
       if (e.ctrlKey && e.code === "KeyY") { e.preventDefault(); redo(); return; }
       if (mod && e.code === "KeyK") { e.preventDefault(); setShowQuick(true); return; }
       if (e.altKey && !mod) {
-        const map: Record<string, DrawKind> = { KeyT: "trendline", KeyH: "hline", KeyV: "vline", KeyF: "fib_retracement" };
-        if (e.shiftKey && e.code === "KeyR") { e.preventDefault(); setTool("rect"); return; }
-        if (map[e.code]) { e.preventDefault(); setTool(map[e.code]); return; }
+        const hit = SHORTCUT_TOOLS.find((k) => k.code === e.code && k.shift === e.shiftKey);
+        if (hit) { e.preventDefault(); setTool(hit.id); return; }
         if (e.code === "KeyR") { e.preventDefault(); send({ type: "reset" }); return; }
         if (e.code === "KeyS") { e.preventDefault(); send({ type: "screenshot" }); return; }
         return;
@@ -208,10 +216,10 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
   });
 
   const commands: Command[] = useMemo(() => [
-    ...GROUPS.flatMap((g) => g.tools.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: "Drawing", keys: t.key, run: () => setTool(t.id) }))),
+    ...RAIL_TOOLS.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: `Drawing · ${t.group}`, keys: t.key, run: () => setTool(t.id) })),
     ...["5m", "15m", "30m", "1H", "4H", "1D", "1W", "1M", "3M", "12M"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
     ...CHART_TYPES.map((c) => ({ id: `type:${c.id}`, label: c.label, group: "Chart type", run: () => changeActive({ type: c.id }) })),
-    ...(["mtf", "sector", "patterns", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
+    ...(["mtf", "sector", "patterns", "objects", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
     ...RANGES.map((r) => ({ id: `range:${r.id}`, label: `Show ${r.label}`, group: "Range", run: () => goRange(r) })),
     { id: "a:undo", label: "Undo", group: "Action", keys: "⌘Z", run: undo }, { id: "a:redo", label: "Redo", group: "Action", keys: "⌘⇧Z", run: redo },
     { id: "a:shot", label: "Screenshot", group: "Action", keys: "⌥S", run: () => send({ type: "screenshot" }) },
@@ -254,7 +262,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
       <div ref={setSubEl} className="flex flex-wrap items-center gap-2 px-3 py-1 shrink-0 empty:hidden" style={{ borderBottom: "1px solid var(--border-subtle)" }} />
       {/* rail · charts · side panel · icon strip */}
       <div className="flex flex-1 min-h-0">
-        <LeftRail tool={tool} setTool={setTool} />
+        <LeftRail tool={tool} setTool={setTool} prefs={drawPrefs} setPrefs={setDrawPrefs} count={drawCount}
+                  onRemove={(what) => send({ type: "remove", what })} onZoomOut={() => send({ type: "zoomOut" })} />
         <div className={`grid flex-1 min-h-0 min-w-0 ${cols} ${rows}`}>
           {layout.charts.map((cell, i) => (
             <ChartCell key={i} index={i} cell={cell} active={i === layout.active} grid={layout.grid}
@@ -262,7 +271,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
                        side={side} setSide={setSide} prefs={prefs} setPrefs={setPrefs} barEl={barEl} subEl={subEl} sideEl={sideEl}
                        replayT={replayT} onCandles={onCandles} picking={picking} onPick={onPick}
                        bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
-                       onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })} />
+                       onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}
+                       drawPrefs={drawPrefs} onDrawCount={setDrawCount} />
           ))}
         </div>
         <div ref={setSideEl} className="flex min-h-0 flex-col [&>aside]:min-h-0 [&>aside]:flex-1" />

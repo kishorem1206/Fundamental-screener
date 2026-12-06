@@ -1,43 +1,68 @@
-// Drawing tools and the selected drawing's settings (colour, width, text, timeframe scope, lock, delete).
-import type { ChartTf } from "../chartApi";
-import type { DrawKind, Drawing } from "./DrawingsPrimitive";
+// The selected drawing's settings: colour, width, dash, fill, size, text (multi-line for notes and tables), emoji,
+// image upload, timeframe scope, lock, hide, order, delete. The tools themselves are on the left rail (W1, W3).
+import { useRef, useState } from "react";
+import { uploadChartImage, type ChartTf } from "../chartApi";
+import type { Drawing } from "./DrawingsPrimitive";
+import { EMOJI, TOOLS } from "./tools";
 
-const TOOLS: { id: DrawKind; label: string; title: string }[] = [
-  { id: "trendline", label: "╱", title: "Trendline (2 clicks)" }, { id: "ray", label: "↗", title: "Ray (2 clicks)" },
-  { id: "hline", label: "─", title: "Horizontal line (1 click)" }, { id: "vline", label: "│", title: "Vertical line (1 click)" },
-  { id: "channel", label: "▱", title: "Parallel channel (3 clicks)" }, { id: "rect", label: "▭", title: "Rectangle / zone (2 clicks)" },
-  { id: "fib_retracement", label: "Fib", title: "Fibonacci retracement (2 clicks)" }, { id: "fib_extension", label: "FibX", title: "Fibonacci extension (3 clicks)" },
-  { id: "regression", label: "Reg", title: "Regression channel on closes (2 clicks)" }, { id: "arrow", label: "➚", title: "Arrow (2 clicks)" },
-  { id: "text", label: "T", title: "Text (1 click, then edit)" }, { id: "freehand", label: "✎", title: "Freehand (drag)" },
-  { id: "measure", label: "↕%", title: "Measure: price, %, bars, sessions, max fall/rise (2 clicks)" },
-];
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
+const MULTILINE = new Set(["note", "table", "callout", "comment", "idea", "signpost", "pin"]);
+const SIZED = new Set(["text", "note", "price_note", "pin", "callout", "comment", "price_label", "signpost", "flag_mark", "emoji", "idea", "table", "arrow_up", "arrow_down"]);
+const FILLABLE = new Set(["rect", "rotated_rect", "circle", "ellipse", "triangle", "path", "channel", "flat_channel", "disjoint_channel", "regression", "price_range", "date_range", "measure"]);
 
-export function DrawingBar({ tool, setTool, selected, update, remove, tf, count, hideTools }: {
-  tool: DrawKind | null; setTool: (t: DrawKind | null) => void; selected: Drawing | null; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; count: number;
-  hideTools?: boolean;                 // W1: the tools are on the left rail; this bar only edits the selected drawing
+export function DrawingBar({ selected, update, remove, tf, reorder }: {
+  selected: Drawing; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; reorder: (dir: 1 | -1) => void;
 }) {
+  const s = selected.style;
+  const tool = TOOLS[selected.kind];
+  const file = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hasText = tool?.text !== undefined && selected.kind !== "image";
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setErr(null); setBusy(true);
+    try { update({ text: await uploadChartImage(f) }); } catch (e) { setErr(e instanceof Error ? e.message : "upload failed"); } finally { setBusy(false); }
+  };
   return (
-    <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label={hideTools ? "Drawing settings" : "Drawing tools"}>
-      {!hideTools && TOOLS.map((t) => (
-        <button key={t.id} title={t.title} aria-label={t.title} aria-pressed={tool === t.id} className="stage-pill text-xs px-2"
-                onClick={() => setTool(tool === t.id ? null : t.id)}>{t.label}</button>
-      ))}
-      <span className="text-xs ml-1" style={{ color: "var(--text-dim)" }}>{tool ? "Click on the chart · Esc cancels" : `${count} drawing${count === 1 ? "" : "s"}`}</span>
-      {selected && (
-        <span className="flex items-center gap-2 ml-3 text-xs px-2 py-1 rounded" style={box} role="group" aria-label="Selected drawing">
-          <input type="color" value={selected.style.color} onChange={(e) => update({ style: { ...selected.style, color: e.target.value } })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
-          <select value={selected.style.width ?? 1.5} onChange={(e) => update({ style: { ...selected.style, width: Number(e.target.value) } })} aria-label="Line width" style={box}>
-            {[1, 1.5, 2, 3].map((w) => <option key={w} value={w}>{w}px</option>)}
-          </select>
-          {selected.kind === "text" && <input value={selected.text ?? ""} onChange={(e) => update({ text: e.target.value })} aria-label="Text" className="px-1 w-40" style={box} />}
-          <select value={selected.tf_scope === "all" ? "all" : "tf"} onChange={(e) => update({ tf_scope: e.target.value === "all" ? "all" : tf })} aria-label="Shown on" style={box}>
-            <option value="all">All timeframes</option><option value="tf">{selected.tf_scope === "all" ? tf : selected.tf_scope} only</option>
-          </select>
-          <label className="flex items-center gap-1"><input type="checkbox" checked={selected.locked} onChange={(e) => update({ locked: e.target.checked })} />Lock</label>
-          <button onClick={remove} disabled={selected.locked} style={{ color: "var(--accent-red)" }}>Delete</button>
+    <span className="flex flex-wrap items-center gap-2 text-xs px-2 py-1 rounded" style={box} role="group" aria-label="Selected drawing">
+      <span style={{ color: "var(--text-dim)" }}>{tool?.label ?? selected.kind}</span>
+      <input type="color" value={s.color.startsWith("#") && s.color.length === 7 ? s.color : "#f5b942"} onChange={(e) => update({ style: { ...s, color: e.target.value } })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
+      <select value={s.width ?? 1.5} onChange={(e) => update({ style: { ...s, width: Number(e.target.value) } })} aria-label="Line width" style={box}>
+        {[1, 1.5, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
+      </select>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={!!s.dash} onChange={(e) => update({ style: { ...s, dash: e.target.checked } })} />Dashed</label>
+      {FILLABLE.has(selected.kind) && <label className="flex items-center gap-1"><input type="checkbox" checked={s.fill !== false} onChange={(e) => update({ style: { ...s, fill: e.target.checked } })} />Fill</label>}
+      {SIZED.has(selected.kind) && (
+        <select value={s.size ?? 12} onChange={(e) => update({ style: { ...s, size: Number(e.target.value) } })} aria-label="Font size" style={box}>
+          {[10, 11, 12, 14, 16, 20, 24, 32].map((z) => <option key={z} value={z}>{z}</option>)}
+        </select>
+      )}
+      {hasText && selected.kind === "emoji" && (
+        <span className="flex flex-wrap gap-0.5 max-w-[22rem]" role="listbox" aria-label="Emoji">
+          {EMOJI.map((e) => <button key={e} role="option" aria-selected={selected.text === e} onClick={() => update({ text: e })} className="px-0.5 rounded" style={{ outline: selected.text === e ? "1px solid var(--accent-gold-bright)" : undefined }}>{e}</button>)}
         </span>
       )}
-    </div>
+      {hasText && selected.kind !== "emoji" && (MULTILINE.has(selected.kind)
+        ? <textarea defaultValue={selected.text ?? ""} key={selected.id} rows={selected.kind === "table" ? 4 : 2} onBlur={(e) => update({ text: e.target.value })} aria-label="Text"
+                    title={selected.kind === "table" ? "One row per line; separate cells with |" : undefined} className="px-1 w-56 font-mono" style={box} />
+        : <input defaultValue={selected.text ?? ""} key={selected.id} onBlur={(e) => update({ text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                 aria-label="Text" className="px-1 w-40" style={box} />)}
+      {selected.kind === "image" && (
+        <>
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} aria-label="Image file" />
+          <button className="stage-pill" onClick={() => file.current?.click()} disabled={busy}>{busy ? "Uploading…" : selected.text ? "Replace image" : "Choose image"}</button>
+          {err && <span style={{ color: "var(--accent-red)" }}>{err}</span>}
+        </>
+      )}
+      <select value={selected.tf_scope === "all" ? "all" : "tf"} onChange={(e) => update({ tf_scope: e.target.value === "all" ? "all" : tf })} aria-label="Shown on" style={box}>
+        <option value="all">All timeframes</option><option value="tf">{selected.tf_scope === "all" ? tf : selected.tf_scope} only</option>
+      </select>
+      <button onClick={() => reorder(1)} title="Bring to front" aria-label="Bring to front">▲</button>
+      <button onClick={() => reorder(-1)} title="Send to back" aria-label="Send to back">▼</button>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={selected.locked} onChange={(e) => update({ locked: e.target.checked })} />Lock</label>
+      <button onClick={() => update({ style: { ...s, hidden: true } })} title="Hide (show again from the object tree)">Hide</button>
+      <button onClick={remove} disabled={selected.locked} style={{ color: "var(--accent-red)" }}>Delete</button>
+    </span>
   );
 }

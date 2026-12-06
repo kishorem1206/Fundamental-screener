@@ -11,7 +11,9 @@ import { useChartContext } from "../context/useChartContext";
 import { isConstructed } from "../engine/transforms";
 import { DrawingBar } from "../drawings/DrawingBar";
 import type { DrawKind } from "../drawings/DrawingsPrimitive";
-import { useDrawings } from "../drawings/useDrawings";
+import { ObjectTree } from "../drawings/ObjectTree";
+import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
+import type { RemoveWhat } from "../shell/LeftRail";
 import type { ChartHandle } from "../engine/ChartView";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { useIndicatorLayer } from "../indicators/useIndicatorLayer";
@@ -27,7 +29,8 @@ import { Icon } from "../shell/icons";
 export type Side = SideId | null;
 export interface CrosshairEvent { t: number | null; from: number }
 export type CrosshairBus = Set<(e: CrosshairEvent) => void>;
-export type Cmd = { type: "tool"; kind: DrawKind | null } | { type: "undo" } | { type: "redo" } | { type: "screenshot" } | { type: "reset" };
+export type Cmd = { type: "tool"; kind: DrawKind | null } | { type: "undo" } | { type: "redo" } | { type: "screenshot" } | { type: "reset" }
+  | { type: "remove"; what: RemoveWhat } | { type: "zoomOut" };
 export type CmdBus = Set<(c: Cmd & { cell?: number }) => void>;
 
 let catalogCache: CatalogItem[] | null = null;
@@ -41,8 +44,9 @@ const DIR: Record<string, string> = { bullish: "rgb(var(--tw-green-500))", beari
 const EV: Record<string, string> = { E: "#38bdf8", D: "#22c55e", S: "#f5b942" };
 const fmtV = (v: number | undefined) => (v === undefined ? "—" : Math.abs(v) >= 1000 ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : v.toFixed(2));
 
-function IndicatorRow({ spec, label, values, t, onChange, onRemove, showValues }: {
+function IndicatorRow({ spec, label, values, t, onChange, onRemove, showValues, locked }: {
   spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; t: number | null; onChange: (s: IndicatorSpec) => void; onRemove: () => void; showValues: boolean;
+  locked?: boolean;
 }) {
   const [edit, setEdit] = useState(false);
   const params = Object.values(spec.params).join(", ");
@@ -51,11 +55,11 @@ function IndicatorRow({ spec, label, values, t, onChange, onRemove, showValues }
     <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
       <span style={{ color: spec.visible ? spec.color : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
       {showValues && spec.visible && values && Object.entries(values).slice(0, 4).map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: spec.color }}>{fmtV(valueAt(m))}</span>)}
-      <span className="flex gap-0.5 opacity-60 group-hover:opacity-100">
+      {!locked && <span className="flex gap-0.5 opacity-60 group-hover:opacity-100">
         <button aria-label={spec.visible ? `Hide ${label}` : `Show ${label}`} title={spec.visible ? "Hide" : "Show"} onClick={() => onChange({ ...spec, visible: !spec.visible })} className="scale-75">{spec.visible ? <Icon.eye /> : <Icon.eyeOff />}</button>
         <button aria-label={`Settings for ${label}`} title="Settings" onClick={() => setEdit(!edit)} className="scale-75"><Icon.settings /></button>
         <button aria-label={`Remove ${label}`} title="Remove" onClick={onRemove} className="scale-75"><Icon.close /></button>
-      </span>
+      </span>}
       {edit && (
         <span className="flex flex-wrap items-center gap-2 px-2 py-1 rounded" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
           <input type="color" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
@@ -95,26 +99,31 @@ interface Props {
   replayT: number | null; onCandles: (c: ChartCandle[]) => void; picking: boolean; onPick: (t: number) => void;
   bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
   onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
-  onScaleMenu: (x: number, y: number) => void;
+  onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void;
 }
 
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
   const overlays = cell.overlays ?? [];
   const [handle, setHandle] = useState<ChartHandle | null>(null);
   const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
-  const { errors, values } = useIndicatorLayer(handle, symbol, tf, built ? [] : specs, adj);
+  const shownSpecs = built ? [] : drawPrefs.hideIndicators ? specs.map((s) => ({ ...s, visible: false })) : specs;
+  const { errors, values } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
   const replaying = active && replayT !== null;
-  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index), isConstructed(cell.type));
+  const catalog = useCatalog();
+  // "snap to indicators": the price-pane indicator values on the candle under the pointer
+  const priceLines = (t: number) => specs.filter((s) => s.visible && catalog.find((c) => c.id === s.id)?.pane === "price")
+    .flatMap((s) => Object.values(values[s.key] ?? {}).map((m) => m.get(t))).filter((v): v is number => v !== undefined);
+  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index), isConstructed(cell.type), drawPrefs, priceLines);
   useEffect(() => { if (active) onToolChange(dr.tool); }, [dr.tool, active]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (active) onDrawCount(dr.count); }, [dr.count, active]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cmp = useCompare(handle, symbol, tf, built ? null : compare);
   const ov = useOverlays(handle, symbol, tf, built ? [] : overlays);
   const pat = usePatterns(handle, symbol, tf, active && side === "patterns" && !built, prefs, adj);
   const ctx = useChartContext(handle, symbol, tf, built ? { ...settings, events: { earnings: false, dividends: false, splits: false, trendlines: false } } : settings);
-  const catalog = useCatalog();
   const intraday = isIntraday(tf);
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -130,6 +139,13 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       if (c.type === "tool") dr.setTool(c.kind);
       else if (c.type === "undo") dr.undo();
       else if (c.type === "redo") dr.redo();
+      else if (c.type === "remove") {
+        if (c.what !== "indicators") dr.removeAll(drawPrefs.removeLocked);
+        if (c.what !== "drawings" && !drawPrefs.lockIndicators) onChange({ specs: [] });
+      } else if (c.type === "zoomOut" && handle) {
+        const ts = handle.chart.timeScale(), r = ts.getVisibleLogicalRange();
+        if (r) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: r.from - w / 2, to: r.to + w / 2 }); }
+      }
       else if (c.type === "reset" && handle) {
         handle.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, handle.candles.length - 150), to: handle.candles.length + 5 });
         onChange({ scale: { ...scale, auto: true, lockRatio: false } });
@@ -173,7 +189,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return (
       <>
         {specs.map((s) => (
-          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} t={t} showValues={showVals}
+          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} t={t} showValues={showVals} locked={drawPrefs.lockIndicators}
                         onChange={(n) => setSpecs(specs.map((x) => (x.key === s.key ? n : x)))} onRemove={() => setSpecs(specs.filter((x) => x.key !== s.key))} />
         ))}
         {Object.entries(errors).map(([k, e]) => <div key={k} style={{ color: "var(--accent-red)" }}>{e}</div>)}
@@ -203,9 +219,12 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     {sectorIndex && !compare && cmp.available && <button className="stage-pill text-xs" onClick={() => onChange({ compare: sectorIndex })} title="Compare with this stock's NSE sector index">vs {sectorIndex}</button>}
   </>, barEl) : null;
 
+  const need = dr.tool ? NEED[dr.tool] : undefined;
   const sub = active && subEl && (dr.selected || dr.note || dr.tool) ? createPortal(<>
-    {dr.tool && <span className="text-xs" style={{ color: "var(--text-dim)" }}>Click on the chart · Esc cancels</span>}
-    {dr.selected && <DrawingBar hideTools tool={dr.tool} setTool={dr.setTool} selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} count={dr.count} />}
+    {dr.tool && <span className="text-xs" style={{ color: "var(--text-dim)" }}>
+      {dr.tool === "zoom" ? "Drag over the candles to zoom in" : need === 0 ? "Press and drag to draw" : need === -1 ? "Click each point · double-click or Enter to finish" : `Click ${need ?? 2} point${need === 1 ? "" : "s"}`} · Esc cancels{drawPrefs.stay ? " · stays in drawing mode" : ""}
+    </span>}
+    {dr.selected && <DrawingBar selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} reorder={(d) => dr.reorder(dr.selected!.id, d)} />}
     {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
   </>, subEl) : null;
 
@@ -216,6 +235,9 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "patterns" ? <PatternsPanel tf={tf} intraday={intraday} prefs={prefs} setPrefs={setPrefs} onClose={() => setSide(null)}
                                            all={pat.data?.candlestick ?? []} candles={pat.candles} charts={pat.charts} note={pat.data?.note ?? ""}
                                            error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
+    : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
+                                       remove={dr.removeOne} lockAll={drawPrefs.lockAll}
+                                       specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
     : side === "help" ? <HelpPanel onClose={() => setSide(null)} />
     : null;
   const sidePanel = active && sideEl && panel ? createPortal(<>{today}{panel}</>, sideEl) : null;
