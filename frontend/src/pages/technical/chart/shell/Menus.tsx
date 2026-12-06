@@ -1,7 +1,7 @@
 // Drop-down menus for the shell: interval (standard + your own), chart type, and the price-scale menu (right click on
 // the price axis).
 import { useEffect, useRef, useState } from "react";
-import { CHART_TIMEFRAMES, parseTf, tfLabel, type ScaleState } from "../chartApi";
+import { CHART_TIMEFRAMES, normalizeTf, parseTf, tfLabel, type ScaleState } from "../chartApi";
 import { CHART_TYPES, type ChartType } from "../engine/transforms";
 
 export const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
@@ -34,19 +34,22 @@ export const MenuItem = ({ onClick, active, children, disabled, title }: { onCli
 export const MenuHead = ({ children }: { children: React.ReactNode }) => <p className="eyebrow px-3 pt-2 pb-1">{children}</p>;
 
 const FAV = "chart_interval_favs_v1";
-const loadFavs = (): string[] => { try { return JSON.parse(localStorage.getItem(FAV) || '["5M","15M","1H","1D","1W"]'); } catch { return ["1D"]; } };
+const loadFavs = (): string[] => {
+  try { return [...new Set((JSON.parse(localStorage.getItem(FAV) || '["5m","15m","1H","1D","1W"]') as string[]).map(normalizeTf))]; } catch { return ["1D"]; }
+};
 
 export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: string) => void; indexOnly: boolean }) {
   const [favs, setFavs] = useState<string[]>(loadFavs);
   const [custom, setCustom] = useState("");
-  const [unit, setUnit] = useState("M");
+  const [unit, setUnit] = useState("m");
   const toggleFav = (x: string) => { const f = favs.includes(x) ? favs.filter((y) => y !== x) : [...favs, x]; setFavs(f); localStorage.setItem(FAV, JSON.stringify(f)); };
   const groups: [string, string[]][] = [
-    ["Minutes", ["5M", "10M", "15M", "30M", "45M"]], ["Hours", ["1H", "2H", "3H", "4H"]], ["Days", ["1D", "2D", "3D"]],
-    ["Weeks and months", ["1W", "2W", "1M", "3MO", "6MO", "12MO"]],
+    ["Minutes", ["5m", "10m", "15m", "30m", "45m"]], ["Hours", ["1H", "2H", "3H", "4H"]], ["Days", ["1D", "2D", "3D"]],
+    ["Weeks and months", ["1W", "2W", "1M", "3M", "6M", "12M"]],
   ];
   const customTf = custom ? `${custom}${unit}` : "";
-  const ok = customTf && parseTf(customTf) && !(indexOnly && parseTf(customTf)?.kind === "min");
+  const parsed = customTf ? parseTf(customTf) : null;
+  const ok = !!parsed && (unit !== "M" || parsed.kind === "month") && !(indexOnly && parsed.kind === "min");
   return (
     <div className="flex items-center gap-1" role="group" aria-label="Timeframe">
       {favs.filter((f) => parseTf(f)).map((f) => (
@@ -71,7 +74,7 @@ export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: s
           <div className="flex gap-1 px-3 pb-2">
             <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="n" aria-label="Custom interval number" className="w-14 px-2 py-1 rounded" style={box} />
             <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Custom interval unit" className="px-1 py-1 rounded" style={box}>
-              <option value="M">minutes (×5)</option><option value="H">hours</option><option value="D">days</option><option value="W">weeks</option><option value="MO">months</option>
+              <option value="m">minutes (×5)</option><option value="H">hours</option><option value="D">days</option><option value="W">weeks</option><option value="M">months</option>
             </select>
             <button className="stage-pill" disabled={!ok} onClick={() => { onTf(customTf); toggleFav(customTf); setCustom(""); close(); }}>Add</button>
           </div>

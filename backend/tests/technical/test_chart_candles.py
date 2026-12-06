@@ -82,7 +82,7 @@ def test_endpoint_daily_window_and_contract():
     assert body["stock_id"] == "NSE:RELIANCE" and body["adjusted"] == "split_bonus" and len(body["candles"]) == 30
     assert {"t", "o", "h", "l", "c", "v", "done", "partial", "src"} <= set(body["candles"][0])
     assert [c["t"] for c in body["candles"]] == sorted(c["t"] for c in body["candles"])
-    assert client.get("/api/technical/chart/RELIANCE/candles", params={"tf": "3M"}).status_code == 400
+    assert client.get("/api/technical/chart/RELIANCE/candles", params={"tf": "7M"}).status_code == 400
 
 
 def test_forming_candle_is_returned_by_since_on_every_timeframe(db):

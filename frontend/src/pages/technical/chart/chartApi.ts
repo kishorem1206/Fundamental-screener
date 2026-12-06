@@ -2,21 +2,32 @@
 // splits and bonuses; the ADJ view (W1) adds dividends, computed by the backend from NSE's dividend amounts.
 import { req } from "../../../api/client";
 
-export const CHART_TIMEFRAMES = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H", "1D", "1W", "1M"] as const;
-/** Standard timeframes plus your own (W1): NM (multiples of 5 up to 375), 1–6H, ND, NW, 1M, NMO (2/3/4/6/12). */
+/** Notation (user, 7 Dec): small m = minutes (5m … 375m), H hours, D days, W weeks, capital M months (1M 2M 3M 4M 6M
+ *  12M). The earlier forms still read and are converted by normalizeTf: "15M" (a multiple of 5 = minutes; no month
+ *  count is one) and "3MO". */
+export const CHART_TIMEFRAMES = ["5m", "10m", "15m", "30m", "45m", "1H", "2H", "4H", "1D", "1W", "1M"] as const;
 export type ChartTf = string;
-export const INTRADAY_TFS: ChartTf[] = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H"];
+export const INTRADAY_TFS: ChartTf[] = ["5m", "10m", "15m", "30m", "45m", "1H", "2H", "4H"];
+const MONTHS = [1, 2, 3, 4, 6, 12];
 
 export function parseTf(tf: string): { kind: "min" | "day" | "week" | "month"; n: number } | null {
-  if (tf === "1M") return { kind: "month", n: 1 };
-  const m = /^(\d{1,3})(M|H|D|W|MO)$/.exec(tf || "");
+  const m = /^(\d{1,3})(m|M|H|D|W|MO)$/.exec(tf || "");
   if (!m) return null;
   const n = Number(m[1]), u = m[2];
-  if (u === "M") return n >= 5 && n <= 375 && n % 5 === 0 ? { kind: "min", n } : null;
+  const minutes = n >= 5 && n <= 375 && n % 5 === 0 ? { kind: "min" as const, n } : null;
+  if (u === "m") return minutes;
+  if (u === "M") return MONTHS.includes(n) ? { kind: "month", n } : minutes;
   if (u === "H") return n >= 1 && n <= 6 ? { kind: "min", n: 60 * n } : null;
   if (u === "D") return n >= 1 && n <= 30 ? { kind: "day", n } : null;
   if (u === "W") return n >= 1 && n <= 26 ? { kind: "week", n } : null;
-  return [1, 2, 3, 4, 6, 12].includes(n) ? { kind: "month", n } : null;
+  return MONTHS.includes(n) ? { kind: "month", n } : null;
+}
+/** The chart's notation for any accepted form ("15M" → "15m", "3MO" → "3M"); unknown strings pass through. */
+export function normalizeTf(tf: string): string {
+  const p = parseTf(tf);
+  if (!p) return tf;
+  if (p.kind === "min") return /H$/.test(tf) ? tf : `${p.n}m`;
+  return `${p.n}${p.kind === "day" ? "D" : p.kind === "week" ? "W" : "M"}`;
 }
 export const isIntraday = (tf: string) => parseTf(tf)?.kind === "min";
 /** Daily, weekly and monthly candles that the comparison and the index charts line up with. */

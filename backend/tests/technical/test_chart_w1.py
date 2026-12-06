@@ -14,13 +14,16 @@ NOW = datetime(2026, 12, 4, 16, 0, tzinfo=IST)
 
 
 def test_interval_parsing():
-    ok = {"5M": ("min", 5), "45M": ("min", 45), "375M": ("min", 375), "3H": ("min", 180), "2D": ("day", 2), "2W": ("week", 2),
-          "1M": ("month", 1), "3MO": ("month", 3), "12MO": ("month", 12)}
+    """Small m = minutes, capital M = months (user, 7 Dec); the earlier 15M (minutes) and 3MO forms still read."""
+    ok = {"5m": ("min", 5), "45m": ("min", 45), "375m": ("min", 375), "3H": ("min", 180), "2D": ("day", 2), "2W": ("week", 2),
+          "1M": ("month", 1), "3M": ("month", 3), "6M": ("month", 6), "12M": ("month", 12),
+          "15M": ("min", 15), "45M": ("min", 45), "3MO": ("month", 3), "12MO": ("month", 12)}
     for tf, want in ok.items():
-        assert ch.parse_tf(tf) == want
-    for bad in ("7M", "380M", "0D", "5MO", "1S", "", "H", "1Y"):
-        assert ch.parse_tf(bad) is None
-    assert ch.is_intraday("50M") and not ch.is_intraday("2D")
+        assert ch.parse_tf(tf) == want, tf
+    for bad in ("7M", "7m", "380m", "0D", "5MO", "1S", "", "H", "1Y", "1m"):
+        assert ch.parse_tf(bad) is None, bad
+    assert ch.is_intraday("50m") and not ch.is_intraday("2D") and not ch.is_intraday("3M")
+    assert [ch.canonical(x) for x in ("15M", "3MO", "1H", "12M", "2W")] == ["15m", "3M", "1H", "12M", "2W"]
 
 
 def _same(a, b):
@@ -46,7 +49,8 @@ def test_n_day_week_month_candles_combine_the_base_ones(db):
     w2 = ch.series(db, "NSE:RELIANCE", "2W", NOW)
     assert all(abs(x.high - max(y.high for y in w if 0 <= (y.start - x.start).days < 14)) < 1e-9 for x in w2[-10:])
     m = ch.series(db, "NSE:RELIANCE", "1M", NOW)
-    q = ch.series(db, "NSE:RELIANCE", "3MO", NOW)
+    q = ch.series(db, "NSE:RELIANCE", "3M", NOW)
+    assert [c.start for c in q] == [c.start for c in ch.series(db, "NSE:RELIANCE", "3MO", NOW)]
     assert all(x.start.month in (1, 4, 7, 10) or x is q[0] for x in q)
     last_q = [y for y in m if y.start >= q[-1].start]
     assert q[-1].close == last_q[-1].close and q[-1].high == max(y.high for y in last_q)
@@ -54,8 +58,8 @@ def test_n_day_week_month_candles_combine_the_base_ones(db):
 
 
 def test_custom_minutes_aggregate_five_minute_bars(db):
-    c50 = ch.series(db, "NSE:RELIANCE", "50M", NOW)
-    five = ch.series(db, "NSE:RELIANCE", "5M", NOW)
+    c50 = ch.series(db, "NSE:RELIANCE", "50m", NOW)
+    five = ch.series(db, "NSE:RELIANCE", "5m", NOW)
     assert c50 and five
     last = c50[-1]
     parts = [c for c in five if last.start <= c.start < last.start + timedelta(minutes=50)]
@@ -86,7 +90,7 @@ def test_dividend_view_scales_prices_before_each_ex_date(db):
 
 def test_index_has_no_dividend_view_and_no_intraday(db):
     assert ch.series(db, "IDX:Nifty 50", "1D", NOW, adj=True) == ch.series(db, "IDX:Nifty 50", "1D", NOW)
-    assert ch.series(db, "IDX:Nifty 50", "50M", NOW) == []
+    assert ch.series(db, "IDX:Nifty 50", "50m", NOW) == []
     assert len(ch.series(db, "IDX:Nifty 50", "2W", NOW)) > 10
 
 
@@ -125,7 +129,7 @@ def test_settings_round_trip_and_validation(db):
 
 def test_layout_accepts_custom_intervals_and_overlays(db):
     lay = {"grid": 1, "sync": {"symbol": False, "tf": False, "crosshair": True}, "active": 0,
-           "charts": [{"symbol": "RELIANCE", "tf": "3MO", "type": "candles", "specs": [], "compare": "INFY", "overlays": ["TCS"], "adj": True}]}
+           "charts": [{"symbol": "RELIANCE", "tf": "3M", "type": "candles", "specs": [], "compare": "INFY", "overlays": ["TCS"], "adj": True}]}
     store.check_layout(lay)
     with pytest.raises(ValueError):
         store.check_layout({**lay, "charts": [{**lay["charts"][0], "overlays": ["a"] * 6}]})
@@ -139,6 +143,8 @@ def test_endpoints():
     r = c.get("/api/technical/chart/RELIANCE/candles", params={"tf": "2W", "limit": 20}).json()
     assert len(r["candles"]) == 20
     assert c.get("/api/technical/chart/RELIANCE/candles", params={"tf": "7M"}).status_code == 400
+    m15 = c.get("/api/technical/chart/RELIANCE/candles", params={"tf": "15m", "limit": 30}).json()["candles"]
+    assert m15 == c.get("/api/technical/chart/RELIANCE/candles", params={"tf": "15M", "limit": 30}).json()["candles"]
     a = c.get("/api/technical/chart/ITC/candles", params={"tf": "1D", "limit": 300, "adj": True}).json()
     assert a["adjusted"] == "split_bonus_dividend"
     assert c.get("/api/technical/chart/ITC/events").json()["dividends"]
@@ -147,5 +153,5 @@ def test_endpoints():
     assert cmp["against_id"] == "NSE:INFY" and not cmp["against_is_index"] and cmp["points"]
     idx = c.get("/api/technical/chart/RELIANCE/compare", params={"against": "Nifty 50", "tf": "1W"}).json()
     assert idx["against_is_index"] and idx["points"]
-    ind = c.get("/api/technical/chart/RELIANCE/indicators", params={"tf": "3MO", "specs": '[{"key":"a","id":"ema","params":{"length":5}}]'}).json()
+    ind = c.get("/api/technical/chart/RELIANCE/indicators", params={"tf": "3M", "specs": '[{"key":"a","id":"ema","params":{"length":5}}]'}).json()
     assert ind["series"]["a"]["lines"]["ema"]

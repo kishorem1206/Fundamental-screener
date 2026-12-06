@@ -26,8 +26,8 @@ export function RightStrip({ side, setSide }: { side: SideId | null; setSide: (s
 }
 
 export const RANGES: { id: string; label: string; tf: string; indexTf: string; nav: { sessions?: number; days?: number; ytd?: boolean; all?: boolean } }[] = [
-  { id: "1D", label: "1D", tf: "5M", indexTf: "1D", nav: { sessions: 1 } },
-  { id: "5D", label: "5D", tf: "15M", indexTf: "1D", nav: { sessions: 5 } },
+  { id: "1D", label: "1D", tf: "5m", indexTf: "1D", nav: { sessions: 1 } },
+  { id: "5D", label: "5D", tf: "15m", indexTf: "1D", nav: { sessions: 5 } },
   { id: "1M", label: "1M", tf: "1H", indexTf: "1D", nav: { days: 31 } },
   { id: "3M", label: "3M", tf: "1D", indexTf: "1D", nav: { days: 92 } },
   { id: "6M", label: "6M", tf: "1D", indexTf: "1D", nav: { days: 183 } },

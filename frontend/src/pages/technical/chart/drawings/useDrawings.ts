@@ -1,7 +1,7 @@
 // Drawing and measuring on the chart: place points with the chosen tool, select, move, resize, edit, delete. Every
 // drawing is saved per user (PUT with its version; a change from another tab reloads the list).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { deleteDrawing, listDrawings, saveDrawing, type ChartTf } from "../chartApi";
+import { deleteDrawing, listDrawings, normalizeTf, saveDrawing, type ChartTf } from "../chartApi";
 import type { ChartHandle } from "../engine/ChartView";
 import { DrawingsPrimitive, FIB_RET, type DrawKind, type Drawing } from "./DrawingsPrimitive";
 import { distToSegment, makeMapper, type Mapper, type Pt } from "./geometry";
@@ -55,7 +55,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   useEffect(() => { setSelectedId(null); setTool(null); past.current = []; future.current = []; setHistN(0); reload(); }, [reload]);
 
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
-  const visible = all.filter((d) => (d.tf_scope === "all" || d.tf_scope === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
+  const visible = all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
@@ -109,7 +109,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
         prim.current.update({ draft });
         return;
       }
-      const vis = drawings.filter((d) => d.tf_scope === "all" || d.tf_scope === tfNow);
+      const vis = drawings.filter((d) => d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow);
       const selD = vis.find((d) => d.id === sel);
       if (selD && !selD.locked) {
         const hIdx = selD.points.findIndex((q) => { const qx = m.toX(q.t), qy = m.toY(q.p); return qx !== null && qy !== null && Math.hypot(qx - x, qy - y) < 8; });

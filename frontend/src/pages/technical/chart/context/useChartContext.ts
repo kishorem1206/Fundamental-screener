@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createSeriesMarkers, type ISeriesMarkersPluginApi, type IPrimitivePaneRenderer, type IPrimitivePaneView, type ISeriesPrimitive,
   type SeriesAttachedParameter, type SeriesMarker, type Time, type UTCTimestamp } from "lightweight-charts";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
-import { getEvents, getSignals, isIntraday, type ChartCandle, type ChartEvents, type ChartSettings, type ChartSignals, type ChartTf, type TrendlineSignal } from "../chartApi";
+import { getEvents, getSignals, isIntraday, normalizeTf, type ChartCandle, type ChartEvents, type ChartSettings, type ChartSignals, type ChartTf, type TrendlineSignal } from "../chartApi";
 import type { ChartHandle } from "../engine/ChartView";
 import { makeMapper, type Mapper } from "../drawings/geometry";
 
@@ -96,7 +96,7 @@ export function useChartContext(handle: ChartHandle | null, symbol: string, tf: 
   }, [byCandle, handle?.main]);
 
   // the Trendline Pressure lines on their own timeframe
-  const lines = useMemo(() => (settings?.events?.trendlines === false || !signals ? [] : signals.trendlines.filter((l) => l.tf === tf)), [signals, tf, settings?.events?.trendlines]);
+  const lines = useMemo(() => (settings?.events?.trendlines === false || !signals ? [] : signals.trendlines.filter((l) => normalizeTf(l.tf) === tf)), [signals, tf, settings?.events?.trendlines]);
   const prim = useRef(new LinesPrimitive());
   useEffect(() => {
     if (!handle) return;
@@ -114,9 +114,9 @@ export function useChartContext(handle: ChartHandle | null, symbol: string, tf: 
     const out: { text: string; dir: string; title: string }[] = [];
     if (signals.stage?.stage) out.push({ text: `Stage ${signals.stage.stage}${signals.stage.sub_stage ? ` ${signals.stage.sub_stage}` : ""}`, dir: signals.stage.stage === 2 ? "bullish" : signals.stage.stage === 4 ? "bearish" : "neutral",
       title: `Stage Screener, weekly, as of ${signals.stage.as_of}${signals.stage.weeks ? ` · ${signals.stage.weeks} weeks in stage` : ""}` });
-    const bb = signals.bollinger.find((b) => b.tf === tf);
+    const bb = signals.bollinger.find((b) => normalizeTf(b.tf) === tf);
     if (bb && bb.signal !== "NEUTRAL") out.push({ text: `BB ${bb.signal.replace(/_/g, " ").toLowerCase()}`, dir: bb.direction, title: `Bollinger screener, ${tf}, as of ${bb.as_of}` });
-    for (const m of signals.mtf.filter((x) => x.tf === tf)) out.push({ text: `${m.indicator} ${m.signal.replace(/_/g, " ").toLowerCase()}`, dir: m.direction, title: `${m.indicator} screener, ${tf}, as of ${m.as_of}` });
+    for (const m of signals.mtf.filter((x) => normalizeTf(x.tf) === tf)) out.push({ text: `${m.indicator} ${m.signal.replace(/_/g, " ").toLowerCase()}`, dir: m.direction, title: `${m.indicator} screener, ${tf}, as of ${m.as_of}` });
     return out;
   }, [signals, tf]);
   return { byCandle, next, chips, lines };

@@ -7,9 +7,10 @@ Reuses app/technical/bollinger/candles.py, so the chart shows exactly the screen
   1W, 1M    daily() as the screener builds them.
   1D        every stored daily row (the screener's daily() keeps only 800 days; the chart shows all of them), built
             the same way as daily() builds 1D.
-  Your own intervals (W1): any multiple of 5 minutes up to a session (375M), 1–6H, N days (consecutive sessions),
-            N weeks (anchored to 5 Jan 1970, a Monday), N months as `NMO` (3MO quarter, 6MO half-year, 12MO year).
-            `1M` stays one month. Built by grouping the standard candles; nothing new is read.
+  Your own intervals (W1): any multiple of 5 minutes up to a session (5m … 375m), 1–6H, N days (consecutive
+            sessions), N weeks (anchored to 5 Jan 1970, a Monday), N months (1M, 2M, 3M quarter, 4M, 6M, 12M year).
+            Notation (user, 7 Dec): small m = minutes, capital M = months. The earlier forms still read: `15M` (a
+            multiple of 5 = minutes; no month count is one) and `3MO`. Built by grouping the standard candles.
 Prices: the stored close (split/bonus-adjusted), never the dividend-adjusted column (tests/technical/
 test_price_adjustment_rule.py). The optional dividend view (`adj=True`, the chart's ADJ button) is computed here from
 NSE's dividend amounts in nse_corporate_actions; it is off unless asked for. Nothing here writes.
@@ -29,27 +30,41 @@ from app.technical.bollinger.sessions import IST, MINUTES
 TIMEFRAMES = ("5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H", "1D", "1W", "1M")
 INTRADAY = ("5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H")
 _ALL_DAILY_DAYS = 365 * 25
-_RX = re.compile(r"^(\d{1,3})(M|H|D|W|MO)$")
+_RX = re.compile(r"^(\d{1,3})(m|M|H|D|W|MO)$")
+_MONTHS = (1, 2, 3, 4, 6, 12)
 _WEEK0 = date(1970, 1, 5)            # a Monday: N-week candles are counted from here, so they never move
 
 
 def parse_tf(tf: str) -> tuple[str, int] | None:
     """("min" | "day" | "week" | "month", n) for a timeframe the chart can build, else None."""
-    if tf == "1M":
-        return ("month", 1)
     m = _RX.match(tf or "")
     if not m:
         return None
     n, unit = int(m.group(1)), m.group(2)
-    if unit == "M":
+    if unit == "m":
         return ("min", n) if 5 <= n <= 375 and n % 5 == 0 else None
+    if unit == "M":
+        if n in _MONTHS:
+            return ("month", n)
+        return ("min", n) if 5 <= n <= 375 and n % 5 == 0 else None      # the earlier notation: 15M = 15 minutes
     if unit == "H":
         return ("min", 60 * n) if 1 <= n <= 6 else None
     if unit == "D":
         return ("day", n) if 1 <= n <= 30 else None
     if unit == "W":
         return ("week", n) if 1 <= n <= 26 else None
-    return ("month", n) if n in (1, 2, 3, 4, 6, 12) else None
+    return ("month", n) if n in _MONTHS else None                       # NMO, the earlier month notation
+
+
+def canonical(tf: str) -> str | None:
+    """The chart's notation for a timeframe: 15m, 1H, 2D, 1W, 3M (None if it is not one)."""
+    p = parse_tf(tf)
+    if p is None:
+        return None
+    kind, n = p
+    if kind == "min":
+        return f"{n // 60}H" if n % 60 == 0 and n // 60 <= 6 and tf.endswith("H") else f"{n}m"
+    return f"{n}{ {'day': 'D', 'week': 'W', 'month': 'M'}[kind] }"
 
 
 def valid_tf(tf: str) -> bool:

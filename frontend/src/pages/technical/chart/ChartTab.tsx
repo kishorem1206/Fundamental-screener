@@ -4,7 +4,7 @@
 // date, IST clock, ADJ, % / log / auto). The working layout is kept in the browser; named layouts, settings, indicator
 // templates and drawings are saved per user. The active chart follows the Technical Screener's "open in chart" links.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_SCALE, getChartSettings, isIndex, isIntraday, saveChartSettings, tfLabel, type CellState, type ChartCandle,
+import { DEFAULT_SCALE, getChartSettings, isIndex, isIntraday, normalizeTf, saveChartSettings, tfLabel, type CellState, type ChartCandle,
   type ChartSettings, type ChartTf, type IndicatorSpec, type LayoutState, type ScaleState } from "./chartApi";
 import type { Nav } from "./ChartWorkspace";
 import { CHART_TYPES } from "./engine/transforms";
@@ -26,19 +26,22 @@ const SETTINGS_KEY = "chart_settings_v1";
 function initial(symbol: string, tf: ChartTf): LayoutState {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "null") as LayoutState | null;
-    if (saved && [1, 2, 4].includes(saved.grid) && saved.charts?.length === saved.grid) return saved;
+    if (saved && [1, 2, 4].includes(saved.grid) && saved.charts?.length === saved.grid) return normalizeLayout(saved);
   } catch { /* fall through */ }
   let specs: IndicatorSpec[] = [];
   try { specs = JSON.parse(localStorage.getItem(OLD_SPECS) || "[]"); } catch { /* none */ }
   return { grid: 1, sync: { symbol: false, tf: false, crosshair: true }, active: 0, charts: [{ symbol, tf, type: "candles", specs, compare: null }] };
 }
+/** Layouts saved before the m/M notation ("15M" minutes, "3MO" months) read in the new notation. */
+export const normalizeLayout = (l: LayoutState): LayoutState => ({ ...l, charts: l.charts.map((c) => ({ ...c, tf: normalizeTf(c.tf) })) });
 const loadSettings = (): ChartSettings => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch { return {}; } };
 const fmtAt = (t: number, tf: ChartTf) => new Date(t * 1000).toISOString().slice(0, isIntraday(tf) ? 16 : 10).replace("T", " ");
 const UNDOABLE: (keyof CellState)[] = ["specs", "compare", "overlays", "type", "adj"];
 type LogEntry = { kind: "drawing"; cell: number } | { kind: "layout"; before: LayoutState; after: LayoutState };
 const iconBtn = (on = false) => ({ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: on ? "rgba(var(--accent-gold-rgb),0.15)" : undefined });
 
-export function ChartTab({ symbol, tf, onSymbol, onTf }: { symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void }) {
+export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void }) {
+  const tf = normalizeTf(tfIn);          // screener pages send their own codes ("15M"): read in the chart's notation
   const [layout, setLayoutState] = useState<LayoutState>(() => initial(symbol, tf));
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -206,7 +209,7 @@ export function ChartTab({ symbol, tf, onSymbol, onTf }: { symbol: string; tf: C
 
   const commands: Command[] = useMemo(() => [
     ...GROUPS.flatMap((g) => g.tools.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: "Drawing", keys: t.key, run: () => setTool(t.id) }))),
-    ...["5M", "15M", "30M", "1H", "4H", "1D", "1W", "1M", "3MO", "12MO"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
+    ...["5m", "15m", "30m", "1H", "4H", "1D", "1W", "1M", "3M", "12M"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
     ...CHART_TYPES.map((c) => ({ id: `type:${c.id}`, label: c.label, group: "Chart type", run: () => changeActive({ type: c.id }) })),
     ...(["mtf", "sector", "patterns", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
     ...RANGES.map((r) => ({ id: `range:${r.id}`, label: `Show ${r.label}`, group: "Range", run: () => goRange(r) })),
@@ -238,7 +241,7 @@ export function ChartTab({ symbol, tf, onSymbol, onTf }: { symbol: string; tf: C
         <div ref={setBarEl} className="flex flex-wrap items-center gap-2" aria-label="Active chart controls" />
         <button className="stage-pill flex items-center gap-1" disabled title="Alerts arrive in phase W7" aria-label="Alert"><Icon.alert />Alert</button>
         <span className="h-5" style={{ borderLeft: "1px solid var(--border-subtle)" }} />
-        <LayoutBar layout={layout} setGrid={setGrid} setSync={setSync} onLoad={(l) => { replay.stop(); setLayout(l); }} replay={replay} />
+        <LayoutBar layout={layout} setGrid={setGrid} setSync={setSync} onLoad={(l) => { replay.stop(); setLayout(normalizeLayout(l)); }} replay={replay} />
         <span className="ml-auto flex items-center gap-1">
           <button className="p-1.5 rounded" style={iconBtn()} onClick={undo} disabled={!log.current.length} title="Undo (⌘Z)" aria-label="Undo"><Icon.undo /></button>
           <button className="p-1.5 rounded" style={iconBtn()} onClick={redo} disabled={!redoLog.current.length} title="Redo (⌘⇧Z)" aria-label="Redo"><Icon.redo /></button>
