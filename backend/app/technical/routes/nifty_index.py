@@ -9,7 +9,7 @@ GET  /nifty/stocks/{symbol}/indices        — which indices a stock belongs to
 from fastapi import APIRouter, HTTPException, Query
 from typing import Optional
 
-from app.technical.agents.message_bus import agent_message_bus
+from app.agents.message_bus import agent_message_bus
 from app.technical.shared.schemas import AgentTask
 
 router = APIRouter(prefix="/nifty", tags=["nifty-index"])

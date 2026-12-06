@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from app.technical.services.chat_service import chat_service
-from app.assistant import chat as assistant
+from app.agents.assistant import chat as assistant
 from app.auth import CurrentUser, current_user
 from app.config import config
 from app.infrastructure.database.client import get_db

@@ -13,12 +13,12 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.assistant import arg_guard, freshness
+from app.agents.assistant import arg_guard, freshness
 from app.infrastructure.database.models import CanslimScore, FundamentalAnalysis, StageScore, Stock, TrendlineScore
 from app.routes import framework, fundamental
 from app.routes.fundamental import StartAnalysisRequest
 from app.market import view as market_view
-from app.technical.agents.chat_agent import LLMChatAgent
+from app.agents.chat_agent import LLMChatAgent
 from app.technical.services.macd_service import macd_service
 from app.technical.services.rsi_divergence_service import rsi_divergence_service
 

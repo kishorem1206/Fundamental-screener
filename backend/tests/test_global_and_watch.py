@@ -2,7 +2,7 @@
 assistant's portfolio insights tool. Offline: Yahoo and NSE are replaced with fixed quotes."""
 import pytest
 
-from app.assistant import chat, tools
+from app.agents.assistant import chat, tools
 from app.auth import core
 from app.infrastructure.database.models import AuthUser, PortfolioHolding
 from app.macro import watch

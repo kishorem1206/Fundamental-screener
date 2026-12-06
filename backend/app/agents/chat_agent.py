@@ -1,7 +1,7 @@
 import re
 import json
 from app.technical.shared.schemas import AgentTask, AgentResult, AgentError
-from app.technical.agents.message_bus import agent_message_bus
+from app.agents.message_bus import agent_message_bus
 from app.llm.providers.factory import llm_provider
 from app.llm.providers.types import LLMMessage, LLMCompletionOptions
 from app.logger import logger

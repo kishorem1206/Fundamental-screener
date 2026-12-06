@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 from app.technical.services.nifty_refresh_service import nifty_refresh_service
-from app.technical.agents.message_bus import agent_message_bus
+from app.agents.message_bus import agent_message_bus
 from app.technical.shared.schemas import AgentTask
 
 router = APIRouter(prefix="/admin", tags=["admin"])

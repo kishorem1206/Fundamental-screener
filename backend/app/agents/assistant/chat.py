@@ -9,7 +9,7 @@ import time
 
 from openai import BadRequestError, OpenAI, RateLimitError
 
-from app.assistant import freshness, tools
+from app.agents.assistant import freshness, tools
 from app.config import config
 from app.logger import logger
 

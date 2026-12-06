@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.assistant import arg_guard, chat, freshness, tools
+from app.agents.assistant import arg_guard, chat, freshness, tools
 from app.llm import client as llm
 from tests.test_assistant import _Db, _Model, _calls as _groq_calls, _says, _macd, _row
 from tests.test_assistant_claude_loop import _answer, _calls, _text, _use, claude  # noqa: F401 — fixture

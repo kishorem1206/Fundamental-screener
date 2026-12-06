@@ -9,7 +9,7 @@ from app.bie import editorial
 from app.framework import explain as fx
 from app.llm import client as llm
 from app.llm.schemas.batch3 import DecisionExplanation, EditorialNarrative
-from app.technical.agents import chat_agent
+from app.agents import chat_agent
 
 GOOD = {k: f"{k} sentence about the business, long enough to pass the length check here." for k, _ in editorial._QUESTIONS}
 

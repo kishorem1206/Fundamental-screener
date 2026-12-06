@@ -1,4 +1,4 @@
-"""The assistant's Claude loop (app/assistant/chat.py::_claude_reply, plan 1f). Offline: ask_turn is faked."""
+"""The assistant's Claude loop (app/agents/assistant/chat.py::_claude_reply, plan 1f). Offline: ask_turn is faked."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.assistant import chat, tools
+from app.agents.assistant import chat, tools
 from app.llm import client as llm
 from tests.test_assistant import _Db, _Model, _says, _macd, _row
 

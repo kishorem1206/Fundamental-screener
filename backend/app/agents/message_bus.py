@@ -1,6 +1,6 @@
 import time
 from app.technical.shared.schemas import AgentTask, AgentResult
-from app.technical.agents.registry import agent_registry
+from app.agents.registry import agent_registry
 from app.logger import logger
 
 

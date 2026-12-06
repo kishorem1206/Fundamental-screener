@@ -33,7 +33,7 @@
 | Phase 3 Claude Code foundation | Built; hooks proven live | `.claude/{settings.json,agents,hooks,skills}`, CLAUDE.md, `docs/architecture/agent-orchestration.md`; 25 hook tests; CLI check (user approved): Haiku 5.5 OK (48.5K cache-write + 4 output tokens, Pro plan); Opus 5.5 needs Claude Code >= 2.1.280: **updated to 2.1.337** (user approved, 2026-12-05) |
 | Phase 4 DAG runner (sequential semantics) | Done, **equivalence passed** | 47 tasks (`app/pipeline/full_analysis_tasks.py`, bodies in orchestrator.py), `app/orchestration/`; `PIPELINE_RUNNER` default sequential; both runners identical to the old function on 5 stocks |
 | Phase 5 Parallel retrieval (lanes + Redis leases) | Built; bench replay passed at 2 and 4 workers | `app/orchestration/{leases,runner}.py`; production still `PIPELINE_RUNNER=sequential`, 1 worker; **each ramp step needs approval** |
-| Phase 6 Opus advisory verifier + assistant conditions | Built; 1,498 tests pass; **pilot passed** (user approved; $0.26): advisor 3 stocks, assistant 4 messages; advisor stays `off` in production | `app/validation/advisor.py` behind `VALIDATION_ADVISOR` (default `off`); `app/assistant/{arg_guard,freshness}.py`; limits 3 tools per reply, 8 per message; figure check; 24-hour reuse; descriptions rewritten |
+| Phase 6 Opus advisory verifier + assistant conditions | Built; 1,498 tests pass; **pilot passed** (user approved; $0.26): advisor 3 stocks, assistant 4 messages; advisor stays `off` in production | `app/validation/advisor.py` behind `VALIDATION_ADVISOR` (default `off`); `app/agents/assistant/{arg_guard,freshness}.py`; limits 3 tools per reply, 8 per message; figure check; 24-hour reuse; descriptions rewritten |
 | Phase 7 Benchmark + drill + rollout | Groq-mode benchmark **passed** (median 138 s → 85 s, −39%, outputs identical); full rollback drill **passed** (bench); Claude-mode benchmark awaits spend approval; rollout steps each need approval | `scripts/benchmark_full_analysis.py` (bench, recorded request times, `--llm-primary claude --live-host api.anthropic.com [--advise]`); Claude Code updated to 2.1.337 (Opus 5.5 in the CLI) |
 | Production switch: LLM_PRIMARY=claude | **Done 2026-12-06** (user) | every migrated site now calls Haiku/Opus first, Groq as fallback; takes effect at the next backend start; nightly company-KPI reads and full analyses are billed |
 | Phase 8 Nightly chain | Built; 13 tests; full suite 1,540 pass; **not switched on** (`NIGHTLY_RUNNER=script`, production unchanged) | `app/jobs/lock.py` (fcntl price-jobs lock, freed by the kernel if the holder dies), `app/jobs/nightly.py` (daily + weekly chains on `run_dag`, same `python -m` steps, failed step logged and chain goes on); `daily.sh`/`weekly.sh` switch to it only when `.env` has `NIGHTLY_RUNNER=chain`; backend catch-up and recalculation take the lock in chain mode (skip and retry while a chain holds it); `NIGHTLY_MAX_WORKERS` 1 = today's order; >1 runs portfolio, macro and company KPIs beside the price chain (each step then time-limited) |
@@ -49,12 +49,12 @@
 | `ingestion/quarterly_operating_metrics_ingestion.py` (19 areas) | Haiku / low | built from each prompt |
 | `interpretation/guidance_extraction.py` (guidance, topics) | Haiku / medium | `schemas/batch3.py` (enums) |
 | `bie/entities_llm.py`, `bie/llm_assist.py` (segments, measures) | Haiku / low | `schemas/batch3.py` |
-| `technical/agents/chat_agent.py::_llm_extract_filters` | Haiku / low | `schemas/batch3.py::ScreenFilters` |
+| `agents/chat_agent.py::_llm_extract_filters` | Haiku / low | `schemas/batch3.py::ScreenFilters` |
 | `bie/editorial.py::write_narrative` | Opus / high | `schemas/batch3.py::EditorialNarrative`; evidence-number check kept; cache key `claude-...`; fallback prose rejected |
 | `framework/explain.py::explain` | Opus / medium | `DecisionExplanation`; classification-consistency check kept; key names the model |
-| `technical/agents/chat_agent.py::_llm_respond` | Opus / low | plain text, with conversation history (`ask(history=...)`) |
+| `agents/chat_agent.py::_llm_respond` | Opus / low | plain text, with conversation history (`ask(history=...)`) |
 | `company_kpis/extract.py::read_pdf` | Opus / medium (`CLAUDE_TIER`) | `schemas/company_kpis.py::DeckReading`; PDF document block, cached across the 2 passes; first 60 pages, split under 20 MB; clean() page checks kept; runner skips the 18 MB Gemini limit in Claude mode and records pages_read |
-| `assistant/chat.py::reply` (tool loop) | Opus / low | `tools.ANTHROPIC_TOOLS` (strict, from `SCHEMAS`); `client.ask_turn()`; Groq loop only if no tool ran |
+| `agents/assistant/chat.py::reply` (tool loop) | Opus / low | `tools.ANTHROPIC_TOOLS` (strict, from `SCHEMAS`); `client.ask_turn()`; Groq loop only if no tool ran |
 
 ## Phase 2: deterministic validation (app/validation/)
 - Checks (Screener lines, per statement type and period, last 5 years): balance sheet both sides (banks with
@@ -73,7 +73,7 @@
   explanation quoting a number it was not sent is dropped. `refetch_source` on a statement check plans one re-fetch
   (`REFETCH` map), recorded only: in `record` mode nothing runs it. Groq may answer (marked `used_fallback`).
   Switch: `VALIDATION_ADVISOR=on` (default off); CLI: `uv run python -m app.validation.gate --symbols X --dry-run --advise`.
-- **Assistant** (`app/assistant/`): `arg_guard.py` checks every tool call's arguments against the tool's schema
+- **Assistant** (`app/agents/assistant/`): `arg_guard.py` checks every tool call's arguments against the tool's schema
   (both loops); at most 3 tool calls run from one model reply and 8 per message; a reply whose figures no tool or
   earlier message gave is sent back once with an `[app check]` note, then shown with "(Not from the app's data: ...)";
   `freshness.py` ends the reply with "(data as of ...)" written by the code (prices 4 days, scores 4, full analysis

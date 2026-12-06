@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from app.technical.agents.message_bus import agent_message_bus
+from app.agents.message_bus import agent_message_bus
 from app.technical.shared.schemas import AgentTask
 from app.technical.shared.utils import generate_id, now_iso
 

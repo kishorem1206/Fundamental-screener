@@ -1,9 +1,9 @@
-"""The assistant (app/assistant/). Offline: a fake model and fake data, no Groq and no real analysis."""
+"""The assistant (app/agents/assistant/). Offline: a fake model and fake data, no Groq and no real analysis."""
 import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from app.assistant import chat, tools
+from app.agents.assistant import chat, tools
 from app.config import config
 
 _STOCKS = [("NSE:HCLTECH", "HCLTECH", "HCL Technologies Ltd."), ("NSE:HCL-INSYS", "HCL-INSYS", "HCL Infosystems Limited"), ("NSE:VADILALIND", "VADILALIND", "Vadilal Inds."),

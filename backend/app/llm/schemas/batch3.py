@@ -1,7 +1,7 @@
 """Structured output for the batch 1e-3 call sites: concall guidance and topic tone
 (app/interpretation/guidance_extraction.py), the deep report's group entities, segment industries and
 operating measures (app/bie/entities_llm.py, app/bie/llm_assist.py), and the technical screener's
-natural-language filters (app/technical/agents/chat_agent.py).
+natural-language filters (app/agents/chat_agent.py).
 
 Fixed vocabularies are enforced by the schema, taken from the same constants the prompts list, so the
 model can no longer invent a metric or topic name (the reason cross-quarter guidance comparison failed
