@@ -3,16 +3,16 @@ category (or None when it does not qualify): a label, the category's own rank sc
 values (`why`), what is still pending, what would invalidate it, and the table columns.
 
 A stock's readings (`st`):
-  bb[tf]      Bollinger cell {signal, direction, detail, metrics} (bollinger/engine.py + classify.py)
+  bb[tf]      Bollinger cell {signal, direction, detail, metrics} (technical/bollinger/engine.py + classify.py)
   conf        Bollinger confluence {score, status, status_label, stage, intraday, limited, reasons}
-  rsi[tf]     RSI cell, macd[tf] MACD cell (mtf/rsi.py, mtf/macd.py); rsi_conf / macd_conf their scores
+  rsi[tf]     RSI cell, macd[tf] MACD cell (technical/mtf/rsi.py, technical/mtf/macd.py); rsi_conf / macd_conf their scores
 Every reading is from completed candles; a forming candle is never part of a qualification.
 """
 from __future__ import annotations
 
-from app.bollinger.confluence import BEARISH as BB_BEARISH, CONSTRUCTIVE, bullish_tf
-from app.bollinger.refine import refine
-from app.opportunities.rules import Settings
+from app.technical.bollinger.confluence import BEARISH as BB_BEARISH, CONSTRUCTIVE, bullish_tf
+from app.technical.bollinger.refine import refine
+from app.technical.opportunities.rules import Settings
 
 HIGHER = {"1M": (), "1W": ("1M",), "1D": ("1W", "1M"), "4H": ("1D", "1W"), "2H": ("1D", "1W"), "1H": ("1D", "1W"),
           "30M": ("1D", "4H"), "15M": ("1D", "1H"), "10M": ("1D", "1H"), "5M": ("1D", "1H")}

@@ -1,5 +1,5 @@
 // Explanation of the Stage Screener. The rules and defaults here mirror
-// backend/app/stages/classify.py and settings.py; update them together.
+// backend/app/technical/stages/classify.py and settings.py; update them together.
 import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, TITLE_FONT, type GuidePage } from "./GuideBook";
 
 const STAGES: { stage: number; name: string; swatch: string; asks: string; why: string; tests: [string, string][]; note: string }[] = [

@@ -1,4 +1,4 @@
-"""Multi-timeframe RSI and MACD screeners (app/mtf): per stock, timeframe and indicator readings, and the score.
+"""Multi-timeframe RSI and MACD screeners (app/technical/mtf): per stock, timeframe and indicator readings, and the score.
 
 Revision ID: 0073
 Revises: 0072

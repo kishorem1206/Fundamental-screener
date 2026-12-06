@@ -1,7 +1,7 @@
 """Daily Technical Opportunity Dashboard: five independent shortlists built from the stored scans.
 
 Nothing here recomputes an indicator. It reads what the Bollinger scan (bb_scan, bb_confluence), the multi-timeframe
-RSI/MACD scan (mtf_scan, mtf_confluence) and the entry refinement engine (bollinger/refine.py) already measured on
+RSI/MACD scan (mtf_scan, mtf_confluence) and the entry refinement engine (technical/bollinger/refine.py) already measured on
 completed candles, and applies each category's own qualification rules and ranking:
 
   upper           fresh upper Bollinger Band touch or breakout (categories.upper_touch)

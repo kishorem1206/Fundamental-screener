@@ -14,7 +14,7 @@ from app.convergence import settings as convergence_settings
 from app.convergence.score import CLASSES
 from app.framework import sector_rank, store
 from app.market import brief as market_brief
-from app.trendlines import brief as trendline_brief
+from app.technical.trendlines import brief as trendline_brief
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CanslimScore, ConvergenceHistory, ConvergenceScore, FrameworkScore, StageHistory, StageScore, Stock
 

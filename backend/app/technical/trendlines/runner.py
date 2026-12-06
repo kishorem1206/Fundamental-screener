@@ -1,6 +1,6 @@
 """Scan every stock's stored prices for falling resistance lines (nothing fetched).
 
-    cd backend && .venv/bin/python -m app.trendlines.runner
+    cd backend && .venv/bin/python -m app.technical.trendlines.runner
 """
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from sqlalchemy.dialects.postgresql import insert
 from app.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageScore, Stock, TrendlineLine, TrendlineScore
-from app.stages.indicators import _rsi
-from app.stages.runner import _daily
+from app.technical.stages.indicators import _rsi
+from app.technical.stages.runner import _daily
 from app.technical.data.stored_bars import to_bars
-from app.trendlines import engine, settings
+from app.technical.trendlines import engine, settings
 
 _CHUNK = 1000
 _STALE_DAYS = 10

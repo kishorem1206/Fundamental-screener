@@ -1,6 +1,6 @@
 """Classify every active stock from stored daily prices (about a minute, nothing fetched).
 
-    cd backend && .venv/bin/python -m app.stages.runner
+    cd backend && .venv/bin/python -m app.technical.stages.runner
 """
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from app.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore
 from app.prices.benchmarks import BROAD_MARKET
-from app.stages import classify as cl
-from app.stages import indicators, settings
+from app.technical.stages import classify as cl
+from app.technical.stages import indicators, settings
 
 _CHUNK = 1000     # rows a statement: a stage_scores row has 34 columns and a statement takes 65,535 values
 

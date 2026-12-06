@@ -16,6 +16,6 @@ $PY -m app.nse_mcp.runner --actions
 $PY -m app.prices.runner --shares   # NSE issued shares and market cap for every stock
 $PY -m scripts.update_ipo_universe
 $PY -m scripts.refresh_nifty_lists
-$PY -m app.trendlines.backtest
-$PY -m app.bollinger.maintain
+$PY -m app.technical.trendlines.backtest
+$PY -m app.technical.bollinger.maintain
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"

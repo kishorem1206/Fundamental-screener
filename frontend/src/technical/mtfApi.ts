@@ -1,4 +1,4 @@
-// Multi-timeframe RSI and MACD screeners (backend app/mtf, routes /api/technical/mtf/{rsi|macd}/...).
+// Multi-timeframe RSI and MACD screeners (backend app/technical/mtf, routes /api/technical/mtf/{rsi|macd}/...).
 import { TIMEFRAMES, type Timeframe } from "./bollingerApi";
 
 export { TIMEFRAMES, type Timeframe };

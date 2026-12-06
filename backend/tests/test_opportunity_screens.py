@@ -3,8 +3,8 @@ from datetime import date, timedelta
 
 import numpy as np
 
-from app.opportunities import screens, structure, top
-from app.opportunities.rules import DEFAULT
+from app.technical.opportunities import screens, structure, top
+from app.technical.opportunities.rules import DEFAULT
 from tests.test_opportunities import _cell, _stock
 
 
@@ -105,7 +105,7 @@ def test_top_list_counts_a_family_once():
 
 
 # ── phase 3 screens (screens_more.py) ─────────────────────────────────────────────────────────────────────────────
-from app.opportunities import screens_more as sm   # noqa: E402
+from app.technical.opportunities import screens_more as sm
 
 
 def test_consolidation_tells_constructive_from_deteriorating():

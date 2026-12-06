@@ -1,9 +1,9 @@
-"""Multi-timeframe RSI and MACD screeners (app/mtf), phase 1: readings, classes, score and readiness."""
+"""Multi-timeframe RSI and MACD screeners (app/technical/mtf), phase 1: readings, classes, score and readiness."""
 import math
 from datetime import date, timedelta
 
-from app.bollinger.candles import Candle
-from app.mtf import confluence, macd, rsi
+from app.technical.bollinger.candles import Candle
+from app.technical.mtf import confluence, macd, rsi
 
 
 def candles(closes, complete_last=True):

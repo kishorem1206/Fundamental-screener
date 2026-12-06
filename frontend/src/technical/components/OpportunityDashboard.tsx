@@ -1,5 +1,5 @@
 // Daily Technical Opportunity Dashboard: the Technical Screener's landing page. Five independent shortlists from the
-// stored scans (backend app/opportunities), each with its own table, sub-filters and ranking. Research shortlists,
+// stored scans (backend app/technical/opportunities), each with its own table, sub-filters and ranking. Research shortlists,
 // not buy or sell calls.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SignalChip } from "./BollingerDetail";

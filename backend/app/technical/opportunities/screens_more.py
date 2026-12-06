@@ -7,10 +7,10 @@ trendline scores and the stage scan. Overlapping ideas are merged rather than re
 """
 from __future__ import annotations
 
-from app.bollinger.confluence import bullish_tf
-from app.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok
-from app.opportunities.rules import Settings
-from app.opportunities.screens import _f, _stage_words, _volume_evidence
+from app.technical.bollinger.confluence import bullish_tf
+from app.technical.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok
+from app.technical.opportunities.rules import Settings
+from app.technical.opportunities.screens import _f, _stage_words, _volume_evidence
 
 
 def _item(st: dict, tf: str, label: str, parts: dict, why: list, pending: list, invalid: list, cols: dict, **extra) -> dict:

@@ -1,5 +1,5 @@
 """The multi-timeframe score (0–100) and readiness for the RSI and MACD screeners: the Bollinger screener's shape
-(app/bollinger/confluence.py), with each indicator's own rules (rsi.py / macd.py: tf_points, SETUP_POINTS, TRIGGERS,
+(app/technical/bollinger/confluence.py), with each indicator's own rules (rsi.py / macd.py: tf_points, SETUP_POINTS, TRIGGERS,
 PREPARING, BEARISH, bullish_tf, extended, risk_share, bearish_htf). A research ranking of alignment, not a forecast.
 
 SCORE (weights configurable in `Weights`):

@@ -1,12 +1,12 @@
-"""Daily Technical Opportunity Dashboard (app/opportunities): touch freshness, each category's qualification, settings."""
+"""Daily Technical Opportunity Dashboard (app/technical/opportunities): touch freshness, each category's qualification, settings."""
 from datetime import date, timedelta
 
 import pytest
 
-from app.bollinger.candles import Candle
-from app.bollinger.engine import _touches, bands
-from app.opportunities import categories as cat
-from app.opportunities.rules import DEFAULT, from_query
+from app.technical.bollinger.candles import Candle
+from app.technical.bollinger.engine import _touches, bands
+from app.technical.opportunities import categories as cat
+from app.technical.opportunities.rules import DEFAULT, from_query
 
 
 def _candles(closes, highs=None, lows=None):

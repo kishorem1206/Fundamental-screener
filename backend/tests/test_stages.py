@@ -1,12 +1,12 @@
-"""Weinstein stage classifier (app/stages/) on synthetic weekly prices. Offline."""
+"""Weinstein stage classifier (app/technical/stages/) on synthetic weekly prices. Offline."""
 from datetime import date, timedelta
 
 import numpy as np
 import pytest
 
-from app.stages import classify as cl
-from app.stages import indicators as ind
-from app.stages import settings
+from app.technical.stages import classify as cl
+from app.technical.stages import indicators as ind
+from app.technical.stages import settings
 from app.technical.indicators.plugin import OHLCVBar
 from app.technical.indicators.plugins.rsi import RSIPlugin
 

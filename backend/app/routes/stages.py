@@ -1,4 +1,4 @@
-"""Weinstein stage screener for every stock with prices (app/stages/). Reads stored results;
+"""Weinstein stage screener for every stock with prices (app/technical/stages/). Reads stored results;
 nothing is recomputed on a request, and nothing here feeds another score."""
 import csv
 import io
@@ -12,9 +12,9 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore, StageWatch, Stock
-from app.stages import classify, runner, settings
+from app.technical.stages import classify, runner, settings
 from app.market import brief as market_brief
-from app.trendlines import brief as trendline_brief
+from app.technical.trendlines import brief as trendline_brief
 
 router = APIRouter(prefix="/api/stages")
 

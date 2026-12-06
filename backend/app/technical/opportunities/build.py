@@ -3,7 +3,7 @@ by its own score, and attach the scan times, data freshness and market context. 
 settings, so a page load reads the stored result; a new scan (daily, or the live incremental one) changes the stamp.
 
 Snapshot (once per market day, from scripts/scheduled/daily.sh after the scans):
-    cd backend && .venv/bin/python -m app.opportunities.build --snapshot
+    cd backend && .venv/bin/python -m app.technical.opportunities.build --snapshot
 """
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.logger import logger
-from app.opportunities import categories as cat
-from app.opportunities import screens as scr
-from app.opportunities import screens_more as sm
-from app.opportunities import top as top_list
-from app.opportunities.rules import DEFAULT, Settings
+from app.technical.opportunities import categories as cat
+from app.technical.opportunities import screens as scr
+from app.technical.opportunities import screens_more as sm
+from app.technical.opportunities import top as top_list
+from app.technical.opportunities.rules import DEFAULT, Settings
 
 IST = timezone(timedelta(hours=5, minutes=30))
 CATEGORIES = {

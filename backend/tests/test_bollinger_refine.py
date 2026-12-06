@@ -1,8 +1,8 @@
 """Bollinger screener, phase 5: entry refinement (brief §10C, §10D)."""
 from datetime import date, timedelta
 
-from app.bollinger.candles import Candle
-from app.bollinger.refine import refine
+from app.technical.bollinger.candles import Candle
+from app.technical.bollinger.refine import refine
 
 
 def cell(signal="NEUTRAL", direction="neutral", detail=None, **m):

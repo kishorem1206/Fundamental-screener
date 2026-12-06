@@ -18,7 +18,7 @@ So there is no formula to preserve or fix. The plan adds a number without giving
 | Combined Score | `CombinedScore.tsx`, `/api/framework/scores`: six scores, no blend | A number to rank by, reward/risk, stage | Enhance this page. No new page |
 | Decision engine | `framework/decision.py`: seven classifications, action, size | Stage, reward/risk | Keep unchanged. The new classification sits beside it |
 | CANSLIM | `app/canslim`: 7 letters, separate page, feeds nothing | Nothing | Shown for reference only. Its letters repeat Fundamental (C, A), Relative Strength (N, L) and the market (M), so scoring it would double-count |
-| Stage Analysis | `app/stages`: four stages, sub-stages, confidence, history | Not on this page | Read its results. The engine stays unchanged |
+| Stage Analysis | `app/technical/stages`: four stages, sub-stages, confidence, history | Not on this page | Read its results. The engine stays unchanged |
 | Relative Strength | `framework/relative_strength.py`: against the **Nifty 50**, sector, peers, resilience, drawdown, near high | Nifty 500 windows, direction | Reuse the score. Add 1, 3, 6 and 12 month figures against the Nifty 500 as new display fields |
 | Valuation | `framework/valuation.py`: P/E and P/B against own history and peers, PEG, EV/EBITDA, FCF yield, deep report value. Lenders use P/B | Margin of safety is only shown inside the components | Reuse unchanged. Show margin of safety where a deep report exists |
 | Risk/Reward | **Nothing.** Only an exit rule for Tactical stocks in `decision.py` | All of it | New: `app/convergence/risk_reward.py` |

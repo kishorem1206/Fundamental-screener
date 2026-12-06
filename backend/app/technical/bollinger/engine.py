@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from app.bollinger.candles import Candle
+from app.technical.bollinger.candles import Candle
 
 
 @dataclass(frozen=True)

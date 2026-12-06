@@ -1,4 +1,4 @@
-"""Daily price structure per stock (app/opportunities/structure.py): averages, ATR compression, 52-week highs, returns
+"""Daily price structure per stock (app/technical/opportunities/structure.py): averages, ATR compression, 52-week highs, returns
 against benchmarks, horizontal resistance, volume, pullback and a structural reward:risk, for the opportunity dashboard.
 
 Revision ID: 0075

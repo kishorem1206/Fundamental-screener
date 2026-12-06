@@ -1,4 +1,4 @@
-"""Bollinger screener confluence score and entry readiness per stock (app/bollinger/confluence.py), replaced each scan.
+"""Bollinger screener confluence score and entry readiness per stock (app/technical/bollinger/confluence.py), replaced each scan.
 
 Revision ID: 0072
 Revises: 0071

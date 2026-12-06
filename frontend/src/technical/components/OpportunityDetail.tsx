@@ -34,7 +34,7 @@ const PART_LABEL: Record<string, string> = {
   earliness: "How early", improving: "Improving", not_extended: "Not extended", state: "State", rsi_turn: "RSI turning up", lower_band: "Lower band touch",
   candle: "Reversal candle", stretch: "Stretch below the 50 EMA", ratio: "Ratio", tight_risk: "Tight invalidation", closeness: "Closeness to the level", breakout_quality: "Breakout quality", quiet_retest: "Quiet retest volume", lower_timeframe: "Lower timeframes",
 };
-// each category's own maximum per part (backend app/opportunities/categories.py); penalties are negative
+// each category's own maximum per part (backend app/technical/opportunities/categories.py); penalties are negative
 const PART_MAX: Partial<Record<CategoryKey, Record<string, number>>> = {
   upper: { freshness: 25, breakout: 15, volume: 15, bandwidth: 10, higher_trend: 15, confluence: 10, near_level: 5, extension: 15 },
   monthly_lower: { proximity: 25, reversal: 25, stabilising: 20, long_term_trend: 15, rsi: 10, volatility: 5, risk: 20 },

@@ -1,4 +1,4 @@
-"""Daily Technical Opportunity Dashboard (app/opportunities): the five shortlists, and one stock's reasons for being on them."""
+"""Daily Technical Opportunity Dashboard (app/technical/opportunities): the five shortlists, and one stock's reasons for being on them."""
 from __future__ import annotations
 
 import gzip
@@ -12,7 +12,7 @@ router = APIRouter(tags=["opportunities"])
 
 
 def _settings(request: Request):
-    from app.opportunities.rules import from_query
+    from app.technical.opportunities.rules import from_query
 
     try:
         return from_query(dict(request.query_params))
@@ -30,8 +30,8 @@ def _json(request: Request, data: dict) -> Response:
 @router.get("/opportunities")
 def dashboard(request: Request):
     """All five categories (every qualifying stock, ranked), with scan times, freshness and market context. Query
-    parameters override the thresholds in app/opportunities/rules.py (e.g. ?upper_tf=1W&div_tf=4H)."""
-    from app.opportunities.build import cached
+    parameters override the thresholds in app/technical/opportunities/rules.py (e.g. ?upper_tf=1W&div_tf=4H)."""
+    from app.technical.opportunities.build import cached
 
     cfg = _settings(request)
     db = get_db()
@@ -44,8 +44,8 @@ def dashboard(request: Request):
 @router.get("/opportunities/stock/{symbol}")
 def stock(symbol: str, request: Request):
     """One stock: every category it is listed in (with the qualifying conditions), its refinement read and score."""
-    from app.bollinger.refine import refine
-    from app.opportunities.build import cached, load
+    from app.technical.bollinger.refine import refine
+    from app.technical.opportunities.build import cached, load
 
     cfg = _settings(request)
     db = get_db()

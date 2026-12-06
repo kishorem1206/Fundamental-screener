@@ -5,10 +5,10 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.bollinger.candles import Candle, aggregate
-from app.bollinger.engine import bands, metrics
-from app.bollinger.recorder import Recorder
-from app.bollinger.sessions import IST, bucket
+from app.technical.bollinger.candles import Candle, aggregate
+from app.technical.bollinger.engine import bands, metrics
+from app.technical.bollinger.recorder import Recorder
+from app.technical.bollinger.sessions import IST, bucket
 
 
 def _c(i, close, vol=100.0, complete=True, start=None):

@@ -20,8 +20,8 @@ points read from the chart, labelled as technical reference levels, not recommen
 """
 from __future__ import annotations
 
-from app.bollinger.candles import Candle
-from app.bollinger.confluence import _key, _ok, _trigger, bullish_tf
+from app.technical.bollinger.candles import Candle
+from app.technical.bollinger.confluence import _key, _ok, _trigger, bullish_tf
 
 LOWER = ("30M", "15M", "10M", "5M")
 

@@ -10,9 +10,9 @@ A flag lasts 14 days after the stock last qualified; stocks the user opened stay
 
 A stock that fails is logged and skipped; it never stops the scan.
 
-Run:  cd backend && .venv/bin/python -m app.bollinger.scan             # everything
-      cd backend && .venv/bin/python -m app.bollinger.scan --daily     # 1M/1W/1D only
-      cd backend && .venv/bin/python -m app.bollinger.scan --live      # from the live-price job: only the timeframes
+Run:  cd backend && .venv/bin/python -m app.technical.bollinger.scan             # everything
+      cd backend && .venv/bin/python -m app.technical.bollinger.scan --daily     # 1M/1W/1D only
+      cd backend && .venv/bin/python -m app.technical.bollinger.scan --live      # from the live-price job: only the timeframes
                                                                      # that completed a candle since the last scan
 
 Incremental (phase 6): every reading is on completed candles, so a timeframe changes only when one of its candles
@@ -31,16 +31,16 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.bollinger import candles as cd
-from app.bollinger.classify import classify
-from app.bollinger.confluence import score as confluence_score
-from app.bollinger.engine import metrics
-from app.bollinger.sessions import INTRADAY, IST
+from app.technical.bollinger import candles as cd
+from app.technical.bollinger.classify import classify
+from app.technical.bollinger.confluence import score as confluence_score
+from app.technical.bollinger.engine import metrics
+from app.technical.bollinger.sessions import INTRADAY, IST
 from app.logger import logger
 
 FLAG_DAYS = 14
 NEW_WATCH_PER_SCAN = 200           # Yahoo backfills per scan, so one scan cannot turn into thousands of downloads
-_STAMP = Path(__file__).resolve().parents[2] / "cache" / "bollinger_scan.last"
+_STAMP = Path(__file__).resolve().parents[3] / "cache" / "bollinger_scan.last"
 
 
 def _row(stock_id: str, tf: str, m: dict) -> dict:
@@ -78,7 +78,7 @@ def scan(db: Session, daily: bool = True, intraday: bool = True, log=print, tfs:
     """`tfs`: only these timeframes (the live scan); daily/intraday follow from them."""
     if tfs is not None:
         daily, intraday = bool(tfs & {"1M", "1W", "1D"}), bool(tfs & set(INTRADAY))
-    from app.bollinger.universe import intraday_universe, nifty500
+    from app.technical.bollinger.universe import intraday_universe, nifty500
 
     now = datetime.now(IST)
     t0 = time.time()
@@ -139,7 +139,7 @@ def _as_row(cell: dict | None) -> dict | None:
     return None if not cell else {"sig": cell["signal"], "dir": cell["direction"], "m": json.dumps(cell["metrics"])}
 
 
-_STATE = Path(__file__).resolve().parents[2] / "cache" / "bollinger_scan_state.json"
+_STATE = Path(__file__).resolve().parents[3] / "cache" / "bollinger_scan_state.json"
 
 
 def last_completed_starts(db: Session, now: datetime | None = None) -> dict[str, str]:
@@ -147,7 +147,7 @@ def last_completed_starts(db: Session, now: datetime | None = None) -> dict[str,
     newest final (non-live) NSE daily bar."""
     from datetime import timedelta
 
-    from app.bollinger.sessions import MINUTES, bucket, session_bounds
+    from app.technical.bollinger.sessions import MINUTES, bucket, session_bounds
 
     now = (now or datetime.now(IST)).astimezone(IST)
     out: dict[str, str] = {}
@@ -208,7 +208,7 @@ def shortlisted(day: dict | None, week: dict | None) -> bool:
 
 def _update_shortlist(db: Session, flagged: list[str], log=print) -> dict:
     """Refresh flagged stocks on the intraday list, retire flags older than FLAG_DAYS, backfill the new ones."""
-    from app.bollinger.backfill import backfill
+    from app.technical.bollinger.backfill import backfill
 
     if flagged:
         db.execute(text("insert into bb_intraday_watch (stock_id, reason) values (:s, 'flagged') "

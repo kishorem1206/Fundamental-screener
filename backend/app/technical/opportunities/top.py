@@ -66,7 +66,7 @@ def build(categories: dict[str, dict], stocks: dict[str, dict], top_families: in
             adj.append(({"ENTRY_TRIGGER_CONFIRMED": 6, "ENTRY_TRIGGER_DEVELOPING": 4, "APPROACHING_ENTRY": 2}[timing], f"entry readiness: {refined['label'].lower()}"))
         d = (st.get("bb") or {}).get("1D") or {}
         dm = d.get("metrics") or {}
-        from app.opportunities.categories import extension
+        from app.technical.opportunities.categories import extension
         ext = extension(dm) if dm.get("status") == "OK" else None
         if ext == "High":
             adj.append((-10, "extension risk high: far from the daily middle band"))

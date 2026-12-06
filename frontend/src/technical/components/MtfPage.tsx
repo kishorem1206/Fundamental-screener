@@ -1,4 +1,4 @@
-// Multi-timeframe screener page shared by RSI and MACD (backend app/mtf, stored scan). One row per stock with all ten
+// Multi-timeframe screener page shared by RSI and MACD (backend app/technical/mtf, stored scan). One row per stock with all ten
 // timeframes; filters, views and sorting run in the browser, like the Bollinger page. What differs per indicator
 // (signal colours, views, cards, columns, the value filter, the chart pane) comes from mtfConfigs.ts.
 import { useEffect, useMemo, useState } from "react";

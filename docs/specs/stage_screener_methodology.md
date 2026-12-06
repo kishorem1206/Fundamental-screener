@@ -2,7 +2,7 @@
 
 The Stage Screener classifies every active stock with prices into one of Stan Weinstein's four stages from weekly prices. It is rules only, with no model. It reads no other score and feeds none. `stage_scores.stock_id` is the join key for any later Quality + Stage + Valuation screen.
 
-Code: `backend/app/stages/`, `backend/app/routes/stages.py`, `frontend/src/components/StageScreener.tsx`, `StageDetail.tsx`, `StageChart.tsx`.
+Code: `backend/app/technical/stages/`, `backend/app/routes/stages.py`, `frontend/src/components/StageScreener.tsx`, `StageDetail.tsx`, `StageChart.tsx`.
 
 ## What it reuses
 
@@ -41,7 +41,7 @@ Each week is read in order and sees only that week and earlier.
 | 3 Topping | Average flattened 20, follows an advance 20, range near the highs 15, RS weakening 15, failed new highs 10, down weeks heavier 10, close near the average 10 |
 | 4 Declining | Mirror of Stage 2 |
 
-Every threshold is in `app/stages/settings.py` and can be changed on the page.
+Every threshold is in `app/technical/stages/settings.py` and can be changed on the page.
 
 **Stage 2 sub-stages,** checked in this order:
 - Weakening: RS falling, and below the 10-week average or RS negative.

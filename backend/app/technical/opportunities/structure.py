@@ -2,7 +2,7 @@
 
 Pure functions over one stock's COMPLETED, split-adjusted daily bars (the provisional live candle is never passed in),
 so a reading for a date uses only the bars up to it. Reused, not rewritten: the EMA is the MACD engine's
-(technical/macd/engine.py), the ATR the trendline engine's (trendlines/engine.py). Everything else here is new:
+(technical/macd/engine.py), the ATR the trendline engine's (technical/trendlines/engine.py). Everything else here is new:
 
   averages        EMA 20/50 and SMA 50/150/200, their slopes, price against each; reclaims (a close back above an
                   average after at least 10 of the 20 sessions before were below it) and EMA 20/50 and SMA 50/200
@@ -74,7 +74,7 @@ def ema(a: np.ndarray, n: int) -> np.ndarray:
 
 
 def atr(d: Daily, n: int = 14) -> np.ndarray:
-    from app.trendlines.engine import Bars, atr as trend_atr
+    from app.technical.trendlines.engine import Bars, atr as trend_atr
     return trend_atr(Bars(d.dates, d.open, d.high, d.low, d.close, d.volume), n)
 
 

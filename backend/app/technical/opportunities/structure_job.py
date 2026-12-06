@@ -1,11 +1,11 @@
-"""Stores app/opportunities/structure.py's reading for every active NSE stock in `daily_structure`.
+"""Stores app/technical/opportunities/structure.py's reading for every active NSE stock in `daily_structure`.
 
 Completed sessions only: the provisional live candle (sources in app.prices.store.LIVE) is left out of the stock and
 the index series alike. Prices are split-adjusted (open/high/low scaled by adj_close / close). Benchmarks: the Nifty 50,
 the Nifty 500 and the stock's official NSE sector index (app.prices.benchmarks.NSE_SECTOR_INDEX). Delivery % comes from
 NSE's bhavcopy (nse_bhavcopy_daily). One stock's failure is logged and skipped.
 
-    cd backend && .venv/bin/python -m app.opportunities.structure_job
+    cd backend && .venv/bin/python -m app.technical.opportunities.structure_job
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.logger import logger
-from app.opportunities.structure import Daily, read
+from app.technical.opportunities.structure import Daily, read
 from app.prices.benchmarks import NSE_SECTOR_INDEX
 from app.prices.store import LIVE
 

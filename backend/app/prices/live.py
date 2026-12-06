@@ -58,9 +58,9 @@ RECALC_SECONDS = 300
 _SETTLED = clock(16, 15)  # after the close NSE publishes official closing prices; keep updating until then
 _YAHOO_BATCH = 200
 # The nightly job's price-based steps, in its order (scripts/scheduled/daily.sh)
-RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.stages.runner", "app.trendlines.runner",
-               "app.market.runner", "app.convergence.runner", "app.bollinger.scan --live", "app.mtf.scan --live",
-               "app.opportunities.structure_job", "app.opportunities.build --snapshot")   # the Bollinger scan spaces itself 10 min apart
+RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.technical.stages.runner", "app.technical.trendlines.runner",
+               "app.market.runner", "app.convergence.runner", "app.technical.bollinger.scan --live", "app.technical.mtf.scan --live",
+               "app.technical.opportunities.structure_job", "app.technical.opportunities.build --snapshot")   # the Bollinger scan spaces itself 10 min apart
 # When NSE's evening file is missing (published, or missed while the app was off): fetch it, update the price store,
 # then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running.
 CATCH_UP = ("app.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
@@ -335,8 +335,8 @@ class LiveFeed:
                     ohlc.update(yahoo_day(missing, day))
                 self._ohlc, self._ohlc_at = ohlc, time.monotonic()
             got = write(db, snap, None if kite else self._ohlc, kite)
-            if is_open:   # the Bollinger screener's own 5-minute candles from this same NSE reading (app/bollinger/recorder.py)
-                from app.bollinger.recorder import record_safely
+            if is_open:   # the Bollinger screener's own 5-minute candles from this same NSE reading (app/technical/bollinger/recorder.py)
+                from app.technical.bollinger.recorder import record_safely
                 record_safely(db, snap["stocks"], self._ohlc)
         finally:
             db.close()

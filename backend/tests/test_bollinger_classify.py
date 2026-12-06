@@ -1,8 +1,8 @@
 """Bollinger screener, phase 2: signal classes (brief §5) and the false-signal rules (§12)."""
 import json
 
-from app.bollinger.classify import classify
-from app.bollinger.scan import shortlisted
+from app.technical.bollinger.classify import classify
+from app.technical.bollinger.scan import shortlisted
 
 
 def m(**kw):

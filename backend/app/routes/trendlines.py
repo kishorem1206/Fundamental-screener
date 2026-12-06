@@ -1,4 +1,4 @@
-"""Trendline Pressure screener (app/trendlines/). Stored results, plus chart indicators for one
+"""Trendline Pressure screener (app/technical/trendlines/). Stored results, plus chart indicators for one
 stock worked out on request. Nothing here feeds another score."""
 import csv
 import io
@@ -14,10 +14,10 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock, TrendlineBaseline, TrendlineLine, TrendlineManual, TrendlineScore
-from app.stages.indicators import _macd, _rsi
+from app.technical.stages.indicators import _macd, _rsi
 from app.market import brief as market_brief
 from app.technical.data.stored_bars import get_stored_ohlcv
-from app.trendlines import engine, runner, settings
+from app.technical.trendlines import engine, runner, settings
 
 router = APIRouter(prefix="/api/trendlines")
 _recalc = threading.Lock()

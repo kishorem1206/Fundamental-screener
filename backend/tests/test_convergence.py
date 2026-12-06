@@ -8,7 +8,7 @@ import pytest
 
 from app.convergence import risk_reward, score, settings
 from app.routes.framework import _convergence_view
-from app.stages import classify as stages
+from app.technical.stages import classify as stages
 
 CFG = settings.defaults()
 _GATES = {"core": True, "red_flags": []}

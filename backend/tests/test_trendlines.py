@@ -1,10 +1,10 @@
-"""Trendline Pressure engine (app/trendlines/) on made-up prices. Offline."""
+"""Trendline Pressure engine (app/technical/trendlines/) on made-up prices. Offline."""
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from app.trendlines import brief, engine, settings
+from app.technical.trendlines import brief, engine, settings
 
 CFG = settings.TIMEFRAMES["1W"]
 

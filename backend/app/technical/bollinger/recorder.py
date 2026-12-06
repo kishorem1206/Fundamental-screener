@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import text
 
-from app.bollinger.sessions import IST, OPEN, bucket
+from app.technical.bollinger.sessions import IST, OPEN, bucket
 from app.logger import logger
 
 
@@ -34,7 +34,7 @@ class Recorder:
 
     def _universe(self, db, day) -> set[str]:
         if self.universe_day != day:
-            from app.bollinger.universe import intraday_universe
+            from app.technical.bollinger.universe import intraday_universe
             self.universe, self.universe_day = set(intraday_universe(db)), day
         return self.universe
 

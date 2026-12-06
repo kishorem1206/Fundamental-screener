@@ -1,4 +1,4 @@
-// Daily Technical Opportunity Dashboard (backend app/opportunities, /api/technical/opportunities).
+// Daily Technical Opportunity Dashboard (backend app/technical/opportunities, /api/technical/opportunities).
 export type CategoryKey = "upper" | "monthly_lower" | "div_macd" | "confluence" | "refined" | "trendline" | "volume" | "squeeze" | "retest" | "rs"
   | "resistance" | "consolidation" | "breakouts" | "high52" | "expansion" | "pullback" | "reclaim" | "middle" | "stage2" | "golden" | "trend"
   | "rsi_div" | "macd_rev" | "oversold" | "rr" | "entry_trigger" | "ltf";

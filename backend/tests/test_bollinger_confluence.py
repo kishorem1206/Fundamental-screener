@@ -1,5 +1,5 @@
 """Bollinger screener, phase 4: confluence score and entry readiness (brief §7, §8, §12)."""
-from app.bollinger.confluence import score
+from app.technical.bollinger.confluence import score
 
 
 def cell(signal="NEUTRAL", direction="neutral", detail=None, **m):

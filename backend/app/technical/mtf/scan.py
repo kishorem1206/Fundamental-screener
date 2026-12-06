@@ -6,8 +6,8 @@ Incremental like the Bollinger scan: readings change only when a candle complete
 timeframes whose last completed candle moved since the last scan (bollinger.scan.due_timeframes, own state file) and
 scores each stock with its other timeframes as stored. A stock that fails is logged and skipped.
 
-Run:  cd backend && .venv/bin/python -m app.mtf.scan          # everything
-      cd backend && .venv/bin/python -m app.mtf.scan --live   # from the live-price job
+Run:  cd backend && .venv/bin/python -m app.technical.mtf.scan          # everything
+      cd backend && .venv/bin/python -m app.technical.mtf.scan --live   # from the live-price job
 """
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.bollinger import candles as cd
-from app.bollinger.sessions import INTRADAY, IST
+from app.technical.bollinger import candles as cd
+from app.technical.bollinger.sessions import INTRADAY, IST
 from app.logger import logger
-from app.mtf import confluence, macd, rsi
+from app.technical.mtf import confluence, macd, rsi
 
 INDICATORS = {"RSI": rsi, "MACD": macd}
-_STATE = Path(__file__).resolve().parents[2] / "cache" / "mtf_scan_state.json"
+_STATE = Path(__file__).resolve().parents[3] / "cache" / "mtf_scan_state.json"
 
 
 def _stored(db: Session) -> dict[tuple[str, str], dict[str, dict]]:
@@ -53,7 +53,7 @@ def _flush(db: Session, rows: list[dict], scores: list[dict]) -> None:
 
 
 def scan(db: Session, tfs: set[str] | None = None, log=print) -> dict:
-    from app.bollinger.universe import intraday_universe
+    from app.technical.bollinger.universe import intraday_universe
 
     now = datetime.now(IST)
     t0 = time.time()
@@ -103,7 +103,7 @@ def scan(db: Session, tfs: set[str] | None = None, log=print) -> dict:
 
 
 def main() -> None:
-    from app.bollinger import scan as bb
+    from app.technical.bollinger import scan as bb
     from app.infrastructure.database.client import get_db
 
     db = get_db()

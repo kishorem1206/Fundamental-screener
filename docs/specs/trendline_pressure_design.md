@@ -103,7 +103,7 @@ Stored prices and the bar builder from All Stocks, RSI and MACD from the Stage e
 
 ## Phase 2
 
-**Backtest.** `app.trendlines.backtest` replays every stock on past dates, seeing nothing after each date, then follows each setup for 13 weeks or 60 days against the Nifty 500. It runs every Sunday. The result is on the page under Does it work?, beside what an ordinary stock did in the same market.
+**Backtest.** `app.technical.trendlines.backtest` replays every stock on past dates, seeing nothing after each date, then follows each setup for 13 weeks or 60 days against the Nifty 500. It runs every Sunday. The result is on the page under Does it work?, beside what an ordinary stock did in the same market.
 
 **What it found.** Setups have not clearly beaten an ordinary stock, and a higher Pressure Score has not meant better returns. "Broke the line" runs high for any stock, because a falling line meets even a stock that only goes sideways. The rules were not tuned to this result, because that would fit one period. The data covers about two years and delisted stocks are missing.
 

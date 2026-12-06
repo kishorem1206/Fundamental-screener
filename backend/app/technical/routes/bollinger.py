@@ -1,4 +1,4 @@
-"""Multi-timeframe Bollinger Bands (app/bollinger): one stock's ten timeframes, and the stored scan."""
+"""Multi-timeframe Bollinger Bands (app/technical/bollinger): one stock's ten timeframes, and the stored scan."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -19,10 +19,10 @@ def stock_bands(symbol: str):
     """All ten timeframes for one stock: bands and the brief's §4 metrics on completed candles, the in-progress
     candle separately. A stock with no intraday candles yet gets them from Yahoo now and is added to the intraday
     watch list, so the NSE recorder keeps it from the next session."""
-    from app.bollinger import candles as cd
-    from app.bollinger.classify import classify
-    from app.bollinger.engine import metrics
-    from app.bollinger.sessions import INTRADAY, IST, TIMEFRAMES
+    from app.technical.bollinger import candles as cd
+    from app.technical.bollinger.classify import classify
+    from app.technical.bollinger.engine import metrics
+    from app.technical.bollinger.sessions import INTRADAY, IST, TIMEFRAMES
     from app.glance import resolve
 
     db = get_db()
@@ -33,12 +33,12 @@ def stock_bands(symbol: str):
         has_intraday = db.execute(text("select 1 from intraday_bars where stock_id = :s limit 1"), {"s": stock.id}).first()
         fetched = None
         if not has_intraday:
-            from app.bollinger.backfill import backfill
-            from app.bollinger.universe import watch
+            from app.technical.bollinger.backfill import backfill
+            from app.technical.bollinger.universe import watch
             fetched = backfill(db, [stock.id])
             watch(db, stock.id, "opened")
         now = datetime.now(IST)
-        from app.bollinger.confluence import score as confluence_score
+        from app.technical.bollinger.confluence import score as confluence_score
 
         frames, cells = {}, {}
         series_by_tf = cd.all_timeframes(db, stock.id, now)
@@ -48,7 +48,7 @@ def stock_bands(symbol: str):
             frames[tf] = {**m, "signal": sig}
             cells[tf] = {"signal": sig["class"], "direction": sig["direction"], "detail": sig["detail"],
                          "metrics": {**{k: v for k, v in m.items() if k != "recent"}, "volume_flag": sig["volume"], "extended": sig["extended"]}}
-        from app.bollinger.refine import refine
+        from app.technical.bollinger.refine import refine
 
         conf = confluence_score(cells)
         return {"stock_id": stock.id, "symbol": stock.symbol, "company_name": stock.company_name, "as_of": now.isoformat(timespec="seconds"),
@@ -60,7 +60,7 @@ def stock_bands(symbol: str):
 
 @router.get("/bollinger/scan")
 def scan_results(timeframe: str = "1D", signal: str | None = None, direction: str | None = None, limit: int = 500, offset: int = 0):
-    """Stored scan rows for one timeframe (app/bollinger/scan.py), optionally one signal class or direction."""
+    """Stored scan rows for one timeframe (app/technical/bollinger/scan.py), optionally one signal class or direction."""
     db = get_db()
     try:
         where, params = ["b.timeframe = :tf"], {"tf": timeframe.upper(), "lim": min(limit, 5000), "off": offset}
@@ -100,7 +100,7 @@ def matrix_route(request: Request):
 def matrix():
     """Every scanned stock with all ten timeframes, compact, for the screener table (filtered and sorted in the
     browser). Cached until the next scan writes."""
-    from app.bollinger.sessions import TIMEFRAMES
+    from app.technical.bollinger.sessions import TIMEFRAMES
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     db = get_db()
@@ -153,9 +153,9 @@ def matrix():
 def chart(symbol: str, tf: str = "1D", bars: int = 200):
     """Candles with the bands for one timeframe: the bands are computed on the full history (not just the window shown),
     each point from the 20 candles up to it; the in-progress candle is marked and gets no band value."""
-    from app.bollinger import candles as cd
-    from app.bollinger.engine import bands
-    from app.bollinger.sessions import IST, TIMEFRAMES
+    from app.technical.bollinger import candles as cd
+    from app.technical.bollinger.engine import bands
+    from app.technical.bollinger.sessions import IST, TIMEFRAMES
     from app.glance import resolve
 
     tf = tf.upper()

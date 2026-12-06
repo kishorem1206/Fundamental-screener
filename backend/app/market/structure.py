@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 
 from app.market import rs, settings
-from app.stages.indicators import _rsi
-from app.trendlines import engine
+from app.technical.stages.indicators import _rsi
+from app.technical.trendlines import engine
 
 BREAKOUT, BREAKDOWN, UPTREND, DOWNTREND, PULLBACK, CONSOLIDATION = "Breakout", "Breakdown", "Uptrend", "Downtrend", "Pullback", "Consolidation"
 EMERGING, LEADER, WEAKENING_LEADER, IMPROVING, UNDERPERFORMING, LAGGING, CONSOLIDATING = (

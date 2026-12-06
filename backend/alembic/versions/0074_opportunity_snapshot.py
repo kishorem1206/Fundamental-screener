@@ -1,4 +1,4 @@
-"""Daily Technical Opportunity Dashboard (app/opportunities): one snapshot of each category's list per market day, so the
+"""Daily Technical Opportunity Dashboard (app/technical/opportunities): one snapshot of each category's list per market day, so the
 next day can tell which refined entry setups were invalidated.
 
 Revision ID: 0074

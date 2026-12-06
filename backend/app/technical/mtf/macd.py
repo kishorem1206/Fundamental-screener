@@ -20,7 +20,7 @@ CLASS, first that applies (a "recent" cross is within the last 3 completed candl
 """
 from __future__ import annotations
 
-from app.bollinger.candles import Candle
+from app.technical.bollinger.candles import Candle
 from app.technical.indicators.plugin import OHLCVBar
 
 FAST, SLOW, SIGNAL, WINDOW, RECENT = 12, 26, 9, 300, 3

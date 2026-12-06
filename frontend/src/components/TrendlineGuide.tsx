@@ -1,4 +1,4 @@
-// Explanation of the Trendline Pressure page. Rules and numbers mirror backend/app/trendlines/; update them together.
+// Explanation of the Trendline Pressure page. Rules and numbers mirror backend/app/technical/trendlines/; update them together.
 import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, type GuidePage } from "./GuideBook";
 
 const TOPICS: [string, number][] = [["How a line is found", 2], ["A line's life", 3], ["What makes a good line", 4], ["Distance to the line", 5], ["Volume dry-up", 6], ["Accumulation", 7], ["Tightening", 8], ["The Pressure Score", 9], ["The statuses", 10], ["Reading the chart", 11], ["How to use it, and its limits", 12]];

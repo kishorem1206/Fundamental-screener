@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.bollinger.sessions import IST, MINUTES, bucket, complete
+from app.technical.bollinger.sessions import IST, MINUTES, bucket, complete
 
 _DAILY_DAYS = {"1D": 800, "1W": 365 * 6, "1M": 365 * 16}
 

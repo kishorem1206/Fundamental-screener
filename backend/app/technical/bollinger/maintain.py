@@ -1,4 +1,4 @@
-"""Weekly upkeep of the intraday candles (phase 6). Run:  cd backend && .venv/bin/python -m app.bollinger.maintain
+"""Weekly upkeep of the intraday candles (phase 6). Run:  cd backend && .venv/bin/python -m app.technical.bollinger.maintain
 
   roll up   NSE-recorded 5-minute candles older than ROLLUP_DAYS become 60-minute candles (source NSE), so the hourly,
             2H and 4H history keeps growing from NSE's own data once the 5-minute rows are gone. A rolled-up hour keeps
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.bollinger.sessions import IST
+from app.technical.bollinger.sessions import IST
 
 ROLLUP_DAYS = 80
 KEEP_5M_DAYS = 90
@@ -40,7 +40,7 @@ def roll_up(db: Session, before: datetime) -> int:
 
 
 def maintain(db: Session, now: datetime | None = None) -> dict:
-    from app.bollinger.universe import intraday_universe
+    from app.technical.bollinger.universe import intraday_universe
 
     now = now or datetime.now(IST)
     rolled = roll_up(db, now - timedelta(days=ROLLUP_DAYS))

@@ -9,7 +9,7 @@ counted again. Quality already contains Fundamental, so only Quality is weighted
 """
 from __future__ import annotations
 
-from app.stages import classify as stages
+from app.technical.stages import classify as stages
 
 HIGH, STRONG, EARLY, WATCH, CAUTION, LOW, NOT_RATED = "High Priority", "Strong Candidate", "Early Opportunity", "Watchlist", "Caution", "Low Priority", "Not Rated"
 CLASSES = (HIGH, STRONG, EARLY, WATCH, CAUTION, LOW, NOT_RATED)

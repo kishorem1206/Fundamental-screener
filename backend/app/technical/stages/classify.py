@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from app.stages.indicators import Series
+from app.technical.stages.indicators import Series
 
 NAMES = {1: "Stage 1", 2: "Stage 2", 3: "Stage 3", 4: "Stage 4"}
 EARLY, ESTABLISHED, LATE, WEAKENING = "Early Stage 2", "Established Stage 2", "Late Stage 2", "Stage 2 Weakening"

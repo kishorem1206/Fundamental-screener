@@ -1,4 +1,4 @@
-"""Bollinger screener scan results (app/bollinger/scan.py): one row per stock and timeframe, replaced each scan.
+"""Bollinger screener scan results (app/technical/bollinger/scan.py): one row per stock and timeframe, replaced each scan.
 
 Revision ID: 0071
 Revises: 0070

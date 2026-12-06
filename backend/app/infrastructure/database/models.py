@@ -1581,7 +1581,7 @@ class DataProvenanceLog(Base):
 
 class IntradayBar(Base):
     """A 5- or 60-minute candle inside NSE's 09:15–15:30 session (migration 0070). NSE candles are recorded by the
-    app from NSE's minute feed (app/bollinger/recorder.py); Yahoo candles fill the past (app/bollinger/backfill.py)."""
+    app from NSE's minute feed (app/technical/bollinger/recorder.py); Yahoo candles fill the past (app/technical/bollinger/backfill.py)."""
 
     __tablename__ = "intraday_bars"
 
@@ -2232,7 +2232,7 @@ class ResultsCalendar(Base):
     __table_args__ = (PrimaryKeyConstraint("stock_id", "board_date"),)
 
 
-# ── Stage analysis (app/stages/) ─────────────────────────────────────────────
+# ── Stage analysis (app/technical/stages/) ─────────────────────────────────────────────
 
 class StageScore(Base):
     """A Nifty 500 stock's latest Weinstein stage, one row a stock. Its own screen:
@@ -2301,7 +2301,7 @@ class StageHistory(Base):
 
 
 class StageThreshold(Base):
-    """An override of one default in app/stages/settings.py."""
+    """An override of one default in app/technical/stages/settings.py."""
 
     __tablename__ = "stage_thresholds"
 
@@ -2429,7 +2429,7 @@ class CompanyPlan(Base):
     page: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
-# ── Trendline Pressure (app/trendlines/) ─────────────────────────────────────
+# ── Trendline Pressure (app/technical/trendlines/) ─────────────────────────────────────
 
 class TrendlineScore(Base):
     """A stock's best falling resistance line on one timeframe, and the setup around it.
@@ -2471,7 +2471,7 @@ class TrendlineScore(Base):
 
 
 class TrendlineSetting(Base):
-    """An override of one default in app/trendlines/settings.py."""
+    """An override of one default in app/technical/trendlines/settings.py."""
 
     __tablename__ = "trendline_settings"
 

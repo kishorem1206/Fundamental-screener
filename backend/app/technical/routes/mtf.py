@@ -1,4 +1,4 @@
-"""Multi-timeframe RSI and MACD screeners (app/mtf): the stored matrix, one stock's ten timeframes, and chart series."""
+"""Multi-timeframe RSI and MACD screeners (app/technical/mtf): the stored matrix, one stock's ten timeframes, and chart series."""
 from __future__ import annotations
 
 import gzip
@@ -28,7 +28,7 @@ def _indicator(name: str) -> str:
 
 
 def matrix(indicator: str) -> dict:
-    from app.bollinger.sessions import TIMEFRAMES
+    from app.technical.bollinger.sessions import TIMEFRAMES
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     db = get_db()
@@ -91,11 +91,11 @@ def matrix_route(indicator: str, request: Request):
 def stock(indicator: str, symbol: str):
     """One stock's ten timeframes for one indicator, computed now, with the score and readiness. A stock with no
     intraday candles gets them from Yahoo and joins the intraday list (as on the Bollinger page)."""
-    from app.bollinger import candles as cd
-    from app.bollinger.sessions import IST, TIMEFRAMES
+    from app.technical.bollinger import candles as cd
+    from app.technical.bollinger.sessions import IST, TIMEFRAMES
     from app.glance import resolve
-    from app.mtf import confluence
-    from app.mtf.scan import INDICATORS
+    from app.technical.mtf import confluence
+    from app.technical.mtf.scan import INDICATORS
 
     name = _indicator(indicator)
     ind = INDICATORS[name]
@@ -105,8 +105,8 @@ def stock(indicator: str, symbol: str):
         if st is None or not st.id.startswith("NSE:"):
             raise HTTPException(status_code=404, detail=f"{symbol} is not an NSE stock in the app")
         if not db.execute(text("select 1 from intraday_bars where stock_id = :s limit 1"), {"s": st.id}).first():
-            from app.bollinger.backfill import backfill
-            from app.bollinger.universe import watch
+            from app.technical.bollinger.backfill import backfill
+            from app.technical.bollinger.universe import watch
             backfill(db, [st.id])
             watch(db, st.id, "opened")
         now = datetime.now(IST)
@@ -122,10 +122,10 @@ def stock(indicator: str, symbol: str):
 def chart(indicator: str, symbol: str, tf: str = "1D", bars: int = 200):
     """Candles and the indicator's series for one timeframe (completed candles; the forming candle is marked and has no
     indicator value). RSI also returns the divergence pivots to draw."""
-    from app.bollinger import candles as cd
-    from app.bollinger.sessions import IST, TIMEFRAMES
+    from app.technical.bollinger import candles as cd
+    from app.technical.bollinger.sessions import IST, TIMEFRAMES
     from app.glance import resolve
-    from app.mtf import macd, rsi
+    from app.technical.mtf import macd, rsi
 
     name = _indicator(indicator)
     tf = tf.upper()

@@ -23,7 +23,7 @@ CLASS, first that applies:
 """
 from __future__ import annotations
 
-from app.bollinger.candles import Candle
+from app.technical.bollinger.candles import Candle
 from app.technical.indicators.plugin import OHLCVBar
 
 PERIOD, LINE, LOOKBACK, WINDOW = 14, 60.0, 20, 300

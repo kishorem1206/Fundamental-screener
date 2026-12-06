@@ -298,7 +298,7 @@ Missing:
    - "Margin Expansion Candidate" vs compression;
    - recalibrate "Asset Liquidation Supported";
    - "near breakout" only within N% of the line with volume confirmation.
-   - Files: `app/calculations/pl_intelligence`, the cash-flow intelligence modules, `app/stages`.
+   - Files: `app/calculations/pl_intelligence`, the cash-flow intelligence modules, `app/technical/stages`.
 6. **Events into the risk register (D18)**: regulatory orders and court rulings with amounts become risks. Files: `app/risk/runner.py`, the BIE risk register. New data: no (already ingested).
 7. **Segments (D13)**: check the NSE segment XBRL for TANLA; if two segments are filed, the extraction is wrong.
 8. **Peer-lens robustness**: at least 4 usable peers, or the lens is shown but not blended; a manual peer override (Route Mobile needs the user's decision). Files: `app/bie/valuation.py`, `app/bie/peers.py`.

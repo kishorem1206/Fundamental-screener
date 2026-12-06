@@ -801,8 +801,8 @@ It runs on Groq (`LLM_MODEL`, then `ASSISTANT_FALLBACK_MODEL` on a rate limit) a
 Stocks under a falling resistance line, before the breakout. Design: `docs/specs/trendline_pressure_design.md`.
 
 ```bash
-cd backend && .venv/bin/python -m app.trendlines.runner   # scans every stock's stored prices in under a minute
-cd backend && .venv/bin/python -m app.trendlines.backtest # replays past dates for the Does it work? table; also runs on Sundays
+cd backend && .venv/bin/python -m app.technical.trendlines.runner   # scans every stock's stored prices in under a minute
+cd backend && .venv/bin/python -m app.technical.trendlines.backtest # replays past dates for the Does it work? table; also runs on Sundays
 ```
 
 Phase 1 is built. It has not been backtested: Phase 2 covers that, VCP detection, editable weights, manual line adjustment and links into other pages.
@@ -812,7 +812,7 @@ Phase 1 is built. It has not been backtested: Phase 2 covers that, VCP detection
 A separate page for Stan Weinstein's four stages on every stock with prices, from stored prices. It reads no other score and feeds none. Method, thresholds and test results: `docs/specs/stage_screener_methodology.md`.
 
 ```bash
-cd backend && .venv/bin/python -m app.stages.runner        # replays every stock's history, about a minute, nothing fetched
+cd backend && .venv/bin/python -m app.technical.stages.runner        # replays every stock's history, about a minute, nothing fetched
 cd backend && .venv/bin/python -m scripts.refresh_nifty_lists   # NSE's index lists; the weekly job does this
 ```
 

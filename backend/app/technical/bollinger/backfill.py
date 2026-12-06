@@ -4,8 +4,8 @@ NSE publishes no intraday history, so the past comes from Yahoo: 5-minute candle
 60-minute candles for 2 years. Yahoo's NSE candles start at 09:15 like NSE's. Only completed candles inside the
 09:15–15:30 session are stored. A Yahoo candle never replaces an NSE-recorded one (insert … on conflict do nothing).
 
-Run:  cd backend && .venv/bin/python -m app.bollinger.backfill            # whole intraday universe
-      cd backend && .venv/bin/python -m app.bollinger.backfill RELIANCE   # one or more symbols
+Run:  cd backend && .venv/bin/python -m app.technical.bollinger.backfill            # whole intraday universe
+      cd backend && .venv/bin/python -m app.technical.bollinger.backfill RELIANCE   # one or more symbols
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.bollinger.sessions import IST, bucket, complete
+from app.technical.bollinger.sessions import IST, bucket, complete
 from app.logger import logger
 
 PERIODS = {"5m": "60d", "60m": "720d"}   # 730d is refused for some tickers ("must be within the last 730 days")
@@ -76,7 +76,7 @@ def backfill(db: Session, stock_ids: list[str], intervals=("5m", "60m")) -> dict
 
 
 def main() -> None:
-    from app.bollinger.universe import intraday_universe
+    from app.technical.bollinger.universe import intraday_universe
     from app.infrastructure.database.client import get_db
 
     db = get_db()

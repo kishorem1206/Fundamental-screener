@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.bollinger.confluence import bullish_tf
-from app.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok, trend_of
-from app.opportunities.rules import Settings
+from app.technical.bollinger.confluence import bullish_tf
+from app.technical.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok, trend_of
+from app.technical.opportunities.rules import Settings
 
 
 def _f(v):

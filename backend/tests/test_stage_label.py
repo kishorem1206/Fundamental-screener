@@ -1,5 +1,5 @@
 """Phase 6: the report's Stage Screener line says why the screener flagged the stock. `near_breakout` is set either by
-proximity to the 52-week high or by a Stage 2 breakout in the last 8 weeks (app/stages/runner.py); TANLA on 4 Dec 2026
+proximity to the 52-week high or by a Stage 2 breakout in the last 8 weeks (app/technical/stages/runner.py); TANLA on 4 Dec 2026
 was flagged for its 13 Nov breakout while 12.94% below the high, and the report printed "near breakout"."""
 from __future__ import annotations
 

@@ -363,7 +363,7 @@ def _trend(bars, fast: int, slow: int) -> dict | None:
 
 def _stage_detail(st: dict) -> str | None:
     """Why the Stage Screener flagged the stock. Its `near_breakout` is set by a Stage 2 breakout in the last 8 weeks or by
-    a close within 10% of the 52-week high (app/stages/runner.py), so the label names which one applies."""
+    a close within 10% of the 52-week high (app/technical/stages/runner.py), so the label names which one applies."""
     if not st.get("near_breakout"):
         return st.get("sub_stage")
     dist = st.get("high_distance_pct")

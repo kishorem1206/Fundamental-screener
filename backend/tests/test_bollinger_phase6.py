@@ -1,10 +1,10 @@
 """Bollinger screener, phase 6: incremental scans, split adjustment of intraday candles, lean reads."""
 from datetime import date, datetime, timedelta
 
-from app.bollinger import scan as sc
-from app.bollinger.candles import Candle, _adjust
-from app.bollinger.engine import bands
-from app.bollinger.sessions import IST
+from app.technical.bollinger import scan as sc
+from app.technical.bollinger.candles import Candle, _adjust
+from app.technical.bollinger.engine import bands
+from app.technical.bollinger.sessions import IST
 
 
 class _DB:
@@ -69,7 +69,7 @@ def test_backfill_reads_a_one_symbol_batch(monkeypatch):
 
     import pandas as pd
 
-    from app.bollinger import backfill
+    from app.technical.bollinger import backfill
 
     idx = pd.DatetimeIndex([pd.Timestamp("2026-11-20 09:15", tz="Asia/Kolkata")])
     frame = pd.DataFrame({("MARUTI.NS", k): [v] for k, v in {"Open": 1.0, "High": 2.0, "Low": 0.5, "Close": 1.5, "Volume": 10}.items()}, index=idx)

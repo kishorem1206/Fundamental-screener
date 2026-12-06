@@ -2,7 +2,7 @@
 that bar and earlier, and a setup is recorded the first time a line reaches a status. Only
 then does the code look forward, to score it.
 
-    cd backend && .venv/bin/python -m app.trendlines.backtest
+    cd backend && .venv/bin/python -m app.technical.trendlines.backtest
 
 Runs over every stock, not only today's Nifty 500, so stocks that fell out of the index
 still count. Delisted stocks are missing. Nothing here was used to choose a threshold.
@@ -20,9 +20,9 @@ from sqlalchemy.dialects.postgresql import insert
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import TrendlineBaseline, TrendlineSignal
 from app.prices.benchmarks import BROAD_MARKET
-from app.stages.runner import _daily
+from app.technical.stages.runner import _daily
 from app.technical.data.stored_bars import to_bars
-from app.trendlines import engine, settings
+from app.technical.trendlines import engine, settings
 
 HORIZON = {"1W": 13, "1D": 60}      # bars judged after a setup: about three months
 _STEP = {"1W": 1, "1D": 3}

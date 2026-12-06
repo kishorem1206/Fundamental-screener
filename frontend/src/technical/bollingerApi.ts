@@ -1,4 +1,4 @@
-// Multi-timeframe Bollinger Bands screener (backend app/bollinger, routes under /api/technical/bollinger).
+// Multi-timeframe Bollinger Bands screener (backend app/technical/bollinger, routes under /api/technical/bollinger).
 const BASE = "/api/technical/bollinger";
 
 export const TIMEFRAMES = ["1M", "1W", "1D", "4H", "2H", "1H", "30M", "15M", "10M", "5M"] as const;
@@ -11,7 +11,7 @@ export interface MatrixRow {
   id: string; sym: string; name: string; sector: string | null; mcap: number | null; mcap_cat: string | null; idx: string[];
   price?: number | null; chg?: number | null; vol?: number | null; rvol?: number | null; updated: string | null;
   tf: Partial<Record<Timeframe, Cell>>;
-  // confluence (backend app/bollinger/confluence.py)
+  // confluence (backend app/technical/bollinger/confluence.py)
   score?: number; status?: string; status_label?: string; stage?: string; intraday?: boolean; limited?: boolean;
 }
 
