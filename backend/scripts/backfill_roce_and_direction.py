@@ -55,7 +55,7 @@ def main() -> None:
             a.metrics, a.scores = new, scores
             db.commit()
             try:
-                from app.services.company_scores import upsert_company_score
+                from app.fundamental.pipeline.company_scores import upsert_company_score
                 upsert_company_score(db, a)
                 db.commit()
             except Exception:

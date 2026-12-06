@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.bie.facts import SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import Stock
-from app.pipeline.peer_selection import select_peer_candidates
+from app.fundamental.pipeline.peer_selection import select_peer_candidates
 
 _STOP = {"and", "other", "others", "products", "product", "business", "businesses", "fmcg", "services", "service",
          "including", "such", "as", "the", "of", "for", "with", "its", "related", "activities", "segment", "general",

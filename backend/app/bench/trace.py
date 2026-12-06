@@ -169,7 +169,7 @@ class TraceRecorder:
         self._restore.append(lambda: event.remove(Session, "after_flush", after_flush))
 
     def _install_stages(self) -> None:
-        from app.pipeline import orchestrator
+        from app.fundamental.pipeline import orchestrator
 
         rec = self
         set_stage, log_run = orchestrator._set_stage, orchestrator._log_agent_run

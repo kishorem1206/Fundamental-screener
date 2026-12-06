@@ -25,8 +25,8 @@ from app.infrastructure.database.models import AnalysisStage, FundamentalAnalysi
 from app.infrastructure.database import metric_store
 from app.logger import logger
 from app.metrics.registry import metrics_for_sector
-from app.pipeline.orchestrator import STAGES, run_analysis_pipeline
-from app.services.full_analysis_service import analysis_to_dict as _analysis_to_dict
+from app.fundamental.pipeline.orchestrator import STAGES, run_analysis_pipeline
+from app.fundamental.pipeline.full_analysis_service import analysis_to_dict as _analysis_to_dict
 
 mcp_server = MCPServer(
     name="fundamental-screener",

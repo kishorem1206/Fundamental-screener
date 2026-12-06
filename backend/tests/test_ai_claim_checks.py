@@ -7,7 +7,7 @@ import pytest
 
 from app.llm import client as llm
 from app.llm.ai_schema import check_peer_claims, check_unsupported_valuation
-from app.pipeline import orchestrator as orch
+from app.fundamental.pipeline import orchestrator as orch
 
 TANLA_PCT = {"revenue_cagr_3y": 43, "ebitda_margin": 86, "pat_margin": 86, "roce": 100, "roe": 100, "fcf_to_pat": 71}
 A11 = "The business earns solid returns with ROCE of 26% and ROE of 21.4%, but its EBITDA margin of 16.4% is modest for a software products company."

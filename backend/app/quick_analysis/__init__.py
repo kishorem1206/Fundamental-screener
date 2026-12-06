@@ -1,7 +1,7 @@
 """Quick analysis — Yahoo Finance-only scoring for the whole stock universe.
 
 A self-contained package that sits BESIDE the full 20-stage pipeline
-(`app/pipeline/orchestrator.py`) and changes nothing in it. The full pipeline
+(`app/fundamental/pipeline/orchestrator.py`) and changes nothing in it. The full pipeline
 takes minutes per company (Screener ingestion, LLM stages, PDF) and is
 rate-limited; this path produces the same six category scores + overall from
 Yahoo Finance data alone, in seconds per company, so every stock can be

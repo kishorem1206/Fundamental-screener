@@ -15,7 +15,7 @@ Agents communicate by reading/writing to the `fa_analyses` and `fa_analysis_stag
 ## Agent List
 
 ### 1. Orchestrator Agent
-**File:** `backend/app/pipeline/orchestrator.py`  
+**File:** `backend/app/fundamental/pipeline/orchestrator.py`  
 **Function:** `run_analysis_pipeline(analysis_id, stock_id)`
 
 The Orchestrator is the conductor. It:

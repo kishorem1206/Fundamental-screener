@@ -2,7 +2,7 @@
 
 The tasks are the stages and ingest steps of the old single run_analysis_pipeline function, declared here in
 exactly the order that function ran them, with the same cache keys and TTLs (their bodies are unchanged, in
-app/pipeline/orchestrator.py). What is new is the wiring:
+app/fundamental/pipeline/orchestrator.py). What is new is the wiring:
 - deps: what a task really needs first. Every dependency points backwards, so the declared order is always a
   valid run order; with one worker the DAG runner runs exactly this order.
 - owns: the datasets a task writes. tasks.build() refuses a list where two tasks write the same dataset unless
@@ -18,7 +18,7 @@ from app.config import config
 from app.logger import logger
 from app.orchestration import runner
 from app.orchestration.tasks import PipelineContext, TaskSpec, build
-from app.pipeline import orchestrator as o
+from app.fundamental.pipeline import orchestrator as o
 
 S = "sector_analysis"
 

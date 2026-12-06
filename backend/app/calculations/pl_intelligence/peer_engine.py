@@ -1,6 +1,6 @@
 """Intra-sector peer engine (spec Stage 5, Stage 23).
 
-Peer *selection* reuses `app/pipeline/peer_selection.py::select_peer_candidates()`
+Peer *selection* reuses `app/fundamental/pipeline/peer_selection.py::select_peer_candidates()`
 verbatim (the same industry-first/sector-fallback algorithm `orchestrator.py`'s
 existing yfinance-based peer comparison already uses) — this module only adds
 what didn't exist before: margin percentiles computed from the `pnl_*`
@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.calculations.pl_intelligence.cascade import build_income_cascade
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import FundamentalAnalysis, Stock
-from app.pipeline.peer_selection import select_peer_candidates
+from app.fundamental.pipeline.peer_selection import select_peer_candidates
 
 _MARGIN_FIELDS = ("ebitda_margin", "pat_margin")
 _FINTECH_FIELDS = ("gtv_growth", "take_rate")

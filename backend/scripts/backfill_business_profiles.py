@@ -7,7 +7,7 @@ import time
 
 from app.infrastructure.database.client import get_session_factory
 from app.infrastructure.database.models import Stock, StockBusinessProfile
-from app.pipeline.business_profile import fetch_profile, store_profile
+from app.fundamental.pipeline.business_profile import fetch_profile, store_profile
 
 PER_SEC = 2.0
 

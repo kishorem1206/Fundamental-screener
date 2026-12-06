@@ -1,6 +1,6 @@
 """Filter/sort companies by their six category scores (+ overall), one at a
 time or combined. Backed by `fa_company_scores` (full-pipeline scores,
-refreshed after every analysis — app/services/company_scores.py). The same
+refreshed after every analysis — app/fundamental/pipeline/company_scores.py). The same
 listing logic serves `fa_quick_scores` via `list_scores()` (routes/
 quick_scores.py) — two separate tables, one shared implementation.
 
@@ -18,7 +18,7 @@ from sqlalchemy import asc, case, desc, func
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CompanyScore, Stock
-from app.services.company_scores import SCORE_FIELDS
+from app.fundamental.pipeline.company_scores import SCORE_FIELDS
 
 router = APIRouter(prefix="/api/company-scores")
 

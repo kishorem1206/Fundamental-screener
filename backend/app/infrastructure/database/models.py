@@ -149,7 +149,7 @@ class BulkMetrics(Base):
 
 class CompanyScore(Base):
     """Latest score snapshot per company — one row per stock, upserted after
-    every completed analysis (app/services/company_scores.py). Exists because
+    every completed analysis (app/fundamental/pipeline/company_scores.py). Exists because
     the six category scores + overall otherwise live only inside each
     analysis's `scores` JSON, and a full analysis takes minutes per stock —
     this table makes the whole analysed universe filterable/sortable by any
@@ -197,7 +197,7 @@ class CompanyScore(Base):
 
 class StockBusinessProfile(Base):
     """Yahoo business description + industry per stock — used only by peer
-    selection (app/pipeline/peer_selection.py) to find same-business peers."""
+    selection (app/fundamental/pipeline/peer_selection.py) to find same-business peers."""
     __tablename__ = "fa_stock_business_profile"
 
     stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)

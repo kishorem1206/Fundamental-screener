@@ -43,7 +43,7 @@ These are the only places where GPT-OSS and Claude can be compared directly.
 
 Otherwise the inputs match: same company (NSE: TANLA), same fiscal year (FY2026, consolidated), same latest quarter (30 Sep 2026), same sources (NSE, Screener, Yahoo), same deterministic metrics. I checked this in the database: ROE 21.4, ROCE 26.0, interest cover 91.57, every trend label and FCF/PAT 93.6 are identical in both runs.
 
-**Neither model was given any technical data, valuation-lens output, quarterly table, news or forensic cash-flow flags.** The AI context is the code at `backend/app/pipeline/orchestrator.py` (`_run_ai_analysis`). It contains 11 key metrics, the scores, 5 trend labels, risks and catalysts. So **technical reasoning, valuation-lens reasoning and news-driven risk cannot be compared between the models**; there is no evidence either way.
+**Neither model was given any technical data, valuation-lens output, quarterly table, news or forensic cash-flow flags.** The AI context is the code at `backend/app/fundamental/pipeline/orchestrator.py` (`_run_ai_analysis`). It contains 11 key metrics, the scores, 5 trend labels, risks and catalysts. So **technical reasoning, valuation-lens reasoning and news-driven risk cannot be compared between the models**; there is no evidence either way.
 
 ---
 
@@ -262,7 +262,7 @@ Missing:
 | Problem | The P/E median of 63.16× includes 827.6× and multiples above 60×. It drives "P/E 17th percentile GOOD", "EV/EBITDA EXCELLENT" and the AI's "attractive" |
 | Solution | Apply the deep model's exclusions (losses, above 60×, no statements) to the sector benchmarks; print the count of peers used; mark "insufficient peers" when fewer than 4 remain |
 | Benefit | A credible relative-valuation reading |
-| Files | `app/framework/valuation.py` (`_vs_sector`), the peer/benchmark stage in `app/pipeline/orchestrator.py`, `app/bie/valuation.py` (shared rule) |
+| Files | `app/framework/valuation.py` (`_vs_sector`), the peer/benchmark stage in `app/fundamental/pipeline/orchestrator.py`, `app/bie/valuation.py` (shared rule) |
 | New data | No |
 | Complexity | Medium |
 | Dependencies | — |

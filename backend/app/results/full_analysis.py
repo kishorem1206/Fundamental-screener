@@ -44,7 +44,7 @@ def due(db: Session) -> list[str]:
 
 
 def run(db: Session, log=print) -> dict:
-    from app.pipeline.orchestrator import run_analysis_pipeline
+    from app.fundamental.pipeline.orchestrator import run_analysis_pipeline
     from app.routes.analysis.fundamental import create_analysis
 
     stale = db.query(FundamentalAnalysis).filter(FundamentalAnalysis.started_by == "scheduler", FundamentalAnalysis.status.in_(("QUEUED", "RUNNING"))).all()

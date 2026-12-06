@@ -253,7 +253,7 @@ def _set_stage(db, analysis: FundamentalAnalysis, stage_key: str, status: str,
 # Generated from the single run_analysis_pipeline function they replace: each body is that function's code for one
 # stage or ingest step, unchanged. The values the old function kept in local variables live on a PipelineContext;
 # each task reads the ones it uses (only if an earlier task set them, so a missing one still raises NameError where
-# it is used) and hands on the ones later tasks read. The order and wiring are in app/pipeline/full_analysis_tasks.py.
+# it is used) and hands on the ones later tasks read. The order and wiring are in app/fundamental/pipeline/full_analysis_tasks.py.
 
 def _task_company_identification(ctx: PipelineContext) -> None:
     db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
@@ -1474,7 +1474,7 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
                 logger.warning("AI context: margin directions unavailable", stock_id=stock.id, error=str(exc))
             extra_context = None
             try:  # stored facts the model was not given before: cash conversion, latest quarter, events, news, peer ranks
-                from app.pipeline import ai_context
+                from app.fundamental.pipeline import ai_context
                 extra_context, _failed = ai_context.build(db, stock.id, peers)
                 if _failed:
                     logger.warning("AI context: blocks unavailable", stock_id=stock.id, blocks=_failed)
@@ -1820,7 +1820,7 @@ def _task_company_score_snapshot(ctx: PipelineContext) -> None:
         # (fa_company_scores) — after refinement so the stored numbers are
         # the exact ones shown on the report. Never fails the pipeline. ────
         try:
-            from app.services.company_scores import upsert_company_score
+            from app.fundamental.pipeline.company_scores import upsert_company_score
             upsert_company_score(db, analysis)
             db.commit()
         except Exception as e:
@@ -1938,7 +1938,7 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
     """
     Full analysis pipeline. Runs synchronously inside a background task.
     Updates analysis record at every stage. The stages and ingest steps are the _task_* functions above, run in
-    the order app/pipeline/full_analysis_tasks.py declares them (config.pipeline_runner: sequential | dag).
+    the order app/fundamental/pipeline/full_analysis_tasks.py declares them (config.pipeline_runner: sequential | dag).
     """
     db = get_db()
     try:
@@ -1949,7 +1949,7 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
 
         _update_analysis(db, analysis, status="RUNNING", started_at=_now())
 
-        from app.pipeline.full_analysis_tasks import run_tasks
+        from app.fundamental.pipeline.full_analysis_tasks import run_tasks
         run_tasks(PipelineContext(db=db, analysis=analysis, analysis_id=analysis_id, stock_id=stock_id))
 
     except Exception as e:
@@ -2059,7 +2059,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
     shows N/A here rather than a fabricated value.
     """
     from app.infrastructure.database.models import Stock
-    from app.pipeline.peer_selection import select_peer_candidates
+    from app.fundamental.pipeline.peer_selection import select_peer_candidates
     from app.sectors.ledger_bridge import inject_ledger_bridge
 
     # Widened 2026-09-16 (cfo_to_pat/current_ratio/interest_coverage/
@@ -2425,7 +2425,7 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
 
     `margin_directions` are the report's own computed margin trends; they replace the model-facing trend
     labels, and any sentence contradicting them is removed afterwards (ai_schema.check_directions).
-    `extra_context` (pipeline/ai_context.py) adds stored facts: cash_flow, latest_quarter, corporate_events,
+    `extra_context` (fundamental/pipeline/ai_context.py) adds stored facts: cash_flow, latest_quarter, corporate_events,
     recent_news, peer_position. Only blocks with data are present."""
     from app.llm.ai_schema import (check_conviction, check_directions, check_peer_claims, check_unsupported_valuation,
                                    finalise, shape_problems)

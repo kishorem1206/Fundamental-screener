@@ -371,7 +371,7 @@ export interface PeersData {
   sector_metric_ids?: string[];
   note?: string;
   // Peer P/E benchmark: aggregate (total market cap ÷ total earnings) is the headline, the median second
-  // (backend pipeline/orchestrator.py `pe_benchmark`). Absent on analyses made before 6 Dec 2026.
+  // (backend fundamental/pipeline/orchestrator.py `pe_benchmark`). Absent on analyses made before 6 Dec 2026.
   pe_benchmark?: PeBenchmark | null;
 }
 

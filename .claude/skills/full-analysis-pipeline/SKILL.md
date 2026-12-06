@@ -1,11 +1,11 @@
 ---
 name: full-analysis-pipeline
-description: How the app's full analysis of a stock runs (backend/app/pipeline/orchestrator.py), its stages, where each figure comes from, how to run one safely on the bench, and the switches (LLM_PRIMARY, VALIDATION_MODE). Use when changing, debugging, benchmarking or explaining a full analysis.
+description: How the app's full analysis of a stock runs (backend/app/fundamental/pipeline/orchestrator.py), its stages, where each figure comes from, how to run one safely on the bench, and the switches (LLM_PRIMARY, VALIDATION_MODE). Use when changing, debugging, benchmarking or explaining a full analysis.
 ---
 
 # Full analysis pipeline
 
-`backend/app/pipeline/orchestrator.py` runs one stock's analysis sequentially (Phase 4 of the Claude migration
+`backend/app/fundamental/pipeline/orchestrator.py` runs one stock's analysis sequentially (Phase 4 of the Claude migration
 plan will move it to a DAG runner with the same order first).
 
 ## Stages, in order

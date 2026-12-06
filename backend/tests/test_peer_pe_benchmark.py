@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.pipeline.orchestrator import pe_benchmark
+from app.fundamental.pipeline.orchestrator import pe_benchmark
 
 TANLA_PEERS = [
     {"company_name": "Capillary", "symbol": "CAPILLARY", "pe_ratio": 63.16, "market_cap": 40243522236.8, "pat_margin": 7.07},

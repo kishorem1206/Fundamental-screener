@@ -31,7 +31,7 @@
 | Rollback drill (LLM_PRIMARY=groq on bench) | Done, **passed** | replay of 5 stocks: analysis + stages identical to Phase 0, no Claude request; other differences = approved fixes (`docs/development/rollback-runbook.md`) |
 | Phase 2 Deterministic validation (shadow) | Done; **on in production** (2026-12-05, user approved) | migration 0076 applied to `screener`; `VALIDATION_MODE=record` in backend/.env; first run: 5 stocks, 0 REJECT |
 | Phase 3 Claude Code foundation | Built; hooks proven live | `.claude/{settings.json,agents,hooks,skills}`, CLAUDE.md, `docs/architecture/agent-orchestration.md`; 25 hook tests; CLI check (user approved): Haiku 5.5 OK (48.5K cache-write + 4 output tokens, Pro plan); Opus 5.5 needs Claude Code >= 2.1.280: **updated to 2.1.337** (user approved, 2026-12-05) |
-| Phase 4 DAG runner (sequential semantics) | Done, **equivalence passed** | 47 tasks (`app/pipeline/full_analysis_tasks.py`, bodies in orchestrator.py), `app/orchestration/`; `PIPELINE_RUNNER` default sequential; both runners identical to the old function on 5 stocks |
+| Phase 4 DAG runner (sequential semantics) | Done, **equivalence passed** | 47 tasks (`app/fundamental/pipeline/full_analysis_tasks.py`, bodies in orchestrator.py), `app/orchestration/`; `PIPELINE_RUNNER` default sequential; both runners identical to the old function on 5 stocks |
 | Phase 5 Parallel retrieval (lanes + Redis leases) | Built; bench replay passed at 2 and 4 workers | `app/orchestration/{leases,runner}.py`; production still `PIPELINE_RUNNER=sequential`, 1 worker; **each ramp step needs approval** |
 | Phase 6 Opus advisory verifier + assistant conditions | Built; 1,498 tests pass; **pilot passed** (user approved; $0.26): advisor 3 stocks, assistant 4 messages; advisor stays `off` in production | `app/validation/advisor.py` behind `VALIDATION_ADVISOR` (default `off`); `app/agents/assistant/{arg_guard,freshness}.py`; limits 3 tools per reply, 8 per message; figure check; 24-hour reuse; descriptions rewritten |
 | Phase 7 Benchmark + drill + rollout | Groq-mode benchmark **passed** (median 138 s → 85 s, −39%, outputs identical); full rollback drill **passed** (bench); Claude-mode benchmark awaits spend approval; rollout steps each need approval | `scripts/benchmark_full_analysis.py` (bench, recorded request times, `--llm-primary claude --live-host api.anthropic.com [--advise]`); Claude Code updated to 2.1.337 (Opus 5.5 in the CLI) |
@@ -42,7 +42,7 @@
 | Site | Tier / effort | Schema |
 |---|---|---|
 | `interpretation/brand_extraction.py` | Haiku / low | `schemas/brands.py` (+ verbatim-name check) |
-| `pipeline/orchestrator.py::_run_ai_analysis` | Opus / medium, streamed | `schemas/ai_analysis.py` |
+| `fundamental/pipeline/orchestrator.py::_run_ai_analysis` | Opus / medium, streamed | `schemas/ai_analysis.py` |
 | `ingestion/earnings_call_client.py` (IT, fintech, FMCG) | Haiku / low | `schemas/earnings_call.py` |
 | `ingestion/banking_ingestion.py` (results PDF) | Haiku / low | `schemas/bank_filing.py` |
 | `ingestion/annual_report_ingestion.py` (13 areas) | Haiku / low, 40K chars | built from each prompt (`schemas/prompt_fields.py`) |

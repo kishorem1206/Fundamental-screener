@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.infrastructure.database.models import CompanyScore, FundamentalAnalysis, Stock
-from app.services.company_scores import upsert_company_score
+from app.fundamental.pipeline.company_scores import upsert_company_score
 
 _NOW = datetime(2026, 9, 24, tzinfo=timezone.utc)
 

@@ -17,8 +17,8 @@ from pydantic import BaseModel
 from app.config import config
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStage, Stock
-from app.pipeline.orchestrator import run_analysis_pipeline, STAGES
-from app.services.full_analysis_service import analysis_to_dict, get_full_analysis_dict
+from app.fundamental.pipeline.orchestrator import run_analysis_pipeline, STAGES
+from app.fundamental.pipeline.full_analysis_service import analysis_to_dict, get_full_analysis_dict
 from app.logger import logger
 
 router = APIRouter(prefix="/api/fundamental")

@@ -157,7 +157,7 @@ def run(mode: str, out_root: Path, stocks: list[str], reset: bool, label: str | 
     from app.bench.replay import NON_REPLAYABLE, Cassette
     from app.bench.trace import TraceRecorder
     from app.infrastructure.database.client import get_db, get_engine
-    from app.pipeline.orchestrator import run_analysis_pipeline
+    from app.fundamental.pipeline.orchestrator import run_analysis_pipeline
     from app.routes.analysis.fundamental import create_analysis
 
     # The deep report builds on its own thread and writes at unpredictable times; not part of the baseline.

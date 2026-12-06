@@ -30,7 +30,7 @@ MOST_FINDINGS = 30           # the most findings sent in one call; REJECTs first
 EFFORT = "medium"
 MAX_TOKENS = 8_000           # adaptive thinking counts toward it
 TIMEOUT_S = 150.0
-# The ingest step that re-reads the statement a check reads (app/pipeline/full_analysis_tasks.py names).
+# The ingest step that re-reads the statement a check reads (app/fundamental/pipeline/full_analysis_tasks.py names).
 REFETCH = {"bs_identity": "balance_sheet_history", "bs_identity_bank": "balance_sheet_history",
            "bs_assets_total": "balance_sheet_history", "cash_flow": "cash_flow_history", "pnl": "pnl_history",
            "quarters_vs_year": "quarterly_results"}

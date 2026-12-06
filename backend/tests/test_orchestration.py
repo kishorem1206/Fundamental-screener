@@ -1,4 +1,4 @@
-"""app/orchestration/ and app/pipeline/full_analysis_tasks.py (plan Phase 4). Offline: task bodies are fakes."""
+"""app/orchestration/ and app/fundamental/pipeline/full_analysis_tasks.py (plan Phase 4). Offline: task bodies are fakes."""
 from __future__ import annotations
 
 import time
@@ -8,7 +8,7 @@ import pytest
 from app.orchestration import runner
 from app.orchestration.deadline import current_deadline
 from app.orchestration.tasks import PipelineContext, PipelineStop, TaskSpec, build
-from app.pipeline import full_analysis_tasks
+from app.fundamental.pipeline import full_analysis_tasks
 
 
 def _rec(name, order, effect=None):

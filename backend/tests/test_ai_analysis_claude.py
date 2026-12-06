@@ -5,7 +5,7 @@ import pytest
 
 from app.llm import client as llm
 from app.llm.schemas.ai_analysis import AiAnalysis
-from app.pipeline import orchestrator as orch
+from app.fundamental.pipeline import orchestrator as orch
 
 ARGS = dict(company_info={"company_name": "Test Co", "sector": "FMCG", "industry": "Personal Care"},
             metrics={"revenue_cagr_3y": 9.1, "ebitda_margin": 23.4, "roe": 20.0, "data_years": 5},

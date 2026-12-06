@@ -83,7 +83,7 @@ def test_database_writes_are_recorded():
 
 def test_stage_and_storage_events(monkeypatch):
     from app.infrastructure.storage import minio_client
-    from app.pipeline import orchestrator
+    from app.fundamental.pipeline import orchestrator
 
     calls = []
     monkeypatch.setattr(orchestrator, "_set_stage", lambda db, a, key, status, *args, **kw: calls.append(key))

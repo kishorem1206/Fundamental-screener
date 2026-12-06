@@ -101,7 +101,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | Objective | A defensible, labelled P/E benchmark, without arbitrary removal or a universal cap |
 | Proposal | Keep the median and the rank percentile for every metric. **For P/E only**, add an aggregate P/E with: n used; loss-makers shown as "n.m." and counted; the range. The text says which figure is the headline (Q2) |
 | Root cause (VERIFIED) | `orchestrator._find_peers` (≈2032-2210): `statistics.median` of ratios with a small n |
-| Files | `backend/app/pipeline/orchestrator.py` (`_find_peers` only); `frontend/src/components/sections/PeerSection.tsx` and `EditorialReport.tsx` (the label); `types.ts` |
+| Files | `backend/app/fundamental/pipeline/orchestrator.py` (`_find_peers` only); `frontend/src/components/sections/PeerSection.tsx` and `EditorialReport.tsx` (the label); `types.ts` |
 | Do not touch | `scoring.py`, the framework scores, `bie/valuation.py` (its separate ≤60× rule is Q3), peer selection (Q4) |
 | Tests | Unit: aggregate P/E on the TANLA numbers above = 47.6; loss-makers excluded from the denominator and counted; n = 0 and 1 handled. Regression: the medians and percentiles of every other metric unchanged; the scores of 3 stocks unchanged |
 | Acceptance | TANLA shows 47.6 aggregate, n = 5 with 1 n.m. Scores identical |
@@ -135,7 +135,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 
 | | |
 |---|---|
-| Files | `backend/app/pipeline/orchestrator.py` (`_run_ai_analysis` context and closing rules only); `backend/app/llm/schemas` unchanged |
+| Files | `backend/app/fundamental/pipeline/orchestrator.py` (`_run_ai_analysis` context and closing rules only); `backend/app/llm/schemas` unchanged |
 | Do not touch | Stage order, scoring, ingestion |
 | Tests | Unit: the context builder on stored FA-2026-000141 inputs contains these fields with the exact values (CFO −10.6%, EBITDA margin percentile 86, the Karix headline). Missing data → the key is absent, not null-filled |
 | Acceptance | Context values match the DB. One live Opus run on TANLA **only with your approval**: est. ~8K input / ~3K output tokens, about $0.10 |

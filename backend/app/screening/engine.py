@@ -3,7 +3,7 @@
 Evaluates a named rule set (app/screening/rules.yaml) against every active
 stock the app can resolve a sector and look up metrics for. Deliberately a
 SEPARATE engine from the deep single-stock Analysis pipeline
-(app/pipeline/orchestrator.py) — per Architecture v2 chatgpt.md section 22's
+(app/fundamental/pipeline/orchestrator.py) — per Architecture v2 chatgpt.md section 22's
 screening-vs-analysis distinction: screening answers "does this stock pass
 my declared thresholds," fast and bulk; analysis answers "is this stock
 fundamentally attractive," slow and narrative.

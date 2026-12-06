@@ -343,7 +343,7 @@ backend/app/sectors/
   automobile.py / auto_ancillaries.py — 4 metrics wired, 2 free renames
   registry.py / classification_map.py — Forest Materials wired in
 
-backend/app/pipeline/orchestrator.py  — 2 new stages: quarterly_analysis, quarterly_sector_kpis
+backend/app/fundamental/pipeline/orchestrator.py  — 2 new stages: quarterly_analysis, quarterly_sector_kpis
 
 backend/app/infrastructure/database/metric_store.py — new NSE_INVESTOR_PRESENTATION source
 

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from app.config import config
 from app.logger import logger
-from app.services.full_analysis_service import get_full_analysis_dict
+from app.fundamental.pipeline.full_analysis_service import get_full_analysis_dict
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "export_dashboard_template.html"
 _ANALYSIS_TOKEN = '"__FUNDAMENTAL_SCREENER_EXPORT_ANALYSIS_JSON__"'

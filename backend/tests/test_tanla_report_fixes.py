@@ -3,7 +3,7 @@ dates, revenue per employee's unit, the deleveraging catalyst, conviction vs wor
 from app.calculations.balance_sheet_intelligence import snapshot
 from app.calculations.balance_sheet_intelligence.working_capital import compute_working_capital_blend
 from app.llm.ai_schema import check_conviction
-from app.pipeline.orchestrator import _has_net_cash, _identify_catalysts
+from app.fundamental.pipeline.orchestrator import _has_net_cash, _identify_catalysts
 from app.sectors.it_services import ITServicesSector
 
 SCREENER = {"debtor_days": {"2025-03-31": 76.0, "2026-03-31": 82.0},

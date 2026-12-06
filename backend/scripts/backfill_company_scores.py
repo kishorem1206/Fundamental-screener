@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.infrastructure.database.client import get_db  # noqa: E402
 from app.infrastructure.database.models import FundamentalAnalysis  # noqa: E402
-from app.services.company_scores import upsert_company_score  # noqa: E402
+from app.fundamental.pipeline.company_scores import upsert_company_score
 
 
 def main() -> None:

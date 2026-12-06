@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from app.pipeline.orchestrator import _has_consolidated_rows
+from app.fundamental.pipeline.orchestrator import _has_consolidated_rows
 
 
 def _row(statement_type):

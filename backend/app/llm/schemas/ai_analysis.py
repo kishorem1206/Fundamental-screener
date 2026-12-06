@@ -1,5 +1,5 @@
 """The full analysis's AI interpretation (`fa_analyses.ai_analysis`, written by
-app/pipeline/orchestrator.py::_run_ai_analysis). Same fields and values the GPT-OSS prompt asked for;
+app/fundamental/pipeline/orchestrator.py::_run_ai_analysis). Same fields and values the GPT-OSS prompt asked for;
 app/llm/ai_schema.py's checks still run on the result.
 
 Ranges and lengths are guidance in the descriptions, not validation limits: an out-of-range number

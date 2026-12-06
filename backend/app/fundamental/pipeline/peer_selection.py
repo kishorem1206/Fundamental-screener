@@ -25,7 +25,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import Stock, StockBusinessProfile
-from app.pipeline.business_similarity import similarity
+from app.fundamental.pipeline.business_similarity import similarity
 
 # Below this many candidates, fall through to the next coarser tier to fill
 # out the list — same threshold at every tier (basic_industry -> industry ->

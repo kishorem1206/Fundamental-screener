@@ -1,4 +1,4 @@
-"""Phase 4: stored facts added to the AI analysis context (pipeline/ai_context.py). TANLA's 6 Dec figures are the
+"""Phase 4: stored facts added to the AI analysis context (fundamental/pipeline/ai_context.py). TANLA's 6 Dec figures are the
 reference: CFO 642 -> 574 (-10.6%) vs operating profit 700 -> 777 (+11.0%); Sep-2026 quarter sales 1,352 vs 1,078
 (+25.4%); ValueFirst acquisition filed 28 Jul 2026; Karix Supreme Court headline 26 Nov 2026; EBITDA margin at the
 86th peer percentile. No live calls; the database is faked."""
@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.llm import client as llm
-from app.pipeline import ai_context as ac
-from app.pipeline import orchestrator as orch
+from app.fundamental.pipeline import ai_context as ac
+from app.fundamental.pipeline import orchestrator as orch
 
 SERIES = {
     "cf_operating_cash_flow": {"2024-03-31": 590.0, "2025-03-31": 642.0, "2026-03-31": 574.0},

@@ -15,7 +15,7 @@ basic_industry tier at all.
 from __future__ import annotations
 
 from app.infrastructure.database.models import Stock, StockBusinessProfile
-from app.pipeline.peer_selection import select_peer_candidates
+from app.fundamental.pipeline.peer_selection import select_peer_candidates
 
 
 def test_ace_peers_are_exactly_its_basic_industry_group(db):

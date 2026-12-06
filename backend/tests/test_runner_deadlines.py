@@ -12,7 +12,7 @@ from app.orchestration import runner
 from app.orchestration.deadline import current_lanes
 from app.orchestration.leases import QueueTimeout
 from app.orchestration.tasks import PipelineContext, TaskSpec, build
-from app.pipeline import orchestrator
+from app.fundamental.pipeline import orchestrator
 
 
 class Session:
