@@ -10,7 +10,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.market import rs
+from app.markets.structure import rs
 
 _WATCHED = [(rs.IMPROVING, rs.LEADING), (rs.LEADING, rs.WEAKENING), (rs.WEAKENING, rs.LAGGING), (rs.LAGGING, rs.IMPROVING), (rs.WEAKENING, rs.LEADING), (rs.IMPROVING, rs.LAGGING)]
 _HOLD = 10

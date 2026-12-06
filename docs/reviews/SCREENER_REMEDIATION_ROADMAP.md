@@ -168,7 +168,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | Item | Root cause (VERIFIED) | Minimal change | Files |
 |---|---|---|---|
 | Interest coverage 91.57× vs filing ≈145× | Screener interest ₹7 Cr vs XBRL finance cost ₹4.39 Cr; the user rule "Screener for statements" | **No value change by default (Q6).** Label the definition "(PBT + interest) ÷ interest, Screener" in the report | the report label only |
-| Price date Saturday | `bie/pipeline.py:116` `today = date.today()` used as `period_end` | Date the price to the latest NSE session on or before retrieval (`daily/session.py:66 sessions()`; or the quote's own timestamp if the archived JSON has one, which is checked first) | `backend/app/bie/pipeline.py`, test |
+| Price date Saturday | `bie/pipeline.py:116` `today = date.today()` used as `period_end` | Date the price to the latest NSE session on or before retrieval (`markets/daily/session.py:66 sessions()`; or the quote's own timestamp if the archived JSON has one, which is checked first) | `backend/app/bie/pipeline.py`, test |
 | Regulatory order watch text | The watch list uses acquisition wording for every disclosed event | Event-type-specific wording | located in the Phase 7 investigation (not yet traced) |
 
 Tests: the price date on a Saturday/holiday maps to Friday's session; the label test. Rollback: revert. Dependencies: none.

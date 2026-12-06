@@ -19,11 +19,11 @@ on 2026-11-12.
 
 | Item | File / endpoint |
 |---|---|
-| NSE bhavcopy fetch and store, ETF list | `backend/app/daily/bhavcopy.py` |
-| Session table (every formula below) | `backend/app/daily/session.py` |
-| Accumulation measures and score | `backend/app/daily/accumulation.py` |
-| Other engines' readings for the shortlist | `backend/app/daily/research.py` |
-| Nightly step | `backend/app/daily/runner.py` (in `scripts/scheduled/daily.sh`, after `app.market.runner`) |
+| NSE bhavcopy fetch and store, ETF list | `backend/app/markets/daily/bhavcopy.py` |
+| Session table (every formula below) | `backend/app/markets/daily/session.py` |
+| Accumulation measures and score | `backend/app/markets/daily/accumulation.py` |
+| Other engines' readings for the shortlist | `backend/app/markets/daily/research.py` |
+| Nightly step | `backend/app/markets/daily/runner.py` (in `scripts/scheduled/daily.sh`, after `app.markets.structure.runner`) |
 | `GET /api/daily/session?on=` | one completed session, all shares, gzipped (about 450 KB) |
 | `GET /api/daily/sessions` | stored sessions for the date picker |
 | `GET /api/daily/research` | framework, convergence, Quick Screener, CANSLIM, stage, trendline, sector rotation per stock |
@@ -98,7 +98,7 @@ All on split-adjusted series of completed sessions. A session is left out of its
 ## Refresh
 
 - NSE's file arrives in the evening (usually by 18:30 IST).
-- The nightly daily job (20:30) runs `app.daily.runner`. It fetches every missing session and the ETF
+- The nightly daily job (20:30) runs `app.markets.daily.runner`. It fetches every missing session and the ETF
   list, fills missing NSE index closes, and clears the cached session table. A missed night catches up
   on the next run.
 - Engine readings for the shortlist are cached for 10 minutes. They can be newer than the completed

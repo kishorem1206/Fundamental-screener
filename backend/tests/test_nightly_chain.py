@@ -49,7 +49,7 @@ def test_dependencies_point_backwards_and_only_three_steps_are_independent():
     names = [n for n, _, _ in nightly.DAILY]
     for i, (name, deps, _) in enumerate(nightly.DAILY):
         assert all(names.index(d) < i for d in deps), name
-    assert {n for n, deps, _ in nightly.DAILY if not deps} == {"app.portfolio.nightly", "app.prices.runner", "app.macro.runner",
+    assert {n for n, deps, _ in nightly.DAILY if not deps} == {"app.portfolio.nightly", "app.prices.runner", "app.markets.macro.runner",
                                                               "app.company_kpis.runner"}
     last, deps, _ = nightly.DAILY[-1]
     assert last == "app.results.full_analysis" and set(deps) == set(names[:-1])
@@ -68,14 +68,14 @@ def test_a_failed_or_stuck_step_is_reported_and_the_chain_goes_on(monkeypatch, t
         seen.append(argv[2])
         if argv[2] == "app.canslim.runner":
             return SimpleNamespace(returncode=2)
-        if argv[2] == "app.macro.runner":
+        if argv[2] == "app.markets.macro.runner":
             raise subprocess.TimeoutExpired(argv, timeout or 1)
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(nightly.subprocess, "run", fake)
     out = nightly.run("daily", workers=1, lock_dir=tmp_path)
     assert len(seen) == len(nightly.DAILY) and seen[-1] == "app.results.full_analysis"
-    assert {f["step"]: f["outcome"][:4] for f in out["failed"]} == {"app.canslim.runner": "exit", "app.macro.runner": "stop"}
+    assert {f["step"]: f["outcome"][:4] for f in out["failed"]} == {"app.canslim.runner": "exit", "app.markets.macro.runner": "stop"}
 
 
 def test_one_worker_has_no_time_limit_and_more_workers_do(monkeypatch, tmp_path):
@@ -94,13 +94,13 @@ def test_with_more_workers_the_independent_steps_run_beside_the_price_chain(monk
 
     def fake(argv, cwd=None, timeout=None, **kw):
         start = time.monotonic()
-        time.sleep(0.05 if argv[2] != "app.macro.runner" else 0.3)
+        time.sleep(0.05 if argv[2] != "app.markets.macro.runner" else 0.3)
         spans[" ".join(argv[2:])] = (start, time.monotonic())
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(nightly.subprocess, "run", fake)
     nightly.run("daily", workers=3, lock_dir=tmp_path)
-    macro, prices = spans["app.macro.runner"], spans["app.prices.runner"]
+    macro, prices = spans["app.markets.macro.runner"], spans["app.prices.runner"]
     assert macro[0] < prices[1]                                          # started before the price chain's first step ended
     chain = [spans[n] for n in nightly._PRICE_CHAIN]
     assert all(a[1] <= b[0] for a, b in zip(chain, chain[1:]))           # the price chain still one after another

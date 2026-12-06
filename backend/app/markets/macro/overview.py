@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import BieFact, MacroPoint
 from app.ingestion import news_feeds
-from app.macro.catalogue import GROUPS, SERIES
-from app.macro.fpi import sector_flows
+from app.markets.macro.catalogue import GROUPS, SERIES
+from app.markets.macro.fpi import sector_flows
 
 _POINTS = 120
 _STALE_DAYS = {"daily": 10, "monthly": 100, "quarterly": 200, "annual": 800}

@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock, TrendlineBaseline, TrendlineLine, TrendlineManual, TrendlineScore
 from app.technical.stages.indicators import _macd, _rsi
-from app.market import brief as market_brief
+from app.markets.structure import brief as market_brief
 from app.technical.data.stored_bars import get_stored_ohlcv
 from app.technical.trendlines import engine, runner, settings
 

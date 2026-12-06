@@ -59,11 +59,11 @@ _SETTLED = clock(16, 15)  # after the close NSE publishes official closing price
 _YAHOO_BATCH = 200
 # The nightly job's price-based steps, in its order (scripts/scheduled/daily.sh)
 RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.technical.stages.runner", "app.technical.trendlines.runner",
-               "app.market.runner", "app.convergence.runner", "app.technical.bollinger.scan --live", "app.technical.mtf.scan --live",
+               "app.markets.structure.runner", "app.convergence.runner", "app.technical.bollinger.scan --live", "app.technical.mtf.scan --live",
                "app.technical.opportunities.structure_job", "app.technical.opportunities.build --snapshot")   # the Bollinger scan spaces itself 10 min apart
 # When NSE's evening file is missing (published, or missed while the app was off): fetch it, update the price store,
 # then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running.
-CATCH_UP = ("app.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
+CATCH_UP = ("app.markets.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
 CATCH_UP_SECONDS = 900
 _BACKEND = Path(__file__).resolve().parents[2]
 
@@ -382,7 +382,7 @@ class LiveFeed:
             return False
         self._catch_up_at = time.monotonic()
         try:
-            from app.daily.bhavcopy import latest_due
+            from app.markets.daily.bhavcopy import latest_due
             from app.infrastructure.database.client import get_db
 
             db = get_db()

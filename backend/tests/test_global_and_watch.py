@@ -1,11 +1,11 @@
-"""US shares and crypto (app/portfolio/global_assets.py), the market watch (app/macro/watch.py) and the
+"""US shares and crypto (app/portfolio/global_assets.py), the market watch (app/markets/macro/watch.py) and the
 assistant's portfolio insights tool. Offline: Yahoo and NSE are replaced with fixed quotes."""
 import pytest
 
 from app.agents.assistant import chat, tools
 from app.auth import core
 from app.infrastructure.database.models import AuthUser, PortfolioHolding
-from app.macro import watch
+from app.markets.macro import watch
 from app.portfolio import global_assets
 
 QUOTES = {"AAPL": {"value": 200.0, "previous": 196.0, "change_pct": 2.0408, "as_of": "2026-11-05"},

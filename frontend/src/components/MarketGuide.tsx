@@ -1,4 +1,4 @@
-// Explanation of the Market Structure page. Rules mirror backend/app/market/; update them together.
+// Explanation of the Market Structure page. Rules mirror backend/app/markets/structure/; update them together.
 import GuideBook, { Bands, Box, Heading, type GuidePage } from "./GuideBook";
 
 function pages(): GuidePage[] {

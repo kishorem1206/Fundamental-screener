@@ -1,11 +1,11 @@
-"""Market & Macro page (app/macro/): context only, nothing here feeds a score."""
+"""Market & Macro page (app/markets/macro/): context only, nothing here feeds a score."""
 from fastapi import APIRouter, Depends
 
 from app.auth import CurrentUser, current_user
 
 from app.results.estimates import different_basis, doubtful
 from app.infrastructure.database.client import get_db
-from app.macro.overview import overview
+from app.markets.macro.overview import overview
 
 router = APIRouter(prefix="/api/macro")
 
@@ -114,6 +114,6 @@ def macro_overview():
 @router.get("/watch")
 def macro_watch():
     """World indices, GIFT Nifty, currencies, commodities and Indian ADRs, kept a minute."""
-    from app.macro.watch import watch
+    from app.markets.macro.watch import watch
 
     return watch()

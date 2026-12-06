@@ -1,6 +1,6 @@
 """NSE's full daily bhavcopy (sec_bhavdata_full): official close, previous close, traded quantity,
 turnover, number of trades, and delivery quantity and percentage, per symbol and series, for the
-Daily Market Intelligence page (app/daily/).
+Daily Market Intelligence page (app/markets/daily/).
 """
 from alembic import op
 import sqlalchemy as sa

@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore, StageWatch, Stock
 from app.technical.stages import classify, runner, settings
-from app.market import brief as market_brief
+from app.markets.structure import brief as market_brief
 from app.technical.trendlines import brief as trendline_brief
 
 router = APIRouter(prefix="/api/stages")

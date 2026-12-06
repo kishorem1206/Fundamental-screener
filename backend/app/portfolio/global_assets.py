@@ -40,7 +40,7 @@ def yahoo_ticker(kind: str, ticker: str) -> str:
 
 def _quotes(tickers: list[str]) -> dict[str, dict]:
     """Yahoo quotes for these tickers and USD/INR, each kept five minutes."""
-    from app.macro.watch import daily_quotes
+    from app.markets.macro.watch import daily_quotes
 
     wanted = sorted({*tickers, _FX})
     out, missing = {}, []

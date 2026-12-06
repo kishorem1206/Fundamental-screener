@@ -1,4 +1,4 @@
-"""Macro and market series; FPI flows by sector (app/macro/).
+"""Macro and market series; FPI flows by sector (app/markets/macro/).
 
 Revision ID: 0046
 Revises: 0045

@@ -1,4 +1,4 @@
-// The Daily Market Intelligence session table (backend app/daily/session.py, GET /api/daily/session).
+// The Daily Market Intelligence session table (backend app/markets/daily/session.py, GET /api/daily/session).
 export type DailyRow = {
   symbol: string; series: string; stock_id: string | null; name: string; sector: string | null; industry: string | null;
   mcap_cr: number | null; mcap_class: string | null; universes: string[]; watch: boolean;
@@ -12,7 +12,7 @@ export type DailyRow = {
   high52: number | null; low52: number | null; new_high52: boolean | null; new_low52: boolean | null; from_high52_pct: number | null; from_low52_pct: number | null;
   low52_sessions_ago: number | null; wk_change: number | null; wk_rvol: number | null; wk_clv: number | null; mo_change: number | null; mo_rvol: number | null;
   mo_clv: number | null; hist_high: number | null; from_hist_high_pct: number | null; hist_since: string | null; new_hist_high: boolean | null;
-  // phase 3: accumulation signs and delivery trends (backend app/daily/accumulation.py)
+  // phase 3: accumulation signs and delivery trends (backend app/markets/daily/accumulation.py)
   etf: boolean; range20_pct: number | null; updown_vol: number | null; upday_vol_rising: boolean | null; downday_vol_falling: boolean | null;
   obv_days: number | null; adl_days: number | null; deliv_trend_pp: number | null; deliv_qty_ratio: number | null; deliv_vs_usual_pp: number | null;
   deliv_z: number | null; above_sma50: boolean | null; higher_low: boolean | null; atr_ratio: number | null; dryup: number | null; consolidating: boolean | null;
@@ -32,9 +32,9 @@ export type Breadth = { stocks: number; advances: number; declines: number; unch
 export type DailySession = {
   session: string | null; previous_session?: string | null; sessions_stored?: number; first_session?: string; reason?: string;
   indices: Record<string, IndexMove>; breadth: Record<string, Breadth>; rows: DailyRow[]; computed_at?: string; source?: string;
-  // a live session from NSE's minute feed, before NSE's evening file (backend app/daily/session.py get)
+  // a live session from NSE's minute feed, before NSE's evening file (backend app/markets/daily/session.py get)
   provisional?: boolean; live_as_of?: string | null; market_open?: boolean;
-  // each NSE sector's official Nifty index on the session (backend app/daily/session.py _sector_indices)
+  // each NSE sector's official Nifty index on the session (backend app/markets/daily/session.py _sector_indices)
   sector_indices?: Record<string, SectorIndex>;
 };
 export type SectorIndex = { index: string; kind: "official" | "closest"; available: boolean; close: number | null; change_pct: number | null;

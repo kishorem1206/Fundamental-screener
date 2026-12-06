@@ -1,10 +1,10 @@
-"""Daily Market Intelligence (app/daily/): NSE's bhavcopy file, and the session table's formulas."""
+"""Daily Market Intelligence (app/markets/daily/): NSE's bhavcopy file, and the session table's formulas."""
 from datetime import date
 
 import pandas as pd
 import pytest
 
-from app.daily import bhavcopy, session
+from app.markets.daily import bhavcopy, session
 
 SAMPLE = """SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER
 20MICRONS, EQ, 11-Nov-2026, 187.33, 187.50, 189.78, 186.20, 187.15, 188.12, 188.40, 52116, 98.19, 2089, 29010, 55.66
@@ -102,7 +102,7 @@ def _base(n=80, drift=0.0, up_vol=3000.0, down_vol=1000.0):
 
 
 def test_heavy_up_day_volume_in_a_tight_range_scores_high_and_says_why():
-    from app.daily import accumulation
+    from app.markets.daily import accumulation
 
     out = accumulation.compute(*_base()).loc["S"]
     assert out["consolidating"] and out["updown_vol"] == pytest.approx(3.0) and out["obv_days"] > 0 and out["adl_days"] > 0
@@ -112,21 +112,21 @@ def test_heavy_up_day_volume_in_a_tight_range_scores_high_and_says_why():
 
 
 def test_heavy_down_day_volume_scores_low():
-    from app.daily import accumulation
+    from app.markets.daily import accumulation
 
     out = accumulation.compute(*_base(up_vol=1000.0, down_vol=3000.0)).loc["S"]
     assert out["updown_vol"] == pytest.approx(1 / 3) and out["obv_days"] < 0 and out["acc_score"] < 50
 
 
 def test_a_share_that_has_run_gets_no_accumulation_reading():
-    from app.daily import accumulation
+    from app.markets.daily import accumulation
 
     out = accumulation.compute(*_base(drift=1.0)).loc["S"]      # up about 20% in 20 sessions
     assert not out["consolidating"] and pd.isna(out["acc_score"])
 
 
 def test_research_readings_are_each_engines_own_numbers(db, monkeypatch):
-    from app.daily import research
+    from app.markets.daily import research
 
     monkeypatch.setattr(research, "cache_get_json", lambda k: None)
     monkeypatch.setattr(research, "cache_set_json", lambda *a, **k: None)

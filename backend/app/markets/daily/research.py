@@ -36,7 +36,7 @@ def readings(db: Session) -> dict:
     if hit:
         return hit
     from app.framework import store
-    from app.market import brief
+    from app.markets.structure import brief
 
     out: dict[str, dict] = {}
 

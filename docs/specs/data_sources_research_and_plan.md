@@ -273,14 +273,14 @@ the source. Phases can be done in any order; the first two give the most value.
 4. **Broker APIs** → DhanHQ (official SDK) and optionally Groww / Upstox as
    sources next to Kite (needs your keys).
 
-### Phase C — Market and macro context page — BUILT 2026-10-30 (`backend/app/macro/`; bank credit growth not available; item 6 was already in place)
+### Phase C — Market and macro context page — BUILT 2026-10-30 (`backend/app/markets/macro/`; bank credit growth not available; item 6 was already in place)
 5. **Macro page**: MoSPI MCP (GDP, CPI, IIP, WPI), RBI DBIE (repo, credit
    growth, liquidity), CCIL yield curve, India VIX (already stored), CBOE VIX,
    FRED (US 10-year, dollar index, Brent), World Bank / IMF for long-run.
 6. **Use in valuation**: the 10-year G-Sec from CCIL as the risk-free rate in
    the deep report's DCF instead of a fixed number.
 
-### Phase D — Flows — BUILT 2026-10-30 (`macro/fpi.py`; shown, not scored)
+### Phase D — Flows — BUILT 2026-10-30 (`markets/macro/fpi.py`; shown, not scored)
 7. **NSDL FPI**: daily FPI equity flows (market context) and fortnightly
    sector-wise FPI holdings → a sector flow signal next to sector benchmarks in
    Relative Strength (shown, not scored, until validated).

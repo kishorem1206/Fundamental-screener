@@ -3,7 +3,7 @@ with the measures the page ranks and filters by. Computed once per session and k
 page sorts and filters in the browser.
 
 Sources:
-  NSE's full bhavcopy (app/daily/bhavcopy.py)  close, NSE's previous close, open/high/low, volume,
+  NSE's full bhavcopy (app/markets/daily/bhavcopy.py)  close, NSE's previous close, open/high/low, volume,
       turnover, trades, delivery quantity and %. Official, completed sessions only.
   stocks             company name, sector, basic industry, market cap
   index_constituents Nifty 50 / 100 / 200 / 500 membership today
@@ -32,7 +32,7 @@ Formulas (all on completed sessions, the session itself excluded from its own av
   52-week high/low  Market Structure's rule: the adjusted high (low) beats the highest (lowest) of the 251
                     sessions before, with at least 200 of them traded
   stored-history high  highest adjusted high in the app's price store (from Sep 2023): not an all-time high
-  accumulation      see app/daily/accumulation.py (OBV, A/D, delivery trend, the early-accumulation score)
+  accumulation      see app/markets/daily/accumulation.py (OBV, A/D, delivery trend, the early-accumulation score)
   weekly / monthly  the last 5 / 21 sessions as one bar: change against the close before it, RVOL against the
                     mean of the 4 / 3 blocks before, CLV on the block's high, low and close
 """
@@ -45,7 +45,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.daily import accumulation
+from app.markets.daily import accumulation
 from app.infrastructure.redis.client import cache_get, cache_get_json, cache_set, cache_set_json
 
 HISTORY = 260                     # sessions loaded: a year, for the 52-week measures of later phases
@@ -99,7 +99,7 @@ def build(db: Session, day: date | None = None, live: dict | None = None) -> dic
     after the stored sessions so every measure (RVOL, RSI, returns, 20-day high, sectors) is computed the same way."""
     all_days = sessions(db)
     if not all_days:
-        return {"session": None, "rows": [], "reason": "No NSE bhavcopy stored yet: run python -m app.daily.runner"}
+        return {"session": None, "rows": [], "reason": "No NSE bhavcopy stored yet: run python -m app.markets.daily.runner"}
     if live:
         day = live["day"]
         days = [d for d in all_days if d < day][-(HISTORY - 1):] + [day]

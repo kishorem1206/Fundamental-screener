@@ -1,4 +1,4 @@
-"""Market structure and breadth (app/market/). Reads the stored tables. Context only: nothing
+"""Market structure and breadth (app/markets/structure/). Reads the stored tables. Context only: nothing
 here feeds a score, a gate or a decision."""
 import threading
 
@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import MarketIndex, TrendlineScore
-from app.market import brief, history, runner, settings, view
+from app.markets.structure import brief, history, runner, settings, view
 from app.routes import framework
 
 router = APIRouter(prefix="/api/market")

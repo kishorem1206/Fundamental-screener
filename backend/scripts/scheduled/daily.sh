@@ -21,12 +21,12 @@ $PY -m app.technical.stages.runner
 $PY -m app.technical.trendlines.runner
 $PY -m app.technical.bollinger.scan
 $PY -m app.technical.mtf.scan
-$PY -m app.market.runner
+$PY -m app.markets.structure.runner
 $PY -m app.technical.opportunities.structure_job
 $PY -m app.technical.opportunities.build --snapshot
-$PY -m app.daily.runner
+$PY -m app.markets.daily.runner
 $PY -m app.convergence.runner
-$PY -m app.macro.runner
+$PY -m app.markets.macro.runner
 $PY -m app.company_kpis.runner
 $PY -m app.results.full_analysis
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"

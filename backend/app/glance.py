@@ -76,7 +76,7 @@ def _trendline(db: Session, stock: Stock) -> list[dict]:
 
 
 def _market(db: Session, stock: Stock) -> dict | None:
-    from app.market import brief
+    from app.markets.structure import brief
 
     return brief.for_stock(db, stock)
 

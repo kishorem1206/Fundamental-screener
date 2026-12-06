@@ -17,7 +17,7 @@ from app.agents.assistant import arg_guard, freshness
 from app.infrastructure.database.models import CanslimScore, FundamentalAnalysis, StageScore, Stock, TrendlineScore
 from app.routes import framework, fundamental
 from app.routes.fundamental import StartAnalysisRequest
-from app.market import view as market_view
+from app.markets.structure import view as market_view
 from app.agents.chat_agent import LLMChatAgent
 from app.technical.services.macd_service import macd_service
 from app.technical.services.rsi_divergence_service import rsi_divergence_service

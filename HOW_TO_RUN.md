@@ -664,19 +664,19 @@ First fill (done 2026-10-30): `--sebi --since 2021-10-01 --read-orders` and
 
 ## Market & Macro
 
-The Market & Macro page and FPI flows (`backend/app/macro/`). Context only: nothing
+The Market & Macro page and FPI flows (`backend/app/markets/macro/`). Context only: nothing
 here feeds a score.
 
 ```bash
 cd backend
-.venv/bin/python -m app.macro.runner              # daily, after the market closes
-.venv/bin/python -m app.macro.runner --history    # first fill (done 2026-10-30)
+.venv/bin/python -m app.markets.macro.runner              # daily, after the market closes
+.venv/bin/python -m app.markets.macro.runner --history    # first fill (done 2026-10-30)
 ```
 
 RBI's page shows only today's rates and the news feeds hold about a day, so run this
 daily. It also reads the Economic Times and Mint headlines.
 
-**Market watch** (top of the page, `app/macro/watch.py`, `GET /api/macro/watch`): Nifty 50,
+**Market watch** (top of the page, `app/markets/macro/watch.py`, `GET /api/macro/watch`): Nifty 50,
 GIFT Nifty, Sensex, Nifty Bank, India VIX; world indices; the rupee against USD, EUR, GBP and
 JPY; gold, silver, Brent and WTI; and the ADRs of Indian companies with their rupee value.
 Yahoo Finance, plus GIFT Nifty from NSE's market status. Read on demand, kept a minute in
@@ -715,22 +715,22 @@ It uses Gemini (`GEMINI_API_KEY`, model `company_kpi_model` in `app/config.py`),
 Markets > Market Structure & Breadth shows the market's condition, sector rotation, breadth and how leadership has behaved. Method: `docs/specs/market_structure_audit_and_plan.md`.
 
 ```bash
-cd backend && .venv/bin/python -m app.market.runner   # rebuilds every reading from stored prices in about 15 seconds; runs nightly
+cd backend && .venv/bin/python -m app.markets.structure.runner   # rebuilds every reading from stored prices in about 15 seconds; runs nightly
 ```
 
 Windows, thresholds and the list of indices can be changed under Method on the page. The readings show on the Stage, Trendline and Combined pages and can be filtered, but feed no score. US is not built: no US data is stored.
 
 ## Daily Market Intelligence
 
-Markets → Daily Market Intelligence (`backend/app/daily/`, `GET /api/daily/session`). A daily discovery layer
+Markets → Daily Market Intelligence (`backend/app/markets/daily/`, `GET /api/daily/session`). A daily discovery layer
 that ranks and points and feeds no score. It shows the last **completed** session, from NSE's own full
 bhavcopy (`sec_bhavdata_full_DDMMYYYY.csv`), which has official prices, volume, turnover, trades, and
 delivery quantity and %.
 
 ```bash
 cd backend
-uv run python -m app.daily.runner                 # nightly (daily job): new sessions + missing NSE index closes
-uv run python -m app.daily.runner --sessions 300  # how many sessions to keep covered (first run fills ~a year)
+uv run python -m app.markets.daily.runner                 # nightly (daily job): new sessions + missing NSE index closes
+uv run python -m app.markets.daily.runner --sessions 300  # how many sessions to keep covered (first run fills ~a year)
 ```
 
 - **Holidays:** on a holiday NSE's archive serves the previous day's file again. The date inside the file
@@ -759,7 +759,7 @@ uv run python -m app.daily.runner --sessions 300  # how many sessions to keep co
   - Weekly and monthly expansion use rolling blocks of 5 and 21 completed sessions.
   - When Market Structure's breadth read too few stocks that day (the nightly job has not run), the
     overview marks it incomplete.
-- **Phase 3 sections** (Accumulation, Delivery activity; `backend/app/daily/accumulation.py` holds every formula):
+- **Phase 3 sections** (Accumulation, Delivery activity; `backend/app/markets/daily/accumulation.py` holds every formula):
   - OBV and the A/D line change over 20 sessions, in days of average volume. Up/down volume and up- and
     down-day volume trends are also measured, along with delivery trend (last 10 sessions against the
     40 before), delivery against its usual level (60 sessions), support (50-session average and higher

@@ -1,11 +1,11 @@
-"""Market structure (app/market/) on made-up prices. Offline."""
+"""Market structure (app/markets/structure/) on made-up prices. Offline."""
 from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from app.market import breadth, history, rs, runner, settings, structure
+from app.markets.structure import breadth, history, rs, runner, settings, structure
 
 CFG = {k: float(v[0]) for k, v in settings.EDITABLE.items()}
 

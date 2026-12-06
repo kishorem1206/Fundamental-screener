@@ -8,7 +8,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import MarketBreadth, MarketIndex, MarketReading, MarketRegime, StageScore, Stock
-from app.market import rs, settings
+from app.markets.structure import rs, settings
 
 _KEY_INDICES = ("Nifty 50", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250")
 _TRAIL_BARS = {"1D": {"1M": 21, "3M": 63, "6M": 126, "12M": 252}, "1W": {"1M": 5, "3M": 13, "6M": 26, "12M": 52}, "1M": {"1M": 2, "3M": 3, "6M": 6, "12M": 12}}
@@ -129,7 +129,7 @@ def members(db: Session, members_id: str, index_name: str) -> list[dict]:
 def summary_text(db: Session) -> str:
     o = overview(db, settings.BENCHMARKS[0])
     if not o["condition"]:
-        return "The market tables are empty. Run app.market.runner first."
+        return "The market tables are empty. Run app.markets.structure.runner first."
     rows = rotation(db, settings.BENCHMARKS[0], "1D", "1M")["indices"]
     sectors = [r for r in rows if r["group"] in ("SECTOR", "THEME")]
     named = lambda q: ", ".join(r["label"] for r in sectors if r["quadrant"] == q) or "none"

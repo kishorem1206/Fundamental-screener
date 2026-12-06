@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from app.market import rs, settings
+from app.markets.structure import rs, settings
 from app.technical.stages.indicators import _rsi
 from app.technical.trendlines import engine
 

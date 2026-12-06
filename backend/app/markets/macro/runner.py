@@ -1,7 +1,7 @@
 """Bring every macro and FPI series up to date.
 
-    cd backend && .venv/bin/python -m app.macro.runner              # daily
-    cd backend && .venv/bin/python -m app.macro.runner --history    # first fill: FPI by month and sector, five years of global series
+    cd backend && .venv/bin/python -m app.markets.macro.runner              # daily
+    cd backend && .venv/bin/python -m app.markets.macro.runner --history    # first fill: FPI by month and sector, five years of global series
 
 RBI's page keeps no history, so rates, the dollar rate and the G-sec yield
 start from the first run; run this daily to build them up.
@@ -24,7 +24,7 @@ def _step(name: str, fn):
 def refresh(db, history: bool = False) -> None:
     from app.bie.macro import ingest_macro
     from app.ingestion import news_feeds
-    from app.macro import fpi, sources
+    from app.markets.macro import fpi, sources
 
     since = date.today() - timedelta(days=(5 * 366 if history else 30))
     _step("MoSPI", lambda: sources.ingest_mospi(db))

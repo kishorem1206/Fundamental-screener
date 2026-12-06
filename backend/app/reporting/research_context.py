@@ -198,7 +198,7 @@ def _index_pe(db: Session, name: str = "Nifty 50") -> dict | None:
             "window_from": rows[0][0].isoformat(), "median": round(sorted(float(p) for _, p in rows)[len(rows) // 2], 2)}
 
 
-# NSE sector → (why these series, series ids from app/macro/catalogue.py)
+# NSE sector → (why these series, series ids from app/markets/macro/catalogue.py)
 _RATES = ("repo", "gsec_10y")
 SECTOR_MACRO: dict[str, tuple[str, tuple[str, ...]]] = {
     "Financial Services": ("Lenders' margins and credit costs move with policy rates, bond yields, liquidity and inflation.",
@@ -229,8 +229,8 @@ _DEFAULT_MACRO = ("General economic conditions.", ("gdp_growth_q", "cpi_inflatio
 
 def _macro(db: Session, sector: str | None) -> dict:
     from app.infrastructure.database.models import MacroPoint
-    from app.macro.catalogue import SERIES
-    from app.macro.fpi import flow_for_sector
+    from app.markets.macro.catalogue import SERIES
+    from app.markets.macro.fpi import flow_for_sector
 
     why, ids = SECTOR_MACRO.get(sector or "", _DEFAULT_MACRO)
     rows = []

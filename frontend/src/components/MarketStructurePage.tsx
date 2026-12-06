@@ -1,5 +1,5 @@
 // The market before the stock: overall condition, sector rotation, breadth and how leadership
-// has behaved. Context only: nothing here feeds a score. Figures come from app/market/.
+// has behaved. Context only: nothing here feeds a score. Figures come from app/markets/structure/.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleHelp, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";

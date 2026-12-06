@@ -1,4 +1,4 @@
-"""Daily Market Intelligence (app/daily/): a daily discovery layer. Reads stored prices and NSE's
+"""Daily Market Intelligence (app/markets/daily/): a daily discovery layer. Reads stored prices and NSE's
 bhavcopy; feeds no score."""
 import gzip
 import json
@@ -6,7 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Request, Response
 
-from app.daily import session
+from app.markets.daily import session
 from app.infrastructure.database.client import get_db
 
 router = APIRouter(prefix="/api/daily")
@@ -40,7 +40,7 @@ def daily_sessions():
 def daily_research():
     """Each research engine's stored reading per stock (framework, convergence, Quick Screener, CANSLIM,
     stage, trendline, sector rotation), for the research shortlist. Kept ten minutes."""
-    from app.daily import research
+    from app.markets.daily import research
 
     db = get_db()
     try:

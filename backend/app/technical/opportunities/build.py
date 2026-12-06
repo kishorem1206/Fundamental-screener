@@ -154,7 +154,7 @@ def _freshness(db: Session, as_of: date | None) -> dict:
 
 def _context(db: Session) -> dict | None:
     try:
-        from app.market.view import overview
+        from app.markets.structure.view import overview
         o = overview(db, "Nifty 50")
         b = o.get("breadth") or {}
         return {"as_of": o.get("as_of"), "condition": o.get("condition"), "condition_since": o.get("condition_since"), "reasons": (o.get("reasons") or [])[:3],

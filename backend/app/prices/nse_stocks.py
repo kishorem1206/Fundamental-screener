@@ -3,7 +3,7 @@
 Where each number comes from:
 
   * Raw prices: NSE's daily bhavcopy (`sec_bhavdata_full`), one file per session covering every listed
-    share, stored by `app/daily/bhavcopy.py` in `nse_bhavcopy_daily`. It includes the special weekend
+    share, stored by `app/markets/daily/bhavcopy.py` in `nse_bhavcopy_daily`. It includes the special weekend
     sessions (Muhurat trading), which NSE's MCP history leaves out.
   * Renamed symbols: NSE's symbol-change list (`symbolchange.csv`) joins a stock's trades under its old
     symbol to the stock.
@@ -274,7 +274,7 @@ def update(db: Session, stocks: list[Stock]) -> dict:
     """New sessions only: fetches NSE's files for them, then appends each stock's new bars. A stock with a
     listed ex-date among its new sessions, or a jump the list doesn't explain, is rebuilt whole, since
     every earlier price changes."""
-    from app.daily import bhavcopy
+    from app.markets.daily import bhavcopy
 
     fetched = bhavcopy.update(db, sessions=10)
     last = store.last_price_dates(db)

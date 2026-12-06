@@ -1,7 +1,7 @@
 """Rebuild the market structure tables from stored prices (nothing fetched). The whole history
 is rebuilt each time, so a changed setting or a restated price leaves no stale row.
 
-    cd backend && .venv/bin/python -m app.market.runner
+    cd backend && .venv/bin/python -m app.markets.structure.runner
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import MarketBreadth, MarketIndex, MarketReading, MarketRegime
-from app.market import breadth, rs, settings, structure
+from app.markets.structure import breadth, rs, settings, structure
 from app.prices.benchmarks import BROAD_MARKET
 
 _CHUNK = 2000

@@ -1,8 +1,8 @@
-"""Phases C and D: macro sources and FPI flows (app/macro/). Offline: parsers on fixed text."""
+"""Phases C and D: macro sources and FPI flows (app/markets/macro/). Offline: parsers on fixed text."""
 from datetime import date
 from types import SimpleNamespace as NS
 
-from app.macro import fpi, sources
+from app.markets.macro import fpi, sources
 
 
 def test_rbi_current_rates_block():
@@ -88,7 +88,7 @@ def test_flows_do_not_reach_any_score():
     import pathlib
 
     for name in ("decision", "decisions", "quality", "business_quality", "relative_strength", "fundamental", "quantitative", "technical", "valuation"):
-        assert "app.macro" not in pathlib.Path(f"app/framework/{name}.py").read_text()
+        assert "app.markets.macro" not in pathlib.Path(f"app/framework/{name}.py").read_text()
 
 
 def test_estimates_treat_zero_as_missing_and_prefer_next_year():

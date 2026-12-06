@@ -627,10 +627,10 @@ on the documented response shapes.
 ## Market & Macro and FPI flows (Phases C and D, 2026-10-30)
 
 Context for reading the market. **Nothing here feeds a score, gate or
-classification** (`test_flows_do_not_reach_any_score`). Code: `backend/app/macro/`;
+classification** (`test_flows_do_not_reach_any_score`). Code: `backend/app/markets/macro/`;
 page: `frontend/src/components/MacroPage.tsx`; tables `macro_points`,
 `fpi_sector_flows` (migration 0046). The catalogue of series with labels, units
-and sources is `macro/catalogue.py`.
+and sources is `markets/macro/catalogue.py`.
 
 | Series | Source | Note |
 |---|---|---|
@@ -653,8 +653,8 @@ page and on the opened stock next to Relative Strength; not scored, because
 whether it predicts anything has not been tested.
 
     cd backend
-    .venv/bin/python -m app.macro.runner              # daily
-    .venv/bin/python -m app.macro.runner --history    # first fill
+    .venv/bin/python -m app.markets.macro.runner              # daily
+    .venv/bin/python -m app.markets.macro.runner --history    # first fill
 
 
 ## Peers are like for like (2026-10-30, user's decisions)
@@ -722,7 +722,7 @@ Two `launchd` jobs, in `backend/scripts/scheduled/`:
 
 | Job | When | Does |
 |---|---|---|
-| Daily | 20:30 every day | prices, then `app.macro.runner` (macro, FPI, news) |
+| Daily | 20:30 every day | prices, then `app.markets.macro.runner` (macro, FPI, news) |
 | Weekly | Sunday 09:00 | SEBI orders, rating letters, decisions, estimates |
 
 The project lives in `~/Downloads`, which macOS protects: a plain `launchd` shell job

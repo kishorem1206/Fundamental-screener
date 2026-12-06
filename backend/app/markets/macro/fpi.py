@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import FpiSectorFlow
 from app.logger import logger
-from app.macro.sources import _UA, month_end, store
+from app.markets.macro.sources import _UA, month_end, store
 
 _BASE = "https://www.fpi.nsdl.co.in/web"
 _FLOW_FORTNIGHTS = 6  # about three months

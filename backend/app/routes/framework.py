@@ -13,7 +13,7 @@ from app.convergence import runner as convergence_runner
 from app.convergence import settings as convergence_settings
 from app.convergence.score import CLASSES
 from app.framework import sector_rank, store
-from app.market import brief as market_brief
+from app.markets.structure import brief as market_brief
 from app.technical.trendlines import brief as trendline_brief
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CanslimScore, ConvergenceHistory, ConvergenceScore, FrameworkScore, StageHistory, StageScore, Stock
@@ -247,7 +247,7 @@ def stock_scores(symbol: str):
             canslim = db.get(CanslimScore, stock.id)
             out["convergence"] = _convergence_view(read, history, moves, _num(canslim.canslim) if canslim else None)
         try:
-            from app.macro.fpi import flow_for_sector
+            from app.markets.macro.fpi import flow_for_sector
 
             from app.ingestion.estimate_revisions_client import for_stock as estimates_for
 

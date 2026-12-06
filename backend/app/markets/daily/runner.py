@@ -1,14 +1,14 @@
 """Nightly step for the Daily Market Intelligence page: fetch NSE's bhavcopy for every session not
 stored yet (the first run fills about a year), then drop the cached session tables.
 
-    cd backend && uv run python -m app.daily.runner              # new sessions only
-    cd backend && uv run python -m app.daily.runner --sessions 300
+    cd backend && uv run python -m app.markets.daily.runner              # new sessions only
+    cd backend && uv run python -m app.markets.daily.runner --sessions 300
 """
 from __future__ import annotations
 
 import argparse
 
-from app.daily import bhavcopy
+from app.markets.daily import bhavcopy
 from app.infrastructure.database.client import get_db
 
 
@@ -37,7 +37,7 @@ def main() -> None:
     finally:
         db.close()
     try:
-        from app.daily import session
+        from app.markets.daily import session
 
         session.forget()
     except Exception:  # noqa: BLE001 — the cache simply expires

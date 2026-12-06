@@ -1803,7 +1803,7 @@ class PortfolioTrade(Base):
 class NseBhavcopy(Base):
     """One symbol's session from NSE's full bhavcopy (sec_bhavdata_full): official prices, traded
     quantity, turnover, trades and delivery. Unadjusted, as NSE publishes it; prev_close is NSE's own
-    (adjusted on an ex-date). Read by app/daily/ for the Daily Market Intelligence page."""
+    (adjusted on an ex-date). Read by app/markets/daily/ for the Daily Market Intelligence page."""
 
     __tablename__ = "nse_bhavcopy_daily"
 
@@ -2096,11 +2096,11 @@ class AmfiNav(Base):
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-# ── Market and macro context (app/macro/) ───────────────────────────────────
+# ── Market and macro context (app/markets/macro/) ───────────────────────────────────
 
 class MacroPoint(Base):
     """One observation of one macro or market series. What each series is, its
-    unit and its source are in app/macro/catalogue.py."""
+    unit and its source are in app/markets/macro/catalogue.py."""
 
     __tablename__ = "macro_points"
 
@@ -2574,7 +2574,7 @@ class TrendlineBaseline(Base):
     beat_share: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
 
 
-# ── Market structure and breadth (app/market/) ───────────────────────────────
+# ── Market structure and breadth (app/markets/structure/) ───────────────────────────────
 
 class MarketIndex(Base):
     """An index on the market structure page. Switching one off leaves it out of every reading."""
@@ -2591,7 +2591,7 @@ class MarketIndex(Base):
 
 class MarketReading(Base):
     """An index against a benchmark on one date and timeframe, kept for every date so rotation
-    trails and transitions read directly from here. Rebuilt whole by `app.market.runner`."""
+    trails and transitions read directly from here. Rebuilt whole by `app.markets.structure.runner`."""
 
     __tablename__ = "market_index_daily"
 
@@ -2650,7 +2650,7 @@ class MarketRegime(Base):
 
 
 class MarketSetting(Base):
-    """A page override of a default in app/market/settings.py."""
+    """A page override of a default in app/markets/structure/settings.py."""
 
     __tablename__ = "market_settings"
 
