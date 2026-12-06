@@ -119,7 +119,7 @@ def _severity_for(status: str | None) -> str:
 # come back from the LLM with a malformed nested-JSON artifact leaking in as
 # its own list item (e.g. a stray "bear_case" key name) rather than a clean
 # prose bullet — found live on Maruti's bull case ("...enabling flexible
-# investment", "bear_case"). `app/reporting/data_builder.py` (the banking
+# investment", "bear_case"). `app/legacy/reporting/data_builder.py` (the banking
 # report's builder) already has this exact filter under the same name; not
 # imported from there to avoid coupling this universal mapper to the
 # banking-only module's dependencies for one small pure-string helper.

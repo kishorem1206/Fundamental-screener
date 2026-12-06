@@ -31,7 +31,7 @@ from app.logger import logger
 
 # ── "Mindful Finance" design system — ported 2026-09-15 from
 # `Macro analysis.html`, the same tokens the banking Jinja/HTML report
-# (app/reporting/templates/banking_report.html.jinja) already uses, so all
+# (app/legacy/reporting/templates/banking_report.html.jinja) already uses, so all
 # three render surfaces (this PDF, the banking PDF, the React UI) now share
 # one visual language instead of this file's own earlier bright-blue
 # SaaS-dashboard palette. ───────────────────────────────────────────────────
@@ -67,7 +67,7 @@ TEXT_BODY_DIM = colors.HexColor("#5b6b85")  # de-emphasized text on white/light 
 # fonttools instancing needed. Falls back to Helvetica-Bold (this file's
 # original heading font) if the bundled file is ever missing, so a report
 # still generates rather than crashing on a font-registration error.
-_FRAUNCES_PATH = Path(__file__).resolve().parent.parent / "reporting" / "fonts" / "Fraunces-Variable.ttf"
+_FRAUNCES_PATH = Path(__file__).resolve().parent.parent.parent / "reporting" / "fonts" / "Fraunces-Variable.ttf"
 try:
     pdfmetrics.registerFont(TTFont("Fraunces", str(_FRAUNCES_PATH)))
     FONT_DISPLAY = "Fraunces"

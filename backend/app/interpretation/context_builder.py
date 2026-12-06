@@ -4,7 +4,7 @@ section gets only the slice it actually needs, so a 3B local model isn't
 drowning in irrelevant JSON on every call.
 
 Section ids here match the modular prompt files planned for Stage L1
-(`app/interpretation/prompts/`) — this module has no LLM dependency itself,
+(`app/legacy/interpretation/prompts/`) — this module has no LLM dependency itself,
 it's pure dict slicing so it can be unit-verified without a model running.
 """
 from __future__ import annotations

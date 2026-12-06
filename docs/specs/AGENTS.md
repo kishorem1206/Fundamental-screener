@@ -384,7 +384,7 @@ score actually used.
 
 ### 14. Report Generation Agent
 **Stage:** 13  
-**File:** `backend/app/services/report_service.py`  
+**File:** `backend/app/legacy/services/report_service.py`  
 **Function:** `generate_pdf_report(analysis_id, db)`  
 **Library:** ReportLab
 

@@ -2,7 +2,7 @@
 Architecture (`Sector md files/Summary.md`). Stored additively alongside
 the existing `ai_analysis` column: the new modular, local-Llama-generated
 blueprint (`{report: {...}, sections: [...]}`, see
-`app/interpretation/llama_interpreter.py`) never replaces or modifies
+`app/legacy/interpretation/llama_interpreter.py`) never replaces or modifies
 `ai_analysis` in this stage — if the new pipeline produces nothing (Ollama
 down, empty result), `ai_analysis`'s narrative fields remain the rendered
 fallback, so nothing regresses.

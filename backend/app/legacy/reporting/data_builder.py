@@ -18,7 +18,7 @@ from app.infrastructure.database.models import FundamentalAnalysis
 from app.infrastructure.database import metric_store
 from app.sectors.registry import get_framework
 from app.sectors import banking_data_bridge
-from app.reporting import charts
+from app.legacy.reporting import charts
 
 # ── Report category -> metric key groupings ────────────────────────────────
 # Mirrors the report spec's own section structure (12-20), not a new taxonomy.

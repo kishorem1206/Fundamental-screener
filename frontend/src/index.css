@@ -4,7 +4,7 @@
 
 /* ── "Mindful Finance" design system — ported 2026-09-15 from
    `Macro analysis.html`. Same tokens (names, not just values) the banking
-   Jinja/HTML report (app/reporting/templates/banking_report.html.jinja)
+   Jinja/HTML report (app/legacy/reporting/templates/banking_report.html.jinja)
    already uses, so all three render surfaces (this UI, the ReportLab PDF,
    the banking PDF) now share one visual language. ──────────────────────── */
 :root {

@@ -1,6 +1,6 @@
 """Blueprint generator — Stage L1. Calls the local-Llama-primary client
 (`app/llm/client.py::local_llm_client`) once per modular section
-(`app/interpretation/prompts/sections.py`), assembling Summary.md section 9's
+(`app/legacy/interpretation/prompts/sections.py`), assembling Summary.md section 9's
 Report Blueprint shape: `{report: {company}, sections: [{id, type, title,
 content|items}]}`.
 
@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import json
 
-from app.interpretation.blueprint_validator import validate_blueprint
+from app.legacy.interpretation.blueprint_validator import validate_blueprint
 from app.interpretation.context_builder import build_context
-from app.interpretation.prompts.sections import SECTIONS, STRICT_SYSTEM_RULES
+from app.legacy.interpretation.prompts.sections import SECTIONS, STRICT_SYSTEM_RULES
 from app.llm.client import local_llm_client
 from app.logger import logger
 

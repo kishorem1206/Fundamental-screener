@@ -19,7 +19,7 @@ in sections 1-6 (Groq, local Ollama/Llama, Gemini for company KPIs).
   KPIs (PDF read directly; replaces Gemini in "claude" mode).
 - The per-site table (tier, effort, schema), gates and results: `docs/claude-migration/STATUS.md` and
   `METRICS.md`. The backend's `ANTHROPIC_API_KEY` lives in `backend/.env`; never export it in a shell.
-- Kept until the switch to "claude" and the rollback drill: `interpretation/llama_interpreter.py`,
+- Kept until the switch to "claude" and the rollback drill: `legacy/interpretation/llama_interpreter.py`,
   `local_llm_client`, the Ollama fallback and the Gemini config, because "groq" mode still uses them.
 
 ## 1. The core client — `app/llm/client.py`
@@ -104,7 +104,7 @@ items on first real test (see `guidance_extraction.py`'s own docstring).
 
 | File | Function | Purpose | Expected shape |
 |---|---|---|---|
-| `app/interpretation/llama_interpreter.py:58` | `_run_section()`, via `generate_report_blueprint()` | One call per modular blueprint section (`app/interpretation/prompts/sections.py` defines the sections) | `{content, key_points?}` or `{items: [...]}` depending on `content_type` |
+| `app/legacy/interpretation/llama_interpreter.py:58` | `_run_section()`, via `generate_report_blueprint()` | One call per modular blueprint section (`app/legacy/interpretation/prompts/sections.py` defines the sections) | `{content, key_points?}` or `{items: [...]}` depending on `content_type` |
 | `app/interpretation/brand_extraction.py:103` | `extract_brands(key_points)` | Extracts named brands (market share %, owned/licensed) from a company's Screener "Key Points" text; gated on `len(key_points) >= 400` chars | `{"brands": [...]}` |
 
 ### Non-chat LLM-adjacent (embeddings, not chat completions)
@@ -124,7 +124,7 @@ search for every other chunk it's compared against).
 `app/routes/*.py` (comment-only references to LLM provider quota/timing),
 `app/interpretation/concall_report_data.py` (explicit docstring: "no new LLM
 call here... render what's real, don't fabricate"),
-`app/interpretation/prompts/sections.py` (prompt text data, not a call site
+`app/legacy/interpretation/prompts/sections.py` (prompt text data, not a call site
 itself), `app/services/*.py`.
 
 ### Gemini — configured but unused

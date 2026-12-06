@@ -10,7 +10,7 @@ Deliberately a **separate package** from `app/calculations/pnl_engine.py`
 (Stage 0's boundary — "do not break the existing fundamental engine"):
 `pnl_engine.py` and its 4 existing call sites are untouched by this work.
 Everything in this package is read here for the first time by
-`app/interpretation/master_object.py`'s `pl_intelligence` key, purely
+`app/legacy/interpretation/master_object.py`'s `pl_intelligence` key, purely
 additive alongside the existing `pnl_analysis` key.
 
 Two structural dead ends recur through every module in this package and are

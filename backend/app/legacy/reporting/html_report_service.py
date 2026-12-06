@@ -9,8 +9,8 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.config import config
-from app.reporting import charts
-from app.reporting.data_builder import build_report_context, fmt
+from app.legacy.reporting import charts
+from app.legacy.reporting.data_builder import build_report_context, fmt
 from app.logger import logger
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
