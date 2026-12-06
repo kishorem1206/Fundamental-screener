@@ -9,9 +9,9 @@ import re
 
 from sqlalchemy.orm import Session
 
-from app.bie.annual_report_extract import page_texts
-from app.bie.documents import content_of
-from app.bie.evidence import quote_on_page, record_fact
+from app.fundamental.bie.annual_report_extract import page_texts
+from app.fundamental.bie.documents import content_of
+from app.fundamental.bie.evidence import quote_on_page, record_fact
 from app.infrastructure.database.models import BieFact, Document
 from app.logger import logger
 

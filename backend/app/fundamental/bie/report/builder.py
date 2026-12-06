@@ -9,13 +9,10 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.bie.facts import (
-    EXCEPTIONAL_KEYS, PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, LINE_PREMIUM, LINE_RESULTS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT,
-    SEGMENT_REVENUE, FactBook,
-)
+from app.fundamental.bie.facts import EXCEPTIONAL_KEYS, PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, LINE_PREMIUM, LINE_RESULTS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import BieFact, Document, Stock
-from app.bie.peers import segment_peer_plan, select_peers
-from app.bie.sector import DEFAULT_DRIVER, DRIVERS, benchmark_industry, benchmarks_for
+from app.fundamental.bie.peers import segment_peer_plan, select_peers
+from app.fundamental.bie.sector import DEFAULT_DRIVER, DRIVERS, benchmark_industry, benchmarks_for
 
 CRORE = 1e7
 _EVENT_LABELS = {
@@ -261,7 +258,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
     as_of = db.query(BieFact.period_end).filter(BieFact.fact_type == "industry_benchmark").order_by(BieFact.period_end.desc()).first()
     benchmarks = {"rows": bench_rows, "as_of": as_of[0] if as_of else None, "cites": sorted({n for r in bench_rows for n in r["cites"]})}
 
-    from app.bie.official_data import output_for
+    from app.fundamental.bie.official_data import output_for
     output_rows = []
     for label, basic, industry, segment in targets:
         found = output_for(db, basic, industry)
@@ -270,7 +267,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
     output = {"rows": output_rows, "labels": output_rows[0]["years"] and [y["label"] for y in output_rows[0]["years"]] if output_rows else [],
               "cites": sorted({n for row in output_rows for n in row["cites"]})}
 
-    from app.bie.volumes import volumes_for
+    from app.fundamental.bie.volumes import volumes_for
     volume_blocks, seen_volume = [], set()
     for label, basic, industry, segment in targets[:1]:  # the company's own classification only: a segment's matched industry is too loose a link
         found = volumes_for(db, basic, industry, company_name=stock.company_name)
@@ -484,7 +481,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
     guidance = [g for g in guidance if not (g["text"][:120] in seen_statements or seen_statements.add(g["text"][:120]))]
 
     # Sector measures: the latest statement of each, and the one before it from an earlier filing.
-    from app.bie.kpis import _NEEDS_SCOPE as NEEDS_SCOPE
+    from app.fundamental.bie.kpis import _NEEDS_SCOPE as NEEDS_SCOPE
     by_measure: dict[str, list[BieFact]] = {}
     from datetime import timedelta
 
@@ -520,7 +517,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
     claim_cites = src.cite(*claims)
 
     # ── Phase 4: forecast and valuation (recomputed from the facts on file at render time) ──
-    from app.bie.valuation import value_company
+    from app.fundamental.bie.valuation import value_company
     valuation = value_company(db, company_id)
     db.commit()
     if "skipped" not in valuation:
@@ -528,7 +525,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
         valuation["assumptions"] = [{"key": f.key.replace("_", " "), "for": f.dimension, "value": float(f.value_num), "unit": f.unit, "why": f.formula}
                                     for f in stored if f.fact_type == "assumption"]
         valuation["assumptions"] = [a for a in valuation["assumptions"] if not a["key"].startswith("override:")]
-        from app.bie.overrides import _dry, _headline as _lenses, ranking
+        from app.fundamental.bie.overrides import _dry, _headline as _lenses, ranking
         valuation["system_only"] = _lenses(_dry(db, company_id, use_overrides=False)) if valuation["overrides"] else None
         valuation["with_overrides"] = _lenses(valuation)
         valuation["ranking"] = ranking(db, company_id)[:8]
@@ -570,12 +567,12 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
         "sources": src.register(),
     }
     if not narrative:
-        from app.bie.editorial import build_risks, build_triggers
+        from app.fundamental.bie.editorial import build_risks, build_triggers
         report["assessment"] = {"risks": build_risks(report), "triggers": build_triggers(report)}
         report["exhibits"] = []
         return report
-    from app.bie.editorial import build_assessment
+    from app.fundamental.bie.editorial import build_assessment
     report["assessment"] = build_assessment(report)
-    from app.bie.report.exhibits import build_exhibits, svg
+    from app.fundamental.bie.report.exhibits import build_exhibits, svg
     report["exhibits"] = [{**e, "svg": svg(e)} for e in build_exhibits(report)]
     return report

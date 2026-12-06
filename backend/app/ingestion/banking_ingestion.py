@@ -194,7 +194,7 @@ def _announcement_for(period_end: date, announcements: list[dict]) -> dict | Non
 
 def _xbrl_values(content: bytes) -> dict:
     """Extracted-field values from a results data file (crore and %), only those present."""
-    from app.bie import xbrl
+    from app.fundamental.bie import xbrl
 
     inst = xbrl.parse(content)
     out = {}

@@ -7,12 +7,12 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from app.bie import annual_report_extract as ar
-from app.bie import xbrl
-from app.bie.derive import derive_company
-from app.bie.evidence import EvidenceError, record_fact, verify_fact
-from app.bie.facts import FactBook
-from app.bie.results_extract import extract_results, is_business_segment
+from app.fundamental.bie import annual_report_extract as ar
+from app.fundamental.bie import xbrl
+from app.fundamental.bie.derive import derive_company
+from app.fundamental.bie.evidence import EvidenceError, record_fact, verify_fact
+from app.fundamental.bie.facts import FactBook
+from app.fundamental.bie.results_extract import extract_results, is_business_segment
 from app.infrastructure.database.models import Document, Stock
 
 NOW = datetime.now(timezone.utc)
@@ -173,7 +173,7 @@ def test_no_subsidiary_statement_and_market_share_claims_are_quoted_with_their_p
 # ── analyst overrides ────────────────────────────────────────────────────────
 
 def test_override_needs_a_reason_and_is_never_edited_in_place(db):
-    from app.bie.overrides import OverrideError, history, reset_override, set_override
+    from app.fundamental.bie.overrides import OverrideError, history, reset_override, set_override
     cid = _company(db, "BIEO1")
     with pytest.raises(OverrideError, match="reason"):
         set_override(db, cid, metric="tax_rate", value=0.3, reason="no")
@@ -188,7 +188,7 @@ def test_override_needs_a_reason_and_is_never_edited_in_place(db):
 
 
 def test_classification_maps_to_the_right_production_series():
-    from app.bie.official_data import core_series, iip_group
+    from app.fundamental.bie.official_data import core_series, iip_group
     assert iip_group("Cigarettes & Tobacco Products") == "Manufacture of Tobacco Products"
     assert iip_group("Cement & Cement Products") == "Manufacture of Other Non-metallic Mineral Products"
     assert core_series("Cement & Cement Products") == ["Cement"]
@@ -196,7 +196,7 @@ def test_classification_maps_to_the_right_production_series():
 
 
 def test_volume_release_is_chosen_by_classification(db):
-    from app.bie.volumes import SOURCES
+    from app.fundamental.bie.volumes import SOURCES
     import re
     pick = lambda name: next((s for s, (_, _, pattern) in SOURCES.items() if re.search(pattern, name, re.I)), None)  # noqa: E731
     assert pick("Passenger Cars & Utility Vehicles") == "Vehicles" and pick("Tyres & Rubber Products") == "Vehicles"
@@ -206,7 +206,7 @@ def test_volume_release_is_chosen_by_classification(db):
 
 
 def test_an_insurer_is_matched_to_its_own_row_in_the_industry_release():
-    from app.bie.volumes import HEADLINES, SOURCES, _own_name
+    from app.fundamental.bie.volumes import HEADLINES, SOURCES, _own_name
     assert _own_name("HDFC Life Insurance Company Limited", "HDFC Life Insurance Company Ltd.")
     assert _own_name("ICICI Lombard General Insurance Co Ltd", "ICICI Lombard General Insurance Company Ltd.")
     assert not _own_name("ICICI Prudential Life Insurance Company Limited", "ICICI Lombard General Insurance Company Ltd.")
@@ -235,7 +235,7 @@ def test_insurer_ratios_are_calculated_from_the_filed_lines_and_filed_ratios_put
 
 
 def test_a_break_in_the_new_years_quarters_rebases_the_forecast_and_a_noisy_quarter_does_not(db):
-    from app.bie.valuation import value_company
+    from app.fundamental.bie.valuation import value_company
 
     def company(symbol: str, quarter_revenue: float, quarter_profit: float) -> dict:
         cid = _company(db, symbol)
@@ -266,7 +266,7 @@ def test_a_break_in_the_new_years_quarters_rebases_the_forecast_and_a_noisy_quar
 
 
 def test_only_listed_associates_and_joint_ventures_count_as_stakes_to_value_at_market(db):
-    from app.bie.valuation import _entity_key, listed_stakes
+    from app.fundamental.bie.valuation import _entity_key, listed_stakes
     assert _entity_key("ITC Hotels Limited") == _entity_key("ITC Hotels Ltd.") != _entity_key("ITC Infotech India Limited")
     parent, held, sub = _company(db, "PARENT"), _company(db, "HELDCO"), _company(db, "SUBCO")
     doc = _document(db, parent, url="https://example.test/annual-report.pdf")
@@ -278,7 +278,7 @@ def test_only_listed_associates_and_joint_ventures_count_as_stakes_to_value_at_m
 
 
 def test_acquisition_disclosure_rows_give_cost_consideration_and_whether_the_deal_has_closed():
-    from app.bie.acquisitions import read_filing, target_key
+    from app.fundamental.bie.acquisitions import read_filing, target_key
     table = ("Sl.\nNo.\nParticulars Disclosures\n6. Indicative time period for \ncompletion of the acquisition\n{timing}\n"
              "7. Consideration - whether cash \nconsideration or share swap or any \nother form and details of the same\nCash.\n"
              "8. Cost of acquisition and / or the price \nat which the shares are acquired\n~ ₹ 645 crores.\n9. Percentage of shareholding\n100%\n")
@@ -293,7 +293,7 @@ def test_acquisition_disclosure_rows_give_cost_consideration_and_whether_the_dea
 
 
 def test_sector_measures_are_read_only_where_wording_and_a_plausible_number_sit_together():
-    from app.bie.kpis import GROUPS, read_measures, read_outlook
+    from app.fundamental.bie.kpis import GROUPS, read_measures, read_outlook
     measures = {name: m for name, _, m in GROUPS}
     orders = {h["key"]: h for h in read_measures(["Cover", "The order book as on June 30, 2026, was at ₹ 778,954 crore.\nOrder Inflows at ₹ 1.08 lakh crore."], measures["Order book"])}
     assert orders["order_book"]["value"] == 778954 and orders["order_book"]["page"] == 1 and orders["order_inflow"]["value"] == pytest.approx(108000)
@@ -306,7 +306,7 @@ def test_sector_measures_are_read_only_where_wording_and_a_plausible_number_sit_
 
 
 def test_measures_for_lenders_it_power_and_pharma_take_the_level_not_a_nearby_figure():
-    from app.bie.kpis import GROUPS, read_measures
+    from app.fundamental.bie.kpis import GROUPS, read_measures
     measures = {name: m for name, _, m in GROUPS}
     read = lambda group, text: {h["key"]: h["value"] for h in read_measures([text], measures[group])}  # noqa: E731
     lender = read("Non-bank lenders", "AUM grew by 24% to\n₹ 546,944 crore. Delivered AUM addition of ₹ 36,969 crore.\nGNPA and NNPA improving to 0.96% and 0.39%")
@@ -319,7 +319,7 @@ def test_measures_for_lenders_it_power_and_pharma_take_the_level_not_a_nearby_fi
 
 
 def test_a_measure_is_labelled_with_the_period_it_covers_and_levels_are_not_flows():
-    from app.bie.kpis import period_of
+    from app.fundamental.bie.kpis import period_of
     page = "Q1FY27 highlights\nNew sales bookings for the quarter stood at Rs 657 crore. Net Debt Rs 18,136 crore as on 30th June, 2026."
     at = page.index("Rs 657")
     assert period_of(page, at, at + 12, "sales_bookings")[0] == "quarter"
@@ -332,7 +332,7 @@ def test_a_measure_is_labelled_with_the_period_it_covers_and_levels_are_not_flow
 
 
 def test_the_language_model_only_transcribes_and_a_stand_in_model_is_never_trusted(monkeypatch):
-    from app.bie import llm_assist
+    from app.fundamental.bie import llm_assist
     page = "Operational highlights\nRefinery throughput stood at 20.4 MMT for the quarter. Retail stores: 19,340 across the country. " * 3
     answers = {"measures": [
         {"label": "Refinery throughput", "value": 20.4, "unit": "MMT", "period": "the quarter", "quote": "Refinery throughput stood at 20.4 MMT"},
@@ -353,7 +353,7 @@ def test_the_language_model_only_transcribes_and_a_stand_in_model_is_never_trust
 
 
 def test_a_half_yearly_file_is_not_read_as_a_quarter():
-    from app.bie.results_extract import _Periods
+    from app.fundamental.bie.results_extract import _Periods
 
     def periods(start: str, end: str) -> _Periods:
         doc = f"""<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:in-bse-fin="http://x">
@@ -374,7 +374,7 @@ def test_a_half_yearly_file_is_not_read_as_a_quarter():
 
 
 def test_profit_after_tax_is_read_from_the_unambiguous_element_of_each_layout(db):
-    from app.bie.facts import PROFIT_KEYS
+    from app.fundamental.bie.facts import PROFIT_KEYS
     cid = _company(db, "LAYOUTS")
     doc = _document(db, cid)
     end = date(2025, 3, 31)
@@ -385,7 +385,7 @@ def test_profit_after_tax_is_read_from_the_unambiguous_element_of_each_layout(db
 
 
 def test_mistyped_period_dates_are_settled_by_the_files_own_numbers():
-    from app.bie.results_extract import _Periods
+    from app.fundamental.bie.results_extract import _Periods
     doc = """<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:f="http://x">
       <xbrli:context id="OneD"><xbrli:entity><xbrli:identifier scheme="s">X</xbrli:identifier></xbrli:entity>
         <xbrli:period><xbrli:startDate>2025-01-10</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context>
@@ -410,7 +410,7 @@ def test_mistyped_period_dates_are_settled_by_the_files_own_numbers():
 
 
 def test_a_measure_carries_what_it_is_a_measure_of_and_the_sentence_it_came_from():
-    from app.bie.kpis import GENERAL, read_measures, scope_of
+    from app.fundamental.bie.kpis import GENERAL, read_measures, scope_of
     page = ("Unitary Cooling Products\n\nRAC volumes grew 45% year on year, significantly outperforming the industry. "
             "The business achieved a YTD market share of 9.4% in Washing Machines and 6.2% in Refrigerators.")
     hits = {h["key"]: h for h in read_measures([page], GENERAL)}

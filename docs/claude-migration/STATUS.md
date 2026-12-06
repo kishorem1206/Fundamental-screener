@@ -48,9 +48,9 @@
 | `ingestion/annual_report_ingestion.py` (13 areas) | Haiku / low, 40K chars | built from each prompt (`schemas/prompt_fields.py`) |
 | `ingestion/quarterly_operating_metrics_ingestion.py` (19 areas) | Haiku / low | built from each prompt |
 | `fundamental/interpretation/guidance_extraction.py` (guidance, topics) | Haiku / medium | `schemas/batch3.py` (enums) |
-| `bie/entities_llm.py`, `bie/llm_assist.py` (segments, measures) | Haiku / low | `schemas/batch3.py` |
+| `fundamental/bie/entities_llm.py`, `fundamental/bie/llm_assist.py` (segments, measures) | Haiku / low | `schemas/batch3.py` |
 | `agents/chat_agent.py::_llm_extract_filters` | Haiku / low | `schemas/batch3.py::ScreenFilters` |
-| `bie/editorial.py::write_narrative` | Opus / high | `schemas/batch3.py::EditorialNarrative`; evidence-number check kept; cache key `claude-...`; fallback prose rejected |
+| `fundamental/bie/editorial.py::write_narrative` | Opus / high | `schemas/batch3.py::EditorialNarrative`; evidence-number check kept; cache key `claude-...`; fallback prose rejected |
 | `fundamental/framework/explain.py::explain` | Opus / medium | `DecisionExplanation`; classification-consistency check kept; key names the model |
 | `agents/chat_agent.py::_llm_respond` | Opus / low | plain text, with conversation history (`ask(history=...)`) |
 | `fundamental/company_kpis/extract.py::read_pdf` | Opus / medium (`CLAUDE_TIER`) | `schemas/company_kpis.py::DeckReading`; PDF document block, cached across the 2 passes; first 60 pages, split under 20 MB; clean() page checks kept; runner skips the 18 MB Gemini limit in Claude mode and records pages_read |

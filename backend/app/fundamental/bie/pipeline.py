@@ -2,8 +2,8 @@
 extract facts, derive the calculated ones, verify everything against the
 archived copies, and check that each cited link still resolves.
 
-    python -m app.bie.pipeline ITC            # build facts
-    python -m app.bie.pipeline ITC --report   # build facts, then the PDF
+    python -m app.fundamental.bie.pipeline ITC            # build facts
+    python -m app.fundamental.bie.pipeline ITC --report   # build facts, then the PDF
 
 Each source is independent: one that fails is recorded in the summary and
 the rest of the build carries on.
@@ -20,12 +20,12 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 from sqlalchemy.orm import Session
 
-from app.bie import annual_report_extract, brsr_extract, macro, xbrl
-from app.bie.derive import derive_company
-from app.bie.documents import archive, content_of, record_link_check
-from app.bie.evidence import clear_document_facts, record_fact, verify_fact
+from app.fundamental.bie import annual_report_extract, brsr_extract, macro, xbrl
+from app.fundamental.bie.derive import derive_company
+from app.fundamental.bie.documents import archive, content_of, record_link_check
+from app.fundamental.bie.evidence import clear_document_facts, record_fact, verify_fact
 from app.ingestion.nse_filings import NseFilings, ResultsFiling, _parse_datetime
-from app.bie.results_extract import extract_results
+from app.fundamental.bie.results_extract import extract_results
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import BieFact, Document, Stock
 from app.logger import logger
@@ -405,14 +405,14 @@ def build_company(db: Session, symbol: str, *, fiscal_years: int = 5, recent_qua
         "corporate_events", build.corporate_events, stock, identity.get("company_name") or stock.company_name)
     # Phase 2: management commentary, and entity names where the table reader found none.
     def guidance():
-        from app.bie.commentary import import_guidance
+        from app.fundamental.bie.commentary import import_guidance
         out = import_guidance(db, stock.id)
         for document in out.pop("documents"):
             build._touch(document)
         return out
 
     def entities():
-        from app.bie.entities_llm import read_entities
+        from app.fundamental.bie.entities_llm import read_entities
         out = read_entities(db, stock.id)
         build._touch(out.pop("document", None))
         return out
@@ -422,8 +422,8 @@ def build_company(db: Session, symbol: str, *, fiscal_years: int = 5, recent_qua
     summary["calculated"] = build._step("derive", derive_company, db, stock.id)
 
     def acquisitions():
-        from app.bie.acquisitions import ingest_acquisitions
-        from app.bie.facts import FactBook
+        from app.fundamental.bie.acquisitions import ingest_acquisitions
+        from app.fundamental.bie.facts import FactBook
         book = FactBook(db, stock.id)
         basis = next(iter(book.bases()), None)
         ends = book.period_ends("FY", basis) if basis else []
@@ -432,26 +432,26 @@ def build_company(db: Session, symbol: str, *, fiscal_years: int = 5, recent_qua
     summary["acquisitions"] = build._step("acquisitions", acquisitions)
 
     def sector_measures():
-        from app.bie.kpis import ingest_sector_measures
+        from app.fundamental.bie.kpis import ingest_sector_measures
         return ingest_sector_measures(db, build.nse, stock, touch=build._touch)
 
     summary["sector_measures"] = build._step("sector_measures", sector_measures)
 
     # A stake in a listed associate or joint venture is valued at the market's price: fetch it from the exchange.
-    from app.bie.valuation import listed_stakes
+    from app.fundamental.bie.valuation import listed_stakes
     summary["listed_stakes"] = {}
     for held, _fact in listed_stakes(db, stock.id)[:6]:
         summary["listed_stakes"][held.symbol] = build._step(f"stake:{held.symbol}:identity", build.identity, held)
 
     def segment_industries():
-        from app.bie.llm_assist import classify_segments
+        from app.fundamental.bie.llm_assist import classify_segments
         return classify_segments(db, stock)
 
     summary["segment_industries"] = build._step("segment_industries", segment_industries)
 
     summary["peers"] = {}
     if peers:
-        from app.bie.peers import select_peers
+        from app.fundamental.bie.peers import select_peers
         for peer, _segment in select_peers(db, stock)[:peers]:
             peer_summary = {
                 "identity": build._step(f"peer:{peer.symbol}:identity", build.identity, peer),
@@ -463,19 +463,19 @@ def build_company(db: Session, symbol: str, *, fiscal_years: int = 5, recent_qua
     summary["macro"] = macro.ingest_macro(db)
 
     def benchmarks():
-        from app.bie.sector import ingest_benchmarks
+        from app.fundamental.bie.sector import ingest_benchmarks
         return ingest_benchmarks(db)
 
     summary["industry_benchmarks"] = build._step("industry_benchmarks", benchmarks)
 
     def official():
-        from app.bie.official_data import ingest_official_data
+        from app.fundamental.bie.official_data import ingest_official_data
         return ingest_official_data(db)
 
     summary["official_production_data"] = build._step("official_production_data", official)
 
     def volumes():
-        from app.bie.volumes import ingest_volumes
+        from app.fundamental.bie.volumes import ingest_volumes
         return ingest_volumes(db)
 
     summary["unit_volumes"] = build._step("unit_volumes", volumes)
@@ -504,7 +504,7 @@ def main() -> None:
         summary = build_company(db, args.symbol, fiscal_years=args.fiscal_years, recent_quarters=args.quarters, peers=args.peers)
         print(json.dumps(summary, indent=2, default=str))
         if args.report:
-            from app.bie.report.render import render_report
+            from app.fundamental.bie.report.render import render_report
             print("report:", render_report(db, summary["company_id"]))
     finally:
         db.close()

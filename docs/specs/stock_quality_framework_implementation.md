@@ -398,7 +398,7 @@ contents page giving each part's first page:
 - **Part B — editorial report**, exactly as `editorial_pdf_service.py` renders it
   (generated if the latest completed full analysis has none yet). Left out, with a
   note, when no full analysis has been run.
-- **Part C — deep report**, exactly as `app/bie/report/render.py` renders it.
+- **Part C — deep report**, exactly as `app/fundamental/bie/report/render.py` renders it.
   Left out, with a note, when it has not been built.
 
 Each part keeps its own footer and page numbering; the contents page gives the
@@ -636,11 +636,11 @@ and sources is `markets/macro/catalogue.py`.
 |---|---|---|
 | GDP, IIP, CPI, WPI, FX reserves | MoSPI MCP, `mcp.mospi.gov.in` (no key) | CPI and IIP growth as published; GDP and WPI growth computed year on year. All India is state 99 in CPI's 2012 base and 1 in the 2024 base. FX reserves lag: the feed stops at June 2025 and the tile says so |
 | Repo, SDF, MSF, CRR, SLR, call rate, 10-year G-sec, rupee | RBI home page, "Current Rates" | RBI shows only today, so these build up from 2026-10-30 |
-| Yield curve | CCIL, through `bie/macro.py` | Already the deep report's risk-free rate (9Y-10Y bucket); plan item 6 needed no change |
+| Yield curve | CCIL, through `fundamental/bie/macro.py` | Already the deep report's risk-free rate (9Y-10Y bucket); plan item 6 needed no change |
 | Nifty P/E, P/B, yield, India VIX | NSE index file, already stored | |
 | CBOE VIX | CBOE CSV | |
 | US 10-year, dollar index, Brent, gold | Yahoo | FRED's key-free CSV times out; its API needs a key |
-| Long-run growth and inflation | World Bank; IMF projections from `bie/macro.py` | |
+| Long-run growth and inflation | World Bank; IMF projections from `fundamental/bie/macro.py` | |
 | FPI daily and monthly | NSDL `Monthly.aspx`, `Yearwise.aspx?RptType=6` | Daily: this month; monthly from January 2022 |
 | FPI by sector | NSDL fortnightly static files, from August 2024 | Sector names match `stocks.sector`. "Consumer Cyclical" and "Other" have no NSDL row |
 

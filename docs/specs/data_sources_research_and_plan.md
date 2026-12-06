@@ -24,8 +24,8 @@ is marked as such.
 | Holdings | Kite (read-only MCP) | `portfolio/kite_link.py` |
 | Broker research history | Trendlyne (free table) | `ingestion/trendlyne_client.py` |
 | Analyst consensus, movers | IndianAPI | `ingestion/indianapi_client.py` |
-| Sector volumes / industry data | FADA, TRAI, AAI, AMFI monthly, IRDAI, GI Council, CEA/NPP, PPAC | `bie/volumes.py`, `ingestion/*_client.py` |
-| Macro | MoSPI IIP API, Office of the Economic Adviser core industries, CCIL indicative yields, IMF DataMapper | `bie/official_data.py`, `bie/macro.py` |
+| Sector volumes / industry data | FADA, TRAI, AAI, AMFI monthly, IRDAI, GI Council, CEA/NPP, PPAC | `fundamental/bie/volumes.py`, `ingestion/*_client.py` |
+| Macro | MoSPI IIP API, Office of the Economic Adviser core industries, CCIL indicative yields, IMF DataMapper | `fundamental/bie/official_data.py`, `fundamental/bie/macro.py` |
 | News | Google News search | `ingestion/news_search_client.py` |
 
 The directory therefore matters most where the app is **thin today**:

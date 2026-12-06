@@ -279,12 +279,12 @@ def _task_company_identification(ctx: PipelineContext) -> None:
                 "market_cap_category": stock.market_cap_category,
                 "isin": stock.isin,
             }
-            # The deep report (app/bie: sourced facts from exchange filings, the sector-first PDF and the Excel model) is
+            # The deep report (app/fundamental/bie: sourced facts from exchange filings, the sector-first PDF and the Excel model) is
             # built alongside every full analysis, on its own thread so it never holds this pipeline up or fails it.
             # A company built within the last week is left alone. Its progress shows on the dashboard's Deep Report page.
             try:
                 from datetime import timedelta
-                from app.bie.jobs import start_in_background
+                from app.fundamental.bie.jobs import start_in_background
                 company_info["deep_report"] = start_in_background(stock.symbol, if_older_than=timedelta(days=7))
             except Exception as deep_error:  # noqa: BLE001
                 logger.warning("deep report build could not be started", symbol=stock.symbol, error=str(deep_error))

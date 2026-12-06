@@ -46,7 +46,7 @@ def _label(name: str) -> str:
 
 def run(symbol: str) -> None:
     """Build one company's facts; progress and the outcome are written to JOBS[symbol]."""
-    from app.bie.pipeline import build_company
+    from app.fundamental.bie.pipeline import build_company
     job = JOBS[symbol]
 
     def on_step(name: str) -> None:
@@ -122,9 +122,9 @@ def is_pending(symbol: str) -> bool:
 
 
 def _model_steps(symbol: str) -> None:
-    from app.bie import llm_assist
-    from app.bie.audit import verify_pending
-    from app.bie.kpis import ingest_sector_measures
+    from app.fundamental.bie import llm_assist
+    from app.fundamental.bie.audit import verify_pending
+    from app.fundamental.bie.kpis import ingest_sector_measures
     from app.ingestion.nse_filings import NseFilings
     from app.infrastructure.database.models import Stock
     db = get_db()
@@ -141,7 +141,7 @@ def _model_steps(symbol: str) -> None:
             db.commit()
             unavailable |= bool(measures.get("model_unavailable"))
         verify_pending(db)
-        from app.bie.audit import check_links
+        from app.fundamental.bie.audit import check_links
         check_links(db)
         if not unavailable:
             _pending_file(symbol).unlink(missing_ok=True)

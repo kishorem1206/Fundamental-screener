@@ -1,5 +1,5 @@
 """The research cards added for the remaining Mindful Finance gaps (15 Nov 2026)."""
-from app.bie.acquisitions import read_turnover
+from app.fundamental.bie.acquisitions import read_turnover
 from app.reporting.governance import parse_board
 from app.reporting.research_more import _trend, affects
 

@@ -21,8 +21,8 @@ import re
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.bie.evidence import quote_on_page, record_fact
-from app.bie.facts import SEGMENT_REVENUE, FactBook
+from app.fundamental.bie.evidence import quote_on_page, record_fact
+from app.fundamental.bie.facts import SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import BieFact, Stock
 from app.logger import logger
 

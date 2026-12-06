@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.bie import editorial, pipeline
+from app.fundamental.bie import editorial, pipeline
 
 
 @pytest.mark.parametrize("stamp, day", [

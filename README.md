@@ -52,7 +52,7 @@ backend/    FastAPI app (app/)
   app/portfolio/    holdings, Kite link (read-only), portfolio analysis
   app/prices/       daily price store for stocks and NSE indices
   app/technical/    the merged technical screener (routes under /api/technical)
-  app/bie/          deep report engine
+  app/fundamental/bie/          deep report engine
   app/reporting/    editorial and integrated reports
 frontend/   React/Vite app (src/; technical screener pages in src/technical/)
 containers/ Docker Compose: Postgres, Redis, MinIO

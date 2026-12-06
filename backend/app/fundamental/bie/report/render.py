@@ -10,11 +10,11 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
-from app.bie.report.builder import build_report
+from app.fundamental.bie.report.builder import build_report
 from app.config import config
 
 _HERE = Path(__file__).parent
-_FONT = _HERE.parent.parent / "reporting" / "fonts" / "Fraunces-Variable.ttf"
+_FONT = _HERE.parent.parent.parent / "reporting" / "fonts" / "Fraunces-Variable.ttf"
 _FOOTER = """
 <div style="font-size:8px; width:100%; padding:0 16mm; color:#8d9994; font-family:Inter,sans-serif;
             display:flex; justify-content:space-between;">

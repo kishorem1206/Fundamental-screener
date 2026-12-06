@@ -3,7 +3,7 @@
 Scores, weights and thresholds are unchanged; red flags feed no score."""
 from __future__ import annotations
 
-from app.bie.sector import DEFAULT_DRIVER, DRIVERS
+from app.fundamental.bie.sector import DEFAULT_DRIVER, DRIVERS
 from app.fundamental.sectors.it_services import ITServicesSector
 
 FW = ITServicesSector()
@@ -49,7 +49,7 @@ def test_identify_risks_default_is_unchanged():
 
 
 def _driver(basic_industry: str | None, sector: str | None):
-    """Same lookup as reporting/research_more.py and bie/report/builder.py: basic industry first, then sector."""
+    """Same lookup as reporting/research_more.py and fundamental/bie/report/builder.py: basic industry first, then sector."""
     key = basic_industry if basic_industry in DRIVERS else sector if sector in DRIVERS else None
     return DRIVERS.get(key, DEFAULT_DRIVER) if key else DEFAULT_DRIVER
 

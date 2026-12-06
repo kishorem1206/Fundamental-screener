@@ -12,8 +12,8 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 from sqlalchemy.orm import Session
 
-from app.bie.documents import archive
-from app.bie.evidence import clear_document_facts, record_fact
+from app.fundamental.bie.documents import archive
+from app.fundamental.bie.evidence import clear_document_facts, record_fact
 from app.infrastructure.database.models import Document
 from app.logger import logger
 

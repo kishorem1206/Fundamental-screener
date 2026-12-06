@@ -90,7 +90,7 @@ def explain(db: Session, row, row_values: dict, alternative: dict | None, use_mo
         return cached
     answer = None
     if use_model:
-        from app.bie.llm_assist import _ask  # validated wrapper: refuses the stand-in model's answers
+        from app.fundamental.bie.llm_assist import _ask
 
         if claude:  # Claude migration, batch 1e-4: Opus (medium effort) with the answer's shape enforced
             from app.llm.schemas.batch3 import DecisionExplanation

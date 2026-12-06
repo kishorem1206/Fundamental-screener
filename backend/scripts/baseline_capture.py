@@ -153,7 +153,7 @@ def run(mode: str, out_root: Path, stocks: list[str], reset: bool, label: str | 
     print("cleared bench redis keys:", _clear_bench_redis())
     _clear_bench_files()
 
-    import app.bie.jobs as bie_jobs
+    import app.fundamental.bie.jobs as bie_jobs
     from app.bench.replay import NON_REPLAYABLE, Cassette
     from app.bench.trace import TraceRecorder
     from app.infrastructure.database.client import get_db, get_engine

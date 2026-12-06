@@ -1,4 +1,4 @@
-"""Business Intelligence Engine endpoints (app/bie): build a company's
+"""Business Intelligence Engine endpoints (app/fundamental/bie): build a company's
 sourced facts and download its sector-first report."""
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from sqlalchemy import func
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import BieFact, Stock
 
-from app.bie import jobs
-from app.bie.jobs import JOBS as _JOBS, OWN_BUILD as _OWN_BUILD, built_at as _built_at
+from app.fundamental.bie import jobs
+from app.fundamental.bie.jobs import JOBS as _JOBS, OWN_BUILD as _OWN_BUILD, built_at as _built_at
 
 router = APIRouter(prefix="/api/bie")
 
@@ -74,7 +74,7 @@ def status(symbol: str):
 @router.get("/{symbol}/report.pdf")
 def report(symbol: str):
     """Render the report from the facts on file and return the PDF."""
-    from app.bie.report.render import render_report
+    from app.fundamental.bie.report.render import render_report
     db = get_db()
     try:
         stock = _stock(db, symbol)
@@ -90,7 +90,7 @@ def report(symbol: str):
 def summary(symbol: str):
     """What the Deep Report page of a stock's analysis shows: the headline, the valuation lenses, sector measures,
     the assessment and the exhibits, all from the same build the PDF is rendered from."""
-    from app.bie.report.builder import build_report
+    from app.fundamental.bie.report.builder import build_report
     db = get_db()
     try:
         stock = _stock(db, symbol)
@@ -141,7 +141,7 @@ def summary(symbol: str):
 @router.get("/{symbol}/model.xlsx")
 def model(symbol: str):
     """The model behind the report as an Excel workbook: history, assumptions, forecast statements, valuation and charts."""
-    from app.bie.report.workbook import build_workbook
+    from app.fundamental.bie.report.workbook import build_workbook
     db = get_db()
     try:
         stock = _stock(db, symbol)
@@ -172,7 +172,7 @@ class OverrideIn(BaseModel):
 @router.get("/{symbol}/assumptions")
 def assumptions(symbol: str, scenario: str = "Base"):
     """System estimate beside the value in force for every assumption, with the overrides and their effect."""
-    from app.bie.overrides import control_centre
+    from app.fundamental.bie.overrides import control_centre
     db = get_db()
     try:
         return control_centre(db, _stock(db, symbol).id, scenario)
@@ -182,7 +182,7 @@ def assumptions(symbol: str, scenario: str = "Base"):
 
 @router.post("/{symbol}/overrides")
 def create_override(symbol: str, body: OverrideIn):
-    from app.bie.overrides import OverrideError, set_override
+    from app.fundamental.bie.overrides import OverrideError, set_override
     db = get_db()
     try:
         try:
@@ -198,7 +198,7 @@ def create_override(symbol: str, body: OverrideIn):
 @router.delete("/{symbol}/overrides/{override_id}")
 def delete_override(symbol: str, override_id: str):
     """Reset to the model: the override is retired, not erased, and stays in the history."""
-    from app.bie.overrides import reset_override
+    from app.fundamental.bie.overrides import reset_override
     db = get_db()
     try:
         _stock(db, symbol)
@@ -212,7 +212,7 @@ def delete_override(symbol: str, override_id: str):
 
 @router.get("/{symbol}/overrides/history")
 def override_history(symbol: str):
-    from app.bie.overrides import history
+    from app.fundamental.bie.overrides import history
     db = get_db()
     try:
         return {"history": history(db, _stock(db, symbol).id)}
@@ -223,7 +223,7 @@ def override_history(symbol: str):
 @router.get("/{symbol}/what-if")
 def what_if_route(symbol: str, metric: str, values: str, unit: str = "Company", scenario: str = "All", fiscal_year: int | None = None):
     """Base-case value under each trial value of one assumption (comma-separated), without saving anything."""
-    from app.bie.overrides import METRICS, what_if
+    from app.fundamental.bie.overrides import METRICS, what_if
     if metric not in METRICS:
         raise HTTPException(status_code=400, detail=f"metric must be one of {sorted(METRICS)}")
     try:
@@ -240,7 +240,7 @@ def what_if_route(symbol: str, metric: str, values: str, unit: str = "Company", 
 @router.get("/{symbol}/assumption-ranking")
 def assumption_ranking(symbol: str):
     """Which assumptions move the value most."""
-    from app.bie.overrides import ranking
+    from app.fundamental.bie.overrides import ranking
     db = get_db()
     try:
         return {"ranking": ranking(db, _stock(db, symbol).id)}

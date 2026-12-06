@@ -468,7 +468,7 @@ class Document(Base):
     storage_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Citation fields (0035, app/bie): what a reader needs to find and trust
+    # Citation fields (0035, app/fundamental/bie): what a reader needs to find and trust
     # the source. `human_url` is a readable rendering of a data file (NSE's
     # iXBRL page for an XBRL instance) when one exists.
     title: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -485,13 +485,13 @@ class Document(Base):
 
 
 class BieFact(Base):
-    """One sourced fact for the Business Intelligence Engine (app/bie) —
+    """One sourced fact for the Business Intelligence Engine (app/fundamental/bie) —
     numeric or textual, about a company, a sector, or the economy.
 
     Separate from `fa_metric_data_points` on purpose: that ledger has no
     dimension (a segment, a subsidiary) and no page/locator, and 99.5% of
     its rows cite an aggregator page. Every row here passes
-    `app/bie/evidence.py`'s write gate: a document-sourced fact carries the
+    `app/fundamental/bie/evidence.py`'s write gate: a document-sourced fact carries the
     archived document, a direct URL and a locator (PDF page or data-file
     element); a calculated fact lists the facts it was computed from.
 
@@ -1285,7 +1285,7 @@ class PlIncomeQuality(Base):
 
 
 class BieAssumptionOverride(Base):
-    """An analyst's override of one model assumption (app/bie, phase 4.5).
+    """An analyst's override of one model assumption (app/fundamental/bie, phase 4.5).
     Rows are never updated in place: changing or resetting an override sets
     `superseded_at` on the old row and, for a change, inserts a new one, so
     the table is also the audit trail. The system's own estimate is not

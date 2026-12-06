@@ -22,7 +22,7 @@ def _step(name: str, fn):
 
 
 def refresh(db, history: bool = False) -> None:
-    from app.bie.macro import ingest_macro
+    from app.fundamental.bie.macro import ingest_macro
     from app.ingestion import news_feeds
     from app.markets.macro import fpi, sources
 

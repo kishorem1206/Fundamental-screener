@@ -51,7 +51,7 @@ NON_REPLAYABLE = [
     "that downloads a PDF leaves it there, so the replay reads the same file without a request.",
     "MinIO reads (urllib3 inside the minio client): local and unchanged, since the bench never writes.",
     "Wall-clock time: periods chosen relative to today replay faithfully only on the recording day.",
-    "The deep report (app/bie) background thread: not started in bench runs (it would write at "
+    "The deep report (app/fundamental/bie) background thread: not started in bench runs (it would write at "
     "unpredictable times); migrated and tested on its own in Phase 1e.",
 ]
 

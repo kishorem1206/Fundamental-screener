@@ -8,10 +8,8 @@ import re
 
 from sqlalchemy.orm import Session
 
-from app.bie.evidence import record_fact
-from app.bie.facts import (
-    PROFIT_KEYS, REVENUE_KEYS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook,
-)
+from app.fundamental.bie.evidence import record_fact
+from app.fundamental.bie.facts import PROFIT_KEYS, REVENUE_KEYS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import BieFact
 
 _EXCISE = re.compile(r"excise", re.I)

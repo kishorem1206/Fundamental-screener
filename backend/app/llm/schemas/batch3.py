@@ -1,6 +1,6 @@
 """Structured output for the batch 1e-3 call sites: concall guidance and topic tone
 (app/fundamental/interpretation/guidance_extraction.py), the deep report's group entities, segment industries and
-operating measures (app/bie/entities_llm.py, app/bie/llm_assist.py), and the technical screener's
+operating measures (app/fundamental/bie/entities_llm.py, app/fundamental/bie/llm_assist.py), and the technical screener's
 natural-language filters (app/agents/chat_agent.py).
 
 Fixed vocabularies are enforced by the schema, taken from the same constants the prompts list, so the
@@ -83,7 +83,7 @@ class OperatingMeasures(BaseModel):
 
 
 class EditorialNarrative(BaseModel):
-    """app/bie/editorial.py: two or three sentences each, from the evidence pack only."""
+    """app/fundamental/bie/editorial.py: two or three sentences each, from the evidence pack only."""
     business: str
     profit_engine: str
     changing: str

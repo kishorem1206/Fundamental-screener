@@ -20,7 +20,7 @@ from datetime import date
 import pypdfium2 as pdfium
 from sqlalchemy.orm import Session
 
-from app.bie.evidence import clear_document_facts, quote_on_page, record_fact
+from app.fundamental.bie.evidence import clear_document_facts, quote_on_page, record_fact
 from app.infrastructure.database.models import Document
 from app.ingestion.pdfium_lock import PDFIUM_LOCK
 from app.logger import logger

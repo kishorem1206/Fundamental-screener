@@ -16,12 +16,12 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
-from app.bie.report.builder import build_report
+from app.fundamental.bie.report.builder import build_report
 
 CR = 1e7
 _HEAD = PatternFill("solid", fgColor="16263D")
 _TOTAL = PatternFill("solid", fgColor="EEF1F4")
-_OUT = Path(__file__).resolve().parents[3] / "reports"
+_OUT = Path(__file__).resolve().parents[4] / "reports"
 
 
 class _Sheet:

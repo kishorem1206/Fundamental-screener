@@ -262,7 +262,7 @@ Missing:
 | Problem | The P/E median of 63.16× includes 827.6× and multiples above 60×. It drives "P/E 17th percentile GOOD", "EV/EBITDA EXCELLENT" and the AI's "attractive" |
 | Solution | Apply the deep model's exclusions (losses, above 60×, no statements) to the sector benchmarks; print the count of peers used; mark "insufficient peers" when fewer than 4 remain |
 | Benefit | A credible relative-valuation reading |
-| Files | `app/fundamental/framework/valuation.py` (`_vs_sector`), the peer/benchmark stage in `app/fundamental/pipeline/orchestrator.py`, `app/bie/valuation.py` (shared rule) |
+| Files | `app/fundamental/framework/valuation.py` (`_vs_sector`), the peer/benchmark stage in `app/fundamental/pipeline/orchestrator.py`, `app/fundamental/bie/valuation.py` (shared rule) |
 | New data | No |
 | Complexity | Medium |
 | Dependencies | — |
@@ -301,7 +301,7 @@ Missing:
    - Files: `app/fundamental/calculations/pl_intelligence`, the cash-flow intelligence modules, `app/technical/stages`.
 6. **Events into the risk register (D18)**: regulatory orders and court rulings with amounts become risks. Files: `app/fundamental/risk/runner.py`, the BIE risk register. New data: no (already ingested).
 7. **Segments (D13)**: check the NSE segment XBRL for TANLA; if two segments are filed, the extraction is wrong.
-8. **Peer-lens robustness**: at least 4 usable peers, or the lens is shown but not blended; a manual peer override (Route Mobile needs the user's decision). Files: `app/bie/valuation.py`, `app/bie/peers.py`.
+8. **Peer-lens robustness**: at least 4 usable peers, or the lens is shown but not blended; a manual peer override (Route Mobile needs the user's decision). Files: `app/fundamental/bie/valuation.py`, `app/fundamental/bie/peers.py`.
 
 ### P2: useful enhancements
 

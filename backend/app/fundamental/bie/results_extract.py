@@ -21,8 +21,8 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.bie import xbrl
-from app.bie.evidence import clear_document_facts, record_fact
+from app.fundamental.bie import xbrl
+from app.fundamental.bie.evidence import clear_document_facts, record_fact
 from app.infrastructure.database.models import Document
 
 _SKIP_AXES = {"RelatedPartyTransactionAxis", "AuditorAxis"}

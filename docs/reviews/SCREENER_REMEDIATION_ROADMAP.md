@@ -27,7 +27,7 @@ This roadmap:
    - With n = 5, an IQR fence keeps or drops Technvision depending on the quantile method. It is not a robust rule here.
 3. **TANLA's template.** NSE basic industry is "Software Products", which maps to the IT-services template, as do all 17 Software Products stocks.
    - Its EBIT margin is 13.67% (Screener). That triggers the MEDIUM "Below-Par EBIT Margin" flag, a services norm.
-   - The billed-headcount driver text comes from `bie/sector.py:73`.
+   - The billed-headcount driver text comes from `fundamental/bie/sector.py:73`.
    - Flags feed no score and no decision gate. They do reach the risk list and the PDF.
 4. **AI inputs.**
    - The AI context has no peer data, even though `peers` is passed to `_run_ai_analysis` and never used.
@@ -46,7 +46,7 @@ This roadmap:
    - The label conflates two concepts. No formula is wrong.
 7. **Smaller issues.**
    - **The review was wrong on the source of interest coverage.** 91.57× is Screener, not Yahoo: (PBT 634 + interest 7) ÷ 7. With the filing's ₹4.39 Cr finance cost it would be ≈145× (`metric_validations` already holds 145.46). This is a definition and source difference.
-   - The price date is `date.today()` at retrieval (`bie/pipeline.py:116`), not the trade date. Hence Saturday 2026-12-05.
+   - The price date is `date.today()` at retrieval (`fundamental/bie/pipeline.py:116`), not the trade date. Hence Saturday 2026-12-05.
    - Extra finding: the watch list gives the 7 Apr "Regulatory Order" acquisition wording ("completion, cost and first reported contribution").
 
 ### Corrections to the review
@@ -102,7 +102,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | Proposal | Keep the median and the rank percentile for every metric. **For P/E only**, add an aggregate P/E with: n used; loss-makers shown as "n.m." and counted; the range. The text says which figure is the headline (Q2) |
 | Root cause (VERIFIED) | `orchestrator._find_peers` (≈2032-2210): `statistics.median` of ratios with a small n |
 | Files | `backend/app/fundamental/pipeline/orchestrator.py` (`_find_peers` only); `frontend/src/components/sections/PeerSection.tsx` and `EditorialReport.tsx` (the label); `types.ts` |
-| Do not touch | `scoring.py`, the framework scores, `bie/valuation.py` (its separate ≤60× rule is Q3), peer selection (Q4) |
+| Do not touch | `scoring.py`, the framework scores, `fundamental/bie/valuation.py` (its separate ≤60× rule is Q3), peer selection (Q4) |
 | Tests | Unit: aggregate P/E on the TANLA numbers above = 47.6; loss-makers excluded from the denominator and counted; n = 0 and 1 handled. Regression: the medians and percentiles of every other metric unchanged; the scores of 3 stocks unchanged |
 | Acceptance | TANLA shows 47.6 aggregate, n = 5 with 1 n.m. Scores identical |
 | Risks | The UI shows two P/E benchmarks (median and aggregate), which could confuse; mitigated by labels |
@@ -113,9 +113,9 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | | |
 |---|---|
 | Objective | No IT-services-only flags or drivers for a software-products business. Scoring weights unchanged |
-| Root cause (VERIFIED) | `classification_map.py:214` maps 'software products' to Information Technology → `ITServicesSector`. Rules `it_services.py:230-280` are written for services. `bie/sector.py:73` driver text. Existing templates checked: telecom (operator ARPU), fintech, services and generic; **none fits CPaaS or software products** |
-| Changes | 1. `ITServicesSector._check_rule`: skip the services-only flags for basic industry "Software Products". The rules affected are the EBIT 12–16 "Below-Par", attrition, and utilisation/headcount items (Q5: confirm the list). Implemented by passing `basic_industry` through `financial_data` (already available in `company_info`).<br>2. `bie/sector.py` `DRIVERS`: add a "Software Products" key (precedent: Life/General Insurance are keyed by basic industry). Proposed text: "Revenue = customers × usage or licences × price per unit; recurring share and net retention" (wording: Q5) |
-| Files | `backend/app/fundamental/sectors/it_services.py`, `backend/app/bie/sector.py`, tests |
+| Root cause (VERIFIED) | `classification_map.py:214` maps 'software products' to Information Technology → `ITServicesSector`. Rules `it_services.py:230-280` are written for services. `fundamental/bie/sector.py:73` driver text. Existing templates checked: telecom (operator ARPU), fintech, services and generic; **none fits CPaaS or software products** |
+| Changes | 1. `ITServicesSector._check_rule`: skip the services-only flags for basic industry "Software Products". The rules affected are the EBIT 12–16 "Below-Par", attrition, and utilisation/headcount items (Q5: confirm the list). Implemented by passing `basic_industry` through `financial_data` (already available in `company_info`).<br>2. `fundamental/bie/sector.py` `DRIVERS`: add a "Software Products" key (precedent: Life/General Insurance are keyed by basic industry). Proposed text: "Revenue = customers × usage or licences × price per unit; recurring share and net retention" (wording: Q5) |
+| Files | `backend/app/fundamental/sectors/it_services.py`, `backend/app/fundamental/bie/sector.py`, tests |
 | Do not touch | `SECTOR_WEIGHTS`, metric thresholds, `compute_sector_score`, the registry |
 | Tests | TANLA metrics (EBIT 13.67): no "Below-Par" flag; Infosys-like basic industry "Computers - Software & Consulting": the flag still fires at 14%. Sector score identical before and after for 3 stocks. Driver text by basic industry |
 | Acceptance | The TANLA risk list loses only the services flags; scores identical; IT-services stocks unchanged |
@@ -168,7 +168,7 @@ Verification renders go to a scratch `REPORTS_DIR`, so `reports/` and `fa_analys
 | Item | Root cause (VERIFIED) | Minimal change | Files |
 |---|---|---|---|
 | Interest coverage 91.57× vs filing ≈145× | Screener interest ₹7 Cr vs XBRL finance cost ₹4.39 Cr; the user rule "Screener for statements" | **No value change by default (Q6).** Label the definition "(PBT + interest) ÷ interest, Screener" in the report | the report label only |
-| Price date Saturday | `bie/pipeline.py:116` `today = date.today()` used as `period_end` | Date the price to the latest NSE session on or before retrieval (`markets/daily/session.py:66 sessions()`; or the quote's own timestamp if the archived JSON has one, which is checked first) | `backend/app/bie/pipeline.py`, test |
+| Price date Saturday | `fundamental/bie/pipeline.py:116` `today = date.today()` used as `period_end` | Date the price to the latest NSE session on or before retrieval (`markets/daily/session.py:66 sessions()`; or the quote's own timestamp if the archived JSON has one, which is checked first) | `backend/app/fundamental/bie/pipeline.py`, test |
 | Regulatory order watch text | The watch list uses acquisition wording for every disclosed event | Event-type-specific wording | located in the Phase 7 investigation (not yet traced) |
 
 Tests: the price date on a Saturday/holiday maps to Friday's session; the label test. Rollback: revert. Dependencies: none.

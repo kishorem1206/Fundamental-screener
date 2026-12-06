@@ -1,8 +1,8 @@
 """Checks run over everything on file: that every fact still verifies against its archived source, that the same
 figure is not held at two different values, and that headline figures agree with an independent source.
 
-    python -m app.bie.audit            # verify + conflicts
-    python -m app.bie.audit --screener # also compare revenue and profit with Screener (network)
+    python -m app.fundamental.bie.audit            # verify + conflicts
+    python -m app.fundamental.bie.audit --screener # also compare revenue and profit with Screener (network)
 """
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from collections import Counter, defaultdict
 
 from sqlalchemy.orm import Session
 
-from app.bie import xbrl
-from app.bie.annual_report_extract import page_texts
-from app.bie.documents import content_of
-from app.bie.evidence import verify_fact
-from app.bie.facts import PROFIT_KEYS, REVENUE_KEYS, FactBook
+from app.fundamental.bie import xbrl
+from app.fundamental.bie.annual_report_extract import page_texts
+from app.fundamental.bie.documents import content_of
+from app.fundamental.bie.evidence import verify_fact
+from app.fundamental.bie.facts import PROFIT_KEYS, REVENUE_KEYS, FactBook
 from app.infrastructure.database.models import BieFact, Document, Stock
 
 
@@ -49,7 +49,7 @@ def verify_pending(db: Session) -> dict:
 
 def check_links(db: Session, only_unchecked: bool = True) -> dict:
     """Request every cited document's address (by default only those not yet checked) and record whether it resolves."""
-    from app.bie.pipeline import Build
+    from app.fundamental.bie.pipeline import Build
     cited = db.query(BieFact.document_id).filter(BieFact.document_id.isnot(None)).distinct()
     query = db.query(Document).filter(Document.id.in_(cited))
     if only_unchecked:
@@ -167,7 +167,7 @@ if __name__ == "__main__":
     for row in sorted(stored["differences"], key=lambda x: -abs(x["gap"] or 0))[:40]:
         print(f"   {row['company']:12} {row['basis'][:4]} {row['quarter']} {row['item']:17} ours {row['ours']:>12,.2f}  Screener {row['screener']:>12,.2f}")
     if "--screener" in sys.argv:
-        from app.bie.jobs import OWN_BUILD
+        from app.fundamental.bie.jobs import OWN_BUILD
         for company in session.query(Stock).join(BieFact, BieFact.company_id == Stock.id).filter(BieFact.fact_type.in_(OWN_BUILD)).distinct():
             import time
             result = None

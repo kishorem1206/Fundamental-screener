@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
-from app.bie.valuation import PATH_METRICS, SCALAR_METRICS, UNIT_METRICS, SCENARIOS, value_company
+from app.fundamental.bie.valuation import PATH_METRICS, SCALAR_METRICS, UNIT_METRICS, SCENARIOS, value_company
 from app.infrastructure.database.models import BieAssumptionOverride
 
 METRICS = SCALAR_METRICS | PATH_METRICS | UNIT_METRICS

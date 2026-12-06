@@ -20,10 +20,10 @@ from statistics import median
 
 from sqlalchemy.orm import Session
 
-from app.bie.evidence import record_fact
-from app.bie.facts import PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
-from app.bie.peers import segment_peer_plan, select_peers
-from app.bie.sector import benchmark_industry, benchmarks_for
+from app.fundamental.bie.evidence import record_fact
+from app.fundamental.bie.facts import PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
+from app.fundamental.bie.peers import segment_peer_plan, select_peers
+from app.fundamental.bie.sector import benchmark_industry, benchmarks_for
 from app.infrastructure.database.models import BieFact, Stock
 
 YEARS = 5
@@ -400,7 +400,7 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
 
     # Cash paid for deals that closed after the balance sheet has left the cash figure; deals not yet closed are in neither
     # the forecast nor the bridge.
-    from app.bie.acquisitions import since_balance_sheet
+    from app.fundamental.bie.acquisitions import since_balance_sheet
     deals = since_balance_sheet(db, company_id, fy) if not is_lender else {"paid": [], "pending": []}
     paid_total, deal_facts = 0.0, []
     if deals["paid"]:

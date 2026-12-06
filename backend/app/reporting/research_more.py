@@ -111,14 +111,14 @@ def _framework_sector(db: Session, stock_id: str) -> str | None:
 
 
 def industry(db: Session, stock: Stock) -> dict:
-    from app.bie.sector import DEFAULT_DRIVER, DRIVERS
+    from app.fundamental.bie.sector import DEFAULT_DRIVER, DRIVERS
 
     key = stock.basic_industry if stock.basic_industry in DRIVERS else stock.sector if stock.sector in DRIVERS else None
     formula, drivers = DRIVERS.get(key, DEFAULT_DRIVER) if key else DEFAULT_DRIVER
     out: dict = {"framework": {"formula": formula, "for": key or "General", "drivers": [{"name": d, "affects": affects(d)} for d in drivers]}}
 
     try:
-        from app.bie.volumes import volumes_for
+        from app.fundamental.bie.volumes import volumes_for
         v = volumes_for(db, stock.basic_industry, stock.industry, company_name=stock.company_name)
         out["volumes"] = None if not v else {"sector": v["sector"], "period": v["period"].isoformat(), "months": v["months"],
                                              "trend": v["trend"], "rows": v["rows"][:8]}
@@ -127,7 +127,7 @@ def industry(db: Session, stock: Stock) -> dict:
         logger.warning("research: volumes failed", stock_id=stock.id, error=str(exc))
         out["volumes"] = None
     try:
-        from app.bie.official_data import output_for
+        from app.fundamental.bie.official_data import output_for
         o = output_for(db, stock.basic_industry, stock.industry)
         out["output"] = None if not o else {k: v for k, v in o.items() if k != "facts"}
     except Exception as exc:  # noqa: BLE001

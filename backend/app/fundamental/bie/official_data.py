@@ -18,9 +18,9 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 from sqlalchemy.orm import Session
 
-from app.bie.documents import archive, content_of
-from app.bie.evidence import clear_document_facts, record_fact
-from app.bie.macro import _BROWSER
+from app.fundamental.bie.documents import archive, content_of
+from app.fundamental.bie.evidence import clear_document_facts, record_fact
+from app.fundamental.bie.macro import _BROWSER
 from app.infrastructure.database.models import BieFact, Document
 
 IIP_URL = "https://api.mospi.gov.in/api/iip/getIIPAnnual?Format=JSON&limit=100&base_year=2011-12&type=Sectoral&financial_year={fy}"

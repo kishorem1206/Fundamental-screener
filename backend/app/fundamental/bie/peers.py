@@ -12,7 +12,7 @@ import re
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.bie.facts import SEGMENT_REVENUE, FactBook
+from app.fundamental.bie.facts import SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import Stock
 from app.fundamental.pipeline.peer_selection import select_peer_candidates
 
@@ -84,9 +84,9 @@ def segment_peer_plan(db: Session, stock: Stock, book: FactBook | None = None) -
     industries = dict(db.query(Stock.basic_industry, func.count()).filter(
         Stock.is_active.is_(True), Stock.basic_industry.isnot(None)).group_by(Stock.basic_industry).all())
     activities = [f.dimension for f in book.of_type("business_activity")]
-    # Where the language model has matched the segments to the exchange's industry list (app.bie.llm_assist), that match is
+    # Where the language model has matched the segments to the exchange's industry list (app.fundamental.bie.llm_assist), that match is
     # used; matching by name is the fallback for a company it has not classified.
-    from app.bie.llm_assist import stored_segment_industries
+    from app.fundamental.bie.llm_assist import stored_segment_industries
     stored = stored_segment_industries(db, stock.id)
     plan, used, matched = [], {stock.id}, set()
     for label in sorted(segments, key=lambda l: -float(segments[l][SEGMENT_REVENUE].value_num)):

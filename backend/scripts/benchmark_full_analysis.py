@@ -196,7 +196,7 @@ def run(out_root: Path, stocks: list[str], configs: list[tuple[str, int]], repea
     from app.bench import assert_bench
 
     assert_bench()
-    import app.bie.jobs as bie_jobs
+    import app.fundamental.bie.jobs as bie_jobs
 
     bie_jobs.start_in_background = lambda symbol, **kw: "skipped in bench"   # as in the baseline runs
     out_root.mkdir(parents=True, exist_ok=True)

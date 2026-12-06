@@ -2,7 +2,7 @@
 
 Nothing here is a new engine; each card reads what another part of the app already computed, and says where from:
 
-  valuation    the deep report's lenses (app/bie/valuation.value_company: DCF, sum of the parts, peer P/E, blend),
+  valuation    the deep report's lenses (app/fundamental/bie/valuation.value_company: DCF, sum of the parts, peer P/E, blend),
                priced on NSE's last close. Assumptions are the deep report's ANALYST_ASSUMPTION facts.
   segments     the deep report's segment table (NSE results XBRL, Ind-AS 108 segment note).
   goodwill     Goodwill and other intangible assets from NSE results XBRL (consolidated), against equity and assets.
@@ -42,13 +42,13 @@ def _valuation_and_segments(db: Session, stock: Stock) -> dict:
 
     if _built_at(db, stock.id) is None:
         try:   # segments, valuation lenses and the risk register come from the deep report: start one
-            from app.bie.jobs import start_in_background
+            from app.fundamental.bie.jobs import start_in_background
             status = start_in_background(stock.symbol, if_older_than=timedelta(days=7))
         except Exception as exc:  # noqa: BLE001
             logger.warning("research context: deep report not started", stock_id=stock.id, error=str(exc))
             status = None
         return {"deep_report": False, "deep_report_status": status}
-    from app.bie.report.builder import build_report
+    from app.fundamental.bie.report.builder import build_report
 
     r = build_report(db, stock.id, narrative=False)
     out: dict = {"deep_report": True, "deep_report_generated": r["generated"].isoformat()}

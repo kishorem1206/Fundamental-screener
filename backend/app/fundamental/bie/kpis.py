@@ -17,9 +17,9 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.bie.annual_report_extract import page_texts
-from app.bie.documents import archive, content_of
-from app.bie.evidence import clear_document_facts, quote_on_page, record_fact
+from app.fundamental.bie.annual_report_extract import page_texts
+from app.fundamental.bie.documents import archive, content_of
+from app.fundamental.bie.evidence import clear_document_facts, quote_on_page, record_fact
 from app.infrastructure.database.models import BieFact, Document, Stock
 
 _N = r"(-?\d[\d,]*(?:\.\d+)?)"
@@ -354,10 +354,10 @@ def ingest_sector_measures(db: Session, nse, stock: Stock, touch=lambda d: d) ->
     # No fixed pattern covers this company, or the patterns found almost nothing: the language model reads the newest
     # presentation (failing that, press release or results filing). Each figure it reports is checked against the page.
     if summary["measures"] < 2:
-        from app.bie.llm_assist import read_measures as model_read
+        from app.fundamental.bie.llm_assist import read_measures as model_read
         order = {"presentation": 0, "press release": 1, "results filing": 2}
         for kind, when, title, document, pages, url, _ in sorted((x for x in readable if x[0] in order), key=lambda x: (order[x[0]], -x[1].toordinal()))[:1]:
-            from app.bie import llm_assist
+            from app.fundamental.bie import llm_assist
             llm_assist.UNAVAILABLE = False
             hits = model_read(pages, stock.company_name)
             summary["model_unavailable"] = llm_assist.UNAVAILABLE

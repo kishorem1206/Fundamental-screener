@@ -15,7 +15,7 @@ from app.infrastructure.database.models import FundamentalAnalysis, PortfolioHol
 from app.logger import logger
 
 _HERE = Path(__file__).parent
-_DEEP_TEMPLATE = _HERE.parent.parent / "bie" / "report" / "template.html.jinja"
+_DEEP_TEMPLATE = _HERE.parent.parent / "fundamental" / "bie" / "report" / "template.html.jinja"
 _FONT = _HERE.parent / "fonts" / "Fraunces-Variable.ttf"
 _FOOTER = """<div style="font-size:8px; width:100%; padding:0 16mm; color:#8d9994; font-family:Inter,sans-serif;
   display:flex; justify-content:space-between;"><span>Kishore Stock Screener · Integrated report · __NAME__ · Part A: Stock Quality framework</span>
@@ -102,14 +102,14 @@ def _editorial_pdf(db: Session, stock: Stock) -> tuple[str | None, str]:
 
 
 def _deep_pdf(db: Session, stock: Stock) -> tuple[str | None, str]:
-    from app.bie.jobs import built_at
+    from app.fundamental.bie.jobs import built_at
 
     if built_at(db, stock.id) is None:
         return None, "The deep report has not been built for this company, so it is not included. Build it from the Deep Report tab."
     today = Path(config.reports_dir).resolve() / f"BIE-{stock.symbol}-{date.today():%Y%m%d}.pdf"
     if today.exists():
         return str(today), "Deep report rendered today from the facts on file."
-    from app.bie.report.render import render_report
+    from app.fundamental.bie.report.render import render_report
 
     return render_report(db, stock.id), "Deep report rendered from the facts on file."
 

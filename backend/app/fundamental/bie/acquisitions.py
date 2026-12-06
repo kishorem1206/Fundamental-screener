@@ -14,9 +14,9 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.bie.annual_report_extract import page_texts
-from app.bie.documents import archive
-from app.bie.evidence import clear_document_facts, quote_on_page, record_fact
+from app.fundamental.bie.annual_report_extract import page_texts
+from app.fundamental.bie.documents import archive
+from app.fundamental.bie.evidence import clear_document_facts, quote_on_page, record_fact
 from app.infrastructure.database.models import BieFact, Stock
 
 _AMOUNT = re.compile(r"(?:₹|`|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)\s*(crores?|cr\b|lakhs?|lacs?|millions?|billions?)", re.I)
