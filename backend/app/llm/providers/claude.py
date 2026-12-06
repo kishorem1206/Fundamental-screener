@@ -1,13 +1,13 @@
 """Claude for the technical screener (Claude migration, plan Phase 1). The same provider interface as
 gpt_oss.py; calls go through app/llm/client.py::ask, so the failure policy, Groq fallback, deadlines and
-cost accounting are shared with the rest of the app. Selected by app/technical/llm/factory.py when
+cost accounting are shared with the rest of the app. Selected by app/llm/providers/factory.py when
 config.llm_primary == "claude".
 """
 from __future__ import annotations
 
 import time
 
-from app.technical.llm.types import LLMCompletionOptions, LLMCompletionResult
+from app.llm.providers.types import LLMCompletionOptions, LLMCompletionResult
 
 
 class ClaudeProvider:

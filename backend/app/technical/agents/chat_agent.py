@@ -2,8 +2,8 @@ import re
 import json
 from app.technical.shared.schemas import AgentTask, AgentResult, AgentError
 from app.technical.agents.message_bus import agent_message_bus
-from app.technical.llm.factory import llm_provider
-from app.technical.llm.types import LLMMessage, LLMCompletionOptions
+from app.llm.providers.factory import llm_provider
+from app.llm.providers.types import LLMMessage, LLMCompletionOptions
 from app.logger import logger
 
 # ─── Keyword sets ─────────────────────────────────────────────────────────────
@@ -386,7 +386,7 @@ def _llm_extract_filters(message: str) -> dict | None:
 
     if config.llm_primary == "claude":
         from app.llm.schemas.batch3 import ScreenFilters
-        from app.technical.llm.providers.claude import ClaudeProvider
+        from app.llm.providers.claude import ClaudeProvider
 
         try:
             result = ClaudeProvider("fast", "low").complete(LLMCompletionOptions(
@@ -974,7 +974,7 @@ class LLMChatAgent:
         from app.config import config
 
         if config.llm_primary == "claude":  # Claude migration, batch 1e-4: Opus, low effort, with the conversation
-            from app.technical.llm.providers.claude import ClaudeProvider
+            from app.llm.providers.claude import ClaudeProvider
 
             return ClaudeProvider("reasoning", "low").complete(options).content
         result = llm_provider.complete(options)

@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from app.infrastructure.database.client import check_database_health
 from app.infrastructure.redis.technical_client import check_redis_health
 from app.technical.mcp.registry import mcp_registry
-from app.technical.llm.factory import llm_provider
+from app.llm.providers.factory import llm_provider
 
 router = APIRouter()
 

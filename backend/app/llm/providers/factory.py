@@ -1,4 +1,4 @@
-from app.technical.llm.providers.gpt_oss import GPTOSSProvider
+from app.llm.providers.gpt_oss import GPTOSSProvider
 from app.config import config
 
 

@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Bearer token for scripts and MCP clients; acts as the first admin. Blank = off.
     api_token: str = ""
 
-    llm_provider: str = "gpt-oss"  # read by app/technical/llm/factory.py
+    llm_provider: str = "gpt-oss"  # read by app/llm/providers/factory.py
     llm_model: str = "openai/gpt-oss-20b"
     llm_api_key: str = ""
     llm_api_base_url: str = "https://api.groq.com/openai/v1"

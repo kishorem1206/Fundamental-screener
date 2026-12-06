@@ -1,7 +1,7 @@
 import re
 import time
 import httpx
-from app.technical.llm.types import LLMCompletionOptions, LLMCompletionResult
+from app.llm.providers.types import LLMCompletionOptions, LLMCompletionResult
 from app.technical.shared.errors import LLMNotConfiguredError
 from app.config import config
 from app.logger import logger
