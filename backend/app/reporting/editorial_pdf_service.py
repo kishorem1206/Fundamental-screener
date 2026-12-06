@@ -1,4 +1,4 @@
-"""Renders the Editorial Report tab (frontend/src/components/EditorialReport.tsx)
+"""Renders the Editorial Report tab (frontend/src/pages/full-analysis/EditorialReport.tsx)
 to PDF via headless Chromium — same technique `pdf_report_service.py` already
 proved out for the older banking Jinja report, pointed at a different
 target: the export HTML bundle's `?view=editorial-print` mode

@@ -8,11 +8,11 @@ on 2026-11-12.
 
 | Part | File |
 |---|---|
-| Page, filters, overview, sector heatmap | `frontend/src/components/daily/DailyPage.tsx` |
-| Ranked table (sort, top N, CSV, watchlist star, expandable rows) | `frontend/src/components/daily/MoverTable.tsx` |
-| Column definitions | `frontend/src/components/daily/columns.tsx` |
-| Unusual volume, Expansion, Highs & lows, Closing strength, Accumulation, Delivery activity, Sector rotation, Research shortlist | `frontend/src/components/daily/sections.tsx` |
-| Types | `frontend/src/components/daily/types.ts` |
+| Page, filters, overview, sector heatmap | `frontend/src/pages/markets/daily/DailyPage.tsx` |
+| Ranked table (sort, top N, CSV, watchlist star, expandable rows) | `frontend/src/pages/markets/daily/MoverTable.tsx` |
+| Column definitions | `frontend/src/pages/markets/daily/columns.tsx` |
+| Unusual volume, Expansion, Highs & lows, Closing strength, Accumulation, Delivery activity, Sector rotation, Research shortlist | `frontend/src/pages/markets/daily/sections.tsx` |
+| Types | `frontend/src/pages/markets/daily/types.ts` |
 | Drawer "Open Stage chart / Trendline chart" | `frontend/src/shared/components/StockGlance.tsx` (`openOnPage`), `App.tsx` |
 
 ## Backend and endpoints

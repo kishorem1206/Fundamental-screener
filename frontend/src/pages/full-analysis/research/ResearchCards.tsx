@@ -1,0 +1,515 @@
+// Research cards shared by the Editorial Report and the analysis tabs (Mindful gaps, 15 Nov 2026).
+// Data: GET /api/bie/{symbol}/research-context (backend app/reporting/research_context.py, research_more.py,
+// governance.py). Each card is written once; `variant` only changes the frame, so the screen and the PDF agree.
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { api } from "../../../api";
+import type { ResearchContext, SalesMarginPoint } from "../../../types";
+
+export type Variant = "editorial" | "app";
+const VariantCtx = createContext<Variant>("app");
+
+export type Provenance = "reported" | "calculated" | "benchmark" | "ai" | "third_party" | "unavailable";
+const PROV_LABEL: Record<Provenance, string> = {
+  reported: "Reported", calculated: "Calculated", benchmark: "Benchmark", ai: "Platform AI", third_party: "Third-party", unavailable: "Unavailable",
+};
+const PROV_COLOR: Record<Provenance, string> = {
+  reported: "#286d5d", calculated: "#426982", benchmark: "#795b1d", ai: "#6b382d", third_party: "#5b4a8a", unavailable: "#8d9994",
+};
+const PROV_BG: Record<Provenance, string> = {
+  reported: "#dceee7", calculated: "#e4edf3", benchmark: "#f6ecd4", ai: "#f8e4dd", third_party: "#ebe6f5", unavailable: "#eceae2",
+};
+
+export function Tag({ kind }: { kind: Provenance }) {
+  return (
+    <span style={{
+      display: "inline-flex", alignItems: "center", borderRadius: 999, padding: "2px 8px",
+      fontSize: 9, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase",
+      color: PROV_COLOR[kind], background: PROV_BG[kind], marginLeft: 6, whiteSpace: "nowrap",
+    }}>{PROV_LABEL[kind]}</span>
+  );
+}
+
+const MUTED = "var(--er-muted, var(--text-secondary))";
+const STRONG = "var(--er-deep, var(--text-primary))";
+export const rupee = (v: number | null | undefined) => (v == null ? "—" : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`);
+export const pct = (v: number | null | undefined, digits = 1) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(digits)}%`);
+const plain = (v: number | null | undefined, digits = 1, unit = "%") => (v == null ? "—" : `${v.toFixed(digits)}${unit}`);
+
+export function VariantProvider({ variant, children }: { variant: Variant; children: ReactNode }) {
+  return <VariantCtx.Provider value={variant}>{children}</VariantCtx.Provider>;
+}
+
+function Box({ title, sub, tag, children, wide }: { title: string; sub?: ReactNode; tag?: Provenance; children: ReactNode; wide?: boolean }) {
+  const v = useContext(VariantCtx);
+  if (v === "editorial") {
+    return (
+      <div className="er-card" style={wide ? { gridColumn: "1 / -1" } : undefined}>
+        <div className="er-chart-title"><div><h3>{title}</h3><p>{sub} {tag && <Tag kind={tag} />}</p></div></div>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div className={`card p-5 ${wide ? "lg:col-span-2" : ""}`}>
+      <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{title}</h3>
+      <p className="text-xs mb-3" style={{ color: "var(--text-muted)" }}>{sub} {tag && <Tag kind={tag} />}</p>
+      <div className="text-sm" style={{ color: "var(--text-secondary)" }}>{children}</div>
+    </div>
+  );
+}
+
+export function Grid({ children }: { children: ReactNode }) {
+  const v = useContext(VariantCtx);
+  return <div className={v === "editorial" ? "er-grid er-grid-2" : "grid grid-cols-1 lg:grid-cols-2 gap-4"} style={v === "editorial" ? { marginTop: 16 } : undefined}>{children}</div>;
+}
+
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  const v = useContext(VariantCtx);
+  if (v === "editorial") return <div className="er-mini-stat"><span>{label}</span><strong>{value}</strong></div>;
+  return (
+    <div className="flex justify-between gap-3 py-1.5 text-xs" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+      <span style={{ color: "var(--text-muted)" }}>{label}</span><strong className="text-right" style={{ color: "var(--text-primary)" }}>{value}</strong>
+    </div>
+  );
+}
+
+function Table({ head, rows, right = [] }: { head: string[]; rows: ReactNode[][]; right?: number[] }) {
+  const v = useContext(VariantCtx);
+  const th = (i: number) => (v === "editorial" ? (right.includes(i) ? "er-right" : undefined) : `py-1.5 pr-2 font-semibold ${right.includes(i) ? "text-right" : "text-left"}`);
+  const td = (i: number) => (v === "editorial" ? (right.includes(i) ? "er-right" : undefined) : `py-1.5 pr-2 ${right.includes(i) ? "text-right" : ""}`);
+  return (
+    <table className={v === "app" ? "w-full text-xs" : undefined}>
+      <thead><tr style={v === "app" ? { color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" } : undefined}>{head.map((h, i) => <th key={h} className={th(i)}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map((r, j) => (
+        <tr key={j} style={v === "app" ? { borderBottom: "1px solid var(--border-subtle)", color: "var(--text-primary)" } : undefined}>
+          {r.map((c, i) => <td key={i} className={td(i)}>{c}</td>)}
+        </tr>))}</tbody>
+    </table>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p style={{ fontSize: 11.5, marginTop: 8, color: MUTED }}>{children}</p>;
+}
+
+function Bullets({ items }: { items: ReactNode[] }) {
+  return <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: MUTED }}>{items.map((x, i) => <li key={i} style={{ marginBottom: 4 }}>{x}</li>)}</ul>;
+}
+
+// "subsidiary" → "subsidiaries", "joint venture" → "joint ventures", "holding" stays as it is for one
+function plural(word: string, n: number): string {
+  if (n === 1) return word;
+  if (word.endsWith("y")) return `${word.slice(0, -1)}ies`;
+  return word.endsWith("s") ? word : `${word}s`;
+}
+
+const Empty = ({ children }: { children: ReactNode }) => <p style={{ fontSize: 12, color: MUTED }}>{children}</p>;
+
+// ── data hook for the tabs ──────────────────────────────────────────────────────────────────────────────────────
+const _ctxCache = new Map<string, Promise<ResearchContext>>();
+const _smCache = new Map<string, Promise<SalesMarginPoint[]>>();
+
+export function useResearch(stockId: string): { ctx: ResearchContext | null; salesMargins: SalesMarginPoint[]; loading: boolean } {
+  const [ctx, setCtx] = useState<ResearchContext | null>(null);
+  const [sm, setSm] = useState<SalesMarginPoint[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let off = false;
+    const symbol = stockId.split(":").pop() || stockId;
+    if (!_ctxCache.has(symbol)) _ctxCache.set(symbol, api.researchContext(symbol));
+    if (!_smCache.has(stockId)) _smCache.set(stockId, api.getHistoryCharts(stockId).then((d) => d.sales_and_margins || []).catch(() => []));
+    _ctxCache.get(symbol)!.then((d) => { if (!off) setCtx(d); }).catch(() => { _ctxCache.delete(symbol); }).finally(() => { if (!off) setLoading(false); });
+    _smCache.get(stockId)!.then((d) => { if (!off) setSm(d); });
+    return () => { off = true; };
+  }, [stockId]);
+  return { ctx, salesMargins: sm, loading };
+}
+
+// ── A. Industry drivers and market context ──────────────────────────────────────────────────────────────────────
+export function IndustryCard({ ctx }: { ctx: ResearchContext | null }) {
+  const ind = ctx?.industry;
+  if (!ind) return null;
+  const vol = ind.volumes;
+  const out = ind.output;
+  return (
+    <Box title="Industry drivers" sub={`How revenue is built for ${ind.framework.for === "General" ? "this business" : ind.framework.for}, and the latest official and company figures for each driver`} tag="reported" wide>
+      <p style={{ fontSize: 12, marginTop: 0 }}><strong style={{ color: STRONG }}>{ind.framework.formula}</strong></p>
+      <Table head={["Driver", "Moves"]} rows={ind.framework.drivers.map((d) => [d.name, d.affects])} />
+      <Note>Which line each driver moves is a fixed rule on its wording (price-type: revenue and margin; cost-type: margin; volume-type: revenue). <Tag kind="calculated" /></Note>
+      {vol && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>{vol.sector}: official volumes, {vol.period.slice(0, 7)}</h4>
+        <Table head={["Series", ...vol.months.slice(-4)]} right={[1, 2, 3, 4]}
+          rows={vol.trend.map((t) => [t.heading, ...t.values.slice(-4).map((x) => (x == null ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: 1 })))])} />
+      </>)}
+      {out && (out.years.length > 0 || out.core.length > 0) && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Industrial production{out.group ? `: ${out.group}` : ""} (MoSPI)</h4>
+        {out.years.length > 0 && <Table head={["Year", "Index", "Growth"]} right={[1, 2]}
+          rows={out.years.slice(-4).map((y) => [y.label, y.index?.toFixed(1) ?? "—", y.growth != null ? pct(y.growth * 100) : "—"])} />}
+        {out.core.map((c) => <Note key={c.name}>{c.name}: {c.annual ? `${c.annual.label} ${pct(c.annual.growth * 100)}` : ""}{c.ytd ? ` · ${c.ytd.label} ${pct(c.ytd.growth * 100)}` : ""}</Note>)}
+      </>)}
+      {!vol && !out && <Note>No official volume or production series is published for this industry in the sources the app reads.</Note>}
+      {ind.company_measures.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>The company's own operating figures</h4>
+        <Table head={["Measure", "Period", "Value", "A year earlier"]} right={[2, 3]}
+          rows={ind.company_measures.map((m) => [m.label, m.period, `${m.value?.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "—"} ${m.unit ?? ""}`, m.year_ago != null ? `${m.year_ago.toLocaleString("en-IN")} ${m.unit ?? ""}` : "—"])} />
+      </>)}
+      {ind.management_says.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>What management has said</h4>
+        <Bullets items={ind.management_says.map((m) => <><strong style={{ color: STRONG }}>{m.topic}</strong>: {m.text.length > 260 ? `${m.text.slice(0, 260)}…` : m.text} <em>({m.source})</em></>)} />
+        <Note>Management's words, quoted from its own filings; not a forecast by this app. <Tag kind="reported" /></Note>
+      </>)}
+    </Box>
+  );
+}
+
+export function MacroCard({ ctx }: { ctx: ResearchContext | null }) {
+  const m = ctx?.macro;
+  if (!m || (m.series.length === 0 && !m.fpi_flow)) return null;
+  const f = (r: { unit: string }, v: number) => `${r.unit === "₹" || r.unit === "$" ? r.unit : ""}${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${r.unit.startsWith("%") ? "%" : ""}`;
+  return (
+    <Box title={`Market context for ${m.sector || "this sector"}`} sub="From the Market & Macro page · only the series that bear on this sector" tag="third_party" wide>
+      <p style={{ fontSize: 12, marginTop: 0 }}>Why these series: {m.why}</p>
+      {m.series.length > 0 && <Table head={["Series", "Latest", "A year earlier", "Source"]} right={[1, 2]}
+        rows={m.series.map((r) => [`${r.label}${r.unit.includes("yoy") ? " (yoy)" : ""}`, `${f(r, r.value)} · ${r.date}`,
+          r.year_ago != null ? `${f(r, r.year_ago)} · ${r.year_ago_date}` : "—", <span style={{ fontSize: 11, color: MUTED }}>{r.source}</span>])} />}
+      {m.fpi_flow && <Note>Foreign portfolio investors in {m.fpi_flow.sector}: net ₹{m.fpi_flow.net_cr.toLocaleString("en-IN")} Cr over the last {m.fpi_flow.fortnights} fortnights to {m.fpi_flow.period_end}{m.fpi_flow.net_pct_of_holding != null ? ` (${m.fpi_flow.net_pct_of_holding}% of their holding; rank ${m.fpi_flow.rank} of ${m.fpi_flow.of} sectors)` : ""}. Source: NSDL.</Note>}
+    </Box>
+  );
+}
+
+// ── B. Value chain ──────────────────────────────────────────────────────────────────────────────────────────────
+export function ValueChainCard({ ctx }: { ctx: ResearchContext | null }) {
+  const vc = ctx?.value_chain;
+  if (vc === undefined) return null;
+  if (!vc) {
+    return <Box title="Value chain" sub="BRSR filing on NSE" tag="unavailable">
+      <Empty>No business responsibility (BRSR) filing on record. SEBI requires one from the 1,000 largest listed companies.</Empty></Box>;
+  }
+  const col = (title: string, body: ReactNode) => (
+    <div style={{ flex: "1 1 200px", border: "1px solid var(--er-line, var(--border-subtle))", borderRadius: 10, padding: 10 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".05em", textTransform: "uppercase", color: "#795b1d", marginBottom: 6 }}>{title}</div>
+      <div style={{ fontSize: 12, color: MUTED }}>{body}</div>
+    </div>
+  );
+  const arrow = <div style={{ alignSelf: "center", fontSize: 18, color: MUTED }}>→</div>;
+  const fp = Object.entries(vc.footprint).filter(([, n]) => n);
+  return (
+    <Box title="Value chain" sub={`What the company buys, makes and sells, and to whom · BRSR filing on NSE, FY${vc.period.slice(2, 4)}`} tag="reported" wide>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
+        {col("Buys", <>
+          {vc.buying.trading_house_pct != null && <div>{vc.buying.trading_house_pct}% of purchases through trading houses{vc.buying.trading_houses ? ` (${vc.buying.trading_houses})` : ""}{vc.buying.top10_trading_pct ? `; top ten ${vc.buying.top10_trading_pct}% of that` : ""}</div>}
+          {vc.buying.related_purchases_pct != null && <div>{vc.buying.related_purchases_pct}% of purchases from related parties</div>}
+          {vc.buying.trading_house_pct == null && vc.buying.related_purchases_pct == null && <div>Not disclosed</div>}
+        </>)}
+        {arrow}
+        {col("Makes and operates", <>
+          {[...vc.sells.activities, ...vc.sells.products].slice(0, 4).map((a) => <div key={a.name}>{a.name.length > 110 ? `${a.name.slice(0, 110)}…` : a.name} · {a.share}% of turnover</div>)}
+          {fp.length > 0 && <div style={{ marginTop: 4 }}>{fp.map(([k, n]) => `${k}: ${n}`).join(" · ")}</div>}
+        </>)}
+        {arrow}
+        {col("Sells to", <>
+          {vc.customers.text && <div>{vc.customers.text}</div>}
+          <div style={{ marginTop: 4 }}>{[vc.customers.states != null ? `${vc.customers.states} states` : null, vc.customers.countries != null ? `${vc.customers.countries} countries` : null,
+            vc.customers.exports_pct != null ? `exports ${vc.customers.exports_pct}% of turnover` : null].filter(Boolean).join(" · ")}</div>
+          {vc.selling.dealer_sales_pct ? <div>{vc.selling.dealer_sales_pct}% of sales through dealers{vc.selling.dealers ? ` (${vc.selling.dealers.toLocaleString("en-IN")})` : ""}{vc.selling.top10_dealers_pct ? `; top ten ${vc.selling.top10_dealers_pct}% of that` : ""}</div> : null}
+          {vc.selling.related_sales_pct != null && <div>{vc.selling.related_sales_pct}% of sales to related parties</div>}
+        </>)}
+      </div>
+      {Object.keys(vc.group).length > 0 && (
+        <Note>Group: {Object.entries(vc.group).map(([k, g]) => `${g.count} ${plural(k.toLowerCase(), g.count)}`).join(" · ")}
+          {(vc.group["Joint Venture"]?.names.length ?? 0) > 0 ? `. Joint ventures include ${vc.group["Joint Venture"].names.slice(0, 3).join(", ")}.` : "."}</Note>
+      )}
+    </Box>
+  );
+}
+
+// ── C. Segments ─────────────────────────────────────────────────────────────────────────────────────────────────
+export function SegmentsCard({ ctx }: { ctx: ResearchContext | null }) {
+  const deep = ctx?.deep;
+  const segs = deep?.segments ?? [];
+  if (!deep) return null;
+  if (!deep.deep_report) {
+    return <Box title="Segments" sub="NSE results XBRL (Ind-AS 108)" tag="unavailable">
+      <Empty>The deep report that reads segment results from the filings {deep.deep_report_status === "started" || deep.deep_report_status === "already running" ? "is being built now; segments appear when it finishes." : "has not been built for this company yet."}</Empty></Box>;
+  }
+  if (segs.length <= 1) {
+    return <Box title="Segments" sub="NSE results XBRL (Ind-AS 108)" tag="reported"><Empty>{segs.length === 1 ? `A single reportable segment: ${segs[0].name}.` : "No segment table in the filings read."}</Empty></Box>;
+  }
+  const byGrowthAdd = [...segs].filter((s) => s.growth != null && s.revenue != null)
+    .map((s) => ({ name: s.name, add: (s.revenue as number) - (s.revenue as number) / (1 + (s.growth as number)) }))
+    .sort((a, b) => b.add - a.add);
+  const totalAdd = byGrowthAdd.reduce((a, b) => a + b.add, 0);
+  const topProfit = [...segs].filter((s) => s.result_share != null).sort((a, b) => (b.result_share as number) - (a.result_share as number))[0];
+  return (
+    <Box title="Segments" sub={`Latest year${deep.segments_period ? ` (${deep.segments_period})` : ""} · ₹ Cr · NSE results XBRL (Ind-AS 108)`} tag="reported" wide>
+      <Table head={["Segment", "Revenue", "Share", "Growth", "PBIT margin", "Profit share", "PBIT / assets"]} right={[1, 2, 3, 4, 5, 6]}
+        rows={segs.map((s) => [s.name, rupee(s.revenue), s.revenue_share != null ? `${(s.revenue_share * 100).toFixed(0)}%` : "—",
+          s.growth != null ? pct(s.growth * 100) : "—", s.margin != null ? `${(s.margin * 100).toFixed(1)}%` : "—",
+          s.result_share != null ? `${(s.result_share * 100).toFixed(0)}%` : "—", s.result != null && s.assets ? `${(s.result / s.assets * 100).toFixed(1)}%` : "—"])} />
+      {totalAdd > 0 && byGrowthAdd[0] && <Note>Drives growth: <strong style={{ color: STRONG }}>{byGrowthAdd[0].name}</strong> added {(byGrowthAdd[0].add / totalAdd * 100).toFixed(0)}% of the year's revenue increase. <Tag kind="calculated" /></Note>}
+      {topProfit && <Note>Drives profit: <strong style={{ color: STRONG }}>{topProfit.name}</strong> earns {((topProfit.result_share as number) * 100).toFixed(0)}% of segment profit.</Note>}
+    </Box>
+  );
+}
+
+// ── D. Acquisitions, goodwill, organic growth, cyclicality ──────────────────────────────────────────────────────
+export function AcquisitionsCard({ ctx }: { ctx: ResearchContext | null }) {
+  if (!ctx) return null;
+  const gw = ctx.goodwill ?? [];
+  const deals = ctx.deals ?? [];
+  const gm = ctx.growth_mix;
+  return (
+    <Box title="Acquisitions, goodwill and organic growth" sub="Consolidated · NSE results XBRL and NSE filings" tag="reported">
+      {gm && (<>
+        <Stat label={`Revenue growth, FY${gm.year.slice(2, 4)}`} value={pct(gm.growth_pct)} />
+        <Stat label="From acquisitions (deals on NSE's acquisition feed)" value={`${pct(gm.acquired_pct)}${gm.acquired_cr ? ` · ${rupee(gm.acquired_cr)} Cr` : ""}`} />
+        <Stat label="Organic" value={pct(gm.organic_pct)} />
+        {gm.goodwill_change_cr != null && <Stat label="Change in goodwill in the year" value={`${rupee(gm.goodwill_change_cr)} Cr`} />}
+        {gm.signal && <p style={{ fontSize: 12, marginTop: 6, color: "#795b1d" }}>{gm.signal}</p>}
+        {gm.deals.length > 0 && <Bullets items={gm.deals.map((d) => `${d.date}: ${d.what}${d.turnover_cr != null ? ` · target turnover ${rupee(d.turnover_cr)} Cr${d.turnover_fy ? ` (FY${String(d.turnover_fy).slice(2)})` : ""}` : " · turnover not stated"}`)} />}
+        <Note>{gm.method} <Tag kind="calculated" /></Note>
+      </>)}
+      {gw.length ? (() => { const g = gw[gw.length - 1]; return (<>
+        <Stat label={`Goodwill (${g.period})`} value={`${rupee(g.goodwill_cr)} Cr`} />
+        <Stat label="Other intangible assets" value={`${rupee(g.intangibles_cr)} Cr`} />
+        <Stat label="Goodwill + intangibles, % of equity" value={g.pct_of_equity != null ? `${g.pct_of_equity}%` : "—"} />
+        <Stat label="Goodwill, % of total assets" value={g.goodwill_pct_of_assets != null ? `${g.goodwill_pct_of_assets}%` : "—"} />
+        <Note>Goodwill by period: {gw.map((x) => `${x.period.slice(0, 7)} ${rupee(x.goodwill_cr)}`).join(" · ")} Cr. Goodwill is tested for impairment each year; a large share of equity is the exposure, not a forecast of a write-down.</Note>
+      </>); })() : <Empty>No goodwill figures on file from NSE filings.</Empty>}
+      {deals.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Deals filed with NSE, last five years</h4>
+        <Bullets items={deals.slice(0, 6).map((d) => <><strong style={{ color: STRONG }}>{d.date} · {d.kind}</strong>: {d.text}</>)} />
+      </>)}
+    </Box>
+  );
+}
+
+// `lender`: a lender's operating profit is after interest and provisions, so the margin read is net margin
+export function cyclicality(points: SalesMarginPoint[], lender = false) {
+  const s = points.filter((p) => p.sales != null);
+  if (s.length < 6) return null;
+  const growth = s.slice(1).map((p, i) => ((p.sales as number) / (s[i].sales as number) - 1) * 100).filter((g) => Number.isFinite(g));
+  const fell = growth.filter((g) => g < 0).length;
+  const mean = growth.reduce((a, b) => a + b, 0) / growth.length;
+  const swing = Math.sqrt(growth.reduce((a, g) => a + (g - mean) ** 2, 0) / growth.length);
+  const opm = s.map((p) => (lender ? p.npm : p.opm)).filter((x): x is number => x != null);
+  const np = s.map((p) => p.net_profit).filter((x): x is number => x != null);
+  const profitDrops = np.slice(1).filter((p, i) => np[i] > 0 && p / np[i] - 1 < -0.1).length;
+  const latest = opm.at(-1) ?? null;
+  const position = latest != null && opm.length ? Math.round(opm.filter((x) => x < latest).length / opm.length * 100) : null;
+  const label = fell >= 3 || swing > 20 ? "Cyclical" : fell >= 1 || swing > 10 ? "Moderately cyclical" : "Steady";
+  return { years: s.length, fell, swing, opmMin: opm.length ? Math.min(...opm) : null, opmMax: opm.length ? Math.max(...opm) : null, latest, position, profitDrops, label };
+}
+
+export function CyclicalityCard({ ctx, salesMargins, lender }: { ctx: ResearchContext | null; salesMargins: SalesMarginPoint[]; lender: boolean }) {
+  const cyc = cyclicality(salesMargins, lender);
+  const cs = ctx?.cycle;
+  return (
+    <Box title="How cyclical the business is" sub={cyc ? `${cyc.years} years of reported sales and margins` : "Reported sales and margins"} tag="calculated">
+      {cyc ? (<>
+        <h3 style={{ fontSize: 15, margin: "0 0 6px", color: STRONG }}>{cyc.label}</h3>
+        <Stat label="Years revenue fell" value={`${cyc.fell} of ${cyc.years - 1}`} />
+        <Stat label="Year-to-year growth swing (std. dev.)" value={`±${cyc.swing.toFixed(1)} pts`} />
+        <Stat label={lender ? "Net margin range" : "Operating margin range"} value={`${cyc.opmMin?.toFixed(0)}% – ${cyc.opmMax?.toFixed(0)}%`} />
+        <Stat label="Latest margin within that range" value={`${cyc.latest?.toFixed(1)}% · ${cyc.position}th percentile`} />
+        <Stat label="Years profit fell more than 10%" value={cyc.profitDrops} />
+      </>) : <Empty>Fewer than six years of history on record.</Empty>}
+      {cs && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Sensitivity to the economy: {cs.label.toLowerCase()}</h4>
+        <Stat label={`Revenue growth per point of GDP growth (FY${String(cs.from).slice(2)}–FY${String(cs.to).slice(2)})`} value={cs.slope != null ? `${cs.slope.toFixed(2)} pts` : "—"} />
+        <Stat label="Correlation with GDP growth" value={cs.correlation?.toFixed(2) ?? "—"} />
+        <Note>{cs.method}</Note>
+      </>)}
+    </Box>
+  );
+}
+
+// ── E. Management, governance and ownership ─────────────────────────────────────────────────────────────────────
+export function ManagementCard({ ctx }: { ctx: ResearchContext | null }) {
+  const g = ctx?.governance;
+  if (g === undefined) return null;
+  const b = g?.board;
+  const lead = (b?.directors ?? []).filter((d) => d.positions.some((p) => /chair|ceo|md|managing|executive director/i.test(p) && !/non-executive/i.test(p)) || d.positions.some((p) => /chair/i.test(p)));
+  const rest = (b?.directors ?? []).filter((d) => !lead.includes(d));
+  const independent = rest.filter((d) => d.positions.some((p) => /independent/i.test(p) && !/non independent/i.test(p))).length;
+  return (
+    <Box title="Management and governance" sub={b ? `Board as filed with NSE for the quarter to ${b.period} (${b.feed})` : "NSE governance filings"} tag={b ? "reported" : "unavailable"} wide>
+      {b ? (<>
+        <Table head={["Name", "Role on the board"]} rows={lead.map((d) => [d.name, d.positions.join(" · ")])} />
+        <Note>Plus {rest.length} other director{rest.length === 1 ? "" : "s"}, {independent} of them independent: {rest.map((d) => d.name.replace(/^(Mr|Mrs|Ms|Dr)\.? /, "")).join(", ")}.</Note>
+      </>) : <Empty>No governance filing could be read from NSE for this company.</Empty>}
+      {g?.changes && g.changes.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Board and management changes, last three years (NSE announcements)</h4>
+        <Bullets items={g.changes.slice(0, 8).map((c) => <><strong style={{ color: STRONG }}>{c.date}</strong> · {c.kind}: {c.text}</>)} />
+      </>)}
+      {g?.events && g.events.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Governance events on record</h4>
+        <Bullets items={g.events.slice(0, 8).map((e) => <><strong style={{ color: STRONG }}>{e.date} · {e.kind}{e.severity ? ` (${e.severity.toLowerCase()})` : ""}</strong>: {e.text} <em>({e.source})</em></>)} />
+      </>)}
+    </Box>
+  );
+}
+
+export function OwnershipCard({ ctx }: { ctx: ResearchContext | null }) {
+  const own = ctx?.ownership;
+  if (!ctx) return null;
+  const pts = (v: unknown) => pct(v as number, 2).replace("%", " pts");
+  return (
+    <Box title="Ownership by quarter" sub="% of equity · exchange shareholding filings" tag="reported">
+      {own?.quarters?.length ? (<>
+        <Table head={["Quarter", "Promoters", "FIIs", "DIIs", "Public & others"]} right={[1, 2, 3, 4]}
+          rows={own.quarters.slice(0, 6).map((q) => [q.period, q.promoter?.toFixed(2) ?? "—", q.fii?.toFixed(2) ?? "—", q.dii?.toFixed(2) ?? "—", q.public?.toFixed(2) ?? "—"])} />
+        {own.one_year_change && <Note>Change since {String(own.one_year_change.from)}: promoters {pts(own.one_year_change.promoter)}, FIIs {pts(own.one_year_change.fii)}, DIIs {pts(own.one_year_change.dii)}. <Tag kind="calculated" /></Note>}
+        <Note>Promoter pledge: {own.pledge ? `${own.pledge.pct ?? 0}% (${own.pledge.period})` : "none on record"}.</Note>
+      </>) : <Empty>No shareholding filings on record.</Empty>}
+    </Box>
+  );
+}
+
+// ── F. Valuation methods ────────────────────────────────────────────────────────────────────────────────────────
+export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symbol: string }) {
+  const deep = ctx?.deep;
+  const v = deep?.valuation;
+  if (!deep?.deep_report) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>No deep report has been built for this company yet, so no DCF or sum-of-the-parts value is shown.</Empty></Box>;
+  if (!v) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>The deep report did not value this company{deep.valuation_skipped ? `: ${deep.valuation_skipped}` : "."}</Empty></Box>;
+  const lenses = [
+    { label: "Discounted cash flow (FCFF)", value: v.base.dcf, w: v.weights?.dcf },
+    { label: "Sum of the parts", value: v.base.sotp, w: v.weights?.sotp },
+    { label: "Peer P/E", value: v.base.relative, w: v.weights?.relative },
+    { label: "Weighted blend", value: v.base.average, w: null },
+  ];
+  const vals = [v.base.dcf, v.base.sotp, v.base.relative].filter((x): x is number => x != null && x > 0);
+  const spread = vals.length >= 2 ? Math.max(...vals) / Math.min(...vals) : null;
+  const max = Math.max(v.price, ...lenses.map((l) => l.value ?? 0)) * 1.08;
+  return (<>
+    <Box title="Price against each method" sub={`₹ a share · Base case · price ${rupee(v.price)} on ${v.price_date} (NSE)`} tag="calculated">
+      {lenses.map((l) => (
+        <div key={l.label} style={{ margin: "10px 0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+            <span>{l.label}{l.w != null ? ` · weight ${(l.w * 100).toFixed(0)}%` : ""}</span>
+            <strong>{rupee(l.value)}{l.value ? ` (${pct((l.value / v.price - 1) * 100, 0)} vs price)` : ""}</strong>
+          </div>
+          <div style={{ position: "relative", height: 8, background: "#eceae2", borderRadius: 4, marginTop: 4 }}>
+            <div style={{ width: `${Math.max(0, (l.value ?? 0) / max * 100)}%`, height: 8, borderRadius: 4, background: l.label === "Weighted blend" ? "#c9a227" : "#4fb3a0" }} />
+            <div title="Price" style={{ position: "absolute", left: `${v.price / max * 100}%`, top: -3, width: 2, height: 14, background: "#b5462f" }} />
+          </div>
+        </div>
+      ))}
+      <Note>Red mark: the price. Bear / Base / Bull blend: {["Bear", "Base", "Bull"].map((k) => `${k} ${rupee(v.range[k])}`).join(" · ")}.</Note>
+      {v.peer_multiple?.multiple != null && (
+        <Note>Peer P/E {v.peer_multiple.multiple.toFixed(1)}× from {v.peer_multiple.used.map((p) => `${p.name} ${p.pe.toFixed(1)}×`).join(", ")}
+          {v.peer_multiple.left_out.length ? `. Left out: ${v.peer_multiple.left_out.map((p) => `${p.name} (${p.why})`).join("; ")}` : ""}.
+          {" "}Peers share the company's NSE basic industry{v.peer_multiple.used.length <= 4 ? "; with this few, one company can set the multiple" : ""}.</Note>
+      )}
+      {spread != null && spread > 2 && <p style={{ fontSize: 12, marginTop: 6, color: "#795b1d" }}>The methods disagree widely (the highest is {spread.toFixed(1)}× the lowest), so no single fair value should be read from this card. The deep report sets out why.</p>}
+    </Box>
+    <Box title="Key assumptions" sub="The model's own, set by rule from the company's history" tag="calculated">
+      <Bullets items={v.assumptions.slice(0, 8).map((a) => <><strong style={{ color: STRONG }}>{a.key}{a.for ? ` (${a.for})` : ""}</strong>{a.why ? `: ${a.why}` : ""}</>)} />
+      <Note>Forecasts, sensitivity grids and the full equity bridge are in the deep report <a href={`/api/bie/${encodeURIComponent(symbol)}/report.pdf`} target="_blank" rel="noreferrer">(PDF)</a>.</Note>
+    </Box>
+  </>);
+}
+
+export function FairValuesCard({ ctx }: { ctx: ResearchContext | null }) {
+  const fv = ctx?.fair_values;
+  if (!fv) return null;
+  return (
+    <Box title="More fair-value methods" sub={`₹ a share${fv.price ? ` · price ${rupee(fv.price)} (NSE)` : ""} · margin of safety = how far the price is below the value`} tag="calculated" wide>
+      <Table head={["Method", "Value", "Vs price", "Margin of safety", "How"]} right={[1, 2, 3]}
+        rows={fv.methods.map((m) => [m.method, m.value != null ? rupee(m.value) : "Unavailable", m.upside_pct != null ? pct(m.upside_pct) : "—",
+          m.margin_of_safety_pct != null ? `${m.margin_of_safety_pct.toFixed(1)}%` : m.price_above_value_pct != null ? `None (price ${m.price_above_value_pct.toFixed(0)}% above)` : "—",
+          <span style={{ fontSize: 11, color: MUTED }}>{m.basis}{m.note ? `. ${m.note}` : ""}</span>])} />
+      <Note>Historical multiples use NSE month-end prices and the EPS and book value on record at the time, both on today's share basis. Earnings Power Value values today's operating profit with no growth, at the deep report's cost of capital.</Note>
+    </Box>
+  );
+}
+
+// ── G. Technical summary ────────────────────────────────────────────────────────────────────────────────────────
+export function TrendTableCard({ ctx }: { ctx: ResearchContext | null }) {
+  const tt = ctx?.trend_table;
+  if (!tt) return null;
+  const tone = (s: string | null) => (s === "Up" ? "#286d5d" : s === "Down" ? "#b5462f" : "#795b1d");
+  return (
+    <Box title="Trend by timeframe, and what the app's screens say" sub="NSE prices · price against its two moving averages and the faster one's slope" tag="calculated">
+      <Table head={["Timeframe", "Averages", "Trend", "Price · fast · slow"]} right={[3]}
+        rows={tt.rows.map((r) => [r.timeframe, r.averages, <strong style={{ color: tone(r.state) }}>{r.state ?? "No data"}</strong>,
+          r.close != null ? `${rupee(r.close)} · ${rupee(r.fast)} · ${rupee(r.slow)}` : "—"])} />
+      {tt.screens.length > 0 && (<>
+        <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>The app's own screens</h4>
+        <Table head={["Screen", "Reading", "Detail"]} rows={tt.screens.map((s) => [s.screen, String(s.reading), s.detail ?? ""])} />
+      </>)}
+      <Note>Up: price above a rising fast average above the slow one; Down: the reverse; otherwise Sideways. Display only; no screen feeds another.</Note>
+    </Box>
+  );
+}
+
+export function ReturnsCard({ ctx }: { ctx: ResearchContext | null }) {
+  const rel = ctx?.relative;
+  const mk = ctx?.market;
+  if (!ctx) return null;
+  return (
+    <Box title="Return against the market" sub={`Price only · to ${rel?.as_of ?? "—"} · NSE`} tag="calculated">
+      {rel?.rows?.length ? (
+        <Table head={["Period", "Stock", ...rel.benchmarks]} right={[1, ...rel.benchmarks.map((_, i) => i + 2)]}
+          rows={rel.rows.map((r) => [r.months === 12 ? "1 year" : `${r.months} month${r.months > 1 ? "s" : ""}`, <strong>{pct(r.stock)}</strong>, ...rel.benchmarks.map((b) => pct(r[b] as number | null))])} />
+      ) : <Empty>No NSE price history on record.</Empty>}
+      {rel?.beta && <Note>Beta against {rel.beta.index}: <strong style={{ color: STRONG }}>{rel.beta.beta.toFixed(2)}</strong> (correlation {rel.beta.correlation.toFixed(2)}) from {rel.beta.sessions} daily price-only returns, {rel.beta.from} to {rel.beta.to}, NSE prices.</Note>}
+      {mk && <Note>Sector index <strong style={{ color: STRONG }}>{mk.index_name}</strong> is in the <strong>{(mk.quadrant ?? "—").toLowerCase()}</strong> quadrant of the sector rotation map{mk.rank ? ` (rank ${mk.rank})` : ""}{mk.price_state ? `; price state: ${mk.price_state.toLowerCase()}` : ""}.</Note>}
+      {ctx.index_pe && <Note>Market valuation: {ctx.index_pe.index} P/E {ctx.index_pe.pe} on {ctx.index_pe.as_of} (NSE), at the {ctx.index_pe.percentile}th percentile of its range since {ctx.index_pe.window_from}; median {ctx.index_pe.median}.</Note>}
+    </Box>
+  );
+}
+
+export function TechnicalPositionCard({ ctx }: { ctx: ResearchContext | null }) {
+  if (!ctx) return null;
+  const rel = ctx.relative;
+  const t = ctx.technical;
+  const st = t?.stages;
+  const tl = (t?.trendlines ?? []).find((x) => x.timeframe === "1D");
+  const ind = t?.technical;
+  const above = (lvl: number | null | undefined) => (rel && lvl != null ? (rel.close >= lvl ? "above" : "below") : null);
+  return (
+    <Box title="Technical position" sub={ind?.as_of ? `As of ${ind.as_of}` : ""} tag="calculated">
+      {st ? <Stat label="Stage (Weinstein)" value={`Stage ${st.stage}${st.sub_stage ? ` · ${st.sub_stage}` : ""}${st.weeks_in_stage ? ` · ${st.weeks_in_stage} weeks` : ""}${st.confidence != null ? ` · confidence ${st.confidence.toFixed(0)}%` : ""}`} /> : null}
+      {rel && <Stat label="Price vs 50 / 200-day average" value={`${rupee(rel.close)} · ${above(rel.sma50) ?? "—"} ${rupee(rel.sma50)} / ${above(rel.sma200) ?? "—"} ${rupee(rel.sma200)}`} />}
+      {tl && <Stat label="Daily trendline" value={`${tl.status.toLowerCase()}${tl.resistance ? ` · line at ${rupee(tl.resistance)}` : ""}${tl.distance_pct != null ? ` (${pct(tl.distance_pct)} from price)` : ""}${tl.touches ? ` · ${tl.touches} touches` : ""}`} />}
+      {ind?.rsi && <Stat label="RSI (14) · MACD, daily" value={`${ind.rsi.value.toFixed(1)} ${ind.rsi.signal.toLowerCase()} · MACD ${ind.macd?.signal.toLowerCase() ?? "—"}`} />}
+      {ind?.volume_strength && <Stat label="Volume vs average" value={`${ind.volume_strength.volume_ratio.toFixed(0)}% · ${ind.volume_strength.signal.replace(/_/g, " ").toLowerCase()}`} />}
+      {t?.combined && <Stat label="Combined Score page" value={`${t.combined.combined ?? "—"} · ${t.combined.research_class ?? "—"}${t.combined.risk_reward != null ? ` · reward:risk ${t.combined.risk_reward}` : ""}`} />}
+      {rel?.sma200 != null && st?.stage === 2 && <Note>What would change this reading: a close below the 200-day average ({rupee(rel.sma200)}) would take the price out of its Stage 2 structure; the Stage Screener confirms a stage change on weekly closes.</Note>}
+      {!st && !ind && <Empty>No technical readings stored for this stock yet.</Empty>}
+    </Box>
+  );
+}
+
+// ── Tabs: one panel per tab, each with its cards ────────────────────────────────────────────────────────────────
+export type PanelKind = "sector" | "overview" | "risks" | "scores";
+
+export function ResearchPanel({ stockId, kind }: { stockId: string; kind: PanelKind }) {
+  const { ctx, salesMargins, loading } = useResearch(stockId);
+  const symbol = stockId.split(":").pop() || stockId;
+  if (loading && !ctx) return <div className="card p-4 text-xs mb-4" style={{ color: "var(--text-muted)" }}>Loading research cards…</div>;
+  if (!ctx) return null;
+  const lender = !!ctx.lender;
+  return (
+    <VariantProvider variant="app">
+      <div className="mb-6">
+        <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: "var(--text-muted)" }}>Research · from NSE filings and the app's engines</div>
+        <Grid>
+          {kind === "sector" && (<><IndustryCard ctx={ctx} /><MacroCard ctx={ctx} /></>)}
+          {kind === "overview" && (<>
+            <ValueChainCard ctx={ctx} />
+            <SegmentsCard ctx={ctx} />
+            <AcquisitionsCard ctx={ctx} />
+            <CyclicalityCard ctx={ctx} salesMargins={salesMargins} lender={lender} />
+            <TrendTableCard ctx={ctx} />
+            <TechnicalPositionCard ctx={ctx} />
+            <ReturnsCard ctx={ctx} />
+          </>)}
+          {kind === "risks" && (<><ManagementCard ctx={ctx} /><OwnershipCard ctx={ctx} /></>)}
+          {kind === "scores" && (<><LensesCards ctx={ctx} symbol={symbol} /><FairValuesCard ctx={ctx} /></>)}
+        </Grid>
+      </div>
+    </VariantProvider>
+  );
+}

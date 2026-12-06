@@ -90,7 +90,7 @@ The six scores and their formulas, the seven decision classes, `fw_scores`, the 
 
 ## 8. Results after building
 
-Run on 31 Oct 2026, prices to 30 Oct, method 1.0. Code: `backend/app/convergence/`, `frontend/src/components/ConvergencePanel.tsx`, `CombinedScore.tsx`, `backend/app/routes/screens/framework.py`. Tables: `convergence_scores`, `convergence_history`, `convergence_settings` (migration 0053).
+Run on 31 Oct 2026, prices to 30 Oct, method 1.0. Code: `backend/app/convergence/`, `frontend/src/pages/combined-score/ConvergencePanel.tsx`, `CombinedScore.tsx`, `backend/app/routes/screens/framework.py`. Tables: `convergence_scores`, `convergence_history`, `convergence_settings` (migration 0053).
 
 | Class | Stocks |
 |---|---:|

@@ -347,7 +347,7 @@ backend/app/fundamental/pipeline/orchestrator.py  — 2 new stages: quarterly_an
 
 backend/app/infrastructure/database/metric_store.py — new NSE_INVESTOR_PRESENTATION source
 
-frontend/src/components/sections/QuarterlySection.tsx — NEW Quarterly tab
+frontend/src/pages/full-analysis/tabs/QuarterlySection.tsx — NEW Quarterly tab
 
 docs/specs/Sector analysis framework/*.md  — all 21 files cross-referenced
 backend/app/fundamental/sectors/*.py (25 files)                — all cross-referenced

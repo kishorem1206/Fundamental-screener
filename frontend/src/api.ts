@@ -31,12 +31,12 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  marketOverview: (benchmark: string) => req<import("./components/MarketStructurePage").MarketOverview>(`/market/overview?${new URLSearchParams({ benchmark })}`),
-  marketRotation: (benchmark: string, timeframe: string, period: string) => req<import("./components/MarketStructurePage").MarketRotation>(`/market/rotation?${new URLSearchParams({ benchmark, timeframe, period })}`),
-  marketBreadth: (universes: string, days: number) => req<Record<string, import("./components/MarketStructurePage").BreadthDay[]>>(`/market/breadth?${new URLSearchParams({ universes, days: String(days) })}`),
-  marketIndex: (name: string, benchmark: string) => req<import("./components/MarketIndexDetail").MarketIndexPage>(`/market/index?${new URLSearchParams({ name, benchmark })}`),
-  marketHistory: (benchmark: string) => req<import("./components/MarketStructurePage").MarketHistory>(`/market/history?${new URLSearchParams({ benchmark })}`),
-  marketResearch: (preset: string) => req<{ total: number; results: import("./components/MarketStructurePage").ResearchRow[] }>(`/market/research?${new URLSearchParams({ preset })}`),
+  marketOverview: (benchmark: string) => req<import("./pages/markets/structure/MarketStructurePage").MarketOverview>(`/market/overview?${new URLSearchParams({ benchmark })}`),
+  marketRotation: (benchmark: string, timeframe: string, period: string) => req<import("./pages/markets/structure/MarketStructurePage").MarketRotation>(`/market/rotation?${new URLSearchParams({ benchmark, timeframe, period })}`),
+  marketBreadth: (universes: string, days: number) => req<Record<string, import("./pages/markets/structure/MarketStructurePage").BreadthDay[]>>(`/market/breadth?${new URLSearchParams({ universes, days: String(days) })}`),
+  marketIndex: (name: string, benchmark: string) => req<import("./pages/markets/structure/MarketIndexDetail").MarketIndexPage>(`/market/index?${new URLSearchParams({ name, benchmark })}`),
+  marketHistory: (benchmark: string) => req<import("./pages/markets/structure/MarketStructurePage").MarketHistory>(`/market/history?${new URLSearchParams({ benchmark })}`),
+  marketResearch: (preset: string) => req<{ total: number; results: import("./pages/markets/structure/MarketStructurePage").ResearchRow[] }>(`/market/research?${new URLSearchParams({ preset })}`),
   marketUniverse: () => req<{ index_name: string; label: string; group: string; enabled: boolean }[]>("/market/universe"),
   saveMarketUniverse: (index_name: string, enabled: boolean) => req<{ saved: boolean }>("/market/universe", { method: "PUT", body: JSON.stringify({ index_name, enabled }) }),
   marketSettings: () => req<{ recalculating: boolean; settings: import("./shared/components/SettingsPanel").Setting[] }>("/market/settings"),
@@ -53,7 +53,7 @@ export const api = {
     return res.json() as Promise<{ text: string }>;
   },
   bieSummary: (symbol: string) =>
-    req<import("./components/sections/DeepReportSection").DeepReportSummary>(`/bie/${encodeURIComponent(symbol)}/summary`),
+    req<import("./pages/full-analysis/tabs/DeepReportSection").DeepReportSummary>(`/bie/${encodeURIComponent(symbol)}/summary`),
   researchContext: (symbol: string) =>
     req<import("./types").ResearchContext>(`/bie/${encodeURIComponent(symbol)}/research-context`),
   bieStatus: (symbol: string) =>
@@ -63,17 +63,17 @@ export const api = {
   bieReports: () =>
     req<{ reports: { symbol: string; company_name: string; basic_industry: string | null; built_at: string }[]; building: string[] }>("/bie/reports"),
   bieAssumptions: (symbol: string, scenario: string) =>
-    req<import("./components/AssumptionCenter").ControlCentre>(`/bie/${encodeURIComponent(symbol)}/assumptions?scenario=${scenario}`),
+    req<import("./pages/assumptions/AssumptionCenter").ControlCentre>(`/bie/${encodeURIComponent(symbol)}/assumptions?scenario=${scenario}`),
   bieSetOverride: (symbol: string, body: Record<string, unknown>) =>
     req<{ id: string }>(`/bie/${encodeURIComponent(symbol)}/overrides`, { method: "POST", body: JSON.stringify(body) }),
   bieResetOverride: (symbol: string, id: string) =>
     req<{ reset: string }>(`/bie/${encodeURIComponent(symbol)}/overrides/${id}`, { method: "DELETE" }),
   bieOverrideHistory: (symbol: string) =>
-    req<{ history: import("./components/AssumptionCenter").HistoryRow[] }>(`/bie/${encodeURIComponent(symbol)}/overrides/history`),
+    req<{ history: import("./pages/assumptions/AssumptionCenter").HistoryRow[] }>(`/bie/${encodeURIComponent(symbol)}/overrides/history`),
   bieRanking: (symbol: string) =>
-    req<{ ranking: import("./components/AssumptionCenter").RankRow[] }>(`/bie/${encodeURIComponent(symbol)}/assumption-ranking`),
+    req<{ ranking: import("./pages/assumptions/AssumptionCenter").RankRow[] }>(`/bie/${encodeURIComponent(symbol)}/assumption-ranking`),
   bieWhatIf: (symbol: string, params: Record<string, string>) =>
-    req<{ results: (import("./components/AssumptionCenter").Lenses & { value: number })[] }>(`/bie/${encodeURIComponent(symbol)}/what-if?${new URLSearchParams(params).toString()}`),
+    req<{ results: (import("./pages/assumptions/AssumptionCenter").Lenses & { value: number })[] }>(`/bie/${encodeURIComponent(symbol)}/what-if?${new URLSearchParams(params).toString()}`),
   getSectors: () => req<{ sectors: string[] }>("/stocks/sectors"),
   getSectorCounts: () =>
     req<import("./types").SectorCountsResponse>("/stocks/sector-counts"),
@@ -158,13 +158,13 @@ export const api = {
     req<import("./types").BankRoeAnalysis>(`/bank-roe/${companyId}`),
   getCompanyScores: (params: Record<string, string>) =>
     req<import("./types").CompanyScoresResponse>(`/company-scores?${new URLSearchParams(params).toString()}`),
-  stageOverview: () => req<import("./components/StageScreener").StageOverview>("/stages/overview"),
+  stageOverview: () => req<import("./pages/stage-screener/StageScreener").StageOverview>("/stages/overview"),
   stageScores: (params: Record<string, string>) =>
-    req<{ total: number; results: import("./components/StageScreener").StageRow[] }>(`/stages/scores?${new URLSearchParams(params)}`),
-  stageStock: (stockId: string) => req<import("./components/StageDetail").StageStock>(`/stages/stock?${new URLSearchParams({ stock_id: stockId })}`),
+    req<{ total: number; results: import("./pages/stage-screener/StageScreener").StageRow[] }>(`/stages/scores?${new URLSearchParams(params)}`),
+  stageStock: (stockId: string) => req<import("./pages/stage-screener/StageDetail").StageStock>(`/stages/stock?${new URLSearchParams({ stock_id: stockId })}`),
   stageWatch: (stockId: string, on: boolean) =>
     req<{ watched: boolean }>(`/stages/watchlist?${new URLSearchParams({ stock_id: stockId, on: String(on) })}`, { method: "PUT" }),
-  stageThresholds: () => req<{ recalculating: boolean; thresholds: import("./components/StageScreener").StageThreshold[] }>("/stages/thresholds"),
+  stageThresholds: () => req<{ recalculating: boolean; thresholds: import("./pages/stage-screener/StageScreener").StageThreshold[] }>("/stages/thresholds"),
   saveStageThresholds: (changes: Record<string, number>) =>
     req<Record<string, number>>("/stages/thresholds", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) }),
   recalculateStages: () => req<{ started: boolean }>("/stages/recalculate", { method: "POST" }),
@@ -176,10 +176,10 @@ export const api = {
   frameworkExportUrl: (params: Record<string, string>, format: "csv" | "xlsx") => `${BASE}/framework/export?${new URLSearchParams({ ...params, format })}`,
   companyKpis: (symbol: string) => req<import("./shared/components/CompanyKpis").CompanyKpiData>(`/company-kpis/${encodeURIComponent(symbol)}`),
   readCompanyKpis: (symbol: string) => req<{ started: boolean }>(`/company-kpis/${encodeURIComponent(symbol)}/read`, { method: "POST" }),
-  trendlineOverview: (params: Record<string, string>) => req<import("./components/TrendlinePage").TrendlineOverview>(`/trendlines/overview?${new URLSearchParams(params)}`),
-  trendlineScores: (params: Record<string, string>) => req<{ total: number; results: import("./components/TrendlinePage").TrendlineRow[] }>(`/trendlines/scores?${new URLSearchParams(params)}`),
-  trendlineStock: (stockId: string, timeframe: string) => req<import("./components/TrendlineChart").TrendlineStock>(`/trendlines/stock?${new URLSearchParams({ stock_id: stockId, timeframe })}`),
-  trendlineEvidence: (timeframe: string, nifty: boolean) => req<import("./components/TrendlineEvidence").TrendlineEvidenceData>(`/trendlines/evidence?${new URLSearchParams({ timeframe, nifty_500: String(nifty) })}`),
+  trendlineOverview: (params: Record<string, string>) => req<import("./pages/trendlines/TrendlinePage").TrendlineOverview>(`/trendlines/overview?${new URLSearchParams(params)}`),
+  trendlineScores: (params: Record<string, string>) => req<{ total: number; results: import("./pages/trendlines/TrendlinePage").TrendlineRow[] }>(`/trendlines/scores?${new URLSearchParams(params)}`),
+  trendlineStock: (stockId: string, timeframe: string) => req<import("./pages/trendlines/TrendlineChart").TrendlineStock>(`/trendlines/stock?${new URLSearchParams({ stock_id: stockId, timeframe })}`),
+  trendlineEvidence: (timeframe: string, nifty: boolean) => req<import("./pages/trendlines/TrendlineEvidence").TrendlineEvidenceData>(`/trendlines/evidence?${new URLSearchParams({ timeframe, nifty_500: String(nifty) })}`),
   trendlineSettings: () => req<{ recalculating: boolean; settings: import("./shared/components/SettingsPanel").Setting[] }>("/trendlines/settings"),
   saveTrendlineSettings: (changes: Record<string, number>) => req<Record<string, number>>("/trendlines/settings", { method: "PUT", body: JSON.stringify(changes) }),
   rescanTrendlines: () => req<{ started: boolean }>("/trendlines/recalculate", { method: "POST" }),
@@ -187,19 +187,19 @@ export const api = {
   saveTrendlineManual: (line: { stock_id: string; timeframe: string; start_date: string; start_price: number; end_date: string; end_price: number }) => req<{ saved: boolean }>("/trendlines/manual", { method: "PUT", body: JSON.stringify(line) }),
   deleteTrendlineManual: (stockId: string, timeframe: string) => req<{ deleted: boolean }>(`/trendlines/manual?${new URLSearchParams({ stock_id: stockId, timeframe })}`, { method: "DELETE" }),
   canslimScores: (params: Record<string, string>) =>
-    req<import("./components/CanslimPage").CanslimResponse>(`/canslim/scores?${new URLSearchParams(params)}`),
-  resultsCalendar: (month?: string) => req<import("./components/ResultsCalendar").ResultsMonth>(`/macro/results-calendar${month ? `?month=${month}` : ""}`),
-  resultsDay: (on: string) => req<import("./components/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
-  macroOverview: () => req<import("./components/MacroPage").MacroOverview>(`/macro/overview`),
+    req<import("./pages/canslim/CanslimPage").CanslimResponse>(`/canslim/scores?${new URLSearchParams(params)}`),
+  resultsCalendar: (month?: string) => req<import("./pages/markets/macro/ResultsCalendar").ResultsMonth>(`/macro/results-calendar${month ? `?month=${month}` : ""}`),
+  resultsDay: (on: string) => req<import("./pages/markets/macro/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
+  macroOverview: () => req<import("./pages/markets/macro/MacroPage").MacroOverview>(`/macro/overview`),
   stockGlance: (key: string) => req<import("./shared/components/StockGlance").Glance>(`/stocks/glance/${encodeURIComponent(key)}`),
-  dailySession: (on?: string) => req<import("./components/daily/types").DailySession>(`/daily/session${on ? `?on=${on}` : ""}`),
-  dailyResearch: () => req<import("./components/daily/types").Research>(`/daily/research`),
+  dailySession: (on?: string) => req<import("./pages/markets/daily/types").DailySession>(`/daily/session${on ? `?on=${on}` : ""}`),
+  dailyResearch: () => req<import("./pages/markets/daily/types").Research>(`/daily/research`),
   dailySessions: () => req<{ sessions: string[] }>(`/daily/sessions`),
-  macroWatch: () => req<import("./components/MacroPage").MarketWatch>(`/macro/watch`),
+  macroWatch: () => req<import("./pages/markets/macro/MacroPage").MarketWatch>(`/macro/watch`),
   getCreditRatings: (companyId: string) =>
-    req<import("./components/CombinedScore").CreditRatings>(`/governance/${companyId}/credit-ratings`),
+    req<import("./pages/combined-score/CombinedScore").CreditRatings>(`/governance/${companyId}/credit-ratings`),
   getFrameworkStock: (symbol: string) =>
-    req<import("./components/CombinedScore").FrameworkStockDetail>(`/framework/${encodeURIComponent(symbol)}`),
+    req<import("./pages/combined-score/CombinedScore").FrameworkStockDetail>(`/framework/${encodeURIComponent(symbol)}`),
   connections: () => req<Connections>(`/portfolio/connections`),
   saveKiteKeys: (body: { api_key?: string; api_secret?: string }) => req<BrokerConnection>(`/portfolio/broker/kite/keys`, { method: "PUT", body: JSON.stringify(body) }),
   kiteImport: () => req<{ holdings: number; funds: number; positions: number; trades_today: number; trades_added: number }>(`/portfolio/broker/kite/import`, { method: "POST" }),
@@ -216,7 +216,7 @@ export const api = {
   explainFramework: (symbol: string) =>
     req<{ summary: string; major_risks?: string[]; what_would_change_it?: string | null; author: string }>(`/framework/${encodeURIComponent(symbol)}/explain`, { method: "POST" }),
   getFrameworkScores: (params: Record<string, string>) =>
-    req<import("./components/CombinedScore").FrameworkScoresResponse>(`/framework/scores?${new URLSearchParams(params).toString()}`),
+    req<import("./pages/combined-score/CombinedScore").FrameworkScoresResponse>(`/framework/scores?${new URLSearchParams(params).toString()}`),
   getQuickScores: (params: Record<string, string>) =>
     req<import("./types").CompanyScoresResponse>(`/quick-scores?${new URLSearchParams(params).toString()}`),
 };

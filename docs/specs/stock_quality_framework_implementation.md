@@ -628,7 +628,7 @@ on the documented response shapes.
 
 Context for reading the market. **Nothing here feeds a score, gate or
 classification** (`test_flows_do_not_reach_any_score`). Code: `backend/app/markets/macro/`;
-page: `frontend/src/components/MacroPage.tsx`; tables `macro_points`,
+page: `frontend/src/pages/markets/macro/MacroPage.tsx`; tables `macro_points`,
 `fpi_sector_flows` (migration 0046). The catalogue of series with labels, units
 and sources is `markets/macro/catalogue.py`.
 
@@ -733,7 +733,7 @@ Downloads. Rebuilding an app makes it ask again.
 
 ## CANSLIM screen (2026-10-31)
 
-`backend/app/canslim/`, `frontend/src/components/CanslimPage.tsx`, table `canslim_scores`
+`backend/app/canslim/`, `frontend/src/pages/canslim/CanslimPage.tsx`, table `canslim_scores`
 (migration 0048), route `/api/canslim/scores`. A separate read for every stock: it feeds
 no framework score, gate or classification. Built from stored data only; the letter
 rules are at the top of `canslim/score.py`.

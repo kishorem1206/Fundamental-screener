@@ -401,7 +401,7 @@ cd backend
 - **Reports and screens:** price charts, peer performance, the valuation band and the Technical Screener's daily, weekly and monthly bars read the stored NSE prices. Yahoo remains only for intraday bars, BSE-only stocks and global markets, which NSE doesn't publish.
 - **Beta:** computed from NSE prices against Nifty 50 (one year of daily returns) in the Editorial report's market section; Yahoo's beta is not used.
 
-**Research cards** (Editorial Report sections 10, 12 and 13, and the analysis tabs; `frontend/src/components/research/ResearchCards.tsx`, data from `GET /api/bie/{symbol}/research-context`, cached 6 hours, cache key carries `research_context.VERSION`):
+**Research cards** (Editorial Report sections 10, 12 and 13, and the analysis tabs; `frontend/src/pages/full-analysis/research/ResearchCards.tsx`, data from `GET /api/bie/{symbol}/research-context`, cached 6 hours, cache key carries `research_context.VERSION`):
 
 | Card | Tab | Source |
 |---|---|---|
@@ -596,7 +596,7 @@ Admins see which sources each person has linked (never the keys), can end one pe
 Kite session or everyone's ("End all Kite sessions"), and switching off or deleting an
 account ends its Kite session too. Deleting an account deletes its portfolio data.
 
-**Portfolio area** (`frontend/src/portfolio/`): the earlier Zerodha dashboard's sidebar, top bar
+**Portfolio area** (`frontend/src/pages/portfolio/`): the earlier Zerodha dashboard's sidebar, top bar
 (date range, symbol filter, hide-values toggle) and pages, with its own navy/emerald look in
 `pf.css` (dark exactly as before, plus a light set). Pages: Overview, Holdings, Holding Analytics,
 Heatmap, Review and Allocation (this app's quality review of what is owned), US & Crypto, Positions,

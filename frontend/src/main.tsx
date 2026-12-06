@@ -2,8 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { AuthGate } from "./app/auth";
-import AnalysisDashboard from "./components/AnalysisDashboard";
-import EditorialReport from "./components/EditorialReport";
+import AnalysisDashboard from "./pages/full-analysis/AnalysisDashboard";
+import EditorialReport from "./pages/full-analysis/EditorialReport";
 import type { FullAnalysis } from "./types";
 import "./index.css";
 

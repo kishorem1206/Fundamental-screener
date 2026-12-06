@@ -511,7 +511,7 @@ Spec: `stock_quality_portfolio_replacement_agent_framework.md`. Formulas and
 sources for every score: `stock_quality_framework_implementation.md`.
 
 - **Technical screener merged in** (the separate Stock screener app):
-  `backend/app/technical/` (routes under `/api/technical`), `frontend/src/technical/`,
+  `backend/app/technical/` (routes under `/api/technical`), `frontend/src/pages/technical/`,
   tests in `backend/tests/technical/`, docs in `docs/specs/Technical screener/`
   (path map: `MERGED_INTO_FUNDAMENTAL_SCREENER.md`). Shares this app's config,
   logger and database; keeps its own Redis prefix (`screener:`).

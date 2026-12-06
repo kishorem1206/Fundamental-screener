@@ -29,7 +29,7 @@ def test_every_token_a_page_reads_exists_in_dark():
     dark, _ = _blocks()
     tailwind = {f"--tw-{n}-{s}" for n in ("gray", "blue", "red", "green", "yellow", "emerald", "purple", "violet", "amber", "orange", "teal", "sky", "indigo", "rose", "cyan", "pink", "slate")
                 for s in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)}
-    technical = set(re.findall(r"(--[\w-]+):", (ROOT / "technical/technical.css").read_text()))
+    technical = set(re.findall(r"(--[\w-]+):", (ROOT / "pages/technical/technical.css").read_text()))
     technical |= _portfolio()[0].keys()
     used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
             for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,)", path.read_text())}   # var(--x, fallback): the fallback is checked instead
@@ -37,8 +37,8 @@ def test_every_token_a_page_reads_exists_in_dark():
 
 
 def _portfolio() -> tuple[dict[str, str], dict[str, str]]:
-    """The portfolio area's own tokens (frontend/src/portfolio/pf.css): dark on .pf-root, light under the light theme."""
-    css = re.sub(r"/\*.*?\*/", "", (ROOT / "portfolio/pf.css").read_text(), flags=re.S)
+    """The portfolio area's own tokens (frontend/src/pages/portfolio/pf.css): dark on .pf-root, light under the light theme."""
+    css = re.sub(r"/\*.*?\*/", "", (ROOT / "pages/portfolio/pf.css").read_text(), flags=re.S)
     read = lambda selector: dict(re.findall(r"(--[\w-]+):\s*([^;]+);", "".join(re.findall(re.escape(selector) + r"\s*\{(.*?)\n\}", css, re.S))))  # noqa: E731
     return read(".pf-root"), read('[data-theme="light"] .pf-root')
 

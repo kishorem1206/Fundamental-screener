@@ -47,16 +47,20 @@ Every value in `.env.example` that isn't a placeholder is a safe local default; 
 ## Project layout
 
 ```
-backend/    FastAPI app (app/)
-  app/fundamental/framework/    Stock Quality framework: six scores, momentum, decision engine, explanation
-  app/portfolio/    holdings, Kite link (read-only), portfolio analysis
-  app/prices/       daily price store for stocks and NSE indices
-  app/technical/    the merged technical screener (routes under /api/technical)
-  app/fundamental/bie/          deep report engine
-  app/reporting/    editorial and integrated reports
-frontend/   React/Vite app (src/; technical screener pages in src/technical/)
-containers/ Docker Compose: Postgres, Redis, MinIO
-docs/specs/   Design docs, framework specs, architecture notes
+backend/app/
+  fundamental/    company analysis: full-analysis pipeline, calculations, sectors, framework scores, validation, deep report (bie)
+  technical/      price-based screens: indicators, Bollinger, MTF, stages, trendlines, opportunities
+  markets/        market structure, daily market intelligence, macro
+  ingestion/      clients that fetch external data (Screener, NSE, Yahoo, NSE MCP)
+  agents/         technical agents, the chat agent and the AI Assistant
+  llm/            model clients and providers; infrastructure/: database, Redis, storage, middleware
+  routes/         HTTP routes grouped by area (analysis, screens, technical, markets, portfolio, platform)
+  portfolio/  prices/  reporting/  jobs/  legacy/ (unreferenced modules awaiting a removal decision)
+backend/tests/    tests grouped like the code
+frontend/src/     app/ (shell), shared/ (used by several pages), pages/<page>/, api/ and types/ by area
+containers/       Docker Compose: Postgres, Redis, MinIO
+docs/             specs/, reviews/, claude-migration/, architecture/, development/
+samples/          sample reports and reference files
 ```
 
 See `HOW_TO_RUN.md` for detailed local setup, `docs/specs/stock_quality_framework_implementation.md` for every framework score's formula and source, and `docs/specs/AGENTS.md` / `ARCHITECTURE.md` for how the pipeline and scoring system are put together.

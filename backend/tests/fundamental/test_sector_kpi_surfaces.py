@@ -20,7 +20,7 @@ from app.fundamental.sectors import ledger_bridge
 from app.fundamental.sectors.registry import _FRAMEWORKS
 
 _ROOT = Path(__file__).resolve().parents[3]
-_FRONTEND_KPI = (_ROOT / "frontend/src/components/sections/QuarterlySection.tsx").read_text()
+_FRONTEND_KPI = (_ROOT / "frontend/src/pages/full-analysis/tabs/QuarterlySection.tsx").read_text()
 _EXPORT_SERVICE = (Path(__file__).resolve().parents[2] / "app/reporting/html_export_service.py").read_text()
 # A real stock id (metric rows have an FK to `stocks`) that has no ledger data of its
 # own, so synthetic rows in a rolled-back test transaction are the only ones seen.
