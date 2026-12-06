@@ -5,7 +5,7 @@ from app.technical.shared.errors import DataUnavailableError
 from app.technical.indicators.engine import indicator_engine
 from app.technical.indicators.registry import indicator_registry
 from app.technical.data.market_data import get_ohlcv
-from app.technical.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.technical_client import cache_get, cache_set
 from app.technical.shared.utils import today_date
 from app.logger import logger
 

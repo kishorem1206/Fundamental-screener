@@ -6,7 +6,7 @@ from typing import Any
 
 from app.technical.tradingview_screener import And, Column, Or, Query
 
-from app.technical.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.technical_client import cache_get, cache_set
 from app.logger import logger
 from app.technical.shared.errors import ValidationError
 

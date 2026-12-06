@@ -18,7 +18,7 @@ from app.technical.divergence.engine import (
     detect_rsi_divergence,
     get_current_rsi,
 )
-from app.technical.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.technical_client import cache_get, cache_set
 from app.technical.shared.utils import today_date, now_iso
 from app.logger import logger
 

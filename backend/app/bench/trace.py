@@ -120,7 +120,7 @@ class TraceRecorder:
     def _install_redis(self) -> None:
         from app.config import config
         from app.infrastructure.redis import client as fa_redis
-        from app.technical.infrastructure.redis import client as tech_redis
+        from app.infrastructure.redis import technical_client as tech_redis
 
         prefixes = (config.redis_key_prefix, config.technical_redis_key_prefix)
         rec = self

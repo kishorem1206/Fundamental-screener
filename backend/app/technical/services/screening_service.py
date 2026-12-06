@@ -13,7 +13,7 @@ from app.technical.data.market_data import get_ohlcv
 from app.technical.data.stored_bars import bars_source, cache_scope
 from app.technical.indicators.engine import indicator_engine
 from app.technical.scoring.engine import ScoreCriterion, score_stock
-from app.technical.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.technical_client import cache_get, cache_set
 from app.technical.shared.utils import today_date, now_iso
 from app.logger import logger
 

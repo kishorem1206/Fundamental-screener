@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     # Benchmark runs (scripts/bench_env.sh) set this so no document is written to the shared bucket;
     # put_document then skips the write and returns the digest as if stored. Never set in normal use.
     storage_read_only: bool = False
-    # Key prefix of the technical screener's own Redis cache (app/technical/infrastructure/redis/client.py).
+    # Key prefix of the technical screener's own Redis cache (app/infrastructure/redis/technical_client.py).
     # Only benchmark runs change it, so they never read or overwrite the real cache.
     technical_redis_key_prefix: str = "screener:"
 

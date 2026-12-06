@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 import yfinance as yf
 
 from app.technical.shared.schemas import AgentTask, AgentResult, AgentError
-from app.technical.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.technical_client import cache_get, cache_set
 from app.logger import logger
 
 

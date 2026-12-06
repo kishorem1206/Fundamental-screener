@@ -10,8 +10,8 @@ from app.auth.middleware import AuthMiddleware
 from app.mcp.server import mcp_asgi_app, mcp_server
 from app.infrastructure.database.client import close_database
 from app.infrastructure.redis.client import close_redis
-from app.technical.infrastructure.redis.client import close_redis as close_technical_redis
-from app.technical.middleware.correlation import CorrelationMiddleware
+from app.infrastructure.redis.technical_client import close_redis as close_technical_redis
+from app.infrastructure.middleware.correlation import CorrelationMiddleware
 from app.technical.router import register_agents as register_technical_agents, router as technical_router
 from app.technical.shared.errors import AppError
 
