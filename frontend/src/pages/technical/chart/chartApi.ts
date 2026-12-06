@@ -70,3 +70,20 @@ export interface MtfRow {
 }
 export interface MtfMatrix { stock_id: string; rows: MtfRow[]; agreement: { trend_up: number; trend_down: number; mixed: number; timeframes: number }; rules: string; live: CandlesResponse["live"] }
 export const getMtf = (symbol: string) => req<MtfMatrix>(`/technical/chart/${encodeURIComponent(symbol)}/mtf`);
+
+// ── patterns (Phase 8) ────────────────────────────────────────────────────────────────────────────────────────────
+export type PatternDir = "bullish" | "bearish" | "neutral";
+export interface CandlePattern {
+  id: string; name: string; t: number; t0: number; first: number; last: number; direction: PatternDir; high: number; low: number;
+  volume_confirms: boolean | null; confirmation: string | null; prior_trend: string | null; confidence: "normal" | "lower"; reasons: string[];
+}
+export interface ChartPattern {
+  id: string; name: string; direction: PatternDir; points: [number, number][]; lines: [number, number][][];
+  levels: { price: number; label: string; from: number }[]; status: string; status_at: number | null;
+  confidence: "normal" | "lower"; notes: string[]; needs_manual_confirmation: boolean;
+}
+export interface PatternRule { id: string; name: string; direction: string; candles: number; prior_trend: string | null; conditions: string; confirmation: string; limits: string }
+export interface PatternsResponse { tf: ChartTf; candlestick: CandlePattern[]; chart: ChartPattern[]; note: string; errors?: string[] }
+export const getPatternCatalog = () => req<{ candlestick: PatternRule[]; note: string }>("/technical/chart/patterns/catalog");
+export const getPatterns = (symbol: string, tf: ChartTf, limit: number) =>
+  req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}`);

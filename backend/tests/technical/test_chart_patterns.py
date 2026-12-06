@@ -1,0 +1,158 @@
+"""Pattern recognition (app/technical/chart/patterns): each of the 17 candlestick rules on a hand-built fixture, the
+confirmation states, chart patterns on synthetic price paths, and the endpoint on stored candles."""
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app.technical.chart.patterns import candles as cp
+from app.technical.chart.patterns import charts as chp
+
+
+def trend(direction: str, n: int = 14, start: float | None = None):
+    """n candles of body 1 and range 2, each closing 1 lower (down) or higher (up)."""
+    p = start if start is not None else (102.0 if direction == "down" else 98.0)
+    out = []
+    for _ in range(n):
+        if direction == "down":
+            out.append((p, p + 0.5, p - 1.5, p - 1)); p -= 1
+        else:
+            out.append((p, p + 1.5, p - 0.5, p + 1)); p += 1
+    return out
+
+
+DOWN = trend("down")      # last candle: o 89, h 89.5, l 87.5, c 88
+UP = trend("up")          # last candle: o 111, h 112.5, l 110.5, c 112
+
+FIXTURES = {   # rule: (candles, the rule's direction) — candle tuples are (open, high, low, close)
+    "doji": (DOWN + [(88, 89, 87, 88.05)], "neutral"),
+    "hammer": (DOWN + [(88, 88.35, 86.5, 88.3)], "bullish"),
+    "inverted_hammer": (DOWN + [(88, 90, 87.95, 88.3)], "bullish"),
+    "shooting_star": (UP + [(112, 114, 111.65, 111.7)], "bearish"),
+    "hanging_man": (UP + [(112.3, 112.35, 110.5, 112)], "bearish"),
+    "bullish_engulfing": (DOWN + [(87.9, 89.6, 87.8, 89.5)], "bullish"),
+    "bearish_engulfing": (UP + [(112.1, 112.2, 110.4, 110.5)], "bearish"),
+    "piercing_line": (DOWN + [(87.8, 88.8, 87.7, 88.7)], "bullish"),
+    "dark_cloud_cover": (UP + [(112.2, 112.3, 111.2, 111.3)], "bearish"),
+    "morning_star": (DOWN[:-1] + [(89, 89.2, 87.4, 87.5), (87.2, 87.6, 86.9, 87.3), (87.4, 88.7, 87.3, 88.6)], "bullish"),
+    "evening_star": (UP[:-1] + [(111, 112.6, 110.9, 112.5), (112.7, 113.0, 112.5, 112.8), (112.6, 112.7, 111.4, 111.5)], "bearish"),
+    "three_white_soldiers": (DOWN + [(88, 89.1, 87.9, 89), (88.5, 89.9, 88.4, 89.8), (89.2, 90.7, 89.1, 90.6)], "bullish"),
+    "three_black_crows": (UP + [(112, 112.1, 110.9, 111), (111.5, 111.6, 110.1, 110.2), (110.8, 110.9, 109.3, 109.4)], "bearish"),
+    "harami": (DOWN[:-1] + [(89, 89.2, 87.4, 87.5), (87.8, 88.4, 87.7, 88.3)], "bullish"),
+    "tweezer_top": (UP + [(112, 112.48, 111.1, 111.2)], "bearish"),
+    "tweezer_bottom": (DOWN + [(88, 89.0, 87.52, 88.9)], "bullish"),
+    "marubozu": (DOWN + [(88, 90.02, 87.99, 90)], "bullish"),
+}
+
+
+def arrays(cands, vol=None):
+    a = np.array(cands, float)
+    v = np.full(len(a), 1000.0) if vol is None else np.array(vol, float)
+    return a[:, 0], a[:, 1], a[:, 2], a[:, 3], v
+
+
+def test_seventeen_rules_and_catalog():
+    assert len(cp.RULES) == 17 and set(FIXTURES) == set(cp.RULES)
+    cat = cp.catalog()
+    assert all(r["conditions"] and r["confirmation"] and r["limits"] for r in cat)
+
+
+@pytest.mark.parametrize("rule", sorted(FIXTURES))
+def test_each_rule_matches_its_fixture(rule):
+    cands, direction = FIXTURES[rule]
+    o, h, l, c, v = arrays(cands)
+    last = len(c) - 1
+    found = [p for p in cp.detect(o, h, l, c, v) if p["last"] == last]
+    ids = {p["id"]: p for p in found}
+    assert rule in ids, f"{rule} not found; got {sorted(ids)}"
+    assert ids[rule]["direction"] == direction
+    assert ids[rule]["first"] == last - cp.RULES[rule].candles + 1
+    # a reversal with no candle after it yet is pending, never confirmed
+    if cp.RULES[rule].confirmation.startswith("A close") or rule == "doji":
+        assert ids[rule]["confirmation"] == "pending"
+    # the opposite direction is never reported on the same candle by a directional rule
+    if direction in ("bullish", "bearish"):
+        other = "bearish" if direction == "bullish" else "bullish"
+        assert not [p for p in found if p["direction"] == other and p["id"] not in ("doji", "marubozu", "harami")]
+
+
+def test_reversals_need_the_trend_they_reverse():
+    # the hammer's shape after a rise is a hanging man, not a hammer
+    o, h, l, c, v = arrays(UP + [(112.3, 112.35, 110.5, 112)])
+    ids = {p["id"] for p in cp.detect(o, h, l, c, v) if p["last"] == len(c) - 1}
+    assert "hanging_man" in ids and "hammer" not in ids
+
+
+def test_confirmation_states():
+    hammer = DOWN + [(88, 88.35, 86.5, 88.3)]
+    confirmed = hammer + [(88.3, 88.9, 88.2, 88.8)]               # closes above the hammer's high
+    failed = hammer + [(88.3, 88.4, 86.0, 86.2)]                  # closes below its low first
+    unconfirmed = hammer + [(88.3, 88.34, 88.0, 88.2)] * 3
+    for cands, want in ((confirmed, "confirmed"), (failed, "failed"), (unconfirmed, "unconfirmed")):
+        o, h, l, c, v = arrays(cands)
+        got = next(p for p in cp.detect(o, h, l, c, v) if p["id"] == "hammer" and p["last"] == len(hammer) - 1)
+        assert got["confirmation"] == want
+
+
+def test_volume_and_approximate_candles():
+    cands = FIXTURES["bullish_engulfing"][0]
+    vol = [1000.0] * (len(cands) - 1) + [1300.0]
+    o, h, l, c, v = arrays(cands, vol)
+    approx = np.zeros(len(c), bool); approx[-1] = True
+    p = next(p for p in cp.detect(o, h, l, c, v, approx) if p["id"] == "bullish_engulfing")
+    assert p["volume_confirms"] is True and p["confidence"] == "lower" and p["reasons"]
+    o, h, l, c, v = arrays(cands)
+    p = next(p for p in cp.detect(o, h, l, c, v) if p["id"] == "bullish_engulfing")
+    assert p["volume_confirms"] is False and p["confidence"] == "normal"
+
+
+# ── chart patterns on synthetic paths ──────────────────────────────────────────────────────────────────────────────
+def path(knots):
+    xs, ys = zip(*knots)
+    closes = np.interp(np.arange(xs[-1] + 1), xs, ys)
+    o = np.concatenate([[closes[0]], closes[:-1]])
+    h, l = np.maximum(o, closes) + 0.3, np.minimum(o, closes) - 0.3
+    dates = [f"d{i}" for i in range(len(closes))]
+    return dates, o, h, l, closes, np.full(len(closes), 1000.0)
+
+
+def kinds(found):
+    return {p["id"]: p for p in found}
+
+
+def test_double_top_confirmed_through_the_neckline():
+    found = kinds(chp.detect(*path([(0, 80), (40, 120), (55, 105), (70, 120), (95, 95)]), "1D"))
+    assert found["double_top"]["status"] == "confirmed"
+    assert abs(found["double_top"]["levels"][0]["price"] - 104.7) < 0.01
+
+
+def test_head_and_shoulders():
+    found = kinds(chp.detect(*path([(0, 60), (40, 100), (50, 90), (60, 110), (70, 90), (80, 100), (100, 80)]), "1D"))
+    hs = found["head_shoulders"]
+    assert hs["status"] == "confirmed" and hs["direction"] == "bearish"
+    assert [round(p[1], 1) for p in hs["points"]][::2] == [100.3, 110.3, 100.3]
+
+
+def test_ascending_triangle():
+    found = kinds(chp.detect(*path([(0, 70), (30, 100), (40, 110), (50, 100), (60, 110), (70, 103), (80, 110), (88, 106), (96, 110), (104, 109.6)]), "1D"))
+    assert found["ascending_triangle"]["status"] == "forming"
+
+
+def test_bull_flag_needs_manual_confirmation():
+    found = kinds(chp.detect(*path([(0, 100), (45, 100), (53, 120), (63, 116)]), "1D"))
+    f = found["bull_flag"]
+    assert f["needs_manual_confirmation"] and f["confidence"] == "lower"
+
+
+def test_endpoint_on_stored_candles():
+    from app.main import app
+    client = TestClient(app)
+    assert len(client.get("/api/technical/chart/patterns/catalog").json()["candlestick"]) == 17
+    candles = client.get("/api/technical/chart/RELIANCE/candles", params={"tf": "1D", "limit": 400}).json()["candles"]
+    r = client.get("/api/technical/chart/RELIANCE/patterns", params={"tf": "1D", "limit": 400})
+    assert r.status_code == 200
+    j = r.json()
+    times = {c["t"] for c in candles if c["done"]}
+    assert j["candlestick"] and all(p["t"] in times and p["t0"] in times for p in j["candlestick"])
+    assert "errors" not in j and j["note"]
+    for p in j["chart"]:
+        assert p["status"] and p["notes"] and p["confidence"] in ("normal", "lower")

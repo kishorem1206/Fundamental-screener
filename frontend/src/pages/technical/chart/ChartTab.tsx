@@ -8,6 +8,8 @@ import { useDrawings } from "./drawings/useDrawings";
 import type { ChartHandle } from "./engine/ChartView";
 import { IndicatorMenu } from "./indicators/IndicatorMenu";
 import { MtfPanel } from "./MtfPanel";
+import { PatternsPanel } from "./patterns/PatternsPanel";
+import { loadPrefs, savePrefs, usePatterns, type PatternPrefs } from "./patterns/usePatterns";
 import { useIndicatorLayer } from "./indicators/useIndicatorLayer";
 
 const KEY = "chart_indicators_v1";
@@ -19,15 +21,24 @@ export function ChartTab({ symbol, tf, onSymbol, onTf }: { symbol: string; tf: C
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(specs)); }, [specs]);
   const errors = useIndicatorLayer(handle, symbol, tf, specs);
   const dr = useDrawings(handle, symbol, tf);
-  const [mtf, setMtf] = useState(true);
+  const [side, setSide] = useState<"mtf" | "patterns" | null>("mtf");
+  const [prefs, setPrefsState] = useState<PatternPrefs>(loadPrefs);
+  const setPrefs = (p: PatternPrefs) => { setPrefsState(p); savePrefs(p); };
+  const pat = usePatterns(handle, symbol, tf, side === "patterns", prefs);
+  const intraday = INTRADAY_TFS.includes(tf);
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       <ChartWorkspace symbol={symbol} tf={tf} onSymbol={onSymbol} onTf={onTf} onHandle={setHandle}
                       toolbarExtra={<>
-                        <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={INTRADAY_TFS.includes(tf)} />
-                        <button className="stage-pill" aria-pressed={mtf} onClick={() => setMtf(!mtf)} title="Multi-timeframe matrix">Timeframes</button>
+                        <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={intraday} />
+                        <button className="stage-pill" aria-pressed={side === "mtf"} onClick={() => setSide(side === "mtf" ? null : "mtf")} title="Multi-timeframe matrix">Timeframes</button>
+                        <button className="stage-pill" aria-pressed={side === "patterns"} onClick={() => setSide(side === "patterns" ? null : "patterns")} title="Candlestick and chart patterns">Patterns</button>
                       </>}
-                      sidePanel={mtf ? <MtfPanel symbol={symbol} tf={tf} onTf={onTf} onClose={() => setMtf(false)} /> : undefined}
+                      sidePanel={side === "mtf" ? <MtfPanel symbol={symbol} tf={tf} onTf={onTf} onClose={() => setSide(null)} />
+                        : side === "patterns" ? <PatternsPanel tf={tf} intraday={intraday} prefs={prefs} setPrefs={setPrefs} onClose={() => setSide(null)}
+                                                               all={pat.data?.candlestick ?? []} candles={pat.candles} charts={pat.charts} note={pat.data?.note ?? ""}
+                                                               error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
+                        : undefined}
                       subToolbar={<>
                         <DrawingBar tool={dr.tool} setTool={dr.setTool} selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} count={dr.count} />
                         {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
