@@ -13,12 +13,13 @@ const TOOLS: { id: DrawKind; label: string; title: string }[] = [
 ];
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 
-export function DrawingBar({ tool, setTool, selected, update, remove, tf, count }: {
+export function DrawingBar({ tool, setTool, selected, update, remove, tf, count, hideTools }: {
   tool: DrawKind | null; setTool: (t: DrawKind | null) => void; selected: Drawing | null; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; count: number;
+  hideTools?: boolean;                 // W1: the tools are on the left rail; this bar only edits the selected drawing
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Drawing tools">
-      {TOOLS.map((t) => (
+    <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label={hideTools ? "Drawing settings" : "Drawing tools"}>
+      {!hideTools && TOOLS.map((t) => (
         <button key={t.id} title={t.title} aria-label={t.title} aria-pressed={tool === t.id} className="stage-pill text-xs px-2"
                 onClick={() => setTool(tool === t.id ? null : t.id)}>{t.label}</button>
       ))}

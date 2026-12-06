@@ -1,10 +1,33 @@
 // The chart workspace's data calls (docs/specs/tradingview/CONTRACTS.md). Prices are the stored close, adjusted for
-// splits and bonuses only; the backend never sends the dividend-adjusted column.
+// splits and bonuses; the ADJ view (W1) adds dividends, computed by the backend from NSE's dividend amounts.
 import { req } from "../../../api/client";
 
 export const CHART_TIMEFRAMES = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H", "1D", "1W", "1M"] as const;
-export type ChartTf = (typeof CHART_TIMEFRAMES)[number];
+/** Standard timeframes plus your own (W1): NM (multiples of 5 up to 375), 1–6H, ND, NW, 1M, NMO (2/3/4/6/12). */
+export type ChartTf = string;
 export const INTRADAY_TFS: ChartTf[] = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H"];
+
+export function parseTf(tf: string): { kind: "min" | "day" | "week" | "month"; n: number } | null {
+  if (tf === "1M") return { kind: "month", n: 1 };
+  const m = /^(\d{1,3})(M|H|D|W|MO)$/.exec(tf || "");
+  if (!m) return null;
+  const n = Number(m[1]), u = m[2];
+  if (u === "M") return n >= 5 && n <= 375 && n % 5 === 0 ? { kind: "min", n } : null;
+  if (u === "H") return n >= 1 && n <= 6 ? { kind: "min", n: 60 * n } : null;
+  if (u === "D") return n >= 1 && n <= 30 ? { kind: "day", n } : null;
+  if (u === "W") return n >= 1 && n <= 26 ? { kind: "week", n } : null;
+  return [1, 2, 3, 4, 6, 12].includes(n) ? { kind: "month", n } : null;
+}
+export const isIntraday = (tf: string) => parseTf(tf)?.kind === "min";
+/** Daily, weekly and monthly candles that the comparison and the index charts line up with. */
+export const isStandardDaily = (tf: string) => tf === "1D" || tf === "1W" || tf === "1M";
+export function tfLabel(tf: string): string {
+  const p = parseTf(tf);
+  if (!p) return tf;
+  if (p.kind === "min") return p.n % 60 === 0 ? `${p.n / 60} hour${p.n > 60 ? "s" : ""}` : `${p.n} minutes`;
+  const unit = p.kind === "day" ? "day" : p.kind === "week" ? "week" : "month";
+  return `${p.n} ${unit}${p.n > 1 ? "s" : ""}`;
+}
 
 export interface ChartCandle {
   t: number; o: number; h: number; l: number; c: number; v: number | null;
@@ -21,8 +44,9 @@ export interface CandlesResponse {
 
 const inflight = new Map<string, Promise<CandlesResponse>>();
 /** Charts showing the same symbol and timeframe (a 2- or 4-chart layout) share one request while it is in flight. */
-export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number } = {}) {
+export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number; adj?: boolean } = {}) {
   const p = new URLSearchParams({ tf });
+  if (opts.adj) p.set("adj", "true");
   if (opts.limit) p.set("limit", String(opts.limit));
   if (opts.to !== undefined) p.set("to", String(opts.to));
   if (opts.since !== undefined) p.set("since", String(opts.since));
@@ -50,9 +74,10 @@ export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/c
 
 /** `to`: just after the last candle shown, so the values line up with the chart's candles and, in replay, nothing
  *  after the replay point is read. */
-export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number, to?: number) {
+export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number, to?: number, adj?: boolean) {
   const p = new URLSearchParams({ tf, limit: String(Math.min(5000, Math.max(1, limit))), specs: JSON.stringify(specs.map((s) => ({ key: s.key, id: s.id, params: s.params }))) });
   if (to !== undefined) p.set("to", String(to));
+  if (adj) p.set("adj", "true");
   return req<{ series: Record<string, SeriesOut>; errors: Record<string, string> }>(`/technical/chart/${encodeURIComponent(symbol)}/indicators?${p.toString()}`);
 }
 
@@ -92,15 +117,15 @@ export interface ChartPattern {
 export interface PatternRule { id: string; name: string; direction: string; candles: number; prior_trend: string | null; conditions: string; confirmation: string; limits: string }
 export interface PatternsResponse { tf: ChartTf; candlestick: CandlePattern[]; chart: ChartPattern[]; note: string; errors?: string[] }
 export const getPatternCatalog = () => req<{ candlestick: PatternRule[]; note: string }>("/technical/chart/patterns/catalog");
-export const getPatterns = (symbol: string, tf: ChartTf, limit: number, to?: number) =>
-  req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}${to !== undefined ? `&to=${to}` : ""}`);
+export const getPatterns = (symbol: string, tf: ChartTf, limit: number, to?: number, adj?: boolean) =>
+  req<PatternsResponse>(`/technical/chart/${encodeURIComponent(symbol)}/patterns?tf=${tf}&limit=${Math.min(5000, Math.max(1, limit))}${to !== undefined ? `&to=${to}` : ""}${adj ? "&adj=true" : ""}`);
 
 // ── sector and index analysis (Phase 9) ───────────────────────────────────────────────────────────────────────────
 export const isIndex = (symbol: string) => symbol.toUpperCase().startsWith("IDX:");
 export interface IndexInfo { name: string; symbol: string; bars: number; first: string; last: string; ohlc: boolean }
 export interface RsLatest { date: string; rs_ratio: number | null; rs_momentum: number | null; quadrant: string | null; rel_1m: number | null; rel_3m: number | null; rel_6m: number | null; rel_12m: number | null }
 export interface ComparePoint { t: number; date: string; ratio: number; close: number; index: number; rs_ratio: number | null; rs_momentum: number | null }
-export interface CompareResponse { stock_id: string; against: string; tf: ChartTf; windows: number[]; points: ComparePoint[]; latest: RsLatest | null }
+export interface CompareResponse { stock_id: string; against: string; against_id?: string; against_is_index?: boolean; tf: ChartTf; windows: number[]; points: ComparePoint[]; latest: RsLatest | null }
 export interface BreadthRow { date: string; stocks: number; advances: number; declines: number; unchanged: number; new_highs: number; new_lows: number; above_20: number | null; above_50: number | null; above_200: number | null; bullish: number | null; bearish: number | null }
 export interface PeerRow { stock_id: string; symbol: string; rel_1m: number | null; rel_3m: number; ret_3m: number; rank: number }
 export interface SectorResponse {
@@ -124,9 +149,39 @@ export const getSector = (symbol: string) => {
 
 // ── layouts (Phase 10) ────────────────────────────────────────────────────────────────────────────────────────────
 import type { ChartType as ChartTypeId } from "./engine/transforms";
-export interface CellState { symbol: string; tf: ChartTf; type: ChartTypeId; specs: IndicatorSpec[]; compare: string | null }
+export interface ScaleState { mode: 0 | 1 | 2 | 3; invert: boolean; auto: boolean; left: boolean; lockRatio: boolean }
+export const DEFAULT_SCALE: ScaleState = { mode: 0, invert: false, auto: true, left: false, lockRatio: false };
+export interface CellState { symbol: string; tf: ChartTf; type: ChartTypeId; specs: IndicatorSpec[]; compare: string | null; overlays?: string[]; adj?: boolean; scale?: ScaleState }
 export interface LayoutState { grid: 1 | 2 | 4; sync: { symbol: boolean; tf: boolean; crosshair: boolean }; active: number; charts: CellState[] }
 export interface SavedLayout { name: string; layout: LayoutState; updated_at: string }
 export const listLayouts = () => req<{ layouts: SavedLayout[] }>("/technical/chart/layouts");
 export const saveLayout = (name: string, layout: LayoutState) => req<SavedLayout>("/technical/chart/layouts", { method: "PUT", body: JSON.stringify({ name, layout }) });
 export const deleteLayout = (name: string) => req<{ deleted: boolean }>(`/technical/chart/layouts/${encodeURIComponent(name)}`, { method: "DELETE" });
+
+// ── W1: events, screener signals, settings ───────────────────────────────────────────────────────────────────────
+export interface ChartEvents {
+  earnings: { date: string; purpose: string; status: string; quarter: string | null; upcoming: boolean }[];
+  dividends: { date: string; amount: number | null; purpose: string }[];
+  splits: { date: string; type: string; factor: number | null; purpose: string }[];
+  source?: string;
+}
+export const getEvents = (symbol: string) => req<ChartEvents>(`/technical/chart/${encodeURIComponent(symbol)}/events`);
+export interface TrendlineSignal { tf: string; number: number; lead: boolean; state: string; kind: string | null; start: { t: number; p: number }; end: { t: number; p: number }; resistance: number | null; distance_pct: number | null; quality: number | null }
+export interface ChartSignals {
+  stage: { stage: number | null; sub_stage: string | null; confidence: number | null; reason: string | null; since: string | null; weeks: number | null; as_of: string | null; provisional: boolean } | null;
+  trendlines: TrendlineSignal[];
+  bollinger: { tf: string; signal: string; direction: string; as_of: string | null }[];
+  mtf: { indicator: string; tf: string; signal: string; direction: string; as_of: string | null }[];
+  confluence: { indicator: string; score: number | null; status: string }[];
+}
+export const getSignals = (symbol: string) => req<ChartSignals>(`/technical/chart/${encodeURIComponent(symbol)}/signals`);
+
+export interface ChartSettings {
+  symbol?: { up?: string; down?: string; wickUp?: string; wickDown?: string; borderUp?: string; borderDown?: string };
+  status?: { ohlc?: boolean; change?: boolean; volume?: boolean; indicatorValues?: boolean; signals?: boolean };
+  scales?: { symbolLabel?: boolean; lastValue?: boolean; countdown?: boolean; highLow?: boolean };
+  canvas?: { background?: string; gridVert?: boolean; gridHorz?: boolean; crosshair?: "normal" | "magnet" | "hidden"; watermark?: boolean };
+  events?: { earnings?: boolean; dividends?: boolean; splits?: boolean; trendlines?: boolean };
+}
+export const getChartSettings = () => req<{ settings: ChartSettings; updated_at: string | null }>("/technical/chart/settings");
+export const saveChartSettings = (settings: ChartSettings) => req<{ settings: ChartSettings }>("/technical/chart/settings", { method: "PUT", body: JSON.stringify({ settings }) });

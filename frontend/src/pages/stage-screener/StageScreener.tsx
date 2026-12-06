@@ -1,5 +1,6 @@
 // Weinstein stage screener for every stock with prices. Independent of every other score:
 // nothing here reads or feeds Quality, CANSLIM or the decisions.
+import { ChartLink } from "../../shared/components/ChartLink";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp, Download, RefreshCw, SlidersHorizontal, Star } from "lucide-react";
 import { api } from "../../api";
@@ -260,7 +261,7 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
                     <td className="pl-1" onClick={(e) => { e.stopPropagation(); toggleWatch(r); }}>
                       <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`}><Star size={14} fill={r.watched ? "var(--stage-3)" : "none"} color={r.watched ? "var(--stage-3)" : "var(--stage-none)"} /></button>
                     </td>
-                    <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.symbol}</td>
+                    <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.symbol}<ChartLink symbol={r.symbol} stockId={r.stock_id} /></td>
                     <td className="py-2 px-2 max-w-[190px] truncate" title={r.company_name}>{r.company_name}</td>
                     <td className="py-2 px-2 max-w-[130px] truncate" style={{ color: "var(--text-secondary)" }} title={r.basic_industry ?? r.sector ?? ""}>{r.sector ?? "—"}</td>
                     <td className="py-2 px-2 text-right tabular-nums">{money(r.close)}</td>

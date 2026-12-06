@@ -30,7 +30,9 @@ function hit(d: Drawing, m: Mapper, x: number, y: number, W: number): boolean {
   }
 }
 
-export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null) {
+export function useDrawings(handle: ChartHandle | null, symbol: string, tf: ChartTf, cutoff: number | null = null, onRecord?: () => void) {
+  const recordCb = useRef(onRecord);
+  recordCb.current = onRecord;
   const prim = useRef(new DrawingsPrimitive());
   const [all, setAll] = useState<Drawing[]>([]);
   const [tool, setTool] = useState<DrawKind | null>(null);
@@ -40,8 +42,17 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const ref = useRef({ all, tool, selectedId, tf });
   ref.current = { all, tool, selectedId, tf };
 
+  // undo / redo: each change is (before, after); undo puts `before` back (null = the drawing did not exist)
+  const past = useRef<{ before: Drawing | null; after: Drawing | null }[]>([]);
+  const future = useRef<{ before: Drawing | null; after: Drawing | null }[]>([]);
+  const [histN, setHistN] = useState(0);
+  const record = useCallback((before: Drawing | null, after: Drawing | null) => {
+    past.current.push({ before, after }); if (past.current.length > 100) past.current.shift();
+    future.current = []; setHistN((n) => n + 1); recordCb.current?.();
+  }, []);
+
   const reload = useCallback(() => listDrawings(symbol).then((r) => { stockId.current = r.stock_id; setAll(r.drawings); }).catch(() => setAll([])), [symbol]);
-  useEffect(() => { setSelectedId(null); setTool(null); reload(); }, [reload]);
+  useEffect(() => { setSelectedId(null); setTool(null); past.current = []; future.current = []; setHistN(0); reload(); }, [reload]);
 
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
   const visible = all.filter((d) => (d.tf_scope === "all" || d.tf_scope === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
@@ -78,6 +89,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       draft = null; fixed = [];
       prim.current.update({ draft: null });
       setAll((cur) => [...cur, d]); setSelectedId(d.id); setTool(null); hold(false);
+      record(null, d);
       persist(d);
     };
 
@@ -152,7 +164,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (!drag) return;
       e.stopPropagation(); hold(false);
       const cur = ref.current.all.find((d) => d.id === drag!.d.id);
-      if (cur && JSON.stringify(cur.points) !== JSON.stringify(drag.orig)) persist(cur);
+      if (cur && JSON.stringify(cur.points) !== JSON.stringify(drag.orig)) { record({ ...drag.d, points: drag.orig }, cur); persist(cur); }
       drag = null;
     };
 
@@ -161,7 +173,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (e.key === "Escape") { draft = null; fixed = []; prim.current.update({ draft: null }); setTool(null); setSelectedId(null); hold(false); }
       if ((e.key === "Delete" || e.key === "Backspace") && ref.current.selectedId) {
         const d = ref.current.all.find((x) => x.id === ref.current.selectedId);
-        if (d && !d.locked) { setAll((cur) => cur.filter((x) => x.id !== d.id)); setSelectedId(null); deleteDrawing(d.id).catch(() => reload()); }
+        if (d && !d.locked) { record(d, null); setAll((cur) => cur.filter((x) => x.id !== d.id)); setSelectedId(null); deleteDrawing(d.id).catch(() => reload()); }
       }
     };
     el.addEventListener("pointerdown", down, true);
@@ -172,19 +184,39 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       el.removeEventListener("pointerdown", down, true); el.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true); window.removeEventListener("keydown", key); hold(false);
     };
-  }, [handle?.chart, persist, reload]);
+  }, [handle?.chart, persist, reload, record]);
 
   const selected = visible.find((d) => d.id === selectedId) ?? null;
   const update = (patch: Partial<Drawing>) => {
     if (!selected) return;
     const d = { ...selected, ...patch };
+    record(selected, d);
     setAll((cur) => cur.map((x) => (x.id === d.id ? d : x)));
     persist(d);
   };
   const remove = () => {
     if (!selected) return;
+    record(selected, null);
     setAll((cur) => cur.filter((x) => x.id !== selected.id)); setSelectedId(null);
     deleteDrawing(selected.id).catch(() => reload());
   };
-  return { tool, setTool, selected, update, remove, count: visible.length, note, clearNote: () => setNote(null) };
+  /** Put `target` in place of `current` (either may be null: the drawing absent). */
+  const apply = (target: Drawing | null, current: Drawing | null) => {
+    const id = (target ?? current)?.id;
+    if (!id) return;
+    const live = ref.current.all.find((x) => x.id === id) ?? null;
+    if (!target) {
+      setAll((cur) => cur.filter((x) => x.id !== id)); setSelectedId(null);
+      deleteDrawing(id).catch(() => reload());
+      return;
+    }
+    const d = { ...target, version: live ? live.version : 0 };     // version 0: created again
+    setAll((cur) => (live ? cur.map((x) => (x.id === id ? d : x)) : [...cur, d]));
+    persist(d);
+  };
+  const undo = () => { const op = past.current.pop(); if (!op) return; future.current.push(op); apply(op.before, op.after); setHistN((n) => n + 1); };
+  const redo = () => { const op = future.current.pop(); if (!op) return; past.current.push(op); apply(op.after, op.before); setHistN((n) => n + 1); };
+  void histN;
+  return { tool, setTool, selected, update, remove, count: visible.length, note, clearNote: () => setNote(null),
+           undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, all: visible };
 }

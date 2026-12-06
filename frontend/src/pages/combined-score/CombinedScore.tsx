@@ -1,3 +1,4 @@
+import { ChartLink } from "../../shared/components/ChartLink";
 import { Fragment, useEffect, useState } from "react";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, SlidersHorizontal } from "lucide-react";
@@ -407,6 +408,7 @@ function OpenInBar({ symbol, name }: { symbol: string; name: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: "var(--text-dim)" }}>
       <span>Open in</span>
+      <ChartLink symbol={symbol} label />
       {openLinks(symbol, name).map(([label, href]) => (
         <a key={label} href={href} target="_blank" rel="noreferrer" className="underline" style={{ color: "var(--text-secondary)" }}>{label}</a>
       ))}

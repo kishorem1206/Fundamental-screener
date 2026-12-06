@@ -25,13 +25,13 @@ def _live_state() -> dict:
 
 @router.get("/chart/{symbol:path}/candles")
 def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
-                  since: int | None = None):
+                  since: int | None = None, adj: bool = False):
     from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
 
-    if tf not in ch.TIMEFRAMES:
-        raise HTTPException(status_code=400, detail=f"tf must be one of {', '.join(ch.TIMEFRAMES)}")
+    if not ch.valid_tf(tf):
+        raise HTTPException(status_code=400, detail=f"unknown timeframe {tf}: use 5M–375M in steps of 5, 1H–6H, ND, NW, 1M or NMO")
     db = get_db()
     try:
         stock = resolve(db, symbol)
@@ -39,7 +39,7 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
             raise HTTPException(status_code=404, detail=f"{symbol} is not an NSE stock or index in the app")
         fetched = None
         intraday = ch.has_intraday(db, stock.id)
-        if tf in ch.INTRADAY and not intraday and not stock.is_index:
+        if ch.is_intraday(tf) and not intraday and not stock.is_index:
             from app.technical.bollinger.backfill import backfill
             from app.technical.bollinger.universe import watch
             try:
@@ -49,12 +49,12 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
                 fetched = {"error": str(exc)[:200]}
             watch(db, stock.id, "opened")
             intraday = ch.has_intraday(db, stock.id)
-        cands, more = ch.window(ch.series(db, stock.id, tf, datetime.now(IST)), limit, to, since)
+        cands, more = ch.window(ch.series(db, stock.id, tf, datetime.now(IST), adj=adj), limit, to, since)
         sources: dict[str, int] = {}
         for c in cands:
             sources[c.source] = sources.get(c.source, 0) + 1
         return {"stock_id": stock.id, "symbol": stock.symbol, "name": stock.company_name, "tf": tf, "is_index": stock.is_index,
-                "adjusted": "none (index)" if stock.is_index else "split_bonus", "intraday": intraday, "fetched_intraday": fetched,
+                "adjusted": "none (index)" if stock.is_index else "split_bonus_dividend" if adj else "split_bonus", "intraday": intraday, "fetched_intraday": fetched,
                 "candles": [ch.to_json(c) for c in cands], "sources": sources, "has_more": more,
                 "corporate_actions": ch.corporate_actions(db, stock.id), "live": _live_state()}
     finally:
@@ -69,7 +69,7 @@ def chart_indicator_catalog():
 
 @router.get("/chart/{symbol:path}/indicators")
 def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int = Query(1500, ge=1, le=5000),
-                     to: int | None = None, since: int | None = None):
+                     to: int | None = None, since: int | None = None, adj: bool = False):
     """Each requested indicator computed on request over the timeframe's whole stored history (so its warm-up is
     right), then cut to the same window as /candles. `specs`: [{"key", "id", "params"}]. Nothing is stored."""
     import json
@@ -82,8 +82,8 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
     from app.technical.chart import candles as ch
     from app.technical.chart.studies import STUDIES, Bars, compute
 
-    if tf not in ch.TIMEFRAMES:
-        raise HTTPException(status_code=400, detail=f"tf must be one of {', '.join(ch.TIMEFRAMES)}")
+    if not ch.valid_tf(tf):
+        raise HTTPException(status_code=400, detail=f"unknown timeframe {tf}: use 5M–375M in steps of 5, 1H–6H, ND, NW, 1M or NMO")
     try:
         wanted = json.loads(specs)
         assert isinstance(wanted, list)
@@ -94,7 +94,7 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         stock = resolve(db, symbol)
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
-        full = ch.series(db, stock.id, tf, datetime.now(IST))
+        full = ch.series(db, stock.id, tf, datetime.now(IST), adj=adj)
         if to is not None:            # replay: later candles are never read (Ichimoku's lagging line, confirmations)
             full = [c for c in full if ch.epoch(c.start) < to]
         shown, _ = ch.window(full, limit, to, since)
@@ -102,7 +102,7 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         last = ch.epoch(shown[-1].start) if shown else None
         bars = Bars(np.array([ch.epoch(c.start) for c in full], dtype=float), np.array([c.open for c in full]), np.array([c.high for c in full]),
                     np.array([c.low for c in full]), np.array([c.close for c in full]),
-                    np.array([math.nan if c.volume is None else c.volume for c in full], dtype=float), tf in ch.INTRADAY)
+                    np.array([math.nan if c.volume is None else c.volume for c in full], dtype=float), ch.is_intraday(tf))
 
         def points(arr):
             return [{"t": int(t), "v": round(float(v), 6)} for t, v in zip(bars.t, arr)
@@ -157,17 +157,19 @@ def chart_index_list():
 
 @router.get("/chart/{symbol:path}/compare")
 def chart_compare(symbol: str, against: str = "Nifty 50", tf: str = "1D"):
-    """Ratio line, RS-Ratio, RS-Momentum and relative returns against an NSE index (Market Structure's functions)."""
+    """Ratio line, RS-Ratio, RS-Momentum and relative returns against an NSE index or another stock (Market
+    Structure's functions). `against`: an index name, IDX:<index>, or a stock symbol."""
     from app.technical.chart.sector import compare, resolve
     db = get_db()
     try:
         stock = resolve(db, symbol)
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
-        base = resolve(db, "IDX:" + against)
+        base = resolve(db, against) if against.upper().startswith("IDX:") else (resolve(db, "IDX:" + against) or resolve(db, against))
         if base is None:
-            raise HTTPException(status_code=404, detail=f"index {against} not found")
-        return {"stock_id": stock.id, **compare(db, stock.id, base.symbol, tf)}
+            raise HTTPException(status_code=404, detail=f"{against} not found")
+        out = compare(db, stock.id, base.id, tf)
+        return {"stock_id": stock.id, **out, "against": base.symbol, "against_id": base.id, "against_is_index": base.is_index}
     finally:
         db.close()
 
@@ -187,6 +189,36 @@ def chart_sector(symbol: str):
         db.close()
 
 
+@router.get("/chart/{symbol:path}/events")
+def chart_events(symbol: str):
+    """Results board meetings, dividends, splits and bonuses for the time-axis markers (stored NSE data)."""
+    from app.technical.chart.context import events
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, **events(db, stock.id)}
+    finally:
+        db.close()
+
+
+@router.get("/chart/{symbol:path}/signals")
+def chart_signals(symbol: str):
+    """The screeners' stored readings for this stock: Stage, Trendline Pressure lines, Bollinger and MTF scans."""
+    from app.technical.chart.context import signals
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, **signals(db, stock.id)}
+    finally:
+        db.close()
+
+
 @router.get("/chart/patterns/catalog")
 def chart_pattern_catalog():
     from app.technical.chart.patterns import NOTE
@@ -196,7 +228,7 @@ def chart_pattern_catalog():
 
 @router.get("/chart/{symbol:path}/patterns")
 def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
-                   since: int | None = None, kinds: str = "candles,charts"):
+                   since: int | None = None, kinds: str = "candles,charts", adj: bool = False):
     """`to` (replay): nothing at or after it is read, so a pattern's confirmation never uses later candles.
     Candlestick and chart patterns on the completed candles of the shown window (chart patterns are searched over
     the whole stored history, then kept if they reach into the window). Computed now; nothing is stored."""
@@ -207,15 +239,15 @@ def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, l
     from app.technical.chart.patterns import candles as cp
     from app.technical.chart.patterns import charts as chp
 
-    if tf not in ch.TIMEFRAMES:
-        raise HTTPException(status_code=400, detail=f"tf must be one of {', '.join(ch.TIMEFRAMES)}")
+    if not ch.valid_tf(tf):
+        raise HTTPException(status_code=400, detail=f"unknown timeframe {tf}: use 5M–375M in steps of 5, 1H–6H, ND, NW, 1M or NMO")
     want = set(kinds.split(","))
     db = get_db()
     try:
         stock = resolve(db, symbol)
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
-        full = ch.series(db, stock.id, tf, datetime.now(IST))
+        full = ch.series(db, stock.id, tf, datetime.now(IST), adj=adj)
         if to is not None:            # replay: later candles are never read (Ichimoku's lagging line, confirmations)
             full = [c for c in full if ch.epoch(c.start) < to]
         shown, _ = ch.window(full, limit, to, since)
@@ -227,7 +259,7 @@ def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, l
         arr = lambda f: np.array([getattr(c, f) for c in done], dtype=float)
         o, h, l, c = arr("open"), arr("high"), arr("low"), arr("close")
         v = np.array([math.nan if x.volume is None else x.volume for x in done], dtype=float)
-        intraday = tf in ch.INTRADAY
+        intraday = ch.is_intraday(tf)
         approx = np.array([intraday and (x.source != "NSE" or bool(x.partial)) for x in done])
         out = {"tf": tf, "candlestick": [], "chart": [], "note": NOTE}
         if "candles" in want:
@@ -299,6 +331,32 @@ def delete_chart_template(name: str, user: CurrentUser = Depends(current_user)):
         gone = store.delete_template(db, user.id, name)
         db.commit()
         return {"deleted": gone}
+    finally:
+        db.close()
+
+
+# ── per-user content: settings (W1) ─────────────────────────────────────────────────────────────────────────────────
+@router.get("/chart/settings")
+def get_chart_settings(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        return store.get_settings(db, user.id)
+    finally:
+        db.close()
+
+
+@router.put("/chart/settings")
+def save_chart_settings(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_settings(db, user.id, body.get("settings"))
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
     finally:
         db.close()
 

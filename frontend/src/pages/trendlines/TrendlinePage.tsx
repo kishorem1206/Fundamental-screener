@@ -1,5 +1,6 @@
 // Stocks under a falling resistance line, before the breakout. An independent screen:
 // nothing here reads into or feeds another score.
+import { ChartLink } from "../../shared/components/ChartLink";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CircleHelp, Download, RefreshCw, SlidersHorizontal, X } from "lucide-react";
@@ -92,7 +93,7 @@ function Detail({ row, onBack, timeframe: first }: { row: TrendlineRow; onBack: 
       <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
         <div>
           <p className="eyebrow mb-1">{row.symbol}{row.sector ? ` / ${row.sector}` : ""}</p>
-          <h1 className="text-3xl font-bold mb-2">{row.company_name}</h1>
+          <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">{row.company_name}<ChartLink symbol={row.symbol} stockId={row.stock_id} label /></h1>
           {r && <div className="flex flex-wrap items-center gap-4 text-sm"><Status status={r.status} />
             <span style={{ color: "var(--text-secondary)" }}>Pressure <b style={{ color: "var(--text-primary)" }}>{whole(r.pressure)}</b></span>
             <span style={{ color: "var(--text-secondary)" }}>Line quality <b style={{ color: "var(--text-primary)" }}>{whole(r.quality)}</b></span>

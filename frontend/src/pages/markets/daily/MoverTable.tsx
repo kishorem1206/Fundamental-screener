@@ -1,5 +1,6 @@
 // One ranked table of the Daily Market Intelligence page: sortable on any number column, top 10 / 20 /
 // 50 / 100, search, CSV export, watchlist star, and the stock name opens the "across the app" drawer.
+import { ChartLink } from "../../../shared/components/ChartLink";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Download, Star } from "lucide-react";
 import { downloadCsv } from "../../../shared/lib/csv";
@@ -81,7 +82,7 @@ export default function MoverTable({ title, note, rows, cols, rank, filter, desc
                 <td className="py-1.5 pr-3" style={{ color: DIM }}>{i + 1}</td>
                 <td className="py-1.5 pr-3 max-w-[220px]">
                   {r.stock_id
-                    ? <button onClick={(e) => { e.stopPropagation(); openGlance(r.stock_id!); }} className="text-left hover:underline" title="See this stock on every page"><span className="font-semibold" style={{ color: TEXT }}>{r.symbol}</span></button>
+                    ? <><button onClick={(e) => { e.stopPropagation(); openGlance(r.stock_id!); }} className="text-left hover:underline" title="See this stock on every page"><span className="font-semibold" style={{ color: TEXT }}>{r.symbol}</span></button><ChartLink symbol={r.symbol} stockId={r.stock_id ?? undefined} /></>
                     : <span className="font-semibold" style={{ color: TEXT }}>{r.symbol}</span>}
                   <div className="truncate text-[10px]" style={{ color: DIM }} title={r.name}>{r.name}{r.series !== "EQ" ? ` · ${r.series}` : ""}</div>
                 </td>

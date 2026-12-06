@@ -26,9 +26,9 @@ const TAB_NOTE: Record<Tab, string> = {
   chart: "Candles from NSE (recorded every minute while the market is open) with Yahoo filling older days; each candle shows its source. Prices are adjusted for splits and bonuses only.",
 };
 
-export default function TechnicalScreener() {
-  const [tab, setTab] = useState<Tab>("dashboard");
-  const [chartSymbol, setChartSymbol] = useState("RELIANCE");
+export default function TechnicalScreener({ initialChart }: { initialChart?: string } = {}) {
+  const [tab, setTab] = useState<Tab>(initialChart ? "chart" : "dashboard");
+  const [chartSymbol, setChartSymbol] = useState(initialChart ?? "RELIANCE");
   const [chartTf, setChartTf] = useState<ChartTf>("1D");
   useEffect(() => onOpenTechnicalChart(({ symbol, tf }) => { setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart"); }), []);
   return (

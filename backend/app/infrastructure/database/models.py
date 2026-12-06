@@ -2790,6 +2790,16 @@ class ChartLayout(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ChartUserSettings(Base):
+    """One user's chart settings (W1): colours, status line, scales, canvas, events, shortcuts. User content only."""
+
+    __tablename__ = "chart_user_settings"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ChartDrawing(Base):
     """One drawing a user made on a stock's chart (trendline, channel, Fibonacci, text, measure …). Points are candle
     time and price, never pixels, so a drawing shows on any timeframe whose range holds it. User content only."""

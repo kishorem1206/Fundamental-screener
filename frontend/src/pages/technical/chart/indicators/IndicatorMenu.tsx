@@ -23,7 +23,7 @@ export function IndicatorMenu({ specs, onChange, errors, intraday }: { specs: In
 
   return (
     <div className="relative">
-      <button className="stage-pill" aria-pressed={open} onClick={() => setOpen(!open)}>Indicators{specs.length ? ` (${specs.length})` : ""}</button>
+      <button className="stage-pill" data-indicators-button aria-pressed={open} onClick={() => setOpen(!open)}>Indicators{specs.length ? ` (${specs.length})` : ""}</button>
       {open && (
         <div role="dialog" aria-label="Indicators" className="absolute z-40 mt-2 w-[30rem] max-h-[70vh] overflow-auto rounded-lg p-3 shadow-xl text-sm" style={box}>
           <div className="flex items-center justify-between mb-2">

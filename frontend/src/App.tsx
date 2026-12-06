@@ -133,7 +133,8 @@ export default function App() {
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
 
       {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}
-      {phase === "explore" && section === "technical" && <TechnicalScreener />}
+      {phase === "explore" && section === "technical" && (
+        <TechnicalScreener key={focus?.section === "technical" ? focus.n : 0} initialChart={focus?.section === "technical" ? focus.symbol : undefined} />)}
       {phase === "explore" && section === "stages" && (
         <StageScreener key={focus?.section === "stages" ? focus.n : 0} onAnalyse={startFullAnalysis} initialStock={focus?.section === "stages" ? focus.stock_id : null} />)}
       {phase === "explore" && section === "trendlines" && (

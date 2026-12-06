@@ -7,12 +7,18 @@ Reuses app/technical/bollinger/candles.py, so the chart shows exactly the screen
   1W, 1M    daily() as the screener builds them.
   1D        every stored daily row (the screener's daily() keeps only 800 days; the chart shows all of them), built
             the same way as daily() builds 1D.
+  Your own intervals (W1): any multiple of 5 minutes up to a session (375M), 1–6H, N days (consecutive sessions),
+            N weeks (anchored to 5 Jan 1970, a Monday), N months as `NMO` (3MO quarter, 6MO half-year, 12MO year).
+            `1M` stays one month. Built by grouping the standard candles; nothing new is read.
 Prices: the stored close (split/bonus-adjusted), never the dividend-adjusted column (tests/technical/
-test_price_adjustment_rule.py). Nothing here writes.
+test_price_adjustment_rule.py). The optional dividend view (`adj=True`, the chart's ADJ button) is computed here from
+NSE's dividend amounts in nse_corporate_actions; it is off unless asked for. Nothing here writes.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -23,6 +29,129 @@ from app.technical.bollinger.sessions import IST, MINUTES
 TIMEFRAMES = ("5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H", "1D", "1W", "1M")
 INTRADAY = ("5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H")
 _ALL_DAILY_DAYS = 365 * 25
+_RX = re.compile(r"^(\d{1,3})(M|H|D|W|MO)$")
+_WEEK0 = date(1970, 1, 5)            # a Monday: N-week candles are counted from here, so they never move
+
+
+def parse_tf(tf: str) -> tuple[str, int] | None:
+    """("min" | "day" | "week" | "month", n) for a timeframe the chart can build, else None."""
+    if tf == "1M":
+        return ("month", 1)
+    m = _RX.match(tf or "")
+    if not m:
+        return None
+    n, unit = int(m.group(1)), m.group(2)
+    if unit == "M":
+        return ("min", n) if 5 <= n <= 375 and n % 5 == 0 else None
+    if unit == "H":
+        return ("min", 60 * n) if 1 <= n <= 6 else None
+    if unit == "D":
+        return ("day", n) if 1 <= n <= 30 else None
+    if unit == "W":
+        return ("week", n) if 1 <= n <= 26 else None
+    return ("month", n) if n in (1, 2, 3, 4, 6, 12) else None
+
+
+def valid_tf(tf: str) -> bool:
+    return parse_tf(tf) is not None
+
+
+def is_intraday(tf: str) -> bool:
+    p = parse_tf(tf)
+    return p is not None and p[0] == "min"
+
+
+def _group(cands: list[cd.Candle], key, size: int, ends=None, now: datetime | None = None) -> list[cd.Candle]:
+    """Combine consecutive candles sharing `key(i, candle)` into one. The last group is complete only when all its
+    candles are complete and either it holds `size` of them or its period has ended (`ends(first) <= today`)."""
+    groups: list[list[cd.Candle]] = []
+    keys: list = []
+    for i, c in enumerate(cands):
+        k = key(i, c)
+        if not keys or keys[-1] != k:
+            keys.append(k)
+            groups.append([])
+        groups[-1].append(c)
+    out = []
+    today = (now or datetime.now(IST)).date()
+    for j, g in enumerate(groups):
+        done = all(c.complete for c in g)
+        if j == len(groups) - 1 and done:
+            done = len(g) >= size or (ends is not None and ends(g[0].start) <= today)
+        vols = [c.volume for c in g if c.volume is not None]
+        srcs = sorted({c.source for c in g})
+        out.append(cd.Candle(g[0].start, g[0].open, max(c.high for c in g), min(c.low for c in g), g[-1].close,
+                             float(sum(vols)) if vols else None, complete=done, source="+".join(srcs),
+                             partial=any(c.partial for c in g), parts=len(g)))
+    return out
+
+
+def _day(d) -> date:
+    return d.date() if isinstance(d, datetime) else d
+
+
+def _group_days(cands, n, now):
+    return _group(cands, lambda i, c: i // n, n, None, now)
+
+
+def _group_weeks(cands, n, now):
+    week = lambda d: (_day(d) - _WEEK0).days // 7
+    return _group(cands, lambda i, c: week(c.start) // n, n, lambda d: _WEEK0 + timedelta(days=7 * n * (week(d) // n + 1)), now)
+
+
+def _group_months(cands, n, now):
+    month = lambda d: _day(d).year * 12 + _day(d).month - 1
+    def ends(d):
+        k = (month(d) // n + 1) * n
+        return date(k // 12, k % 12 + 1, 1)
+    return _group(cands, lambda i, c: month(c.start) // n, n, ends, now)
+
+
+def dividend_factors(db: Session, stock_id: str, closes: dict[date, float]) -> list[tuple[date, float]]:
+    """(ex-date, factor) for each NSE dividend: factor = (close before ex-date − dividend) ÷ that close, the dividend
+    restated to today's share count by any later split or bonus (as ingestion/nse_mcp/corporate_actions does). Prices
+    before an ex-date are multiplied by every later factor."""
+    rows = db.execute(text("select ex_date, action_type, adjustment_factor, dividend_per_share from nse_corporate_actions "
+                           "where stock_id = :s and ((action_type = 'DIVIDEND' and dividend_per_share > 0) or "
+                           "(action_type in ('SPLIT', 'BONUS') and adjustment_factor is not null))"), {"s": stock_id}).all()
+    changes = [(r.ex_date, float(r.adjustment_factor)) for r in rows if r.action_type in ("SPLIT", "BONUS")]
+    paid: dict[date, float] = {}
+    for r in rows:
+        if r.action_type == "DIVIDEND":
+            f = 1.0
+            for ex, a in changes:
+                if ex > r.ex_date:
+                    f *= a
+            paid[r.ex_date] = paid.get(r.ex_date, 0.0) + float(r.dividend_per_share) * f
+    days = sorted(closes)
+    out = []
+    for ex, amount in sorted(paid.items()):
+        before = [d for d in days if d < ex]
+        if not before:
+            continue
+        prev = closes[before[-1]]
+        if 0 < amount < prev:
+            out.append((ex, (prev - amount) / prev))
+    return out
+
+
+def _multiplier(day: date, factors: list[tuple[date, float]]) -> float:
+    f = 1.0
+    for ex, k in factors:
+        if day < ex:
+            f *= k
+    return f
+
+
+def _scale(cands: list[cd.Candle], factors) -> list[cd.Candle]:
+    """Dividend view: prices scaled, volume unchanged (a dividend does not change the share count)."""
+    if not factors:
+        return cands
+    for c in cands:
+        f = _multiplier(_day(c.start), factors)
+        if f != 1.0:
+            c.open, c.high, c.low, c.close = c.open * f, c.high * f, c.low * f, c.close * f
+    return cands
 
 
 def epoch(start: datetime | date) -> int:
@@ -45,9 +174,8 @@ def daily_1d(db: Session, stock_id: str) -> list[cd.Candle]:
     return out
 
 
-def series(db: Session, stock_id: str, tf: str, now: datetime | None = None) -> list[cd.Candle]:
-    """Every candle of one timeframe, oldest first."""
-    now = now or datetime.now(IST)
+def _standard(db: Session, stock_id: str, tf: str, now: datetime) -> list[cd.Candle]:
+    """The 11 standard timeframes, exactly as before W1 (the screeners' candles)."""
     if stock_id.startswith("IDX:"):                 # an NSE index: daily file only (app/technical/chart/sector.py)
         from app.technical.chart.sector import index_series
         return index_series(db, stock_id[4:], tf, now)
@@ -55,12 +183,51 @@ def series(db: Session, stock_id: str, tf: str, now: datetime | None = None) -> 
         return daily_1d(db, stock_id)
     if tf in ("1W", "1M"):
         return cd.daily(db, stock_id, tf, now.date())
-    if tf == "45M":
-        five = cd.intraday_all(db, stock_id, now, {"5M"})["5M"]
-        return cd.aggregate(five, 45, 5, now)
     if tf in MINUTES:
         return cd.intraday_all(db, stock_id, now, {tf})[tf]
     raise ValueError(f"unknown timeframe {tf}")
+
+
+def _minutes(db: Session, stock_id: str, n: int, now: datetime) -> list[cd.Candle]:
+    if stock_id.startswith("IDX:"):
+        return []
+    std = {v: k for k, v in MINUTES.items()}
+    if n in std:
+        return _standard(db, stock_id, std[n], now)
+    five = cd.intraday_all(db, stock_id, now, {"5M"})["5M"]
+    return cd.aggregate(five, n, 5, now)
+
+
+def series(db: Session, stock_id: str, tf: str, now: datetime | None = None, adj: bool = False) -> list[cd.Candle]:
+    """Every candle of one timeframe, oldest first. `adj`: the dividend view (stocks only)."""
+    now = now or datetime.now(IST)
+    spec = parse_tf(tf)
+    if spec is None:
+        raise ValueError(f"unknown timeframe {tf}")
+    kind, n = spec
+    adj = adj and not stock_id.startswith("IDX:")
+    factors = None
+    if adj:
+        factors = dividend_factors(db, stock_id, {c.start: c.close for c in daily_1d(db, stock_id)})
+    if kind == "min":
+        return _scale(_minutes(db, stock_id, n, now), factors)
+    if kind == "day":
+        base = _scale(_standard(db, stock_id, "1D", now), factors)
+        return base if n == 1 else _group_days(base, n, now)
+    base_tf = "1W" if kind == "week" else "1M"
+    if factors:                                     # weeks and months rebuilt from the dividend-scaled daily rows
+        rows = []
+        for r in cd.daily_rows(db, stock_id, date.today() - timedelta(days=_ALL_DAILY_DAYS)):
+            f = _multiplier(r.bar_date, factors)
+            sc = lambda v: None if v is None else float(v) * f
+            rows.append(SimpleNamespace(bar_date=r.bar_date, open=sc(r.open), high=sc(r.high), low=sc(r.low), close=float(r.close) * f,
+                                        volume=r.volume, source=r.source))
+        base = cd.daily(db, stock_id, base_tf, now.date(), rows=rows)
+    else:
+        base = _standard(db, stock_id, base_tf, now)
+    if n == 1:
+        return base
+    return _group_weeks(base, n, now) if kind == "week" else _group_months(base, n, now)
 
 
 def has_intraday(db: Session, stock_id: str) -> bool:

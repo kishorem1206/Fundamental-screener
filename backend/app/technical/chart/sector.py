@@ -112,12 +112,14 @@ def sector_of(db: Session, stock_id: str) -> dict:
 
 
 def compare(db: Session, chart_id: str, against: str, tf: str) -> dict:
-    """`against`: an index name. Ratio line (stock ÷ index), RS-Ratio and RS-Momentum on the Market Structure page's
-    windows, and relative returns over 1M/3M/6M/12M. Dates are the chart's candle starts for 1W and 1M."""
+    """`against`: an index name, or any chart id (IDX:<index> or a stock id such as NSE:INFY, W1). Ratio line
+    (this ÷ that), RS-Ratio and RS-Momentum on the Market Structure page's windows, and relative returns over
+    1M/3M/6M/12M. Dates are the chart's candle starts for 1W and 1M."""
     if tf not in ("1D", "1W", "1M"):
         tf = "1D"            # no intraday index data: intraday charts compare on daily closes
     cfg = ms.load(db)
-    close, base = _closes(db, chart_id), _closes(db, IDX + against)
+    against_id = against if against.startswith(IDX) or against.startswith("NSE:") or against.startswith("BSE:") else IDX + against
+    close, base = _closes(db, chart_id), _closes(db, against_id)
     if close.empty or base.empty:
         return {"against": against, "tf": tf, "points": [], "latest": None}
     win = ms.MONTHLY_WINDOWS if tf == "1M" else (int(cfg["rs_window"]), int(cfg["momentum_window"]))

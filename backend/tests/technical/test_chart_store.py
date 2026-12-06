@@ -91,7 +91,7 @@ def test_layouts_restore_exactly_per_user(db):
 @pytest.mark.parametrize("bad", [
     {"grid": 3, "charts": []},
     {**_layout(2), "charts": _layout(1)["charts"]},
-    {**_layout(1), "charts": [{**_layout(1)["charts"][0], "tf": "2D"}]},
+    {**_layout(1), "charts": [{**_layout(1)["charts"][0], "tf": "7M"}]},
     {**_layout(1), "charts": [{**_layout(1)["charts"][0], "type": "renko"}]},
     {**_layout(1), "charts": [{**_layout(1)["charts"][0], "symbol": " "}]},
     {**_layout(1), "active": 1},

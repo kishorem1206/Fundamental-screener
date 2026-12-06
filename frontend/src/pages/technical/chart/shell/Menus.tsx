@@ -1,0 +1,128 @@
+// Drop-down menus for the shell: interval (standard + your own), chart type, and the price-scale menu (right click on
+// the price axis).
+import { useEffect, useRef, useState } from "react";
+import { CHART_TIMEFRAMES, parseTf, tfLabel, type ScaleState } from "../chartApi";
+import { CHART_TYPES, type ChartType } from "../engine/transforms";
+
+export const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
+
+/** A button with a panel under it that closes on an outside click or Escape. */
+export function Dropdown({ label, title, children, align = "left", width = "w-56", ariaLabel }: {
+  label: React.ReactNode; title?: string; children: (close: () => void) => React.ReactNode; align?: "left" | "right"; width?: string; ariaLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", out); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", out); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button className="stage-pill flex items-center gap-1" aria-pressed={open} aria-haspopup="menu" aria-label={ariaLabel} title={title} onClick={() => setOpen(!open)}>{label}</button>
+      {open && <div role="menu" className={`absolute z-50 mt-1 ${width} max-h-[75vh] overflow-auto rounded-lg p-1 shadow-xl text-sm ${align === "right" ? "right-0" : ""}`} style={box}>{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+export const MenuItem = ({ onClick, active, children, disabled, title }: { onClick: () => void; active?: boolean; children: React.ReactNode; disabled?: boolean; title?: string }) => (
+  <button role="menuitem" disabled={disabled} title={title} onClick={onClick} className="w-full text-left px-3 py-1.5 rounded flex items-center gap-2 disabled:opacity-40"
+          style={{ background: active ? "rgba(var(--accent-gold-rgb),0.15)" : undefined, color: active ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>{children}</button>
+);
+export const MenuHead = ({ children }: { children: React.ReactNode }) => <p className="eyebrow px-3 pt-2 pb-1">{children}</p>;
+
+const FAV = "chart_interval_favs_v1";
+const loadFavs = (): string[] => { try { return JSON.parse(localStorage.getItem(FAV) || '["5M","15M","1H","1D","1W"]'); } catch { return ["1D"]; } };
+
+export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: string) => void; indexOnly: boolean }) {
+  const [favs, setFavs] = useState<string[]>(loadFavs);
+  const [custom, setCustom] = useState("");
+  const [unit, setUnit] = useState("M");
+  const toggleFav = (x: string) => { const f = favs.includes(x) ? favs.filter((y) => y !== x) : [...favs, x]; setFavs(f); localStorage.setItem(FAV, JSON.stringify(f)); };
+  const groups: [string, string[]][] = [
+    ["Minutes", ["5M", "10M", "15M", "30M", "45M"]], ["Hours", ["1H", "2H", "3H", "4H"]], ["Days", ["1D", "2D", "3D"]],
+    ["Weeks and months", ["1W", "2W", "1M", "3MO", "6MO", "12MO"]],
+  ];
+  const customTf = custom ? `${custom}${unit}` : "";
+  const ok = customTf && parseTf(customTf) && !(indexOnly && parseTf(customTf)?.kind === "min");
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="Timeframe">
+      {favs.filter((f) => parseTf(f)).map((f) => (
+        <button key={f} className="stage-pill" aria-pressed={f === tf} onClick={() => onTf(f)} disabled={indexOnly && parseTf(f)?.kind === "min"}
+                title={indexOnly && parseTf(f)?.kind === "min" ? "NSE publishes indices once a day" : tfLabel(f)}>{f}</button>
+      ))}
+      <Dropdown label={<>{favs.includes(tf) ? "" : tf} ▾</>} title="Interval" ariaLabel="Interval menu" width="w-64">
+        {(close) => <>
+          {groups.map(([h, xs]) => (
+            <div key={h}>
+              <MenuHead>{h}</MenuHead>
+              {xs.map((x) => (
+                <div key={x} className="flex items-center">
+                  <MenuItem active={x === tf} disabled={indexOnly && parseTf(x)?.kind === "min"} onClick={() => { onTf(x); close(); }}>{tfLabel(x)}</MenuItem>
+                  <button className="px-2" title={favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
+                          style={{ color: favs.includes(x) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{favs.includes(x) ? "★" : "☆"}</button>
+                </div>
+              ))}
+            </div>
+          ))}
+          <MenuHead>Your own</MenuHead>
+          <div className="flex gap-1 px-3 pb-2">
+            <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="n" aria-label="Custom interval number" className="w-14 px-2 py-1 rounded" style={box} />
+            <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Custom interval unit" className="px-1 py-1 rounded" style={box}>
+              <option value="M">minutes (×5)</option><option value="H">hours</option><option value="D">days</option><option value="W">weeks</option><option value="MO">months</option>
+            </select>
+            <button className="stage-pill" disabled={!ok} onClick={() => { onTf(customTf); toggleFav(customTf); setCustom(""); close(); }}>Add</button>
+          </div>
+          {!!customTf && !ok && <p className="px-3 pb-2 text-xs" style={{ color: "var(--accent-red)" }}>Minutes: multiples of 5 up to 375 · hours 1–6 · days 1–30 · weeks 1–26 · months 1, 2, 3, 4, 6, 12</p>}
+        </>}
+      </Dropdown>
+    </div>
+  );
+}
+
+export function ChartTypeMenu({ type, onType }: { type: ChartType; onType: (t: ChartType) => void }) {
+  const cur = CHART_TYPES.find((c) => c.id === type);
+  return (
+    <Dropdown label={<>{cur?.label ?? "Candles"} ▾</>} title="Chart type" ariaLabel="Chart type">
+      {(close) => CHART_TYPES.map((c) => <MenuItem key={c.id} active={c.id === type} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>)}
+    </Dropdown>
+  );
+}
+
+/** Right click on a price axis: the TradingView-style scale options for the main price pane. */
+export function ScaleMenu({ at, scale, onScale, settingsScales, onSettingsScales, onClose }: {
+  at: { x: number; y: number }; scale: ScaleState; onScale: (p: Partial<ScaleState>) => void;
+  settingsScales: { symbolLabel?: boolean; lastValue?: boolean; countdown?: boolean; highLow?: boolean }; onSettingsScales: (p: Record<string, boolean>) => void; onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("mousedown", out); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", out); window.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  const left = Math.min(at.x, window.innerWidth - 260), top = Math.min(at.y, window.innerHeight - 420);
+  const mode = (m: ScaleState["mode"], label: string) => <MenuItem active={scale.mode === m} onClick={() => { onScale({ mode: m }); onClose(); }}>{label}</MenuItem>;
+  const tick = (on: boolean | undefined) => (on ? "✓ " : "  ");
+  return (
+    <div ref={ref} role="menu" aria-label="Price scale" className="fixed z-[60] w-60 rounded-lg p-1 shadow-xl text-sm" style={{ ...box, left, top }}>
+      <MenuItem onClick={() => { onScale({ auto: true, lockRatio: false }); onClose(); }}>Auto (fits data to screen)</MenuItem>
+      <MenuItem active={scale.lockRatio} onClick={() => { onScale({ lockRatio: !scale.lockRatio, auto: false }); onClose(); }}>{tick(scale.lockRatio)}Lock price to bar ratio</MenuItem>
+      <MenuHead>Scale</MenuHead>
+      {mode(0, "Regular")}{mode(2, "Percent")}{mode(3, "Indexed to 100")}{mode(1, "Logarithmic")}
+      <MenuItem active={scale.invert} onClick={() => { onScale({ invert: !scale.invert }); onClose(); }}>{tick(scale.invert)}Invert scale</MenuItem>
+      <MenuHead>Labels</MenuHead>
+      <MenuItem onClick={() => { onSettingsScales({ symbolLabel: settingsScales.symbolLabel === false }); onClose(); }}>{tick(settingsScales.symbolLabel !== false)}Symbol name on price</MenuItem>
+      <MenuItem onClick={() => { onSettingsScales({ lastValue: settingsScales.lastValue === false }); onClose(); }}>{tick(settingsScales.lastValue !== false)}Last price label</MenuItem>
+      <MenuItem onClick={() => { onSettingsScales({ countdown: settingsScales.countdown === false }); onClose(); }}>{tick(settingsScales.countdown !== false)}Countdown to bar close</MenuItem>
+      <MenuItem onClick={() => { onSettingsScales({ highLow: !settingsScales.highLow }); onClose(); }}>{tick(settingsScales.highLow)}High and low of the view</MenuItem>
+      <MenuHead>Position</MenuHead>
+      <MenuItem onClick={() => { onScale({ left: !scale.left }); onClose(); }}>Move scale to the {scale.left ? "right" : "left"}</MenuItem>
+      <p className="px-3 py-1 text-xs" style={{ color: "var(--text-dim)" }}>Scroll over the price axis to stretch or squeeze prices; drag it to scale; double-click to reset.</p>
+    </div>
+  );
+}
+
+export const STANDARD = CHART_TIMEFRAMES;

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout
+from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout, ChartUserSettings
 
 MAX_NAME = 80
 
@@ -110,7 +110,7 @@ def check_layout(layout: dict) -> dict:
     compare}]}. Raises ValueError on anything else, so a saved layout always restores."""
     import json
 
-    from app.technical.chart.candles import TIMEFRAMES
+    from app.technical.chart.candles import valid_tf
     if not isinstance(layout, dict):
         raise ValueError("a layout must be an object")
     grid = layout.get("grid")
@@ -122,14 +122,19 @@ def check_layout(layout: dict) -> dict:
     for c in charts:
         if not isinstance(c, dict) or not isinstance(c.get("symbol"), str) or not c["symbol"].strip() or len(c["symbol"]) > 120:
             raise ValueError("each chart needs a symbol")
-        if c.get("tf") not in TIMEFRAMES:
-            raise ValueError(f"timeframe must be one of {', '.join(TIMEFRAMES)}")
+        if not isinstance(c.get("tf"), str) or not valid_tf(c["tf"]):
+            raise ValueError("unknown timeframe")
         if c.get("type", "candles") not in CHART_TYPES:
             raise ValueError("unknown chart type")
         if not isinstance(c.get("specs", []), list) or len(c.get("specs", [])) > 20:
             raise ValueError("at most 20 indicators per chart")
         if c.get("compare") is not None and not isinstance(c.get("compare"), str):
-            raise ValueError("compare must be an index name")
+            raise ValueError("compare must be a symbol or index name")
+        ov = c.get("overlays", [])
+        if not isinstance(ov, list) or len(ov) > 5 or any(not isinstance(x, str) or not x.strip() or len(x) > 120 for x in ov):
+            raise ValueError("at most 5 overlay symbols")
+        if not isinstance(c.get("adj", False), bool):
+            raise ValueError("adj must be true or false")
     sync = layout.get("sync") or {}
     if not isinstance(sync, dict) or any(not isinstance(sync.get(k, False), bool) for k in ("symbol", "tf", "crosshair")):
         raise ValueError("sync must be {symbol, tf, crosshair} true/false")
@@ -172,3 +177,33 @@ def delete_layout(db: Session, user_id: int, name: str) -> bool:
     db.delete(row)
     db.flush()
     return True
+
+
+# ── settings (W1) ───────────────────────────────────────────────────────────────────────────────────────────────────
+SETTINGS_SECTIONS = {"symbol", "status", "scales", "canvas", "events", "trading", "shortcuts", "misc"}
+MAX_SETTINGS_BYTES = 32_000
+
+
+def get_settings(db: Session, user_id: int) -> dict:
+    row = db.get(ChartUserSettings, user_id)
+    return {"settings": row.settings if row else {}, "updated_at": row.updated_at.isoformat() if row else None}
+
+
+def save_settings(db: Session, user_id: int, settings: dict) -> dict:
+    """Sections of plain values only (colours, switches, numbers); anything else is refused."""
+    import json
+    if not isinstance(settings, dict) or set(settings) - SETTINGS_SECTIONS:
+        raise ValueError(f"settings sections are {', '.join(sorted(SETTINGS_SECTIONS))}")
+    for sec in settings.values():
+        if not isinstance(sec, dict) or any(not isinstance(v, (str, int, float, bool)) or (isinstance(v, str) and len(v) > 200) for v in sec.values()):
+            raise ValueError("each section holds plain values only")
+    if len(json.dumps(settings)) > MAX_SETTINGS_BYTES:
+        raise ValueError("settings too large")
+    row = db.get(ChartUserSettings, user_id)
+    if row is None:
+        row = ChartUserSettings(user_id=user_id, settings=settings, updated_at=_now())
+        db.add(row)
+    else:
+        row.settings, row.updated_at = settings, _now()
+    db.flush()
+    return {"settings": row.settings, "updated_at": row.updated_at.isoformat()}

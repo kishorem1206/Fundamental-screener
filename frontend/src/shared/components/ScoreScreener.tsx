@@ -1,3 +1,4 @@
+import { ChartLink } from "./ChartLink";
 import { useEffect, useState } from "react";
 import { GlanceName } from "./StockGlance";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -191,6 +192,7 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
                 </td>
                 <td className="py-2 pr-3">
                   <GlanceName stockId={r.stock_id ?? r.symbol} className="font-semibold"><span style={{ color: "var(--text-primary)" }}>{r.company_name}</span></GlanceName>
+                  <ChartLink symbol={r.symbol} stockId={r.stock_id ?? undefined} />
                   <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{r.symbol}{r.sector ? ` · ${r.sector}` : ""}</div>
                 </td>
                 {ipoOnly && (

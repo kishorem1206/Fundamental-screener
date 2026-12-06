@@ -1,12 +1,15 @@
-// One chart of the layout: its candles, indicators, drawings, comparison and patterns. The active cell puts its
-// controls in the shared bars above the grid and its side panel beside it (portals), so every chart keeps its own
-// state while only one set of controls is on screen.
+// One chart of the layout: its candles, indicators, drawings, comparison, patterns, events and screener signals. The
+// active cell puts its own controls in the shell's bars and its side panel beside the grid (portals), and answers the
+// shell's commands (tool, undo, redo, screenshot, reset), so every chart keeps its own state.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Time, UTCTimestamp } from "lightweight-charts";
-import { ChartWorkspace } from "../ChartWorkspace";
-import { INTRADAY_TFS, getIndices, getSector, isIndex, type CellState, type ChartCandle, type IndexInfo } from "../chartApi";
+import { ChartWorkspace, when, type Nav } from "../ChartWorkspace";
+import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type CatalogItem, type CellState, type ChartCandle,
+  type ChartSettings, type IndicatorSpec, type ScaleState } from "../chartApi";
+import { useChartContext } from "../context/useChartContext";
 import { DrawingBar } from "../drawings/DrawingBar";
+import type { DrawKind } from "../drawings/DrawingsPrimitive";
 import { useDrawings } from "../drawings/useDrawings";
 import type { ChartHandle } from "../engine/ChartView";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
@@ -15,11 +18,73 @@ import { MtfPanel } from "../MtfPanel";
 import { PatternsPanel } from "../patterns/PatternsPanel";
 import { usePatterns, type PatternPrefs } from "../patterns/usePatterns";
 import { SectorPanel } from "../sector/SectorPanel";
-import { useCompare } from "../sector/useCompare";
+import { useCompare, useOverlays } from "../sector/useCompare";
+import type { SideId } from "../shell/Bars";
+import { CompareDialog, HelpPanel } from "../shell/Dialogs";
+import { Icon } from "../shell/icons";
 
-export type Side = "mtf" | "patterns" | "sector" | null;
+export type Side = SideId | null;
 export interface CrosshairEvent { t: number | null; from: number }
 export type CrosshairBus = Set<(e: CrosshairEvent) => void>;
+export type Cmd = { type: "tool"; kind: DrawKind | null } | { type: "undo" } | { type: "redo" } | { type: "screenshot" } | { type: "reset" };
+export type CmdBus = Set<(c: Cmd & { cell?: number }) => void>;
+
+let catalogCache: CatalogItem[] | null = null;
+function useCatalog() {
+  const [c, setC] = useState<CatalogItem[]>(catalogCache ?? []);
+  useEffect(() => { if (!catalogCache) getCatalog().then((r) => { catalogCache = r.indicators; setC(r.indicators); }).catch(() => {}); }, []);
+  return c;
+}
+
+const DIR: Record<string, string> = { bullish: "rgb(var(--tw-green-500))", bearish: "rgb(var(--tw-red-500))", neutral: "var(--text-dim)" };
+const EV: Record<string, string> = { E: "#38bdf8", D: "#22c55e", S: "#f5b942" };
+const fmtV = (v: number | undefined) => (v === undefined ? "—" : Math.abs(v) >= 1000 ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : v.toFixed(2));
+
+function IndicatorRow({ spec, label, values, t, onChange, onRemove, showValues }: {
+  spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; t: number | null; onChange: (s: IndicatorSpec) => void; onRemove: () => void; showValues: boolean;
+}) {
+  const [edit, setEdit] = useState(false);
+  const params = Object.values(spec.params).join(", ");
+  const valueAt = (m: Map<number, number>) => (t !== null ? m.get(t) : [...m.values()].pop());
+  return (
+    <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
+      <span style={{ color: spec.visible ? spec.color : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
+      {showValues && spec.visible && values && Object.entries(values).slice(0, 4).map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: spec.color }}>{fmtV(valueAt(m))}</span>)}
+      <span className="flex gap-0.5 opacity-60 group-hover:opacity-100">
+        <button aria-label={spec.visible ? `Hide ${label}` : `Show ${label}`} title={spec.visible ? "Hide" : "Show"} onClick={() => onChange({ ...spec, visible: !spec.visible })} className="scale-75">{spec.visible ? <Icon.eye /> : <Icon.eyeOff />}</button>
+        <button aria-label={`Settings for ${label}`} title="Settings" onClick={() => setEdit(!edit)} className="scale-75"><Icon.settings /></button>
+        <button aria-label={`Remove ${label}`} title="Remove" onClick={onRemove} className="scale-75"><Icon.close /></button>
+      </span>
+      {edit && (
+        <span className="flex flex-wrap items-center gap-2 px-2 py-1 rounded" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)" }}>
+          <input type="color" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
+          {Object.entries(spec.params).map(([k, v]) => (
+            <label key={k} className="flex items-center gap-1">{k}<input defaultValue={String(v)} aria-label={`${label} ${k}`} className="w-14 px-1 rounded" style={{ background: "var(--bg-base)", color: "var(--text-primary)" }}
+              onBlur={(e) => onChange({ ...spec, params: { ...spec.params, [k]: typeof v === "number" ? Number(e.target.value) : e.target.value } })} /></label>
+          ))}
+          <button onClick={() => setEdit(false)} className="text-xs">Done</button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+function screenshot(h: ChartHandle, symbol: string, tf: string) {
+  const shot = h.chart.takeScreenshot(true, false);
+  const c = document.createElement("canvas");
+  c.width = shot.width; c.height = shot.height + 28;
+  const g = c.getContext("2d");
+  if (!g) return;
+  g.fillStyle = getComputedStyle(document.body).backgroundColor || "#0b1220"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(shot, 0, 28);
+  const last = h.candles[h.candles.length - 1];
+  g.fillStyle = getComputedStyle(document.body).color || "#e2e8f0"; g.font = "14px sans-serif";
+  g.fillText(`${symbol.replace(/^IDX:/, "")} · ${tf} · NSE${last ? ` · ${when(last.t, tf)} · close ${last.c}` : ""}`, 10, 19);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `${symbol.replace(/[^A-Za-z0-9]+/g, "_")}_${tf}_${new Date().toISOString().slice(0, 10)}.png`;
+  a.click();
+}
 
 interface Props {
   index: number; cell: CellState; active: boolean; grid: number;
@@ -27,28 +92,50 @@ interface Props {
   side: Side; setSide: (s: Side) => void; prefs: PatternPrefs; setPrefs: (p: PatternPrefs) => void;
   barEl: HTMLElement | null; subEl: HTMLElement | null; sideEl: HTMLElement | null;
   replayT: number | null; onCandles: (c: ChartCandle[]) => void; picking: boolean; onPick: (t: number) => void;
-  bus: CrosshairBus; syncCrosshair: boolean;
+  bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
+  onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
+  onScaleMenu: (x: number, y: number) => void;
 }
 
-const selectStyle = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
-
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu }: Props) {
   const { symbol, tf, specs, compare } = cell;
+  const adj = !!cell.adj && !isIndex(symbol);
+  const scale = cell.scale ?? DEFAULT_SCALE;
+  const overlays = cell.overlays ?? [];
   const [handle, setHandle] = useState<ChartHandle | null>(null);
-  const errors = useIndicatorLayer(handle, symbol, tf, specs);
-  const dr = useDrawings(handle, symbol, tf, active ? replayT : null);
-  const cmp = useCompare(handle, symbol, tf, compare);
-  const pat = usePatterns(handle, symbol, tf, active && side === "patterns", prefs);
-  const intraday = INTRADAY_TFS.includes(tf);
+  const { errors, values } = useIndicatorLayer(handle, symbol, tf, specs, adj);
   const replaying = active && replayT !== null;
+  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index));
+  useEffect(() => { if (active) onToolChange(dr.tool); }, [dr.tool, active]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const cmp = useCompare(handle, symbol, tf, compare);
+  const ov = useOverlays(handle, symbol, tf, overlays);
+  const pat = usePatterns(handle, symbol, tf, active && side === "patterns", prefs, adj);
+  const ctx = useChartContext(handle, symbol, tf, settings);
+  const catalog = useCatalog();
+  const intraday = isIntraday(tf);
+  const [compareOpen, setCompareOpen] = useState(false);
 
-  const [indices, setIndices] = useState<IndexInfo[]>([]);
   const [sectorIndex, setSectorIndex] = useState<string | null>(null);
-  useEffect(() => { if (active) getIndices().then((r) => setIndices(r.indices)).catch(() => {}); }, [active]);
-  useEffect(() => { setSectorIndex(null); if (active) getSector(symbol).then((r) => setSectorIndex(r.sector_index)).catch(() => {}); }, [symbol, active]);
+  useEffect(() => { setSectorIndex(null); if (active && !isIndex(symbol)) getSector(symbol).then((r) => setSectorIndex(r.sector_index)).catch(() => {}); }, [symbol, active]);
   // an index has daily candles only: opening one on an intraday timeframe switches to 1D
-  useEffect(() => { if (isIndex(symbol) && INTRADAY_TFS.includes(tf)) onChange({ tf: "1D" }); }, [symbol, tf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (isIndex(symbol) && isIntraday(tf)) onChange({ tf: "1D" }); }, [symbol, tf]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the shell's commands (for the active chart, or this one by number)
+  useEffect(() => {
+    const fn = (c: Cmd & { cell?: number }) => {
+      if (c.cell !== undefined ? c.cell !== index : !active) return;
+      if (c.type === "tool") dr.setTool(c.kind);
+      else if (c.type === "undo") dr.undo();
+      else if (c.type === "redo") dr.redo();
+      else if (c.type === "reset" && handle) {
+        handle.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, handle.candles.length - 150), to: handle.candles.length + 5 });
+        onChange({ scale: { ...scale, auto: true, lockRatio: false } });
+      } else if (c.type === "screenshot" && handle) screenshot(handle, symbol, tf);
+    };
+    cmd.add(fn);
+    return () => { cmd.delete(fn); };
+  });
 
   // crosshair sync: another chart's pointer time, shown here on the candle that contains it
   useEffect(() => {
@@ -75,26 +162,48 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return () => handle.chart.unsubscribeClick(fn);
   }, [handle, picking, active, onPick]);
 
+  const setSpecs = (s: IndicatorSpec[]) => onChange({ specs: s });
+  const labelOf = (id: string) => catalog.find((c) => c.id === id)?.label ?? id.toUpperCase();
+  const showVals = settings.status?.indicatorValues !== false;
+  const legendExtra = (t: number | null) => {
+    const at = t ?? handle?.candles[handle.candles.length - 1]?.t ?? null;
+    const evs = at !== null ? ctx.byCandle.get(at) ?? [] : [];
+    return (
+      <>
+        {specs.map((s) => (
+          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} t={t} showValues={showVals}
+                        onChange={(n) => setSpecs(specs.map((x) => (x.key === s.key ? n : x)))} onRemove={() => setSpecs(specs.filter((x) => x.key !== s.key))} />
+        ))}
+        {Object.entries(errors).map(([k, e]) => <div key={k} style={{ color: "var(--accent-red)" }}>{e}</div>)}
+        {(compare || overlays.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {compare && <span style={{ color: "#38bdf8" }}>vs {compare.replace(/^IDX:/, "")}{cmp.data?.latest && !replaying ? ` · ${cmp.data.latest.quadrant?.toLowerCase()} · RS ${cmp.data.latest.rs_ratio?.toFixed(1)}` : ""}</span>}
+            {overlays.map((o, i) => <span key={o} style={{ color: ov.colors[i % ov.colors.length] }}>{o.replace(/^IDX:/, "")}</span>)}
+            {!cmp.available && <span style={{ color: "var(--text-dim)" }}>(comparison on 1D, 1W, 1M only)</span>}
+          </div>
+        )}
+        {settings.status?.signals !== false && ctx.chips.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-0.5" aria-label="Screener signals">
+            {ctx.chips.map((c) => <span key={c.text} title={c.title} className="px-1 rounded pointer-events-auto" style={{ color: DIR[c.dir] ?? DIR.neutral, border: `1px solid ${DIR[c.dir] ?? DIR.neutral}` }}>{c.text}</span>)}
+          </div>
+        )}
+        {evs.map((e) => <div key={e.kind + e.date} style={{ color: EV[e.kind] }}>{e.kind} · {e.date} · {e.text}</div>)}
+        {ctx.next && <div style={{ color: "var(--text-dim)" }}>Next results: {ctx.next.date}</div>}
+      </>
+    );
+  };
+
   const controls = active && barEl ? createPortal(<>
-    <IndicatorMenu specs={specs} onChange={(s) => onChange({ specs: s })} errors={errors} intraday={intraday} />
-    <select value={compare ?? ""} onChange={(e) => onChange({ compare: e.target.value || null })} aria-label="Compare with" disabled={!cmp.available}
-            title={cmp.available ? "Compare with an NSE index: rebased overlay and ratio line" : "Comparison uses daily index closes: choose 1D, 1W or 1M"}
-            className="px-2 py-1.5 rounded text-sm max-w-[11rem]" style={selectStyle}>
-      <option value="">Compare: off</option>
-      {sectorIndex && <option value={sectorIndex}>Sector · {sectorIndex}</option>}
-      <option value="Nifty 50">Nifty 50</option>
-      <option value="Nifty 500">Nifty 500</option>
-      <optgroup label="All NSE indices">{indices.map((i) => <option key={i.name} value={i.name}>{i.name}</option>)}</optgroup>
-    </select>
-    <button className="stage-pill" aria-pressed={side === "mtf"} onClick={() => setSide(side === "mtf" ? null : "mtf")} title="Multi-timeframe matrix">Timeframes</button>
-    <button className="stage-pill" aria-pressed={side === "sector"} onClick={() => setSide(side === "sector" ? null : "sector")} title="Sector, index and peers">Sector</button>
-    <button className="stage-pill" aria-pressed={side === "patterns"} onClick={() => setSide(side === "patterns" ? null : "patterns")} title="Candlestick and chart patterns">Patterns</button>
+    <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={intraday} />
+    <button className="stage-pill flex items-center gap-1" onClick={() => setCompareOpen(true)} title="Compare with a stock or NSE index" aria-label="Compare">
+      <Icon.plus />{compare ? `vs ${compare.replace(/^IDX:/, "")}${overlays.length ? ` +${overlays.length}` : ""}` : "Compare"}
+    </button>
+    {sectorIndex && !compare && cmp.available && <button className="stage-pill text-xs" onClick={() => onChange({ compare: sectorIndex })} title="Compare with this stock's NSE sector index">vs {sectorIndex}</button>}
   </>, barEl) : null;
 
-  const sub = active && subEl ? createPortal(<>
-    <DrawingBar tool={dr.tool} setTool={dr.setTool} selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} count={dr.count} />
-    {cmp.error && <span className="text-xs" style={{ color: "var(--accent-red)" }}>Compare: {cmp.error}</span>}
-    {compare && cmp.data?.latest && !replaying && <span className="text-xs" style={{ color: "var(--text-secondary)" }}>vs {compare}: {cmp.data.latest.quadrant?.toLowerCase()} · RS {cmp.data.latest.rs_ratio?.toFixed(1)} / {cmp.data.latest.rs_momentum?.toFixed(1)} · 3M {cmp.data.latest.rel_3m ?? "—"}%</span>}
+  const sub = active && subEl && (dr.selected || dr.note || dr.tool) ? createPortal(<>
+    {dr.tool && <span className="text-xs" style={{ color: "var(--text-dim)" }}>Click on the chart · Esc cancels</span>}
+    {dr.selected && <DrawingBar hideTools tool={dr.tool} setTool={dr.setTool} selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} count={dr.count} />}
     {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
   </>, subEl) : null;
 
@@ -105,17 +214,21 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "patterns" ? <PatternsPanel tf={tf} intraday={intraday} prefs={prefs} setPrefs={setPrefs} onClose={() => setSide(null)}
                                            all={pat.data?.candlestick ?? []} candles={pat.candles} charts={pat.charts} note={pat.data?.note ?? ""}
                                            error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
+    : side === "help" ? <HelpPanel onClose={() => setSide(null)} />
     : null;
   const sidePanel = active && sideEl && panel ? createPortal(<>{today}{panel}</>, sideEl) : null;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col" onPointerDownCapture={active ? undefined : onActivate} aria-label={`Chart ${index + 1}`}
          style={grid > 1 ? { outline: active ? "2px solid rgba(var(--accent-gold-rgb),0.6)" : "1px solid var(--border-subtle)", outlineOffset: -1 } : undefined}>
-      <ChartWorkspace compact={grid > 1} symbol={symbol} tf={tf} onSymbol={(s) => onChange({ symbol: s })} onTf={(t) => onChange({ tf: t })}
-                      onHandle={setHandle} type={cell.type} onType={(t) => onChange({ type: t })}
+      <ChartWorkspace compact={grid > 1} symbol={symbol} tf={tf} onHandle={setHandle} type={cell.type} adj={adj} scale={scale} settings={settings}
+                      onScaleChange={(p: Partial<ScaleState>) => onChange({ scale: { ...scale, ...p } })} onScaleMenu={onScaleMenu}
                       replayT={active ? replayT : null} onCandles={active ? onCandles : undefined}
+                      nav={active ? nav : null} legendExtra={legendExtra}
                       onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
       {controls}{sub}{sidePanel}
+      {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}
+                                     onOverlays={(o) => onChange({ overlays: o })} onClose={() => setCompareOpen(false)} />}
     </div>
   );
 }

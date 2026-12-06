@@ -1,4 +1,5 @@
 // CANSLIM screen for every stock. A separate read: nothing here feeds the framework's scores.
+import { ChartLink } from "../../shared/components/ChartLink";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp } from "lucide-react";
@@ -124,7 +125,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
                   <Fragment key={r.stock_id}>
                     <tr className="cursor-pointer" onClick={() => setOpen(open === r.stock_id ? null : r.stock_id)} style={{ borderTop: "1px solid var(--border-subtle)" }}>
                       <td className="py-2 pr-3">
-                        <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{r.company_name}</div>
+                        <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{r.company_name}<ChartLink symbol={r.symbol} stockId={r.stock_id} /></div>
                         <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{r.symbol}{r.basic_industry ? ` · ${r.basic_industry}` : ""}</div>
                       </td>
                       {LETTERS.map(({ key }) => <td key={key} className="text-right py-2 px-2 tabular-nums font-semibold" style={{ color: tone(r[key]) }}>{cell(r[key])}</td>)}

@@ -145,7 +145,7 @@ const listeners = new Set<Listener>();
 export function openGlance(stockId: string) { listeners.forEach((l) => l(stockId)); }
 
 // Open a stock on its own page (App listens and switches the page): Stage Screener's or Trendline Pressure's detail.
-export type PageFocus = { section: "stages" | "trendlines"; stock_id: string; symbol: string; company_name: string; sector: string | null; n: number };
+export type PageFocus = { section: "stages" | "trendlines" | "technical"; stock_id: string; symbol: string; company_name: string; sector: string | null; n: number };
 const pageListeners = new Set<(f: PageFocus) => void>();
 let opened = 0;
 export function openOnPage(f: Omit<PageFocus, "n">) { opened += 1; pageListeners.forEach((l) => l({ ...f, n: opened })); }
@@ -178,7 +178,7 @@ export function GlanceDrawer({ onAnalyse }: { onAnalyse?: (stockId: string) => v
         </div>
         {data && (
           <div className="flex flex-wrap gap-2 mb-4 text-xs">
-            {([["stages", "Stage chart"], ["trendlines", "Trendline chart"]] as const).map(([section, label]) => (
+            {([["technical", "chart"], ["stages", "Stage chart"], ["trendlines", "Trendline chart"]] as const).map(([section, label]) => (
               <button key={section} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }}
                       onClick={() => { setId(null); openOnPage({ section, stock_id: data.stock_id, symbol: data.symbol, company_name: data.company_name, sector: data.sector }); }}>
                 Open {label}</button>))}

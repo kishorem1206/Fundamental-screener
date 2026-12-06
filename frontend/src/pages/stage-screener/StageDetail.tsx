@@ -1,4 +1,5 @@
 // One stock's stage: chart, history, the conditions for and against, what comes next.
+import { ChartLink } from "../../shared/components/ChartLink";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Minus, Star, X } from "lucide-react";
@@ -62,7 +63,7 @@ export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: s
       <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
         <div>
           <p className="eyebrow mb-1">{data.symbol}{data.basic_industry ? ` / ${data.basic_industry}` : ""}</p>
-          <h1 className="text-3xl font-bold mb-2">{data.company_name}</h1>
+          <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">{data.company_name}<ChartLink symbol={data.symbol} stockId={data.stock_id} label /></h1>
           <div className="flex items-center gap-4 text-sm">
             <StageChip stage={data.stage} sub={data.sub_stage} />
             {data.confidence !== null && <span style={{ color: "var(--text-secondary)" }}>Confidence <b style={{ color: "var(--text-primary)" }}>{data.confidence.toFixed(0)}</b></span>}
