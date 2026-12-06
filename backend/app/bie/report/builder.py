@@ -221,7 +221,9 @@ def _peer_row(db: Session, stock: Stock, src: Sources, is_subject: bool, for_seg
     }
 
 
-def build_report(db: Session, company_id: str) -> dict:
+def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
+    """`narrative=False`: no model call and no exhibits — the risk register and triggers only (rule-based), for
+    the Editorial report's summary cards (app/reporting/research_context.py)."""
     stock = db.get(Stock, company_id)
     book = FactBook(db, company_id)
     src = Sources(db)
@@ -567,6 +569,11 @@ def build_report(db: Session, company_id: str) -> dict:
         },
         "sources": src.register(),
     }
+    if not narrative:
+        from app.bie.editorial import build_risks, build_triggers
+        report["assessment"] = {"risks": build_risks(report), "triggers": build_triggers(report)}
+        report["exhibits"] = []
+        return report
     from app.bie.editorial import build_assessment
     report["assessment"] = build_assessment(report)
     from app.bie.report.exhibits import build_exhibits, svg

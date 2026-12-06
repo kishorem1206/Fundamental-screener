@@ -219,10 +219,11 @@ def generate_report(analysis_id: str):
         if analysis.status != "COMPLETED":
             raise HTTPException(status_code=400, detail="Analysis not yet completed")
 
-        if analysis.report_path and Path(analysis.report_path).exists():
+        from app.reporting.editorial_pdf_service import editorial_pdf_is_current, generate_editorial_pdf
+        html_path = Path(config.reports_dir).resolve() / f"{analysis_id}.html"
+        if analysis.report_path and editorial_pdf_is_current(Path(analysis.report_path), html_path):
             return {"report_path": analysis.report_path, "already_generated": True}
 
-        from app.reporting.editorial_pdf_service import generate_editorial_pdf
         path = generate_editorial_pdf(analysis_id, db)
         analysis.report_path = path
         analysis.updated_at = _now()
@@ -255,9 +256,10 @@ def download_report(analysis_id: str, format: str = "pdf"):
 
         company = analysis.company_info or {}
 
+        from app.reporting.editorial_pdf_service import editorial_pdf_is_current, export_html_is_current
+        html_path = Path(config.reports_dir).resolve() / f"{analysis_id}.html"
         if format == "html":
-            html_path = Path(config.reports_dir).resolve() / f"{analysis_id}.html"
-            if not html_path.exists():
+            if not export_html_is_current(html_path):  # missing, or built from an older template
                 if analysis.status != "COMPLETED":
                     raise HTTPException(status_code=400, detail="Analysis not yet completed")
                 from app.reporting.html_export_service import generate_html_export
@@ -271,6 +273,14 @@ def download_report(analysis_id: str, format: str = "pdf"):
         path = Path(analysis.report_path)
         if not path.exists():
             raise HTTPException(status_code=404, detail="Report file not found")
+        if not editorial_pdf_is_current(path, html_path):
+            # the dashboard downloads straight away when report_available is true, so a PDF printed from an
+            # older template is re-printed here rather than served stale
+            from app.reporting.editorial_pdf_service import generate_editorial_pdf
+            path = Path(generate_editorial_pdf(analysis_id, db))
+            analysis.report_path = str(path)
+            analysis.updated_at = _now()
+            db.commit()
         filename = f"FA_{company.get('symbol', 'report')}_{analysis_id}.pdf"
         return FileResponse(str(path), media_type="application/pdf",
                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})

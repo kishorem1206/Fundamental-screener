@@ -1,0 +1,36 @@
+symbol: HINDUNILVR
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+sources:
+  ar: {document: Hindustan Unilever Integrated Annual Report 2025-26, storage_key: bie/NSE_HINDUNILVR/ANNUAL_REPORT/ab3842889a4dbfe6_AR_29330_HINDUNILVR_2025_2026_A_21643813_02062026215058.pdf}
+note: Screener carries none of these fields (its "material cost %" also counts inventory changes and traded goods).
+fields:
+- metric: raw_material_cost
+  value: 18726
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 141
+  verified: true
+  note: continuing operations
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: raw_material_cost
+  value: 20981
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: null
+  unit: INR crore
+  period: FY2026
+  source: ar
+  verified: true
+  note: 'no power-and-fuel line found in the report: no value is the correct answer unless you find one'
+  checks: {page: not stated (expected empty)}
+  verified_by: 'automated check 2026-12-05: page text'

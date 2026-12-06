@@ -1,0 +1,73 @@
+{
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
+  },
+  "permissions": {
+    "deny": [
+      "mcp__claude_ai_Kite__place_order",
+      "mcp__claude_ai_Kite__modify_order",
+      "mcp__claude_ai_Kite__cancel_order",
+      "mcp__claude_ai_Kite__place_gtt_order",
+      "mcp__claude_ai_Kite__modify_gtt_order",
+      "mcp__claude_ai_Kite__delete_gtt_order",
+      "mcp__tradingview__alert_create",
+      "mcp__tradingview__alert_delete",
+      "mcp__tradingview__pine_save",
+      "mcp__tradingview__pine_set_source",
+      "mcp__tradingview__watchlist_add",
+      "mcp__tradingview__watchlist_add_bulk",
+      "mcp__tradingview__watchlist_remove",
+      "mcp__tradingview__draw_clear",
+      "mcp__tradingview__draw_remove_one",
+      "mcp__tradingview__replay_trade",
+      "mcp__claude_ai_INDMoney__save_analysis"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/mcp_pretool.py\"",
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handoff.py\" inject",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handoff.py\" stamp",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handoff.py\" stamp",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

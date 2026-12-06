@@ -27,7 +27,7 @@ export type JournalEntry = {
   id: number; symbol: string; buy_date: string; sell_date: string; holding_days: number; quantity: number; buy_price: number; sell_price: number;
   invested_value: number; exit_value: number; profit: number; return_pct: number; intraday: boolean; charges: number; net_profit: number; reference: string;
 };
-export type Charges = { brokerage: number; stt: number; transaction: number; sebi: number; stamp: number; gst: number; total: number };
+export type Charges = { brokerage: number; stt: number; transaction: number; sebi: number; stamp: number; gst: number; dp: number; total: number };
 export type Journal = { entries: JournalEntry[]; total: number; page: number; limit: number; gross_profit: number; charges: Charges; net_profit: number;
   intraday_count: number; delivery_count: number };
 

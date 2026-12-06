@@ -125,14 +125,16 @@ def parse_csv(text: str) -> tuple[list[dict], int]:
 def from_kite(trades: list[dict]) -> list[dict]:
     out = []
     for t in trades:
-        when = _when(str(t.get("fill_timestamp") or t.get("exchange_timestamp") or t.get("order_timestamp") or ""))
+        # the exchange's time and order number first, as Console's tradebook gives them, so a trade read
+        # from Kite and the same trade in an uploaded tradebook carry the same details
+        when = _when(str(t.get("exchange_timestamp") or t.get("fill_timestamp") or t.get("order_timestamp") or ""))
         if not when or t.get("transaction_type") not in ("BUY", "SELL"):
             continue
         out.append({"symbol": str(t.get("tradingsymbol", "")).upper(), "isin": None, "exchange": t.get("exchange"),
                     "segment": "EQ" if t.get("exchange") in ("NSE", "BSE") else t.get("exchange"), "series": None,
                     "trade_date": when.astimezone(IST).date(), "trade_type": t["transaction_type"], "quantity": float(t.get("quantity") or 0),
                     "price": float(t.get("average_price") or 0), "trade_id": str(t.get("trade_id")) if t.get("trade_id") else None,
-                    "order_id": str(t.get("order_id")) if t.get("order_id") else None, "executed_at": when,
+                    "order_id": str(t.get("exchange_order_id") or t.get("order_id") or "") or None, "executed_at": when,
                     "product": t.get("product")})
     return [t for t in out if t["quantity"] and t["price"]]
 

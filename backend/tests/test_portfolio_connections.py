@@ -46,6 +46,10 @@ def test_a_trade_is_stored_once_whichever_source_brings_it(db):
     kite_day = [{"trade_id": "11111", "order_id": "1300000000000001", "exchange": "NSE", "tradingsymbol": "ITC", "transaction_type": "BUY",
                  "quantity": 10, "average_price": 410.5, "fill_timestamp": "2024-03-06 09:20:11", "product": "CNC"}]
     assert tradebook.store(db, me, tradebook.from_kite(kite_day), "KITE")["added"] == 0
+    # Kite's API gives its own order number and fill time; the exchange's ones (as in Console's tradebook) win
+    read = tradebook.from_kite([{**kite_day[0], "order_id": "2121139678257541120", "exchange_order_id": "1300000061812298",
+                                 "fill_timestamp": "2026-11-13 12:49:22", "exchange_timestamp": "2026-11-13 12:44:42"}])[0]
+    assert read["order_id"] == "1300000061812298" and read["executed_at"] == datetime(2026, 11, 13, 12, 44, 42, tzinfo=IST)
     other = person(db, "connections-test-2@example.com")
     assert tradebook.store(db, other, rows, "TRADEBOOK_CSV")["added"] == 3   # another person's book is separate
 

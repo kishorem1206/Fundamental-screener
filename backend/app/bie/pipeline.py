@@ -42,6 +42,17 @@ _EVENT_WINDOW = timedelta(days=3 * 365)
 _EVENTS_PER_BUCKET = 25
 
 
+def _quote_day(stamp) -> date | None:
+    """The trading day of an NSE quote from its own `lastUpdateTime` ("04-Dec-2026 16:00:00"); None if absent or unreadable."""
+    try:
+        return datetime.strptime(str(stamp).strip(), "%d-%b-%Y %H:%M:%S").date()
+    except (TypeError, ValueError):
+        return None
+
+
+_PRICE_KEYS = ("last_price", "market_cap", "free_float_market_cap")
+
+
 def _json_raw(raw: str, key: str) -> str | None:
     """The literal text of `"key": value` in a JSON document, for quoting."""
     match = re.search(rf'"{re.escape(key)}"\s*:\s*("(?:[^"\\]|\\.)*"|[^,}}\]]+)', raw)
@@ -112,6 +123,9 @@ class Build:
         data_raw = self.nse.fetch(data_url, timeout=45)
         entry = (json.loads(data_raw).get("equityResponse") or [None])[0] or {}
         today = date.today()
+        # The price and market caps belong to the session NSE quoted them for, not the day they were fetched (a weekend
+        # fetch returns Friday's close).
+        price_day = min(_quote_day(entry.get("lastUpdateTime")) or today, today)
         now = datetime.now(timezone.utc)
         written = 0
 
@@ -125,7 +139,7 @@ class Build:
                 numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
                 record_fact(
                     self.db, scope="COMPANY", company_id=stock.id, fact_type="identity", key=key,
-                    period_type="INSTANT", period_end=today, value_num=float(value) if numeric else None,
+                    period_type="INSTANT", period_end=price_day if key in _PRICE_KEYS else today, value_num=float(value) if numeric else None,
                     value_text=None if numeric else str(value).strip(), unit=unit, nature="REPORTED",
                     document=document, locator_type="JSON", locator=json_key, quote=quote,
                     extraction_method="API_JSON", source_tier=1, confidence="HIGH", replace=False,
@@ -144,7 +158,7 @@ class Build:
         data_doc = self._snapshot(
             company_id=stock.id, source="NSE", document_type="NSE_SYMBOL_DATA", url=data_url,
             content=data_raw, content_type="application/json", title=f"NSE quote and security information — {symbol}",
-            period_end=today, published_at=now)
+            period_end=price_day, published_at=now)
         if data_doc is not None and entry:
             sec, trade = entry.get("secInfo") or {}, entry.get("tradeInfo") or {}
             facts(data_doc, data_raw.decode("utf-8", "replace"), [

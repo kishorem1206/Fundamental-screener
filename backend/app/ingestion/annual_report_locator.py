@@ -416,6 +416,23 @@ _AREA_PEAK_ONLY = {"ppe", "other_liabilities",
                    # automobile_quarterly_metrics deliberately excluded — see its
                    # _AREA_WINDOW_SIZE comment above.
 
+# Areas read from audited notes. When the report's financial-statement section is found, their pages are
+# taken only from it, never from the front matter (MD&A, Board's report): confirmed 2026-12-05 on PTCIL,
+# whose MD&A table ("Materials Particulars (crores)") outscored the standalone note and carried
+# consolidated figures that were then labelled STANDALONE. Narrative areas (CASA, geography, exports,
+# sector volumes) keep front-matter pages, because some companies state those only there.
+_NOTE_AREAS = {"ppe", "other_liabilities", "raw_material", "energy_cost", "revenue_geography"}
+# revenue_geography too (2026-12-05): Infosys's MD&A geography chart extracts as scrambled two-column text
+# (labels detached from numbers, read differently from run to run) while its notes carry a clean table;
+# a company that breaks geography out only in the MD&A still falls back to it.
+# (rd_expenditure is NOT one: Indian companies disclose R&D spend in the Board's report annexure, e.g.
+# Maruti states it only in its overview, "₹ 6,763 Mn R&D spend".)
+
+# Extra anchors that each get their own peak page (±1) in addition to the area's main one. Infosys files
+# accrued expenses in its "other financial liabilities" note, two pages before the "other liabilities"
+# note the single peak landed on (2026-12-05).
+_AREA_EXTRA_PEAKS = {"other_liabilities": [["other financial liabilities"]]}
+
 
 def locate_sections(
     pdf_bytes: bytes, max_pages_per_area: int = 8, window_size: int | None = None, x_tolerance: float = 3,
@@ -458,13 +475,19 @@ def locate_sections(
     an explicit value to force the same window for every area regardless
     (mainly useful for testing).
     """
+    import hashlib
+
+    page_texts: list[str] = []
     hits: dict[str, list[tuple[int, int]]] = {area: [] for area in _AREA_TERMS}  # (page_idx, hit_count)
+    extra_hits: dict[tuple[str, int], list[tuple[int, int]]] = {
+        (area, g): [] for area, groups in _AREA_EXTRA_PEAKS.items() for g in range(len(groups))}
     standalone_start: int | None = None
     consolidated_start: int | None = None
 
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         for i, page in enumerate(pdf.pages):
             text = (page.extract_text(x_tolerance=x_tolerance) or "").lower()
+            page_texts.append(text)
             if not text:
                 continue
             # Real bug caught live 2026-09-20 on UltraTech Cement: its Table
@@ -513,19 +536,37 @@ def locate_sections(
                 count = sum(text.count(term) for term in terms)
                 if count:
                     hits[area].append((i, count))
+            for (area, g), found in extra_hits.items():
+                count = sum(text.count(term) for term in _AREA_EXTRA_PEAKS[area][g])
+                if count:
+                    found.append((i, count))
 
     result: dict[str, list[int]] = {}
     statement_types: dict[str, str] = {}
-    for area, page_counts in hits.items():
-        used_standalone_filter = False
+    def statement_side(page_counts):
+        """(pages, used_standalone_filter): standalone-side pages when both sections exist."""
         if consolidated_start is not None:
             standalone = [(p, c) for p, c in page_counts if p < consolidated_start]
             if standalone:
-                page_counts = standalone
-                used_standalone_filter = True
+                return standalone, True
+        return page_counts, False
+
+    for area, page_counts in hits.items():
+        if area in _NOTE_AREAS and standalone_start is not None:
+            in_statements = [(p, c) for p, c in page_counts if p >= standalone_start]
+            if in_statements:
+                page_counts = in_statements
+        page_counts, used_standalone_filter = statement_side(page_counts)
 
         if area in _AREA_PEAK_ONLY:
-            result[area] = _peak_pages(page_counts, max_pages_per_area)
+            pages = set(_peak_pages(page_counts, max_pages_per_area))
+            for g in range(len(_AREA_EXTRA_PEAKS.get(area, []))):
+                extra = extra_hits[(area, g)]
+                if area in _NOTE_AREAS and standalone_start is not None:
+                    extra = [(p, c) for p, c in extra if p >= standalone_start] or extra
+                extra, _ = statement_side(extra)
+                pages.update(_peak_pages(extra, max_pages_per_area))
+            result[area] = sorted(pages)[:max_pages_per_area]
         else:
             effective_window = window_size if window_size is not None else _AREA_WINDOW_SIZE.get(area, _DEFAULT_WINDOW_SIZE)
             result[area] = _densest_window_pages(page_counts, effective_window, max_pages_per_area)
@@ -545,7 +586,39 @@ def locate_sections(
             # resolved to STANDALONE above.
             statement_types[area] = "CONSOLIDATED"
 
+    _LAST_SCAN.clear()
+    _LAST_SCAN.update(sha=hashlib.sha256(pdf_bytes).hexdigest(), pages=page_texts,
+                      standalone_start=standalone_start, consolidated_start=consolidated_start)
     return result, statement_types
+
+
+# The last scanned report (the ingestion reads one report at a time): its page texts and section starts,
+# so a value can be traced back to the statement section that prints it.
+_LAST_SCAN: dict = {}
+
+
+def section_with_number(pdf_bytes: bytes, value: float) -> str | None:
+    """"CONSOLIDATED" or "STANDALONE" when `value` is printed in exactly one of the two statement sections
+    of the report last passed to `locate_sections`; None when it is in both, neither, or the sections
+    weren't found. Used for figures quoted in the front matter, whose page says nothing about basis."""
+    import hashlib
+
+    from app.validation.grounding import find_numbers, locate
+
+    if not _LAST_SCAN or _LAST_SCAN.get("sha") != hashlib.sha256(pdf_bytes).hexdigest():
+        return None
+    s_start, c_start, pages = _LAST_SCAN["standalone_start"], _LAST_SCAN["consolidated_start"], _LAST_SCAN["pages"]
+    if s_start is None or c_start is None:
+        return None
+    cache = _LAST_SCAN.setdefault("numbers", {})
+    for name, span in (("STANDALONE", pages[s_start:c_start]), ("CONSOLIDATED", pages[c_start:])):
+        if name not in cache:
+            cache[name] = find_numbers("\n".join(span))
+    in_standalone = locate(value, cache["STANDALONE"]) is not None
+    in_consolidated = locate(value, cache["CONSOLIDATED"]) is not None
+    if in_standalone != in_consolidated:
+        return "STANDALONE" if in_standalone else "CONSOLIDATED"
+    return None
 
 
 def _peak_pages(page_counts: list[tuple[int, int]], max_pages: int) -> list[int]:

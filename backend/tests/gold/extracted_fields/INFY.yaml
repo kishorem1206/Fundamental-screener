@@ -1,0 +1,90 @@
+symbol: INFY
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+sources:
+  ar: {document: Infosys Integrated Annual Report 2025-26, storage_key: bie/NSE_INFY/ANNUAL_REPORT/4fc4a071157f446b_AR_29313_INFY_2025_2026_U_8985411_30052026200413.pdf}
+note: Screener carries none of these fields. Standalone and consolidated differ; the gate compares with the statement type the ingest records.
+fields:
+- metric: deferred_revenue
+  value: 9493
+  unit: INR crore
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 250
+  verified: true
+  note: printed as 'Unearned revenue'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: deferred_revenue
+  value: 11838
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 329
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: accrued_expenses
+  value: 7423
+  unit: INR crore
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 248
+  verified: true
+  note: current; non-current is 1,709
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: accrued_expenses
+  value: 9683
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 328
+  verified: true
+  note: current; non-current is 1,725
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 196
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 257
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 223
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 337
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: domestic_revenue_reported
+  value: 5102
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 335
+  verified: true
+  note: India; Rest of the World is 15,927 (the mislabel trap)
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: export_revenue_reported
+  value: null
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  verified: true
+  note: 'NOT STATED as such: total minus India (1,73,548) is a computation, not a reported figure'
+  checks: {page: not stated (expected empty)}
+  verified_by: 'automated check 2026-12-05: page text'

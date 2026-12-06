@@ -21,11 +21,12 @@ import type {
   FullAnalysis, SectorMetric, PeerEntry, CompanySummaryResponse,
   PlIntelligence, BalanceSheetIntelligence, CashFlowIntelligence, QuarterlyIntelligence,
   BankRoeAnalysis, ConcallIntelligenceResponse, NewsItem, EarningsCalendarResponse,
-  AnalystConsensusEntry, BlueprintSection, PricePoint, SalesMarginPoint, ValuationHistoryPoint, RoceHistoryPoint,
-  PeerPerformanceSeries, Scores,
+  AnalystConsensusEntry, PricePoint, SalesMarginPoint, ValuationHistoryPoint, RoceHistoryPoint,
+  PeerPerformanceSeries, Scores, ResearchContext,
 } from "../types";
 import type { CreditRatings, RatingItem } from "./CombinedScore";
 import { api } from "../api";
+import { peBenchmarkCell, peBenchmarkNote } from "../peBenchmark";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import ComboTrendChart from "./charts/ComboTrendChart";
 import TrendChart from "./TrendChart";
@@ -36,6 +37,10 @@ import type { DonutSlice } from "./charts/DonutChart";
 import RadarScoreChart from "./charts/RadarScoreChart";
 import PeerScatterChart from "./charts/PeerScatterChart";
 import RebasedPerformanceChart from "./charts/RebasedPerformanceChart";
+import {
+  AcquisitionsCard, CyclicalityCard, FairValuesCard, Grid, IndustryCard, LensesCards, MacroCard, ManagementCard, OwnershipCard,
+  ReturnsCard, SegmentsCard, TechnicalPositionCard, TrendTableCard, ValueChainCard, VariantProvider,
+} from "./research/ResearchCards";
 
 // Same "FY26" style axis labels + year->series conversion
 // OverviewSection.tsx's own toSeries()/fyLabel() already use for the live
@@ -55,6 +60,16 @@ function toSeries<T extends { period: string }>(points: T[], key: keyof T): Reco
 }
 // Same latest-common-year P&L bridge OverviewSection.tsx builds for its own
 // Waterfall chart — duplicated for the same module-private reason above.
+// Screener's table (₹ Cr) in rupees, so the waterfall's formatter is shared with the fallback.
+function screenerPnlBridge(rows: SalesMarginPoint[]): WaterfallStep[] | null {
+  const r = [...rows].reverse().find((p) => p.sales != null && p.operating_profit != null && p.net_profit != null);
+  if (!r) return null;
+  return [
+    { label: "Revenue", value: r.sales! * 1e7 },
+    { label: "EBITDA", value: r.operating_profit! * 1e7 },
+    { label: "PAT", value: r.net_profit! * 1e7 },
+  ];
+}
 function latestPnlBridge(m: FullAnalysis["metrics"]): WaterfallStep[] {
   if (!m?.revenue_series || !m?.ebitda_series || !m?.pat_series) return [];
   const years = Object.keys(m.revenue_series)
@@ -354,6 +369,7 @@ export default function EditorialReport({ analysis }: Props) {
   const [priceChart, setPriceChart] = useState<{ "1y": PricePoint[]; "5y": PricePoint[] }>({ "1y": [], "5y": [] });
   const [perfSeries, setPerfSeries] = useState<PeerPerformanceSeries[]>([]);
   const [salesMargins, setSalesMargins] = useState<SalesMarginPoint[]>([]);
+  const [researchCtx, setResearchCtx] = useState<ResearchContext | null>(null);
   const [valuationHistory, setValuationHistory] = useState<ValuationHistoryPoint[]>([]);
   const [roceHistory, setRoceHistory] = useState<RoceHistoryPoint[]>([]);
   const [credit, setCredit] = useState<CreditRatings | null>(null);
@@ -381,9 +397,14 @@ export default function EditorialReport({ analysis }: Props) {
     api.getBankRoe(companyId).then((d) => { if (!cancelled) setBankRoe(d); }).catch(() => {});
     api.getCreditRatings(companyId).then((d) => { if (!cancelled) setCredit(d); }).catch(() => {});
     api.getConcallIntelligence(companyId).then((d) => { if (!cancelled) setConcall(d); }).catch(() => {});
-    api.getCompanyNews(companyId).then((d) => { if (!cancelled) setNews(d.news || []); }).catch(() => {});
+    // only the last twelve months: older items are not "recent news" (the ADANIPORTS report listed 2017 and 2022 items)
+    api.getCompanyNews(companyId).then((d) => {
+      const cutoff = Date.now() - 365 * 86400000;
+      if (!cancelled) setNews((d.news || []).filter((n) => n.published_at && new Date(n.published_at).getTime() >= cutoff));
+    }).catch(() => {});
     api.getEarningsCalendar(companyId).then((d) => { if (!cancelled) setCalendar(d.calendar ?? null); }).catch(() => {});
     api.getAnalystConsensus(companyId).then((d) => { if (!cancelled) setAnalystConsensus(d.by_source || {}); }).catch(() => {});
+    api.researchContext(companyId.split(":").pop() || companyId).then((d) => { if (!cancelled) setResearchCtx(d); }).catch(() => {});
     // Charts, matching the live dashboard's Overview/Peer tabs (2026-09-21,
     // user's explicit "I want the charts as well as in live dashboard" —
     // the report was previously text/table-only everywhere).
@@ -406,7 +427,6 @@ export default function EditorialReport({ analysis }: Props) {
   }, [analysis.stock_id, analysis.company_info?.stock_id, analysis.id, analysis.completed_at]);
 
   const sectorKpis = qi?.sector_kpis ?? null;
-  const blueprintSections = (analysis.report_blueprint?.sections ?? []).filter((s) => s.id !== "key_questions");
 
   const company = analysis.company_info;
   const scores = analysis.scores;
@@ -417,7 +437,12 @@ export default function EditorialReport({ analysis }: Props) {
   const { headline, band } = scoreBand(analysis.overall_score);
 
   const priceChart1y = priceChart["1y"] ?? [];
-  const pnlBridge = latestPnlBridge(metrics);
+  // Lenders have no EBITDA: Screener's "operating profit" for a bank is financing profit after interest and
+  // provisions, so no bridge, no EBITDA margin, and the peer table compares PAT margin instead.
+  const isLender = ["Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"].includes(sector?.sector_name ?? "");
+  const screenerBridge = isLender ? null : screenerPnlBridge(salesMargins);
+  const pnlBridge = isLender ? [] : screenerBridge ?? latestPnlBridge(metrics);
+  const bridgeYear = screenerBridge ? fyLabel([...salesMargins].reverse().find((p) => p.operating_profit != null)!.period) : null;
   const weightSlices: DonutSlice[] = scores?.weights
     ? Object.entries(scores.weights)
         .filter(([, w]) => w !== null && w !== undefined && w > 0)
@@ -461,7 +486,17 @@ export default function EditorialReport({ analysis }: Props) {
   for (const y of years) mergedRoceSeries[y] = screenerRoceSeries[y] ?? metrics?.roce_series?.[y] ?? null;
   const roceUsesScreener = Object.keys(screenerRoceSeries).length > 0;
   const roceLatest = latestYear ? mergedRoceSeries[latestYear] ?? null : null;
-  const ebitdaMarginLatest = latestYear ? metrics?.ebitda_margin_series?.[latestYear] ?? null : null;
+  // One EBITDA definition in the whole report (plan B5): Screener's operating profit and OPM, the same table
+  // as the income cascade and the sales & margins chart. Yahoo's EBITDA only where Screener has no year.
+  // operating profit ÷ sales (Screener's own OPM column is rounded to whole percent)
+  const opmOf = (p: SalesMarginPoint): number | null =>
+    p.operating_profit != null && p.sales ? Math.round((p.operating_profit / p.sales) * 10000) / 100 : p.opm;
+  const screenerOpmSeries: Record<string, number> = {};
+  for (const p of salesMargins) { const v = opmOf(p); if (v != null) screenerOpmSeries[`FY${p.period.slice(0, 4)}`] = v; }
+  const marginFor = (y: string): number | null => (isLender ? null : screenerOpmSeries[y] ?? metrics?.ebitda_margin_series?.[y] ?? null);
+  const lastOpm = [...salesMargins].reverse().find((p) => opmOf(p) != null);
+  const ebitdaMarginLatest = isLender ? null : (lastOpm ? opmOf(lastOpm) : null) ?? (latestYear ? metrics?.ebitda_margin_series?.[latestYear] ?? null : null);
+  const peerMarginLabel = isLender ? "PAT margin" : "EBITDA margin";
 
   const namedPeers: PeerEntry[] = (peers?.peers ?? []).slice(0, 8);
   const sectorMedians = peers?.sector_medians ?? {};
@@ -495,13 +530,15 @@ export default function EditorialReport({ analysis }: Props) {
             <a href="#er-cf">07 · Cash flow quality</a>
             {bankRoe?.available && <a href="#er-roe">08 · ROE-driven valuation</a>}
             <a href="#er-valuation">09 · Scoring &amp; multiples</a>
-            <a href="#er-peer">10 · Peer benchmark</a>
-            <a href="#er-risks">11 · Risks &amp; scenarios</a>
-            <a href="#er-concall">12 · Concalls &amp; guidance</a>
-            <a href="#er-market">13 · News &amp; analyst view</a>
-            <a href="#er-ai">14 · AI analysis</a>
-            <a href="#er-research">15 · Deep research</a>
-            <a href="#er-review">16 · Methodology &amp; sources</a>
+            <a href="#er-lenses">10 · Valuation lenses</a>
+            <a href="#er-peer">11 · Peer benchmark</a>
+            <a href="#er-ownership">12 · Business, deals &amp; management</a>
+            <a href="#er-position">13 · Industry, market &amp; technical position</a>
+            <a href="#er-risks">14 · Risks &amp; scenarios</a>
+            <a href="#er-concall">15 · Concalls &amp; guidance</a>
+            <a href="#er-market">16 · News &amp; analyst view</a>
+            <a href="#er-ai">17 · AI analysis</a>
+            <a href="#er-review">18 · Methodology &amp; sources</a>
           </nav>
           <div className="er-rail-foot">Generated from analysis {analysis.id}.<br />Snapshot: {today}</div>
         </aside>
@@ -554,6 +591,20 @@ export default function EditorialReport({ analysis }: Props) {
             </div>
           </section>
 
+          {metrics?._report_check?.status === "MISMATCH" && (
+            <div className="er-card" role="alert" style={{ margin: "16px 0", borderColor: "var(--er-negative, #c0392b)" }}>
+              <h3 style={{ margin: 0 }}>Report check: some figures disagree</h3>
+              <p className="er-muted" style={{ fontSize: 12, margin: "6px 0 0" }}>
+                These figures appear in more than one place and the values differ; read them with care.
+              </p>
+              <ul style={{ fontSize: 12, margin: "6px 0 0" }}>
+                {metrics._report_check.checks.filter((c) => c.status === "MISMATCH").map((c) => (
+                  <li key={c.figure}><strong>{c.figure}</strong>: {Object.entries(c.values).map(([k, v]) => `${k} ${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`).join(" · ")}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* 01 Executive view */}
           <header className="er-hero" id="er-summary">
             <div className="er-hero-grid">
@@ -588,9 +639,9 @@ export default function EditorialReport({ analysis }: Props) {
                           foot={company?.current_price?.change_pct != null ? `${company.current_price.change_pct >= 0 ? "+" : ""}${company.current_price.change_pct.toFixed(2)}% today` : undefined} kind="reported" />
               <MetricCard label="Market cap" value={company?.market_cap != null ? `₹${(company.market_cap / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr` : NA}
                           foot={company?.market_cap_category?.replace(/_/g, " ")} kind="reported" />
-              <MetricCard label="P/E (TTM)" value={fmtNum(metrics?.pe_ratio ?? null, "x")} foot="Trailing twelve months" kind="reported" />
+              <MetricCard label="P/E (TTM)" value={fmtNum(metrics?.pe_ratio ?? null, "x")} foot="NSE · trailing twelve months" kind="reported" />
               <MetricCard label="52-week range" value={company?.week52_low != null && company?.week52_high != null ? `₹${company.week52_low.toLocaleString("en-IN")} – ₹${company.week52_high.toLocaleString("en-IN")}` : NA}
-                          foot="Yahoo Finance" kind="reported" />
+                          foot="NSE" kind="reported" />
               <MetricCard label={`${latestYear || "Latest"} revenue`} value={latestYear ? fmtNum(toCr(metrics?.revenue_series?.[latestYear]), "cr") : NA}
                           foot={sector?.key_metrics?.find((m) => m.name === "revenue_cagr_3y")?.value != null ? `3-year CAGR: ${sector!.key_metrics!.find((m) => m.name === "revenue_cagr_3y")!.value}%` : undefined} kind="reported" />
               <MetricCard label="Sector framework" value={sector?.sector_name || NA} foot={sector?.sector_matched ? "Sector-specific scoring applied" : "Generic framework — sector not matched"} kind="calculated" />
@@ -616,7 +667,7 @@ export default function EditorialReport({ analysis }: Props) {
                 )}
                 {pnlBridge.length > 0 && (
                   <div className="er-card er-chart-card">
-                    <div className="er-chart-title"><div><h3>P&amp;L bridge — {latestYear || "latest year"}</h3><p>Revenue → EBITDA → PAT <Tag kind="calculated" /></p></div></div>
+                    <div className="er-chart-title"><div><h3>P&amp;L bridge — {bridgeYear || latestYear || "latest year"}</h3><p>Revenue → EBITDA (operating profit) → PAT{bridgeYear ? " · Screener, consolidated" : ""} <Tag kind={bridgeYear ? "reported" : "calculated"} /></p></div></div>
                     <WaterfallChart steps={pnlBridge} formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
                     <ChartLegend items={[
                       { color: "#c9a227", label: "Revenue / EBITDA / PAT (totals)", shape: "square" },
@@ -680,13 +731,13 @@ export default function EditorialReport({ analysis }: Props) {
               <div className="er-card er-card-flowing" style={{ marginTop: 16, overflow: "auto" }}>
                 <div className="er-chart-title"><div><h3>Sector key metrics</h3><p>Company value vs sector median, from the {sector?.sector_name || "sector"} framework</p></div></div>
                 <table>
-                  <thead><tr><th>Metric</th><th className="er-right">Value</th><th className="er-right">Sector median</th><th className="er-right">Percentile</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Metric</th><th className="er-right">Value</th><th className="er-right">{availableKeyMetrics.some((m) => m.sector_aggregate != null) ? "Peer benchmark (P/E: aggregate)" : "Sector median"}</th><th className="er-right">Percentile</th><th>Status</th></tr></thead>
                   <tbody>
                     {availableKeyMetrics.map((m) => (
                       <tr key={m.name}>
                         <td>{m.label || m.name}</td>
                         <td className="er-right"><ValueTag value={fmtNum(typeof m.value === "number" ? m.value : null, m.unit)} kind="reported" /></td>
-                        <td className="er-right"><ValueTag value={m.sector_median != null ? fmtNum(m.sector_median, m.unit) : "—"} kind={m.sector_median != null ? "benchmark" : null} /></td>
+                        <td className="er-right"><ValueTag value={m.sector_aggregate != null ? peBenchmarkCell(m.sector_aggregate, m.sector_median) ?? "—" : m.sector_median != null ? fmtNum(m.sector_median, m.unit) : "—"} kind={m.sector_aggregate != null || m.sector_median != null ? "benchmark" : null} /></td>
                         <td className="er-right">{m.sector_percentile != null ? `${m.sector_percentile}th` : "—"}</td>
                         <td><StatusTag status={m.status} /></td>
                       </tr>
@@ -850,7 +901,8 @@ export default function EditorialReport({ analysis }: Props) {
           <section className="er-section" id="er-financials">
             <div className="er-section-head">
               <div><div className="er-eyebrow">04 · Financial trajectory</div><h2>Reported financials over the available history.</h2></div>
-              <p>{years.length > 0 ? `${years.length} fiscal years on record (${years[0]}–${years.at(-1)}).` : NA} <Tag kind="reported" /></p>
+              <p>{salesMargins.length > 0 ? `${salesMargins.length} fiscal years on record (${fyLabel(salesMargins[0].period)}–${fyLabel(salesMargins[salesMargins.length - 1].period)}).`
+                : years.length > 0 ? `${years.length} fiscal years on record (${years[0]}–${years.at(-1)}).` : NA} <Tag kind="reported" /></p>
             </div>
             <div className="er-grid er-grid-2" style={{ gridTemplateColumns: "1fr" }}>
               <div className="er-card er-chart-card">
@@ -898,7 +950,7 @@ export default function EditorialReport({ analysis }: Props) {
                               <tr key={y}>
                                 <td>{y}</td>
                                 <td className="er-right"><ValueTag value={mergedRoceSeries[y] != null ? `${mergedRoceSeries[y]!.toFixed(1)}%` : "—"} kind={screenerRoceSeries[y] != null ? "reported" : mergedRoceSeries[y] != null ? "calculated" : null} /></td>
-                                <td className="er-right">{metrics?.ebitda_margin_series?.[y] != null ? `${metrics!.ebitda_margin_series![y]!.toFixed(1)}%` : "—"}</td>
+                                <td className="er-right">{marginFor(y) != null ? `${marginFor(y)!.toFixed(1)}%` : "—"}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1010,7 +1062,7 @@ export default function EditorialReport({ analysis }: Props) {
                       </tbody>
                     </table>
                     <p className="er-muted" style={{ fontSize: 10.5, marginTop: 10, lineHeight: 1.5 }}>
-                      <strong>M1</strong> where EBITDA margin ranks vs. sector peers (percentile) · {" "}
+                      <strong>M1</strong> where PAT margin ranks vs. sector peers (percentile) · {" "}
                       <strong>M2</strong> room for margins to expand, combined with the growth trend · {" "}
                       <strong>M3</strong> how fast revenue is compounding (years to double) · {" "}
                       <strong>M4</strong> how much of income is genuine core operating profit vs. one-off/non-operating income · {" "}
@@ -1154,9 +1206,16 @@ export default function EditorialReport({ analysis }: Props) {
                     <div className="er-card">
                       <div className="er-chart-title"><div><h3>Leverage &amp; capital efficiency</h3></div></div>
                       <div className="er-mini-stat"><span>Debt / equity</span><strong>{fmtNum(bsi.derived_metrics.debt_to_equity, "x")}</strong></div>
-                      <div className="er-mini-stat"><span>Net debt</span><strong>{fmtNum(bsi.derived_metrics.net_debt, "cr")}{bsi.derived_metrics.net_cash_position ? " (net cash)" : ""}</strong></div>
-                      <div className="er-mini-stat"><span>Net debt / EBITDA</span><strong>{fmtNum(bsi.derived_metrics.net_debt_to_ebitda, "x")}</strong></div>
-                      <div className="er-mini-stat"><span>ROCE</span><strong>{fmtNum(bsi.derived_metrics.roce, "%")}</strong></div>
+                      {bsi.derived_metrics.net_debt != null ? (<>
+                        <div className="er-mini-stat"><span>Net debt (borrowings − cash &amp; equivalents)</span><strong>{fmtNum(bsi.derived_metrics.net_debt, "cr")}{bsi.derived_metrics.net_cash_position ? " (net cash)" : ""}</strong></div>
+                        <div className="er-mini-stat"><span>Net debt / EBITDA</span><strong>{fmtNum(bsi.derived_metrics.net_debt_to_ebitda, "x")}</strong></div>
+                      </>) : (<>
+                        {/* no cash figure for this period: borrowings are not net debt, so the latest annual figure is shown, with its year */}
+                        <div className="er-mini-stat"><span>Borrowings ({bsi.period})</span><strong>{fmtNum(bsi.liabilities?.borrowings ?? null, "cr")}</strong></div>
+                        <div className="er-mini-stat"><span>Net debt{latestYear ? ` (${latestYear}, annual)` : ""}: borrowings − cash &amp; equivalents</span><strong>{fmtNum(metrics?.net_debt != null ? metrics.net_debt / 1e7 : null, "cr")}</strong></div>
+                        <div className="er-mini-stat"><span>Net debt / EBITDA{latestYear ? ` (${latestYear})` : ""}</span><strong>{fmtNum(metrics?.net_debt_to_ebitda ?? null, "x")}</strong></div>
+                      </>)}
+                      <div className="er-mini-stat"><span>ROCE</span><strong>{fmtNum(roceLatest, "%")}</strong></div>
                       <div className="er-mini-stat"><span>EBIT margin × capital turnover</span><strong>{pairText(fmtNum(bsi.derived_metrics.ebit_margin, "%"), fmtNum(bsi.derived_metrics.capital_employed_turnover, "x"), " × ")}</strong></div>
                     </div>
                     <div className="er-card">
@@ -1167,8 +1226,8 @@ export default function EditorialReport({ analysis }: Props) {
                           <>
                             <div className="er-mini-stat"><span>Days sales outstanding</span><strong>{fmtNum(bsi.working_capital.dso_series?.[lp], "days")}</strong></div>
                             <div className="er-mini-stat"><span>Inventory days</span><strong>{fmtNum(bsi.working_capital.dio_series?.[lp], "days")}</strong></div>
-                            <div className="er-mini-stat"><span>Days payable outstanding</span><strong>{fmtNum(bsi.working_capital.dpo_series?.[lp], "days")}</strong></div>
-                            <div className="er-mini-stat"><span>Cash conversion cycle</span><strong>{fmtNum(bsi.working_capital.ccc_latest, "days")}</strong></div>
+                            <div className="er-mini-stat"><span>Days payable outstanding{bsi.working_capital.dpo_source_latest ? ` (${bsi.working_capital.dpo_source_latest})` : ""}</span><strong>{fmtNum(bsi.working_capital.dpo_series?.[lp], "days")}</strong></div>
+                            <div className="er-mini-stat"><span>Cash conversion cycle{bsi.working_capital.ccc_payables_basis === "excludes_payables" ? " (Screener, payables not netted)" : bsi.working_capital.ccc_payables_basis === "filed_payables" ? " (receivable + inventory days − payable days)" : ""}</span><strong>{fmtNum(bsi.working_capital.ccc_latest, "days")}</strong></div>
                             <div className="er-mini-stat"><span>Current ratio</span><strong>{fmtNum(bsi.working_capital.current_ratio_latest, "x")}</strong></div>
                           </>
                         );
@@ -1409,19 +1468,25 @@ export default function EditorialReport({ analysis }: Props) {
                 ))}
               </div>
               <div className="er-card">
-                <div className="er-chart-title"><div><h3>Multiples vs sector median</h3><p>Company vs peer universe</p></div></div>
+                <div className="er-chart-title"><div><h3>Multiples vs peers</h3><p>Company vs peer universe: P/E against the peer aggregate, the others against the peer median</p></div></div>
                 <table>
-                  <thead><tr><th>Multiple</th><th className="er-right">Company</th><th className="er-right">Sector median</th></tr></thead>
+                  <thead><tr><th>Multiple</th><th className="er-right">Company</th><th className="er-right">Peer benchmark</th></tr></thead>
                   <tbody>
-                    {(["pe_ratio", "ev_to_ebitda", "pb_ratio", "peg_ratio"] as const).map((k) => (
-                      <tr key={k}>
-                        <td>{k === "pe_ratio" ? "P/E" : k === "ev_to_ebitda" ? "EV / EBITDA" : k === "pb_ratio" ? "P/B" : "PEG"}</td>
-                        <td className="er-right"><ValueTag value={fmtNum((metrics as unknown as Record<string, number | null>)?.[k] ?? null, "x")} kind={metrics?.peg_ratio != null && k === "peg_ratio" ? "calculated" : "reported"} /></td>
-                        <td className="er-right"><ValueTag value={sectorMedians[k] != null ? fmtNum(sectorMedians[k], "x") : "—"} kind={sectorMedians[k] != null ? "benchmark" : null} /></td>
-                      </tr>
-                    ))}
+                    {(["pe_ratio", "ev_to_ebitda", "pb_ratio", "peg_ratio"] as const).map((k) => {
+                      const bench = k === "pe_ratio" && peers?.pe_benchmark
+                        ? peBenchmarkCell(peers.pe_benchmark.aggregate, sectorMedians[k])
+                        : sectorMedians[k] != null ? fmtNum(sectorMedians[k], "x") : null;
+                      return (
+                        <tr key={k}>
+                          <td>{k === "pe_ratio" ? "P/E" : k === "ev_to_ebitda" ? "EV / EBITDA" : k === "pb_ratio" ? "P/B" : "PEG"}</td>
+                          <td className="er-right"><ValueTag value={fmtNum((metrics as unknown as Record<string, number | null>)?.[k] ?? null, "x")} kind={metrics?.peg_ratio != null && k === "peg_ratio" ? "calculated" : "reported"} /></td>
+                          <td className="er-right"><ValueTag value={bench ?? "—"} kind={bench != null ? "benchmark" : null} /></td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
+                {peers?.pe_benchmark && <p className="er-muted" style={{ fontSize: 10.5, marginTop: 8 }}>{peBenchmarkNote(peers.pe_benchmark)}</p>}
                 <p className="er-muted" style={{ fontSize: 10.5, marginTop: 8 }}>PEG = P/E ÷ 3-year EPS CAGR; below 1x is conventionally read as growth not yet fully priced in, above 2x as rich even after accounting for growth. Meaningful only when both P/E and EPS growth are positive — shown as "—" otherwise (e.g. a loss-making or EPS-declining company).</p>
               </div>
             </div>
@@ -1429,9 +1494,11 @@ export default function EditorialReport({ analysis }: Props) {
           </section>
 
           {/* 10 Peer benchmark */}
+          <ValuationLensesSection ctx={researchCtx} symbol={company?.symbol || ""} n="10" />
+
           <section className="er-section" id="er-peer">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">10 · Peer benchmark</div><h2>Named peers in the same sector.</h2></div>
+              <div><div className="er-eyebrow">11 · Peer benchmark</div><h2>Named peers in the same sector.</h2></div>
               <p>{peers?.peer_count ? `${peers.peer_count} peers matched on sector/industry.` : NA} <Tag kind="reported" /></p>
             </div>
             {namedPeers.length > 0 && (() => {
@@ -1464,13 +1531,13 @@ export default function EditorialReport({ analysis }: Props) {
             {namedPeers.length > 0 ? (
               <div className="er-card" style={{ overflow: "auto" }}>
                 <table>
-                  <thead><tr><th>Company</th><th className="er-right">Market cap</th><th className="er-right">Revenue CAGR (3Y)</th><th className="er-right">EBITDA margin</th><th className="er-right">ROCE</th><th className="er-right">P/E</th></tr></thead>
+                  <thead><tr><th>Company</th><th className="er-right">Market cap</th><th className="er-right">Revenue CAGR (3Y)</th><th className="er-right">{peerMarginLabel}</th><th className="er-right">ROCE</th><th className="er-right">P/E</th></tr></thead>
                   <tbody>
                     <tr style={{ fontWeight: 700 }}>
                       <td>{company?.company_name} (this company)</td>
                       <td className="er-right">{company?.market_cap != null ? `₹${(company.market_cap / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr` : "—"}</td>
-                      <td className="er-right">{fmtNum(sector?.key_metrics?.find((m) => m.name === "revenue_cagr_3y")?.value as number ?? null, "%")}</td>
-                      <td className="er-right">{fmtNum(ebitdaMarginLatest, "%")}</td>
+                      <td className="er-right">{fmtNum((sector?.key_metrics?.find((m) => m.name === "revenue_cagr_3y")?.value as number | undefined) ?? metrics?.revenue_cagr_3y ?? null, "%")}</td>
+                      <td className="er-right">{fmtNum(isLender ? metrics?.pat_margin ?? null : ebitdaMarginLatest, "%")}</td>
                       <td className="er-right">{fmtNum(roceLatest, "%")}</td>
                       <td className="er-right">{fmtNum(metrics?.pe_ratio ?? null, "x")}</td>
                     </tr>
@@ -1479,7 +1546,7 @@ export default function EditorialReport({ analysis }: Props) {
                         <td>{p.company_name}</td>
                         <td className="er-right">{p.market_cap != null ? `₹${(p.market_cap / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr` : "—"}</td>
                         <td className="er-right">{fmtNum(p.revenue_cagr_3y ?? null, "%")}</td>
-                        <td className="er-right">{fmtNum(p.ebitda_margin ?? null, "%")}</td>
+                        <td className="er-right">{fmtNum((isLender ? p.pat_margin : p.ebitda_margin) ?? null, "%")}</td>
                         <td className="er-right">{fmtNum(p.roce ?? null, "%")}</td>
                         <td className="er-right">{fmtNum(p.pe_ratio ?? null, "x")}</td>
                       </tr>
@@ -1487,6 +1554,7 @@ export default function EditorialReport({ analysis }: Props) {
                   </tbody>
                 </table>
                 <p className="er-peer-note">Named peers, matched on sector/industry classification. <Tag kind="reported" /> All figures fetched at analysis time; not a live feed.</p>
+                {peers?.pe_benchmark && <p className="er-peer-note">{peBenchmarkNote(peers.pe_benchmark)}</p>}
               </div>
             ) : (
               <div className="er-callout er-callout-blue"><div className="er-icon">i</div><div><strong>No peer set</strong>{NA}.</div></div>
@@ -1538,9 +1606,12 @@ export default function EditorialReport({ analysis }: Props) {
           </section>
 
           {/* 11 Risks & scenarios */}
+          <OwnershipSection ctx={researchCtx} salesMargins={salesMargins} n="12" lender={isLender} />
+          <MarketPositionSection ctx={researchCtx} n="13" />
+
           <section className="er-section" id="er-risks">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">11 · Risks &amp; scenarios</div><h2>Deterministic red flags and catalysts.</h2></div>
+              <div><div className="er-eyebrow">14 · Risks &amp; scenarios</div><h2>Deterministic red flags and catalysts.</h2></div>
               <p>{analysis.risks.length} risk flag(s) and {analysis.catalysts.length} catalyst(s) computed from the sector framework and financial-intelligence engines. <Tag kind="calculated" /></p>
             </div>
             {analysis.risks.length === 0 && analysis.catalysts.length === 0 && (
@@ -1576,13 +1647,14 @@ export default function EditorialReport({ analysis }: Props) {
                 </div>
               </div>
             )}
-            <p className="er-muted" style={{ fontSize: 11.5, marginTop: 16 }}>The AI layer's own bull/bear case and monitoring points are in Section 14 · AI analysis below.</p>
+            <DeepRiskRegister ctx={researchCtx} />
+            <p className="er-muted" style={{ fontSize: 11.5, marginTop: 16 }}>The AI layer's own bull/bear case and monitoring points are in Section 17 · AI analysis below.</p>
           </section>
 
           {/* 12 Concalls & guidance */}
           <section className="er-section" id="er-concall">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">12 · Concalls &amp; guidance</div><h2>Management commentary, extracted from earnings-call transcripts.</h2></div>
+              <div><div className="er-eyebrow">15 · Concalls &amp; guidance</div><h2>Management commentary, extracted from earnings-call transcripts.</h2></div>
               <p>{concall?.latest_transcript ? `Latest call: ${concall.latest_transcript.quarter || concall.latest_transcript.call_date || concall.latest_transcript.filing_date || "—"}.` : NA} <Tag kind="reported" /></p>
             </div>
             {concall?.latest_transcript ? (
@@ -1681,7 +1753,7 @@ export default function EditorialReport({ analysis }: Props) {
           {/* 13 News & analyst view */}
           <section className="er-section" id="er-market">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">13 · News &amp; analyst view</div><h2>External coverage — not this platform's own view.</h2></div>
+              <div><div className="er-eyebrow">16 · News &amp; analyst view</div><h2>External coverage — not this platform's own view.</h2></div>
               <p>Every figure in this section is a third party's opinion or a market-data snapshot. <Tag kind="third_party" /></p>
             </div>
             <div className="er-grid er-grid-2">
@@ -1732,11 +1804,20 @@ export default function EditorialReport({ analysis }: Props) {
           {/* 14 AI analysis */}
           <section className="er-section" id="er-ai">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">14 · AI analysis</div><h2>This platform's own AI layer, reading only the deterministic data already shown above.</h2></div>
+              <div><div className="er-eyebrow">17 · AI analysis</div><h2>This platform's own AI layer, reading only the deterministic data already shown above.</h2></div>
               <p>Qualitative interpretation, not a verified fact — see the Methodology section for what this tag means. <Tag kind="ai" /></p>
             </div>
             {ai ? (
               <>
+                {(ai._checks ?? []).map((c, i) => (
+                  <p key={i} className="er-muted" style={{ fontSize: 11.5, margin: "0 0 10px" }}>
+                    {c.check === "direction"
+                      ? `${c.removed?.length ?? 0} AI sentence(s) removed because they contradicted the report's computed trend (${[...new Set((c.removed ?? []).map((r) => r.computed))].join("; ")}).`
+                      : c.removed?.length
+                        ? `${c.removed.length} AI sentence(s) removed. ${c.note} (${[...new Set(c.removed.map((r) => r.computed))].join("; ")})`
+                        : c.note} <Tag kind="calculated" />
+                  </p>
+                ))}
                 <div className="er-verdict er-card" style={{ marginBottom: 16 }}>
                   <div className="er-accent-line" />
                   <h3>{ai.rating}{ai.valuation_view ? ` · ${readable(ai.valuation_view)}` : ""}{ai.conviction ? ` · ${readable(ai.conviction)} conviction` : ""} <Tag kind="ai" /></h3>
@@ -1831,44 +1912,11 @@ export default function EditorialReport({ analysis }: Props) {
             )}
           </section>
 
-          {/* 15 Deep research */}
-          {blueprintSections.length > 0 && (
-            <section className="er-section" id="er-research">
-              <div className="er-section-head">
-                <div><div className="er-eyebrow">15 · Deep research</div><h2>Interpretation of this report's own deterministic data.</h2></div>
-                <p>Generated by a local model, constrained to figures already shown elsewhere in this report. <Tag kind="ai" /></p>
-              </div>
-              <div className="er-grid er-grid-2">
-                {blueprintSections.map((s: BlueprintSection) => (
-                  <div key={s.id} className="er-card">
-                    <h3 style={{ marginBottom: 8 }}>{s.title}</h3>
-                    {(s.type === "text" || s.type === "business_model") && s.content && (
-                      <p style={{ fontSize: 12.5, color: "var(--er-muted)" }}>{s.content}</p>
-                    )}
-                    {s.key_points && s.key_points.length > 0 && (
-                      <ul style={{ marginTop: 8, paddingLeft: 16, fontSize: 12, color: "var(--er-muted)" }}>
-                        {s.key_points.map((kp, i) => <li key={i} style={{ marginBottom: 4 }}>{kp}</li>)}
-                      </ul>
-                    )}
-                    {s.items && s.items.length > 0 && (
-                      <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-                        {s.items.map((it, i) => (
-                          <div key={i} style={{ fontSize: 12, color: "var(--er-muted)" }}>
-                            <b style={{ color: "var(--er-deep)" }}>{it.title}</b>{it.severity ? ` (${it.severity})` : ""}{it.description ? ` — ${it.description}` : ""}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
           {/* 16 Methodology & sources */}
           <section className="er-section er-page-break" id="er-review">
             <div className="er-section-head">
-              <div><div className="er-eyebrow">16 · Methodology &amp; sources</div><h2>How to read this report.</h2></div>
+              <div><div className="er-eyebrow">18 · Methodology &amp; sources</div><h2>How to read this report.</h2></div>
               <p>Every figure above is tagged with where it came from. Nothing displayed as a number is invented.</p>
             </div>
             <div className="er-grid er-grid-2">
@@ -1891,7 +1939,8 @@ export default function EditorialReport({ analysis }: Props) {
                   <li>NSE — investor presentations, results press releases, earnings-call transcripts, annual reports.</li>
                   <li>BSE — fallback annual-report source when NSE has no filing on file.</li>
                   <li>Screener.in — multi-year standalone/consolidated P&amp;L, balance sheet and cash-flow history.</li>
-                  <li>Yahoo Finance — live price, market cap, and extended market data.</li>
+                  <li>NSE market data — prices (daily bhavcopy, split and bonus adjusted), market cap (NSE close × issued shares), P/E and 52-week range from NSE's quote, index values and valuations.</li>
+                  <li>Yahoo Finance — fallback for statement line items Screener lacks, and for prices only where NSE has none (BSE-only stocks).</li>
                   <li>Sector-specific industry regulator reports (TRAI/CEA/PPAC/PNGRB) where applicable to this sector.</li>
                 </ul>
               </div>
@@ -1900,6 +1949,7 @@ export default function EditorialReport({ analysis }: Props) {
               <div className="er-eyebrow">This analysis</div>
               <h3>Data quality {analysis.data_quality_score != null ? `${analysis.data_quality_score.toFixed(1)}%` : "—"} · Confidence {analysis.confidence_score != null ? `${analysis.confidence_score.toFixed(1)}%` : "—"}</h3>
               <p className="er-muted" style={{ marginTop: 8 }}>Sector match: {sector?.sector_matched ? "matched to a dedicated sector framework" : "no dedicated sector framework matched — generic scoring applied"}. Analysis ID {analysis.id}, generated {analysis.completed_at ? new Date(analysis.completed_at).toLocaleString("en-IN") : "—"}.</p>
+              <p className="er-muted" style={{ marginTop: 6 }}>Three different coverage figures appear in this report. <strong>Data quality</strong> is the share of the metrics this score needs that were available. The balance-sheet and cash-flow <strong>coverage</strong> figures count every metric those engines track, including ones no source publishes for any company (debt-maturity schedules, receivable ageing, contingent liabilities), so they run lower by design. <strong>Confidence</strong> also weighs the depth of history and the sector match. None of them changes the score.</p>
             </div>
             <div className="er-callout" style={{ marginTop: 16 }}>
               <div className="er-icon">i</div>
@@ -2186,3 +2236,102 @@ a[href]{color:inherit;text-decoration:none}
 .er-footer{margin-top:24px}
 }
 `;
+
+// ── Summary cards from engines elsewhere in the app (plan: Important md files/editorial_report_audit_and_plan.md,
+// Part C). Each reads what another part already computed; nothing here is a new calculation except the
+// cyclicality read of the 10–12 year series this report already charts. ─────────────────────────────────────
+
+function ValuationLensesSection({ ctx, symbol, n }: { ctx: ResearchContext | null; symbol: string; n: string }) {
+  return (
+    <section className="er-section" id="er-lenses">
+      <div className="er-section-head">
+        <div><div className="er-eyebrow">{n} · Valuation lenses</div><h2>What each valuation method says the shares are worth.</h2></div>
+        <p>The deep report's model and the app's own fair-value methods, priced on NSE's last close. Fair values are model outputs built on stated assumptions, not reported facts. <Tag kind="calculated" /></p>
+      </div>
+      <VariantProvider variant="editorial">
+        <div className="er-grid er-grid-2"><LensesCards ctx={ctx} symbol={symbol} /></div>
+        <Grid><FairValuesCard ctx={ctx} /></Grid>
+      </VariantProvider>
+    </section>
+  );
+}
+
+function OwnershipSection({ ctx, salesMargins, n, lender }: { ctx: ResearchContext | null; salesMargins: SalesMarginPoint[]; n: string; lender: boolean }) {
+  return (
+    <section className="er-section" id="er-ownership">
+      <div className="er-section-head">
+        <div><div className="er-eyebrow">{n} · Business, deals &amp; management</div><h2>What the company buys, makes and sells, where profit is made, what it bought, how cyclical it is, and who runs and owns it.</h2></div>
+        <p>BRSR, segment results, goodwill, deals and governance from NSE filings; ownership from the quarterly shareholding filings. <Tag kind="reported" /></p>
+      </div>
+      <VariantProvider variant="editorial">
+        <div className="er-grid er-grid-2">
+          <ValueChainCard ctx={ctx} />
+          <SegmentsCard ctx={ctx} />
+          <CyclicalityCard ctx={ctx} salesMargins={salesMargins} lender={lender} />
+          <AcquisitionsCard ctx={ctx} />
+          <ManagementCard ctx={ctx} />
+          <OwnershipCard ctx={ctx} />
+        </div>
+      </VariantProvider>
+    </section>
+  );
+}
+
+function MarketPositionSection({ ctx, n }: { ctx: ResearchContext | null; n: string }) {
+  return (
+    <section className="er-section" id="er-position">
+      <div className="er-section-head">
+        <div><div className="er-eyebrow">{n} · Industry, market &amp; technical position</div><h2>What drives the industry, and how the stock and its sector are trading.</h2></div>
+        <p>Industry figures from official releases and the company's own filings; prices from NSE (split and bonus adjusted, dividends excluded); readings are the stored outputs of the app's screens. Context, not a trading signal. <Tag kind="calculated" /></p>
+      </div>
+      <VariantProvider variant="editorial">
+        <div className="er-grid er-grid-2">
+          <IndustryCard ctx={ctx} />
+          <MacroCard ctx={ctx} />
+          <ReturnsCard ctx={ctx} />
+          <TechnicalPositionCard ctx={ctx} />
+          <TrendTableCard ctx={ctx} />
+        </div>
+      </VariantProvider>
+    </section>
+  );
+}
+
+function DeepRiskRegister({ ctx }: { ctx: ResearchContext | null }) {
+  const risks = ctx?.deep?.risks ?? [];
+  const tr = ctx?.deep?.triggers;
+  const res = ctx?.results;
+  if (!risks.length && !tr && !res) return null;
+  return (
+    <div className="er-grid er-grid-2" style={{ marginTop: 16 }}>
+      {risks.length > 0 && (
+        <div className="er-card">
+          <div className="er-chart-title"><div><h3>Risk register</h3><p>The deep report's rule-based risks, from this company's own figures <Tag kind="calculated" /></p></div></div>
+          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: "var(--er-muted)" }}>
+            {risks.map((r, i) => <li key={i} style={{ marginBottom: 5 }}><strong style={{ color: "var(--er-deep)" }}>{r.kind} ({r.severity.toLowerCase()})</strong>: {r.text}</li>)}
+          </ul>
+        </div>
+      )}
+      {(tr || res) && (
+        <div className="er-card">
+          <div className="er-chart-title"><div><h3>What to monitor</h3><p>The next results, and levels that would change the model's view <Tag kind="calculated" /></p></div></div>
+          {res && (
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#795b1d" }}>Next results</div>
+              <p style={{ fontSize: 12, margin: "2px 0 0", color: "var(--er-muted)" }}>
+                {res.next ? `Board meeting on ${res.next.date} (${res.next.purpose}), per NSE's event calendar.`
+                  : `Not announced yet. The quarter ending ${res.next_quarter_end} must be reported by ${res.due_by} (SEBI LODR Reg. 33).`}
+                {res.last ? ` Last results meeting: ${res.last.date}.` : ""}
+              </p>
+            </div>
+          )}
+          {tr && (["watch", "bullish", "bearish"] as const).map((k) => (tr[k]?.length ? (
+            <div key={k} style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: k === "bearish" ? "#b5462f" : k === "bullish" ? "#286d5d" : "#795b1d" }}>{k === "watch" ? "Watch" : k === "bullish" ? "Better than modelled if" : "Worse than modelled if"}</div>
+              <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: "var(--er-muted)" }}>{tr[k]!.slice(0, 4).map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>) : null))}
+        </div>
+      )}
+    </div>
+  );
+}

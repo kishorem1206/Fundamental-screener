@@ -145,7 +145,7 @@ function RatioTable({ m, sector_medians }: {
       suffix: "x",
     },
     {
-      label: "Interest Coverage",
+      label: "Interest Coverage ((PBT + interest) ÷ interest)",
       current: fmt(m?.interest_coverage, "x"),
       avg3y: fmt(m?.interest_coverage_3y_avg, "x"),
       avg5y: "—",

@@ -30,6 +30,11 @@ def _signed_in(self, *args, **kwargs):
 
 TestClient.__init__ = _signed_in
 
+# Tests are written against the groq-mode paths unless they switch to Claude themselves (monkeypatch). Production's
+# backend/.env says LLM_PRIMARY=claude since 2026-12-06; without this the suite would follow it (and a test that
+# reached a real client could bill the API).
+config.llm_primary = "groq"
+
 
 @pytest.fixture()
 def db() -> Session:
@@ -44,3 +49,10 @@ def db() -> Session:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+def page_with(extracted: dict | None, text: str = "") -> str:
+    """A fake page that actually contains the numbers a fake extraction returns: extracted numbers are
+    only stored when they are printed in the source text (app/validation/grounding.py)."""
+    numbers = [str(v) for v in (extracted or {}).values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    return " ".join([text, *numbers]).strip()

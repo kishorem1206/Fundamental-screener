@@ -4,7 +4,8 @@ Sources, best first:
   Kite   when an admin has logged in to Kite in Broker settings that day (app/portfolio/connections):
          the open, high, low, last price and volume, 500 stocks a call, if their Kite plan includes quotes.
   NSE    otherwise: the website's list of every traded stock (last price, previous close, volume)
-         each minute, with the open, high and low from Yahoo's daily bar every five minutes.
+         each minute, with the open, high and low from NSE's live MCP feed (cm_get_equity_stocks)
+         every five minutes; Yahoo's daily bar only for stocks that feed doesn't return.
 Indices always come from NSE's list of every index (open, high, low, last).
 
 The candle goes into the ordinary daily tables, marked by `source` (`source_url` for indices),
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import date, datetime, time as clock
+from datetime import date, datetime, time as clock, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -32,6 +33,21 @@ from sqlalchemy.orm import Session
 from app.logger import logger
 
 from app.prices.store import LIVE
+
+
+def _price_jobs_lock(job: str):
+    """In NIGHTLY_RUNNER=chain mode, the cross-process price-jobs lock (app/jobs/lock.py), tried once: the nightly
+    and weekly chains take it too, so a catch-up or recalculation never runs the same steps beside them. In
+    "script" mode (default) nothing changes: always taken."""
+    from contextlib import nullcontext
+
+    from app.config import config
+
+    if config.nightly_runner != "chain":
+        return nullcontext(True)
+    from app.jobs.lock import held
+
+    return held(job)
 
 LIVE_NSE, LIVE_KITE = LIVE
 _GAP = 0.02
@@ -43,7 +59,12 @@ _SETTLED = clock(16, 15)  # after the close NSE publishes official closing price
 _YAHOO_BATCH = 200
 # The nightly job's price-based steps, in its order (scripts/scheduled/daily.sh)
 RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.stages.runner", "app.trendlines.runner",
-               "app.market.runner", "app.convergence.runner")
+               "app.market.runner", "app.convergence.runner", "app.bollinger.scan --live", "app.mtf.scan --live",
+               "app.opportunities.structure_job", "app.opportunities.build --snapshot")   # the Bollinger scan spaces itself 10 min apart
+# When NSE's evening file is missing (published, or missed while the app was off): fetch it, update the price store,
+# then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running.
+CATCH_UP = ("app.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
+CATCH_UP_SECONDS = 900
 _BACKEND = Path(__file__).resolve().parents[2]
 
 
@@ -92,11 +113,44 @@ def nse_snapshot(client=None) -> dict:
         if r.get("symbol") in stocks and r.get("series") != "EQ":
             continue
         stocks[r["symbol"]] = {"last": _num(r.get("lastPrice")), "previous": _num(r.get("previousClose")),
-                               "volume": int(_num(r.get("totalTradedVolumecsv")) or 0) or None}
+                               "volume": int(_num(r.get("totalTradedVolumecsv")) or 0) or None,
+                               "value": _num(r.get("totalTradedValuecsv")), "series": r.get("series") or "EQ"}
     indices = {str(r["index"]).upper(): {"open": _num(r.get("open")), "high": _num(r.get("high")), "low": _num(r.get("low")),
                                          "last": _num(r.get("last")), "previous": _num(r.get("previousClose"))}
                for r in n._json("allIndices")["data"]}
     return {"day": day, "open": is_open, "stocks": stocks, "indices": indices}
+
+
+def nse_day(symbols: list[str]) -> dict[str, dict]:
+    """{symbol: open, high, low} from NSE's live MCP feed, read by symbol prefix (500 stocks a call at most;
+    a prefix that fills the call is split into longer prefixes)."""
+    from app.nse_mcp.client import market
+
+    wanted, out = set(symbols), {}
+
+    def read(prefix: str, depth: int = 0) -> None:
+        try:
+            got = market.call("cm_get_equity_stocks", limit=500, symbolFilter=prefix)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("live: nse equity feed failed", prefix=prefix, error=str(exc))
+            return
+        if isinstance(got, dict):
+            rows = got.get("data") or got.get("stocks") or got.get("results") or []
+        else:
+            rows = got or []
+        if len(rows) >= 500 and depth < 2:
+            for ch in sorted({s[len(prefix)] for s in wanted if s.startswith(prefix) and len(s) > len(prefix)}):
+                read(prefix + ch, depth + 1)
+            return
+        for r in rows:
+            sym = r.get("symbol")
+            if sym in wanted and r.get("open"):
+                out[sym] = {"open": _num(r.get("open")), "high": _num(r.get("high") or r.get("dayHigh")),
+                            "low": _num(r.get("low") or r.get("dayLow"))}
+
+    for first in sorted({s[0] for s in wanted if s}):
+        read(first)
+    return out
 
 
 def yahoo_day(symbols: list[str], day: date) -> dict[str, dict]:
@@ -219,6 +273,11 @@ class LiveFeed:
         self._ohlc_at = 0.0
         self._ohlc: dict[str, dict] = {}
         self._final_for: date | None = None
+        self.snap: dict | None = None          # the latest NSE minute reading, for the live Daily Market Intelligence session
+        self.snap_at: datetime | None = None
+        self._opened_on: date | None = None   # the day the feed saw the market open (a holiday or pre-open never sets it)
+        self._catch_up_at = 0.0
+        self._catch_up_lock = threading.Lock()
         self._recalc_at = 0.0
         self._recalc_lock = threading.Lock()
 
@@ -248,7 +307,12 @@ class LiveFeed:
 
         snap = nse_snapshot()
         day, is_open = snap["day"], snap["open"]
+        self.snap, self.snap_at = snap, datetime.now(ZoneInfo("Asia/Kolkata"))
+        if is_open and day:
+            self._opened_on = day
         self.state.update(market_open=is_open, day=day.isoformat() if day else None)
+        if not is_open:
+            self.catch_up()
         if day is None or (not is_open and self._final_for == day):
             return IDLE_SECONDS
         db = get_db()
@@ -265,8 +329,15 @@ class LiveFeed:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("live prices: kite failed, using NSE", error=str(exc))
             if kite is None and (time.monotonic() - self._ohlc_at > OHLC_SECONDS or not is_open):
-                self._ohlc, self._ohlc_at = yahoo_day(symbols, day), time.monotonic()
+                ohlc = nse_day(symbols)
+                missing = [s for s in symbols if s not in ohlc]
+                if missing:  # last resort, for what NSE's feed didn't return
+                    ohlc.update(yahoo_day(missing, day))
+                self._ohlc, self._ohlc_at = ohlc, time.monotonic()
             got = write(db, snap, None if kite else self._ohlc, kite)
+            if is_open:   # the Bollinger screener's own 5-minute candles from this same NSE reading (app/bollinger/recorder.py)
+                from app.bollinger.recorder import record_safely
+                record_safely(db, snap["stocks"], self._ohlc)
         finally:
             db.close()
         now = datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -277,6 +348,78 @@ class LiveFeed:
             self._final_for = day
         self.recalculate(force=settled)
         return POLL_SECONDS if is_open else IDLE_SECONDS
+
+    def live_session(self) -> dict | None:
+        """Today's provisional rows for the Daily Market Intelligence page, from the latest NSE minute reading:
+        last price as the close, NSE's previous close, the day's volume and traded value so far, and open/high/low
+        from NSE's MCP feed (read every 5 minutes; blank where not read). No delivery figures: NSE publishes those
+        only in the evening file."""
+        snap = self.snap
+        # only a day the feed saw open: before 09:15 and on holidays NSE's status already names the new date while
+        # its feed still carries the previous session's prices
+        if not snap or not snap.get("day") or not snap.get("stocks") or self._opened_on != snap["day"]:
+            return None
+        ohlc = self._ohlc or {}
+        rows = []
+        for sym, q in snap["stocks"].items():
+            last = q.get("last")
+            if not last:
+                continue
+            o = ohlc.get(sym) or {}
+            hi = max(x for x in (o.get("high"), last) if x) if o.get("high") else None
+            lo = min(x for x in (o.get("low"), last) if x) if o.get("low") else None
+            rows.append({"bar_date": snap["day"], "symbol": sym, "series": q.get("series") or "EQ", "stock_id": None,
+                         "prev_close": q.get("previous"), "open": o.get("open"), "high": hi, "low": lo, "close": last,
+                         "volume": q.get("volume"), "turnover_lacs": (q["value"] / 1e5) if q.get("value") else None,
+                         "trades": None, "deliv_qty": None, "deliv_pct": None})
+        return {"day": snap["day"], "open": snap.get("open"), "as_of": self.snap_at.isoformat(timespec="seconds") if self.snap_at else None, "rows": rows}
+
+    def catch_up(self) -> bool:
+        """Outside market hours: if NSE's file for the latest due session is not stored (published after 18:00 IST,
+        or missed while the Mac or the app was off), fetch every missing session, update the price store and re-run
+        the price-based pages, in the background. Checked at most every 15 minutes; no fixed schedule needed."""
+        if time.monotonic() - self._catch_up_at < CATCH_UP_SECONDS or not self._catch_up_lock.acquire(blocking=False):
+            return False
+        self._catch_up_at = time.monotonic()
+        try:
+            from app.daily.bhavcopy import latest_due
+            from app.infrastructure.database.client import get_db
+
+            db = get_db()
+            try:
+                stored = db.execute(text("select max(bar_date) from nse_bhavcopy_daily")).scalar()
+            finally:
+                db.close()
+            due = latest_due()
+            while due.weekday() >= 5:   # a weekend has no session (special sessions are picked up on the next fetch)
+                due -= timedelta(days=1)
+            if stored is not None and stored >= due:
+                self._catch_up_lock.release()
+                return False
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("live prices: catch-up check failed", error=str(exc))
+            self._catch_up_lock.release()
+            return False
+        threading.Thread(target=self._catch_up, args=(stored, due), name="catch-up", daemon=True).start()
+        return True
+
+    def _catch_up(self, stored, due) -> None:
+        self.state["catching_up"] = f"NSE files after {stored} (due {due})"
+        try:
+            with _price_jobs_lock("live catch-up") as got:
+                if not got:   # the nightly or weekly chain is running these steps; checked again in 15 minutes
+                    logger.info("live prices: catch-up skipped, a job chain holds the price-jobs lock")
+                    return
+                for module in CATCH_UP:
+                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, capture_output=True, text=True, timeout=3600)
+                    if done.returncode:
+                        logger.warning("live prices: catch-up step failed", module=module, error=done.stderr[-300:])
+            self.state["caught_up_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("live prices: catch-up failed", error=str(exc))
+        finally:
+            self.state["catching_up"] = None
+            self._catch_up_lock.release()
 
     def recalculate(self, force: bool = False) -> bool:
         """Re-run the price-based screens in the background unless a run is going or one started lately."""
@@ -291,10 +434,15 @@ class LiveFeed:
     def _recalculate(self) -> None:
         self.state["recalculating"] = True
         try:
-            for module in RECALCULATE:
-                done = subprocess.run([sys.executable, "-m", module], cwd=_BACKEND, capture_output=True, text=True, timeout=1800)
-                if done.returncode:
-                    logger.warning("live prices: recalculation step failed", module=module, error=done.stderr[-300:])
+            with _price_jobs_lock("live recalculation") as got:
+                if not got:   # a job chain or the catch-up is running these steps; the next update tries again
+                    logger.info("live prices: recalculation skipped, the price-jobs lock is held")
+                    self._recalc_at = 0.0
+                    return
+                for module in RECALCULATE:
+                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, capture_output=True, text=True, timeout=1800)
+                    if done.returncode:
+                        logger.warning("live prices: recalculation step failed", module=module, error=done.stderr[-300:])
             self.state["recalculated_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001
             logger.warning("live prices: recalculation failed", error=str(exc))

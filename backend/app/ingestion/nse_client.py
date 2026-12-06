@@ -87,3 +87,38 @@ def download_annual_report(filing: dict, symbol: str, session: requests.Session 
     cache_path.write_bytes(r.content)
     logger.info("Annual report downloaded", symbol=symbol, size=len(r.content), path=str(cache_path))
     return r.content
+
+
+# NSE serves filing attachments from two archive hosts. nsearchives.nseindia.com was seen (2026-12-05) to
+# cut some PDFs off at exactly 983,040 bytes (HDFC Bank's Q2 FY27 results: 1,193,121 bytes on
+# archives.nseindia.com), with a matching Content-Length, so the cut is invisible to the HTTP layer.
+_ARCHIVE_HOSTS = ("nsearchives.nseindia.com", "nsearchives.nseindia.in", "archives.nseindia.com")
+
+
+def is_complete_pdf(content: bytes) -> bool:
+    return content[:5] == b"%PDF-" and b"%%EOF" in content[-2048:]
+
+
+def download_pdf(url: str, session: requests.Session | None = None, timeout: int = 90) -> bytes:
+    """A filing PDF from NSE's archives, checked for completeness; if the host it was linked on returns a
+    truncated file, the same path is fetched from the other archive host. Raises when no complete copy
+    is found."""
+    s = session or _session()
+    candidates = [url]
+    for host in _ARCHIVE_HOSTS:
+        if f"//{host}/" in url:  # the same path on the other archive hosts, complete copy first
+            others = sorted((h for h in _ARCHIVE_HOSTS if h != host), key=lambda h: h != "archives.nseindia.com")
+            candidates += [url.replace(f"//{host}/", f"//{h}/") for h in others]
+            break
+    last = b""
+    for candidate in candidates:
+        r = s.get(candidate, timeout=timeout, headers={"Referer": BOOTSTRAP_URL})
+        if r.status_code != 200:
+            continue
+        if is_complete_pdf(r.content):
+            if candidate != url:
+                logger.info("nse_client: truncated PDF on one archive host, complete copy on the other",
+                            url=url, used=candidate, bytes=len(r.content))
+            return r.content
+        last = r.content
+    raise ValueError(f"NSE returned no complete PDF for {url} (got {len(last)} bytes)")

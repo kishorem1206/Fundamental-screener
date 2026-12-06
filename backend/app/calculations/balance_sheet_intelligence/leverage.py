@@ -57,7 +57,9 @@ def compute_leverage(
             net_debt = round(borrowings - cash_value, 2)
             net_debt_source = "YFINANCE_CASH"
         else:
-            net_debt = round(borrowings, 2)
+            # No cash figure for this period (half-year balance sheets usually): borrowings are NOT net debt,
+            # so none is stated (ADANIPORTS report, 15 Nov 2026, printed gross debt as "net debt"). The report
+            # shows the latest annual net debt with its year instead.
             net_debt_source = "BORROWINGS_ONLY_NO_CASH_FOR_PERIOD"
 
     net_debt_to_ebitda = None

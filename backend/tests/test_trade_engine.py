@@ -141,3 +141,34 @@ def test_the_brokers_record_wins_over_the_sheet(db):
 def test_a_demerged_companys_trade_keeps_its_own_symbol():
     assert tradebook.match("TMCV", "INE155A01022", {"TMCV": "NSE:TMCV", "TMPV": "NSE:TMPV"}, {"INE155A01022": "NSE:TMPV"}) == "NSE:TMCV"
     assert tradebook.match("INFIBEAM", "INE483S01020", {}, {"INE483S01020": "NSE:CCAVENUE"}) == "NSE:CCAVENUE"
+
+
+def test_a_same_day_sale_is_matched_to_that_days_purchase_first():
+    """As Zerodha does: the day's buys and sells pair off as intraday, and older lots stay for later sales
+    (DRREDDY on 13 Feb 2025 in the user's book)."""
+    r = te.fifo([T(1, "A", "2025-01-29", "BUY", 10, 100), T(2, "A", "2025-02-13", "BUY", 10, 120), T(3, "A", "2025-02-13", "SELL", 10, 121),
+                 T(4, "A", "2026-10-09", "SELL", 10, 119)])
+    assert [(lot.buy_date.isoformat(), lot.sell_date.isoformat(), lot.intraday) for lot in r.lots] == [
+        ("2025-02-13", "2025-02-13", True), ("2025-01-29", "2026-10-09", False)]
+
+
+def test_a_transfer_out_takes_the_oldest_lots_at_cost_and_is_not_a_sale():
+    out = te.Trade(-9, "INFY", date(2026, 7, 6), "SELL", 43, 0.0, kind="TRANSFER")
+    trades = [T(1, "INFY", "2025-10-03", "BUY", 43, 1400), T(2, "INFY", "2026-07-06", "BUY", 19, 1035.5), out, T(3, "INFY", "2026-07-30", "SELL", 9, 1155.1)]
+    r = te.realise(trades)
+    assert len(r.matches) == 1 and r.matches[0].buy_price == 1035.5 and r.matches[0].profit == pytest.approx(9 * 119.6)
+    assert r.open_lots[0].qty == 10 and not r.unmatched_sells
+    moved = [lot for lot in te.fifo(trades).lots if lot.transfer]
+    assert moved[0].qty == 43 and moved[0].profit == 0                       # at cost: no gain or loss
+    assert te.covered(trades)[0] == te.chronological([t for t in trades if t.kind != "TRANSFER"])   # still owned, for XIRR
+
+
+def test_period_charges_follow_the_trade_dates_and_spare_etfs():
+    buy = te.Trade(1, "ITC", date(2026, 3, 30), "BUY", 100, 400, isin="INE154A01025")
+    sell = te.Trade(2, "ITC", date(2026, 4, 2), "SELL", 100, 420, isin="INE154A01025")
+    etf = te.Trade(3, "LIQUIDCASE", date(2026, 4, 2), "SELL", 100, 114, isin="INF0R8F01034")
+    c = te.period_charges([buy, sell, etf], date(2026, 4, 1), date(2027, 3, 31))
+    assert c["stt"] == pytest.approx(42) and c["stamp"] == 0                   # the purchase's STT and stamp were last year's
+    assert c["dp"] == pytest.approx(2 * te.DP_CHARGE) and c["sebi"] == pytest.approx((42000 + 11400) * 0.000001)
+    day = te.period_charges([te.Trade(4, "A", date(2026, 5, 4), "BUY", 10, 100), te.Trade(5, "A", date(2026, 5, 4), "SELL", 10, 101)])
+    assert day["dp"] == 0 and day["stt"] == pytest.approx(1010 * 0.00025) and day["brokerage"] == pytest.approx(1000 * 0.0003 + 1010 * 0.0003)

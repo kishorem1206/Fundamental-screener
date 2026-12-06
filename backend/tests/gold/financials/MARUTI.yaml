@@ -1,0 +1,248 @@
+symbol: MARUTI
+company: Maruti Suzuki India Ltd.
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+notes: 'The annual report states amounts in INR MILLION, not crore: a scale trap for extraction. Suzuki Motor Gujarat was amalgamated from 1 Apr 2025, so FY2025 comparatives are restated. PDF pages are
+  two-page spreads.
+
+  '
+sources:
+  ar: {document: Maruti Suzuki Annual Report 2025-26, storage_key: bie/NSE_MARUTI/ANNUAL_REPORT/74978030488f5565_AR_30271_MARUTI_2025_2026_A_19335803_08082026213212.pdf}
+  ip: {document: 'Investor presentation, Q4 FY26 and FY26 standalone results (28 Apr 2026)', storage_key: bie/NSE_MARUTI/COMPANY_FILING/111f66a61f837967_MARUTI_28042026145617_StxIntimation_InvstPresentation_31Mar2026.pdf}
+fields:
+- field: revenue_from_operations
+  value: 1833160
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '183316 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_income
+  value: 1876732
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: finance_costs
+  value: 2387
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '239 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: depreciation_and_amortisation
+  value: 67417
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '6742 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: profit_before_tax
+  value: 191185
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: 'XBRL ProfitBeforeTax 188,330 + share of associates/JVs 2,855 = 191,185 (the report''s line includes the share)', screener: '19118 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: profit_for_the_year
+  value: 146795
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '14680 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: eps_basic_and_diluted
+  value: 466.9
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: 466.9 (matches)}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_assets
+  value: 1488810
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '148880 crore: different definition (Screener''s total is its own netted sum (e.g. deferred tax netted), not the audited total)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_equity
+  value: 1071563
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: borrowings
+  value: 0
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  critical: true
+  verified: true
+  note: no borrowings line on the balance sheet; NSE results XBRL files BorrowingsNoncurrent 0 and BorrowingsCurrent 0 (consolidated and standalone)
+  checks: {page: no borrowings line on the cited page (zero is not printed), nse_xbrl: matches exactly, screener: '102 crore: different definition (Screener counts lease liabilities as borrowings)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: equity_share_capital
+  value: 1572
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '157 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: other_equity
+  value: 1069991
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: total_liabilities
+  value: 417247
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: net_cash_from_operating_activities
+  value: 190999
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 236
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '19100 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: purchase_of_ppe_and_capital_advances
+  value: -101227
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 236
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_cash_used_in_investing_activities
+  value: -147335
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 237
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-14734 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: net_cash_used_in_financing_activities
+  value: -44840
+  unit: INR million
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 237
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-4484 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: cash_and_cash_equivalents_end
+  value: 669
+  unit: INR million
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 237
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: sales_volume_total
+  value: 2422713
+  unit: vehicles
+  period: FY2026
+  statement: standalone
+  source: ip
+  page: 14
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: sales_volume_domestic
+  value: 1974939
+  unit: vehicles
+  period: FY2026
+  statement: standalone
+  source: ip
+  page: 16
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: sales_volume_exports
+  value: 447774
+  unit: vehicles
+  period: FY2026
+  statement: standalone
+  source: ip
+  page: 16
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_sales
+  value: 1743695
+  unit: INR million
+  period: FY2026
+  statement: standalone
+  source: ip
+  page: 14
+  verified: true
+  note: standalone net sales, not consolidated revenue from operations
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: operating_ebitda_margin
+  value: 12.3
+  unit: '%'
+  period: FY2026
+  statement: standalone
+  source: ip
+  page: 15
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

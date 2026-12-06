@@ -177,21 +177,34 @@ def ingest_insider_activity(db: Session, company_id: str, symbol: str, exchange:
 
     now = datetime.now(timezone.utc)
     stored = 0
+    # Yahoo can list the same (date, insider, shares) transaction twice. With autoflush off, the
+    # existence query below can't see a row added earlier in this loop, so the second copy used to hit
+    # insider_activity_uq on flush and fail the whole step (seen on INFY, 2026-12-05): keys seen in this
+    # batch are skipped. A missing name or share count is compared with IS NULL, not "= NULL" (which never
+    # matches and re-inserted those rows on every run).
+    seen: set[tuple] = set()
     for _, row in df.head(limit).iterrows():
         start_date = row.get("Start Date")
         if start_date is None or pd.isna(start_date):
             continue
         date_str = str(start_date.date()) if hasattr(start_date, "date") else str(start_date)
         shares = _to_float(row.get("Shares"))
-        existing = db.query(InsiderActivity).filter_by(
-            company_id=company_id, transaction_date=date_str,
-            insider_name=row.get("Insider"), shares=shares,
-        ).first()
-        if existing:
+        insider = row.get("Insider")
+        if insider is not None and not isinstance(insider, str) and pd.isna(insider):
+            insider = None
+        key = (date_str, insider, shares)
+        if key in seen:
+            continue
+        seen.add(key)
+        query = db.query(InsiderActivity).filter(InsiderActivity.company_id == company_id,
+                                                 InsiderActivity.transaction_date == date_str)
+        query = query.filter(InsiderActivity.insider_name.is_(None) if insider is None else InsiderActivity.insider_name == insider)
+        query = query.filter(InsiderActivity.shares.is_(None) if shares is None else InsiderActivity.shares == shares)
+        if query.first():
             continue
         db.add(InsiderActivity(
             id=str(uuid.uuid4()), company_id=company_id, transaction_date=date_str,
-            insider_name=row.get("Insider"), position=row.get("Position"),
+            insider_name=insider, position=row.get("Position"),
             transaction_text=row.get("Text"), shares=shares, value=_to_float(row.get("Value")),
             ownership_type=row.get("Ownership"), source=SOURCE, retrieved_at=now,
         ))
@@ -280,6 +293,7 @@ def ingest_company_news(db: Session, company_id: str, symbol: str, exchange: str
     now = datetime.now(timezone.utc)
     stored = 0
     skipped_irrelevant = 0
+    seen_urls: set[str] = set()   # Yahoo can repeat a story; company_news is unique per (company, url)
     for item in items[:limit]:
         content = item.get("content") or {}
         url = ((content.get("canonicalUrl") or {}).get("url")
@@ -291,6 +305,9 @@ def ingest_company_news(db: Session, company_id: str, symbol: str, exchange: str
         if not _is_relevant_news(title, summary, symbol, company_name):
             skipped_irrelevant += 1
             continue
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
         existing = db.query(CompanyNews).filter_by(company_id=company_id, url=url).first()
         if existing:
             continue
@@ -404,7 +421,12 @@ def ingest_all(db: Session, company_id: str, symbol: str, exchange: str = "NSE",
     ):
         try:
             extra = {"company_name": company_name} if name == "news" else {}
-            results[name] = fn(db, company_id, symbol, exchange, **extra)
+            # Each step in its own savepoint: a database error in one (e.g. a unique-constraint clash)
+            # rolls back only that step. Before 2026-12-05 the failed session was reused, so every later
+            # step (dividends, splits, news, calendar, governance) failed with PendingRollbackError and
+            # the caller's commit then rolled back the earlier steps too.
+            with db.begin_nested():
+                results[name] = fn(db, company_id, symbol, exchange, **extra)
         except Exception as e:
             logger.warning("yfinance_extended: ingest_all step failed", step=name, symbol=symbol, error=str(e))
             results[name] = None

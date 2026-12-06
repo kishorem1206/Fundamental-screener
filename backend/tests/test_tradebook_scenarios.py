@@ -111,7 +111,8 @@ def test_6_an_ipo_allotment_followed_by_a_sale_only(db):
     x = xirr(db, uid, {})
     flows = [(date(2026, 3, 2), -2000.0), (date(2026, 3, 10), 3200.0)]                # the allotment paid once, the sale received once
     assert x["xirr"] == pytest.approx(te.xirr_solve(flows), rel=1e-6) and x["new_capital"] == 2000
-    assert tr.journal(db, uid)["entries"][0]["charges"] < te.charges(2000, 3200, False)["total"]   # no buy-side charges on an allotment
+    charged = tr.journal(db, uid)["entries"][0]["charges"]
+    assert charged - te.DP_CHARGE < te.charges(2000, 3200, False)["total"]          # no buy-side charges on an allotment; one DP charge for the day
 
 
 def test_7_an_older_holding_sold_without_a_buy_in_the_file(db):

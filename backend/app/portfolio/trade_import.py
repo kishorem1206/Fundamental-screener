@@ -188,7 +188,7 @@ def _report(db: Session, user_id: int, rows: list[dict], new: list[dict], simula
 
     by_isin = {s.isin: s.id for s in db.query(Stock.isin, Stock.id).filter(Stock.isin.isnot(None))}
     by_symbol = {s.symbol: s.id for s in db.query(Stock.symbol, Stock.id).filter(Stock.is_active.is_(True))}
-    extra = [SimpleNamespace(id=-(i + 1), symbol=r["symbol"], trade_date=r["trade_date"], trade_type=r["trade_type"], quantity=r["quantity"],
+    extra = [SimpleNamespace(id=-(2_000_000_000 + i), symbol=r["symbol"], trade_date=r["trade_date"], trade_type=r["trade_type"], quantity=r["quantity"],
                              price=r["price"], isin=r["isin"], stock_id=match(r["symbol"], r["isin"], by_symbol, by_isin), segment="EQ",
                              executed_at=r["executed_at"], trade_id=r["trade_id"]) for i, r in enumerate(new)]
     trades = load(db, user_id, extra=extra if simulate else None, pending=True)   # after a commit the ledger already holds them
@@ -201,7 +201,7 @@ def _report(db: Session, user_id: int, rows: list[dict], new: list[dict], simula
     for t in trades:
         if t.kind == "OPENING":
             opening[t.symbol] += 1
-    pending = {lot.symbol for lot in result.lots if lot.pending} | {s for s, held in result.held.items() if any(b.pending for b, _ in held)}
+    pending = {lot.symbol for lot in result.lots if lot.pending and not lot.transfer} | {s for s, held in result.held.items() if any(b.pending for b, _ in held)}
     broker: dict[str, float] = defaultdict(float)
     for sym, qty in db.query(PortfolioHolding.symbol, PortfolioHolding.quantity).filter(
             PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS), PortfolioHolding.symbol.isnot(None)):

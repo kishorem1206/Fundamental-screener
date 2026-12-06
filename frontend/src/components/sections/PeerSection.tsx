@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { api } from "../../api";
 import type { FullAnalysis, PeerPerformanceSeries } from "../../types";
+import { peBenchmarkCell, peBenchmarkNote } from "../../peBenchmark";
 import ChartCard from "../charts/ChartCard";
 import PeerScatterChart from "../charts/PeerScatterChart";
 import RebasedPerformanceChart from "../charts/RebasedPerformanceChart";
@@ -146,6 +147,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
 
   // ── Percentile view ────────────────────────────────────────────────────────
   const percentiles = peersData?.company_percentiles;
+  const peBench = peersData?.pe_benchmark ?? null;  // P/E: aggregate first, median second
   const pctRows: { label: string; key: string; company: string; median: string; pct: number | null | undefined; suffix: string }[] = [
     { label: "Revenue CAGR (3Y)", key: "revenue_cagr_3y", suffix: "%" },
     { label: "EBITDA Margin",     key: "ebitda_margin",   suffix: "%" },
@@ -161,7 +163,9 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
   ].map((r) => ({
     ...r,
     company: fmt(metrics?.[r.key as keyof typeof metrics] as number | null | undefined, r.suffix),
-    median: fmt(medians?.[r.key] as number | null | undefined, r.suffix),
+    median: r.key === "pe_ratio" && peBench
+      ? peBenchmarkCell(peBench.aggregate, medians?.pe_ratio) ?? "—"
+      : fmt(medians?.[r.key] as number | null | undefined, r.suffix),
     pct: percentiles?.[r.key] as number | null | undefined,
   }));
 
@@ -347,6 +351,11 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               </tbody>
             </table>
           </div>
+          {peBench && (
+            <div style={{ padding: "8px 12px", fontSize: 11, color: "var(--text-dim)", borderTop: "1px solid var(--border-subtle)" }}>
+              {peBenchmarkNote(peBench)}
+            </div>
+          )}
         </div>
       )}
 
@@ -366,7 +375,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                   {[
                     { label: "Metric", align: "left" as const },
                     { label: "Company", align: "right" as const },
-                    { label: "Peer Median", align: "right" as const },
+                    { label: peBench ? "Peer benchmark" : "Peer Median", align: "right" as const },
                     { label: "Percentile", align: "right" as const },
                   ].map((h) => (
                     <th key={h.label} style={{ ...thBase, textAlign: h.align }}>{h.label}</th>
@@ -398,6 +407,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
           <div style={{ padding: "8px 12px", fontSize: 11, color: "var(--text-dim)",
                          borderTop: "1px solid var(--border-subtle)" }}>
             Percentile = rank among peers (higher = better, except for leverage metrics)
+            {peBench && <div style={{ marginTop: 4 }}>{peBenchmarkNote(peBench)} Other rows: peer median.</div>}
           </div>
         </div>
       )}

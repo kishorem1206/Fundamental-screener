@@ -67,8 +67,8 @@ def send_message(session_id: str, body: SendMessageRequest, user: CurrentUser = 
     # Persist user message
     chat_service.add_message(session_id, role="user", content=body.message)
 
-    if not config.llm_api_key:
-        raise HTTPException(status_code=503, detail="The assistant needs the Groq key in LLM_API_KEY")
+    if not (config.llm_api_key or (config.llm_primary == "claude" and config.anthropic_api_key)):
+        raise HTTPException(status_code=503, detail="The assistant needs the Groq key in LLM_API_KEY (or Claude mode with ANTHROPIC_API_KEY)")
 
     history = chat_service.get_messages(session_id, limit=20)
     conversation = [{"role": m["role"], "content": m["content"][:_KEPT]} for m in history if m["role"] in ("user", "assistant")][-_TURNS:]

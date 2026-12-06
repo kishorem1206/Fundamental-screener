@@ -1,0 +1,85 @@
+symbol: PTCIL
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+sources:
+  ar: {document: PTC Industries Annual Report 2025-26 (NSE annual report download)}
+note: Statements are in INR LAKHS (1 crore = 100 lakhs) but the MD&A tables and text use crores; the ledger stores crore. Screener carries none of these fields.
+fields:
+- metric: raw_material_cost
+  value: 342.64
+  printed: 34,264.37 (INR lakh, p210) / 342.64 (INR crore, MD&A p76)
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: raw_material_cost
+  value: 138.3646
+  printed: 13,836.46 (INR lakh)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 150
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 17.1467
+  printed: 1,714.67 (INR lakh)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 177
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 18.3165
+  printed: 1,831.65 (INR lakh)
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 238
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: export_revenue_reported
+  value: 493.73
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 80
+  verified: true
+  note: '''export sales of H493.73 crores'', about 82% of consolidated revenue'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: domestic_revenue_reported
+  value: 118.987
+  printed: 11,898.70 (INR lakh)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 193
+  verified: true
+  note: 'note 44(b): revenue from customers domiciled in India'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: export_revenue_reported
+  value: 166.7026
+  printed: 16,670.26 (INR lakh)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 193
+  verified: true
+  note: 'note 44(b): revenue from customers domiciled outside India (the consolidated export figure is 493.73 crore, MD&A page 80)'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

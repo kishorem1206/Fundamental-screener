@@ -5,6 +5,7 @@ way to place an order, and each action is checked here rather than trusted to th
 from __future__ import annotations
 
 import difflib
+import json
 import re
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -12,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.assistant import arg_guard, freshness
 from app.infrastructure.database.models import CanslimScore, FundamentalAnalysis, StageScore, Stock, TrendlineScore
 from app.routes import framework, fundamental
 from app.routes.fundamental import StartAnalysisRequest
@@ -21,6 +23,9 @@ from app.technical.services.macd_service import macd_service
 from app.technical.services.rsi_divergence_service import rsi_divergence_service
 
 MOST_ANALYSES = 2           # a full analysis spends real LLM quota, so one message can start only this many
+MOST_CALLS = 8              # tool calls in one message, every round together
+MOST_PER_ROUND = 3          # tool calls run from one model reply; the rest are refused and can be asked again
+REUSE_HOURS = 24            # a finished analysis younger than this is opened, not run again, unless again=true
 _WORKING = ("QUEUED", "RUNNING")
 _MOST_LISTED = 15
 _MOST_SHOWN = 40
@@ -91,6 +96,7 @@ def stock_summary(db: Session, turn: dict, stock: str) -> dict:
     try:
         detail = framework.stock_scores(found.symbol)
         out["scores"] = {k: detail[k] for k in _SUMMARY if detail.get(k) is not None}
+        freshness.stamp(turn, "scores", detail.get("as_of"))
         if detail.get("trendline"):
             out["trendline"] = detail["trendline"]
     except HTTPException:
@@ -102,6 +108,8 @@ def stock_summary(db: Session, turn: dict, stock: str) -> dict:
     if stage:
         out["stage"] = {"stage": stage.stage, "name": stage.sub_stage}
     run = _latest(db, found.id)
+    if run is not None and run.status == "COMPLETED":
+        freshness.stamp(turn, "full_analysis", run.completed_at or run.created_at)
     out["full_analysis"] = None if run is None else {"status": run.status, "score": float(run.overall_score) if run.overall_score is not None else None, "rating": run.ai_rating,
                                                       "on": (run.completed_at or run.created_at).date().isoformat()}
     return out
@@ -113,12 +121,18 @@ def list_stocks(db: Session, turn: dict, screen: str, limit: int = 10, nifty_500
         q = db.query(TrendlineScore, Stock).join(Stock, Stock.id == TrendlineScore.stock_id).filter(TrendlineScore.timeframe == "1W", TrendlineScore.status == _TRENDLINE_SCREENS[screen])
         q = q.filter(TrendlineScore.nifty_500.is_(True)) if nifty_500_only else q
         rows = q.order_by(TrendlineScore.pressure.desc().nullslast()).limit(n).all()
+        for t, _ in rows:
+            freshness.stamp(turn, "scores", t.as_of)
         return {"screen": screen, "timeframe": "weekly", "stocks": [{**_view(s), "pressure": float(t.pressure) if t.pressure is not None else None, "distance_pct": float(t.distance_pct)} for t, s in rows]}
     if screen == "canslim_top":
         rows = db.query(CanslimScore, Stock).join(Stock, Stock.id == CanslimScore.stock_id).filter(CanslimScore.canslim.isnot(None)).order_by(CanslimScore.canslim.desc()).limit(n).all()
+        for c, _ in rows:
+            freshness.stamp(turn, "scores", c.as_of)
         return {"screen": screen, "stocks": [{**_view(s), "canslim": float(c.canslim)} for c, s in rows]}
     if screen == "combined_top":
         rows = framework._rows(db, None, None, None, None, None, None, None, None, "combined", "desc")[0][:n]
+        for r in rows:
+            freshness.stamp(turn, "scores", r.get("as_of"))
         return {"screen": screen, "stocks": [{k: r.get(k) for k in _LISTED} for r in rows]}
     return {"error": f"Unknown screen '{screen}'"}
 
@@ -131,10 +145,12 @@ def run_full_analysis(db: Session, turn: dict, stock: str, again: bool = False) 
     if run and run.status in _WORKING:
         turn["actions"].append({"type": "watch", "analysis_id": run.id, "label": f"Watch {found.company_name}"})
         return {"already_running": True, "stock": found.symbol, "progress": run.overall_progress}
-    fresh = datetime.now(timezone.utc) - timedelta(hours=20)
+    fresh = datetime.now(timezone.utc) - timedelta(hours=REUSE_HOURS)
     if run and run.status == "COMPLETED" and run.completed_at and run.completed_at.replace(tzinfo=timezone.utc) > fresh and not again:
         turn["actions"].append({"type": "view", "analysis_id": run.id, "label": f"Open {found.company_name}"})
-        return {"already_done_today": True, "stock": found.symbol, "note": "Not started again. Say so, and run it only if the user asks to run it again."}
+        freshness.stamp(turn, "full_analysis", run.completed_at)
+        return {"already_done": True, "stock": found.symbol, "finished": run.completed_at.isoformat(),
+                "note": f"Finished within the last {REUSE_HOURS} hours, so not started again. Say so, and run it only if the user asks to run it again."}
     if turn["analyses"] >= MOST_ANALYSES:
         return {"error": f"One message can start at most {MOST_ANALYSES} full analyses, because each uses real LLM quota. Tell the user to ask again for the rest."}
     started = fundamental.start_analysis(StartAnalysisRequest(stock_id=found.id))
@@ -154,6 +170,7 @@ def analysis_status(db: Session, turn: dict, stock: str) -> dict:
         turn["actions"].append({"type": "watch", "analysis_id": run.id, "label": f"Watch {found.company_name}"})
     elif run.status == "COMPLETED":
         turn["actions"].append({"type": "view", "analysis_id": run.id, "label": f"Open {found.company_name}"})
+        freshness.stamp(turn, "full_analysis", run.completed_at or run.created_at)
     return {"stock": found.symbol, "status": run.status, "progress": run.overall_progress, "stage": run.current_stage, "score": float(run.overall_score) if run.overall_score is not None else None, "rating": run.ai_rating}
 
 
@@ -173,6 +190,12 @@ def open_analysis(db: Session, turn: dict, stock: str) -> dict:
         return {"error": f"{found.company_name} has no finished full analysis yet."}
     turn["actions"].append({"type": "view", "analysis_id": run.id, "label": f"Open {found.company_name}", "go": True})
     return {"opened": found.company_name}
+
+
+def _stamp_prices(db: Session, turn: dict, universe: str) -> None:
+    """All Stocks scans read the price store, whose newest bar is the date; index scans read Yahoo live."""
+    if universe == "all_stocks":
+        freshness.stamp(turn, "prices", freshness.latest_price_day(db))
 
 
 def _when(n: int) -> str:
@@ -197,6 +220,7 @@ def macd_scan(db: Session, turn: dict, crossover: str, within_bars: int = 3, uni
         return {"error": "Unknown crossover, universe or timeframe"}
     within = max(1, min(int(within_bars or 3), 50))
     found = macd_service.scan(universe=_UNIVERSES[universe], timeframe=timeframe, cross_filters=[crossover], cross_bars=within - 1, limit=5000)
+    _stamp_prices(db, turn, universe)
     turn["blocks"].append(_macd_text(found, crossover, within, universe, timeframe))
     return {"matched": found["total_matched"], "screened": found["stocks_screened"], "note": "The user sees the full result. Add nothing."}
 
@@ -229,6 +253,7 @@ def rsi_divergence_scan(db: Session, turn: dict, divergence: str = "REGULAR_BULL
     if len(rows) > _MOST_SHOWN:
         lines.append(f"\n…and {len(rows) - _MOST_SHOWN} more.")
     turn["blocks"].append("\n".join(lines))
+    _stamp_prices(db, turn, universe)
     return {"matched": len(rows), "screened": found["stocks_screened"], "note": "The user sees the full result. Add nothing."}
 
 
@@ -238,6 +263,7 @@ def technical_scan(db: Session, turn: dict, request: str, universe: str = "all_s
     if universe not in _UNIVERSES:
         return {"error": f"Unknown universe '{universe}'"}
     turn["blocks"].append(LLMChatAgent().screen(str(request)[:500], _UNIVERSES[universe]))
+    _stamp_prices(db, turn, universe)
     return {"shown_to_user": True, "note": "The user sees the full result. Add nothing."}
 
 
@@ -289,35 +315,63 @@ def _tool(name: str, description: str, parameters: dict) -> dict:
 
 _UNIVERSE = {"type": "string", "enum": list(_UNIVERSES), "description": "all_stocks unless the user names an index"}
 SCHEMAS = [
-    _tool("find_stock", "Look up which stocks a name could mean.", {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
-    _tool("stock_summary", "A stock's scores and readings from this app.", _NAME),
-    _tool("list_stocks", "List stocks from one of the app's screens, best first.", {"type": "object", "properties": {
+    _tool("find_stock", "Use when it is unclear which listed company the user means. Not needed before other tools: they take a name themselves. Returns up to 6 matches (symbol, company, sector). No side effects.", {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
+    _tool("stock_summary", "Use for one stock's readings in this app: scores, classification, stage, CANSLIM, last full analysis. Not for live price (live_quote) or for starting an analysis. Returns stored readings with their dates. No side effects.", _NAME),
+    _tool("list_stocks", "Use to list stocks from one of the app's stored screens (trendline setups, CANSLIM top, combined score top), best first. Not for indicator conditions (the scan tools). Returns at most 15 stocks. No side effects.", {"type": "object", "properties": {
         "screen": {"type": "string", "enum": [*_TRENDLINE_SCREENS, "canslim_top", "combined_top"]}, "limit": {"type": "integer"}, "nifty_500_only": {"type": "boolean"}}, "required": ["screen"]}),
-    _tool("run_full_analysis", "Start a full analysis of a stock. Only when the user clearly asks for one. It takes minutes and uses LLM quota.", {"type": "object", "properties": {
+    _tool("run_full_analysis", "Use only when the user clearly asks to run or analyse a stock. Not for reading results (stock_summary, open_analysis). Returns started, already running, or already done within 24 hours (then not started again). Side effects: starts a job of minutes that uses paid model quota; at most 2 per message.", {"type": "object", "properties": {
         "stock": _NAME["properties"]["stock"], "again": {"type": "boolean", "description": "True only if the user asked to run it again after being told it was done today"}}, "required": ["stock"]}),
-    _tool("macd_scan", "Find stocks with a recent MACD crossover. Use for any MACD crossover request.", {"type": "object", "properties": {
+    _tool("macd_scan", "Use for any MACD crossover request on its own. Not when an RSI divergence is also asked for (rsi_divergence_scan). Returns counts; the full list goes to the user directly. No side effects.", {"type": "object", "properties": {
         "crossover": {"type": "string", "enum": list(_CROSSOVERS), "description": "BULLISH_BELOW_ZERO means a bullish crossover below the zero line"}, "within_bars": {"type": "integer", "description": "Within the last N days or weeks. Default 3"},
         "universe": _UNIVERSE, "timeframe": {"type": "string", "enum": ["1D", "1W"]}}, "required": ["crossover"]}),
-    _tool("rsi_divergence_scan", "Find stocks with an RSI divergence, optionally also with a recent MACD crossover. Use for any RSI divergence request, alone or combined with MACD.", {"type": "object", "properties": {
+    _tool("rsi_divergence_scan", "Use for any RSI divergence request, alone or with a MACD crossover. Not for plain RSI levels such as oversold (technical_scan). Returns counts; the full list goes to the user directly. No side effects.", {"type": "object", "properties": {
         "divergence": {"type": "string", "enum": list(_DIVERGENCES), "description": "REGULAR_BULLISH unless the user says otherwise"}, "within_bars": {"type": "integer", "description": "How recent the divergence must be. Default 10, least 3"},
         "macd_crossover": {"type": "string", "enum": list(_CROSSOVERS), "description": "Also require this crossover. BULLISH_BELOW_ZERO means a bullish crossover below the zero line"}, "macd_within_bars": {"type": "integer"}, "universe": _UNIVERSE, "timeframe": {"type": "string", "enum": ["1D", "1W"]}}}),
-    _tool("technical_scan", "Scan stocks on other technical conditions in words: RSI, oversold, EMA, Bollinger Bands, breakouts, volume.",
+    _tool("technical_scan", "Use for other technical conditions in words: RSI levels, oversold, EMA, Bollinger Bands, breakouts, volume. Not for MACD crossovers or RSI divergences (their own scans). Returns nothing to restate; the result goes to the user directly. No side effects.",
           {"type": "object", "properties": {"request": {"type": "string", "description": "The conditions, in the user's words"}, "universe": _UNIVERSE}, "required": ["request"]}),
-    _tool("live_quote", "A stock's current price.", _NAME),
-    _tool("market_condition", "The overall market condition, breadth, and which sectors are leading, improving, weakening or lagging.", {"type": "object", "properties": {}}),
-    _tool("portfolio_insights", "What the user's own closed trades show: win rate, best holding period, top symbols, costly habits. For any question about their own trading or portfolio patterns.", {"type": "object", "properties": {}}),
-    _tool("analysis_status", "Whether a stock's full analysis is running or finished.", _NAME),
-    _tool("open_page", "Open a page of the app.", {"type": "object", "properties": {"page": {"type": "string", "enum": list(_PAGES)}}, "required": ["page"]}),
-    _tool("open_analysis", "Open a stock's finished full analysis.", _NAME),
+    _tool("live_quote", "Use for a stock's current price and day change. Not for scores (stock_summary). Returns the latest quote. No side effects.", _NAME),
+    _tool("market_condition", "Use for the market as a whole: condition, breadth, and which sectors lead, improve, weaken or lag. Not for one stock. Returns nothing to restate; the reading goes to the user directly. No side effects.", {"type": "object", "properties": {}}),
+    _tool("portfolio_insights", "Use for any question about the user's own trading: win rate, holding periods, top symbols, costly habits. Not for market or stock questions. Returns nothing to restate; the reading goes to the user directly. Reads only the signed-in user's closed trades. No side effects.", {"type": "object", "properties": {}}),
+    _tool("analysis_status", "Use to check whether a stock's full analysis is running or finished. Not to start one. Returns status, progress, score and rating. Side effects: adds a watch or open button.", _NAME),
+    _tool("open_page", "Use when the user asks to go to a page of the app. Not for a stock's analysis (open_analysis). Returns the page opened. Side effects: opens the page.", {"type": "object", "properties": {"page": {"type": "string", "enum": list(_PAGES)}}, "required": ["page"]}),
+    _tool("open_analysis", "Use to open a stock's finished full analysis. Not to start one (run_full_analysis). Returns the company opened, or that none is finished. Side effects: opens the analysis.", _NAME),
 ]
 
 
+def _anthropic(schema: dict) -> dict:
+    """The same tool for Claude: strict, so the arguments always match the schema (Opus 5.5 can't be forced
+    to call a tool, and strict keeps the argument guarantee). Strict needs additionalProperties: false."""
+    fn = schema["function"]
+    return {"name": fn["name"], "description": fn["description"], "strict": True,
+            "input_schema": {**fn["parameters"], "additionalProperties": False}}
+
+
+ANTHROPIC_TOOLS = [_anthropic(s) for s in SCHEMAS]   # one source: SCHEMAS (Groq form) is the definition
+
+
+_PARAMETERS = {s["function"]["name"]: s["function"]["parameters"] for s in SCHEMAS}
+
+
 def call(db: Session, turn: dict, name: str, arguments: dict) -> dict:
-    """Run one tool the model asked for. Anything off the list, or badly formed, is refused."""
+    """Run one tool the model asked for. Anything off the list, badly formed, or past this message's
+    MOST_CALLS is refused before it runs."""
     run = _RUN.get(name)
     if run is None:
         return {"error": f"There is no tool called {name}"}
+    if turn.get("calls", 0) >= MOST_CALLS:
+        return {"error": f"This message has used its {MOST_CALLS} tool calls. Answer with what you have."}
+    turn["calls"] = turn.get("calls", 0) + 1
+    arguments, problem = arg_guard.check(name, _PARAMETERS[name], arguments)
+    if problem:
+        return {"error": problem}
     try:
-        return run(db, turn, **arguments)
+        result = run(db, turn, **arguments)
     except TypeError:
         return {"error": f"Wrong arguments for {name}"}
+    turn.setdefault("seen", []).append(json.dumps(result, default=str, ensure_ascii=False))   # what the reply's figures are checked against
+    return result
+
+
+def over_round(name: str) -> dict:
+    """The result for a tool call past MOST_PER_ROUND in one reply: not run."""
+    return {"error": f"At most {MOST_PER_ROUND} tools run at once, so {name} did not run. Ask for it again if it is still needed."}

@@ -36,7 +36,8 @@ VALID_SOURCES = {
     "BSE_RESULTS_API",     # BSE's structured TabResults_PAR/w snapshot (tagged fields, e.g. CAR%)
     "BSE_FILING_OCR",      # OCR + LLM extraction from BSE's official SEBI-format results PDF
     "NSE_ANNUAL_REPORT",   # text extraction (real text layer, no OCR) from NSE's annual report PDF
-    "NSE_XBRL",            # documented but unverified from this environment — NSE blocks datacenter IPs
+    "NSE_XBRL",            # NSE results data files (integrated-filing feed), read directly; in use for banks since 2026-12-05
+    "NSE_FILING_OCR",      # OCR + model extraction from the results PDF on NSE's "Outcome of Board Meeting" announcement
     "BSE_EARNINGS_CALL",   # text extraction (real text layer, no OCR) from a BSE-filed earnings-call
                             # transcript (Reg 30 disclosure) — sector-agnostic source, not IT-only
     "NSE_COMPANY_DISCLOSURE",  # structured company disclosures filed on NSE (e.g. monthly toll revenue), parsed without an LLM
@@ -135,7 +136,7 @@ def insert_metric_value(
     calculation_formula: str | None = None,
     raw_reported_value: str | None = None,
 ) -> MetricDataPoint | None:
-    """Returns the inserted row, or None if `value` failed the plausibility
+    """Returns the inserted (or refreshed identical) row, or None if `value` failed the plausibility
     guard (logged as a warning, never inserted) — callers must handle a
     None return the same way they already handle "field wasn't in the
     extraction result at all" (skip, don't append, keep going). Never
@@ -165,6 +166,37 @@ def insert_metric_value(
         )
         return None
 
+    # An identical row (same company, metric, period, statement type, source, tier, value, unit, kind,
+    # confidence and formula) is refreshed, not copied: its retrieved_at and provenance move to this
+    # retrieval, so reads resolve exactly as if the copy had been added (the tie-break is the latest
+    # retrieved_at, and Screener's staleness check reads max(retrieved_at)). Before 2026-12-05 every
+    # re-run appended copies: 6.0 M rows for 2.57 M distinct values.
+    now = datetime.now(timezone.utc)
+    existing = db.execute(select(MetricDataPoint).where(
+        MetricDataPoint.company_id == company_id,
+        MetricDataPoint.metric_key == metric_key,
+        MetricDataPoint.period == period,
+        MetricDataPoint.statement_type == statement_type,
+        MetricDataPoint.source == source,
+        MetricDataPoint.source_tier == source_tier,
+        MetricDataPoint.value == round(float(value), 6),
+        MetricDataPoint.unit == unit,
+        MetricDataPoint.reported_or_calculated == reported_or_calculated,
+        MetricDataPoint.confidence == confidence,
+        MetricDataPoint.calculation_formula.is_not_distinct_from(calculation_formula),
+    ).order_by(MetricDataPoint.retrieved_at.desc()).limit(1)).scalars().first()
+    if existing is not None:
+        # Same number, but as the caller's float (a loaded row holds a Decimal): callers do arithmetic on
+        # the returned row exactly as on a new one, and Decimal + float raises.
+        existing.value = value
+        existing.retrieved_at = now
+        existing.source_url = source_url
+        existing.source_document = source_document
+        existing.source_date = source_date
+        existing.raw_reported_value = raw_reported_value
+        db.flush()
+        return existing
+
     row = MetricDataPoint(
         id=str(uuid.uuid4()),
         company_id=company_id,
@@ -178,12 +210,12 @@ def insert_metric_value(
         source_url=source_url,
         source_document=source_document,
         source_date=source_date,
-        retrieved_at=datetime.now(timezone.utc),
+        retrieved_at=now,
         reported_or_calculated=reported_or_calculated,
         calculation_formula=calculation_formula,
         confidence=confidence,
         raw_reported_value=raw_reported_value,
-        created_at=datetime.now(timezone.utc),
+        created_at=now,
     )
     db.add(row)
     db.flush()

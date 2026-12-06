@@ -13,7 +13,7 @@ from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStag
 from app.data.yfinance_client import fetch_financial_data
 from app.calculations.engine import compute_metrics
 from app.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
-from app.sectors.registry import get_framework, list_frameworks
+from app.sectors.registry import get_framework
 from app.sectors.base import metric_status
 from app.sectors.banking_data_bridge import inject_banking_bridge
 from app.sectors.ledger_bridge import inject_ledger_bridge
@@ -32,6 +32,7 @@ from app.ingestion.yfinance_extended_client import ingest_all as ingest_yfinance
 from app.ingestion.shareholding_client import ingest_shareholding
 from app.ingestion.screener_shareholding_client import ingest_screener_shareholding
 from app.ingestion.live_price import fetch_live_price
+from app.prices.nse_market import apply_to_market
 from app.ingestion.pnl_history_client import ingest_pnl_history
 from app.ingestion.quarterly_results_client import ingest_quarterly_results
 from app.ingestion.tradingview_segments_client import ingest_business_segments
@@ -40,8 +41,20 @@ from app.ingestion.indianapi_client import ingest_analyst_recommendations
 from app.ingestion.trendlyne_client import ingest_research_reports
 from app.ingestion.valuation_history_client import ingest_valuation_history
 from app.llm.client import llm_client as default_llm_client
-from app.infrastructure.redis.client import cache_get, cache_set
+from app.infrastructure.redis.client import cache_get, cache_set as _cache_set_now
 from app.logger import logger
+from app.orchestration.tasks import PipelineContext, PipelineStop
+from app.orchestration.deadline import current_cancel
+
+
+def cache_set(key: str, value: str, ttl_seconds: int = 3600) -> None:
+    """The cache flag that marks a step done. A task the parallel runner has timed out (current_cancel set) still
+    finishes its writes, which are idempotent, but must not mark the step done, so the next run tries it again."""
+    cancel = current_cancel.get()
+    if cancel is not None and cancel.is_set():
+        logger.warning("task past its deadline: step not marked done", key=key)
+        return None
+    return _cache_set_now(key, value, ttl_seconds)
 
 _SCREENER_INGEST_TTL = 60 * 60 * 24  # 24h — same cadence as the BSE quarterly-filing ingest below
 _BANKING_INGEST_TTL = 60 * 60 * 24  # 24h — don't re-scrape/re-OCR on every re-run
@@ -126,14 +139,15 @@ STAGES = [
     ("peer_comparison",           "Peer Comparison",            75),
     ("risk_analysis",             "Risk Analysis",              80),
     ("scoring",                   "Scoring",                    85),
-    ("ai_analysis",               "AI Investment Analysis",     92),
-    ("report_blueprint",          "Business Interpretation",    93),
-    ("pl_intelligence_scoring",   "P&L Intelligence Scoring",   94),
-    ("balance_sheet_intelligence_scoring", "Balance Sheet Intelligence", 95),
-    ("cash_flow_intelligence_scoring", "Cash Flow Intelligence",     96),
-    ("quarterly_analysis",        "Quarterly Analysis",          97),
-    ("quarterly_sector_kpis",     "Quarterly Sector KPIs",       98),
-    ("score_refinement",          "Score Refinement",           99),
+    ("ai_analysis",               "AI Investment Analysis",     90),
+    ("report_blueprint",          "Business Interpretation",    91),
+    ("pl_intelligence_scoring",   "P&L Intelligence Scoring",   92),
+    ("balance_sheet_intelligence_scoring", "Balance Sheet Intelligence", 93),
+    ("cash_flow_intelligence_scoring", "Cash Flow Intelligence",     94),
+    ("quarterly_analysis",        "Quarterly Analysis",          95),
+    ("quarterly_sector_kpis",     "Quarterly Sector KPIs",       96),
+    ("score_refinement",          "Score Refinement",           97),
+    ("report_check",              "Report Check",               98),
     ("report_generation",         "Report Generation",         100),
 ]
 # Real bug found live 2026-09-22: quarterly_analysis/quarterly_sector_kpis
@@ -235,20 +249,15 @@ def _set_stage(db, analysis: FundamentalAnalysis, stage_key: str, status: str,
     db.commit()
 
 
-def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
-    """
-    Full analysis pipeline. Runs synchronously inside a background task.
-    Updates analysis record at every stage.
-    """
-    db = get_db()
+# ══ Full analysis tasks (Claude migration plan, Phase 4) ═══════════════════════════════════════════════
+# Generated from the single run_analysis_pipeline function they replace: each body is that function's code for one
+# stage or ingest step, unchanged. The values the old function kept in local variables live on a PipelineContext;
+# each task reads the ones it uses (only if an earlier task set them, so a missing one still raises NameError where
+# it is used) and hands on the ones later tasks read. The order and wiring are in app/pipeline/full_analysis_tasks.py.
+
+def _task_company_identification(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
     try:
-        analysis = db.query(FundamentalAnalysis).filter_by(id=analysis_id).first()
-        if analysis is None:
-            logger.error("Analysis not found", analysis_id=analysis_id)
-            return
-
-        _update_analysis(db, analysis, status="RUNNING", started_at=_now())
-
         # ── Stage 1: Company Identification ───────────────────────────────────
         _set_stage(db, analysis, "company_identification", "RUNNING", 10, "Identifying company")
         try:
@@ -294,8 +303,20 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             _set_stage(db, analysis, "company_identification", "FAILED", 0, error=str(e))
             _update_analysis(db, analysis, status="FAILED", error_message=str(e), completed_at=_now())
-            return
+            raise PipelineStop
+    finally:
+        ctx.export(locals(), ('company_info', 'exchange', 'stock', 'symbol'))
 
+
+def _task_financial_data_collection(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "company_info" in ctx:
+        company_info = ctx.company_info
+    if "exchange" in ctx:
+        exchange = ctx.exchange
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
         # ── Stage 2: Financial Data Collection ────────────────────────────────
         _set_stage(db, analysis, "financial_data_collection", "RUNNING", 10,
                    f"Fetching financial data for {symbol}")
@@ -306,9 +327,16 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
                 financial_data.get(k) for k in ["income", "balance", "cash_flow"]
             ):
                 raise ValueError(f"Failed to fetch financial data: {financial_data['error']}")
+            # NSE first (15 Nov 2026): price, market cap, P/E and 52-week range as NSE publishes them
+            nse_q = (company_info.get("current_price") or {}).get("nse_quote") if isinstance(company_info.get("current_price"), dict) else None
+            if nse_q:
+                financial_data["market"] = apply_to_market(financial_data.get("market") or {}, nse_q)
+                if nse_q.get("market_cap"):
+                    company_info["market_cap"] = nse_q["market_cap"]
+                    _update_analysis(db, analysis, company_info=company_info)
             _update_analysis(db, analysis, financial_data=financial_data)
             _set_stage(db, analysis, "financial_data_collection", "COMPLETED", 100,
-                       "Financial data collected from yfinance")
+                       "Financial data collected (statements: yfinance/Screener; market figures: NSE)")
             _log_agent_run(db, analysis_id, "financial_data_collection", "yfinance_client",
                            "COMPLETED", _stage2_start,
                            duration_ms=int((_now() - _stage2_start).total_seconds() * 1000),
@@ -318,8 +346,14 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _log_agent_run(db, analysis_id, "financial_data_collection", "yfinance_client",
                            "FAILED", _stage2_start, error=str(e))
             _update_analysis(db, analysis, status="FAILED", error_message=str(e), completed_at=_now())
-            return
+            raise PipelineStop
+    finally:
+        ctx.export(locals(), ('financial_data',))
 
+
+def _task_statement_stages(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Stages 3-5: IS / BS / CF Analysis (mark as completed quickly) ─────
         for stage_key, stage_label, _ in [
             ("income_statement_analysis", "Income Statement Analysis", 25),
@@ -328,18 +362,36 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         ]:
             _set_stage(db, analysis, stage_key, "RUNNING", 50, f"Processing {stage_label}")
             _set_stage(db, analysis, stage_key, "COMPLETED", 100, f"{stage_label} complete")
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_ratio_calculations(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    try:
         # ── Stage 6: Ratio Calculations ───────────────────────────────────────
         _set_stage(db, analysis, "ratio_calculations", "RUNNING", 10, "Computing financial ratios")
         try:
-            metrics = compute_metrics(financial_data)
+            metrics = _mark_nse_sources(compute_metrics(financial_data), financial_data)
             _update_analysis(db, analysis, metrics=metrics)
             _set_stage(db, analysis, "ratio_calculations", "COMPLETED", 100,
                        f"Computed {len(metrics)} metric fields")
         except Exception as e:
             _set_stage(db, analysis, "ratio_calculations", "FAILED", 0, error=str(e))
             metrics = {}
+    finally:
+        ctx.export(locals(), ('metrics',))
 
+
+def _task_metric_validation(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    try:
         # ── Stage 7: Metric Validation ────────────────────────────────────────
         _set_stage(db, analysis, "metric_validation", "RUNNING", 10, "Validating metrics")
         try:
@@ -350,604 +402,887 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             validations = {}
             _set_stage(db, analysis, "metric_validation", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_sector_start(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Stage 8: Sector Analysis ──────────────────────────────────────────
         _set_stage(db, analysis, "sector_analysis", "RUNNING", 10, "Applying sector framework")
-        try:
-            sector = company_info.get("sector") or ""
-            industry = company_info.get("industry") or ""
-            basic_industry = company_info.get("basic_industry") or ""
-            framework = get_framework(sector, industry=industry, basic_industry=basic_industry)
-            sector_matched = framework.sector_name != "Generic"
+    finally:
+        ctx.export(locals(), ())
 
-            if framework.sector_name in ("Banks", "NBFCs"):
-                # Architecture v2 Stage 8: generalized from Banks-only to also
-                # cover NBFCs. No new ingestion code needed — confirmed live
-                # that Screener.in uses the identical field shape (revenue/
-                # interest/gross_npa/net_npa) for NBFCs as for banks (e.g.
-                # Bajaj Finance), and BSE's OCR extraction prompt already asks
-                # generically for CAR/GNPA/NNPA/ROA, not bank-specific wording.
-                # NSE's annual-report locator simply won't find a CASA section
-                # for an NBFC — same graceful "N/A, not crash" pattern already
-                # used everywhere else in this pipeline. See
-                # app/sectors/nbfc.py's NBFCSector._compute_special_metric for
-                # the other half of this (reads the same bridge dict
-                # BankingSector does — the metric_ids genuinely overlap).
 
-                # Screener-first: fast (Playwright, no LLM), tried before any
-                # BSE/NSE ingestion below. Covers gross_npa/net_npa/balance
-                # sheet immediately; BSE OCR and NSE annual-report ingestion
-                # still run unconditionally afterward since they're the only
-                # source for CASA/PCR/slippage/CAR/ROA/CET1/Tier1/credit_cost
-                # — see screener_client.py's module docstring for the full
-                # rationale and the trust-tier reasoning (Screener stays
-                # tier=2, so a primary filing still wins if both are present).
-                # Balance sheet ingestion moved to the universal any-sector
-                # block below (P&L Analysis System, Stage P0, 2026-09-13) —
-                # every sector gets it now, not just Banks/NBFCs, so it's no
-                # longer called from here (avoids a redundant double-fetch
-                # under two different cache keys on a bank's first analysis).
-                _screener_cache_key = f"screener_ingest:{stock.id}"
-                if not cache_get(_screener_cache_key):
-                    try:
-                        screener_ingest_quarterly_metrics(db, company_id=stock.id, symbol=symbol)
-                        db.commit()
-                    except Exception as e:
-                        db.rollback()
-                        logger.warning("Screener ingestion failed, continuing with BSE/NSE only",
-                                       stock_id=stock.id, error=str(e))
-                    cache_set(_screener_cache_key, "1", _SCREENER_INGEST_TTL)
+def _task_sector_setup(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "company_info" in ctx:
+        company_info = ctx.company_info
+    try:
+        sector = company_info.get("sector") or ""
+        industry = company_info.get("industry") or ""
+        basic_industry = company_info.get("basic_industry") or ""
+        framework = get_framework(sector, industry=industry, basic_industry=basic_industry)
+        sector_matched = framework.sector_name != "Generic"
+    finally:
+        ctx.export(locals(), ('basic_industry', 'framework', 'sector', 'sector_matched'))
 
-                # 5-year OCR backfill (~15-20 Groq calls) is deliberately NOT
-                # run here — it reliably collided with Groq's per-minute rate
-                # limit and stalled a brand-new bank's first analysis on this
-                # stage for many minutes (see banking_ingestion.py's
-                # backfill_all_banks docstring, 2026-09-10). It now runs only
-                # as its own bounded/resumable batch job, same pattern as the
-                # NSE annual-report batch below — POST
-                # /api/banking/backfill/ingest-batch, or a cron. This request
-                # still gets current-quarter figures promptly via
-                # ingest_bank_filing right below (one Groq call, not twenty).
 
-                _ingest_cache_key = f"banking_ingest:{stock.id}"
-                if not cache_get(_ingest_cache_key):
-                    try:
-                        ingest_bank_filing(db, company_id=stock.id, symbol=symbol)
-                        db.commit()
-                    except Exception as e:
-                        db.rollback()
-                        logger.warning("Banking ingestion failed, continuing with what's stored",
-                                       stock_id=stock.id, error=str(e))
-                    cache_set(_ingest_cache_key, "1", _BANKING_INGEST_TTL)
+def _task_bank_screener_quarterly(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        if framework.sector_name in ("Banks", "NBFCs"):
+            # Architecture v2 Stage 8: generalized from Banks-only to also
+            # cover NBFCs. No new ingestion code needed — confirmed live
+            # that Screener.in uses the identical field shape (revenue/
+            # interest/gross_npa/net_npa) for NBFCs as for banks (e.g.
+            # Bajaj Finance), and BSE's OCR extraction prompt already asks
+            # generically for CAR/GNPA/NNPA/ROA, not bank-specific wording.
+            # NSE's annual-report locator simply won't find a CASA section
+            # for an NBFC — same graceful "N/A, not crash" pattern already
+            # used everywhere else in this pipeline. See
+            # app/sectors/nbfc.py's NBFCSector._compute_special_metric for
+            # the other half of this (reads the same bridge dict
+            # BankingSector does — the metric_ids genuinely overlap).
 
-                inject_banking_bridge(financial_data, db, stock.id)
-            elif framework.sector_name in ("Housing Finance", "Microfinance", "Gold Loans"):
-                # Same bridge as Banks/NBFCs above, minus the BSE-OCR-filing
-                # ingestion call (that path's SEBI Reg-30 filing format is
-                # bank/large-NBFC-specific, unvalidated for these smaller
-                # sub-sectors) — just a read of whatever's already in the
-                # ledger, including nim/cost_to_income_ratio from the
-                # Investor Presentation cascade below (quarterly_sector_kpis
-                # stage, `_SECTOR_CONFIG` in quarterly_operating_metrics_
-                # ingestion.py covers all 3 of these sub-sectors too).
-                inject_banking_bridge(financial_data, db, stock.id)
-
-            # Universal, any sector (2026-09-16, moved out of the Banks-only
-            # block above): fills CASA/PCR/slippage for banks (not disclosed
-            # in BSE's quarterly filing, only the annual report's notes) and,
-            # for every sector, Gross PPE + the Other Liabilities breakdown
-            # (accrued expenses / deferred revenue) — see
-            # annual_report_ingestion.py's module docstring for what's new
-            # and why it was validated against Groq before generalizing past
-            # banking. The bank-only areas simply find no matching pages for
-            # a non-bank company and are skipped, at no extra cost.
-            _annual_report_cache_key = f"annual_report:{stock.id}"
-            if not cache_get(_annual_report_cache_key):
+            # Screener-first: fast (Playwright, no LLM), tried before any
+            # BSE/NSE ingestion below. Covers gross_npa/net_npa/balance
+            # sheet immediately; BSE OCR and NSE annual-report ingestion
+            # still run unconditionally afterward since they're the only
+            # source for CASA/PCR/slippage/CAR/ROA/CET1/Tier1/credit_cost
+            # — see screener_client.py's module docstring for the full
+            # rationale and the trust-tier reasoning (Screener stays
+            # tier=2, so a primary filing still wins if both are present).
+            # Balance sheet ingestion moved to the universal any-sector
+            # block below (P&L Analysis System, Stage P0, 2026-09-13) —
+            # every sector gets it now, not just Banks/NBFCs, so it's no
+            # longer called from here (avoids a redundant double-fetch
+            # under two different cache keys on a bank's first analysis).
+            _screener_cache_key = f"screener_ingest:{stock.id}"
+            if not cache_get(_screener_cache_key):
                 try:
-                    ingest_annual_report(db, company_id=stock.id, symbol=symbol)
+                    screener_ingest_quarterly_metrics(db, company_id=stock.id, symbol=symbol)
                     db.commit()
                 except Exception as e:
                     db.rollback()
-                    logger.warning("Annual report ingestion failed, continuing with what's stored",
+                    logger.warning("Screener ingestion failed, continuing with BSE/NSE only",
                                    stock_id=stock.id, error=str(e))
-                # Short retry TTL, not the long one, if the primary LLM was
-                # rate-limited during this attempt — see _LLM_RATE_LIMITED_RETRY_TTL.
-                _ar_ttl = _LLM_RATE_LIMITED_RETRY_TTL if default_llm_client.last_used_fallback else _ANNUAL_REPORT_TTL
-                cache_set(_annual_report_cache_key, "1", _ar_ttl)
+                cache_set(_screener_cache_key, "1", _SCREENER_INGEST_TTL)
+    finally:
+        ctx.export(locals(), ())
 
-            # Universal, any sector (2026-09-12): Screener's company summary
-            # (about + key_points, sometimes a real revenue-mix breakdown —
-            # confirmed on TCS) and the BSE earnings-call transcript's raw
-            # document. Both are sector-agnostic sources; only the transcript's
-            # LLM *extraction* is sector-specific (IT-services KPIs only, so
-            # far) — the transcript itself is still found/stored for every
-            # sector, since the document alone is useful even without one.
-            _summary_cache_key = f"company_summary:{stock.id}"
-            if not cache_get(_summary_cache_key):
+
+def _task_bank_filing(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        if framework.sector_name in ("Banks", "NBFCs"):
+            # 5-year OCR backfill (~15-20 Groq calls) is deliberately NOT
+            # run here — it reliably collided with Groq's per-minute rate
+            # limit and stalled a brand-new bank's first analysis on this
+            # stage for many minutes (see banking_ingestion.py's
+            # backfill_all_banks docstring, 2026-09-10). It now runs only
+            # as its own bounded/resumable batch job, same pattern as the
+            # NSE annual-report batch below — POST
+            # /api/banking/backfill/ingest-batch, or a cron. This request
+            # still gets current-quarter figures promptly via
+            # ingest_bank_filing right below (one Groq call, not twenty).
+
+            _ingest_cache_key = f"banking_ingest:{stock.id}"
+            if not cache_get(_ingest_cache_key):
                 try:
-                    screener_ingest_company_summary(db, company_id=stock.id, symbol=symbol)
+                    ingest_bank_filing(db, company_id=stock.id, symbol=symbol)
                     db.commit()
                 except Exception as e:
                     db.rollback()
-                    logger.warning("Company summary ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_summary_cache_key, "1", _COMPANY_SUMMARY_TTL)
+                    logger.warning("Banking ingestion failed, continuing with what's stored",
+                                   stock_id=stock.id, error=str(e))
+                cache_set(_ingest_cache_key, "1", _BANKING_INGEST_TTL)
+    finally:
+        ctx.export(locals(), ())
 
-            # Any sector: structured brand extraction (Premium PDF System,
-            # Stage B1, 2026-09-14) — from the company_summary.key_points
-            # just ingested above. Silently produces nothing for companies
-            # whose Key Points is only the free-preview stub (too short to
-            # name any brand) — see brand_extraction.py's own length gate.
-            _brands_cache_key = f"company_brands:{stock.id}"
-            if not cache_get(_brands_cache_key):
-                try:
-                    ingest_company_brands(db, company_id=stock.id)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Brand extraction failed", stock_id=stock.id, error=str(e))
-                cache_set(_brands_cache_key, "1", _COMPANY_SUMMARY_TTL)
 
-            _transcript_cache_key = f"earnings_call_transcript:{stock.id}"
-            if not cache_get(_transcript_cache_key):
-                try:
-                    ingest_earnings_call_transcript(
-                        db, company_id=stock.id, symbol=symbol,
-                        extract_it_metrics=(framework.sector_name == "Information Technology"),
-                        extract_fintech_metrics=(framework.sector_name == "Fintech"),
-                        extract_fmcg_metrics=(framework.sector_name == "Fast Moving Consumer Goods"),
-                    )
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Earnings call transcript ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_transcript_cache_key, "1", _EARNINGS_CALL_TTL)
+def _task_banking_bridge(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
+        if framework.sector_name in ("Banks", "NBFCs"):
+            inject_banking_bridge(financial_data, db, stock.id)
+        elif framework.sector_name in ("Housing Finance", "Microfinance", "Gold Loans"):
+            # Same bridge as Banks/NBFCs above, minus the BSE-OCR-filing
+            # ingestion call (that path's SEBI Reg-30 filing format is
+            # bank/large-NBFC-specific, unvalidated for these smaller
+            # sub-sectors) — just a read of whatever's already in the
+            # ledger, including nim/cost_to_income_ratio from the
+            # Investor Presentation cascade below (quarterly_sector_kpis
+            # stage, `_SECTOR_CONFIG` in quarterly_operating_metrics_
+            # ingestion.py covers all 3 of these sub-sectors too).
+            inject_banking_bridge(financial_data, db, stock.id)
+    finally:
+        ctx.export(locals(), ())
 
-            # Any sector, fully autonomous (no agent-fetch step, unlike the
-            # IndMoney analyst_consensus row) — analyst targets/ratings
-            # (own row, source=YAHOO_FINANCE, never blended with IndMoney's),
-            # forward EPS/revenue estimates, insider transactions, corporate
-            # actions, news, earnings calendar, governance risk scores.
-            _yfinance_ext_cache_key = f"yfinance_extended:{stock.id}"
-            if not cache_get(_yfinance_ext_cache_key):
-                try:
-                    ingest_yfinance_extended(db, company_id=stock.id, symbol=symbol, exchange=stock.exchange,
-                                              company_name=stock.company_name)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Yahoo Finance extended ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_yfinance_ext_cache_key, "1", _YFINANCE_EXTENDED_TTL)
 
-            # Any sector: broader news search (Deep Research System, Stage
-            # R2, 2026-09-14) — Google News RSS, additive to the Yahoo rows
-            # ingest_yfinance_extended just stored above (own source tag,
-            # deduped by URL against them). Short TTL since news is
-            # genuinely time-sensitive, unlike the other ingestion steps.
-            _news_search_cache_key = f"news_search:{stock.id}"
-            if not cache_get(_news_search_cache_key):
-                try:
-                    ingest_news_search(db, company_id=stock.id, company_name=stock.company_name, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("News search ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_news_search_cache_key, "1", _NEWS_SEARCH_TTL)
-
-            # Any sector: analyst rating distribution (IndianAPI.in Free
-            # plan, 2026-09-14) — autonomously fills AnalystConsensus's
-            # buy_pct/hold_pct/sell_pct fields (migration 0012), previously
-            # only ever populated via a Claude session's IndMoney MCP call.
-            # No-op (returns None immediately) if INDIANAPI_KEY isn't set.
-            _analyst_recs_cache_key = f"analyst_recs_indianapi:{stock.id}"
-            if not cache_get(_analyst_recs_cache_key):
-                try:
-                    ingest_analyst_recommendations(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("IndianAPI analyst recommendations ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_analyst_recs_cache_key, "1", _ANALYST_RECS_TTL)
-
-            # Any sector: broker research-report history (Trendlyne, free
-            # table only — 2026-09-14). Distinct from the analyst-rating
-            # distribution above: that's a current-snapshot aggregate, this
-            # is the dated history of individual broker calls (target
-            # price, rating, whether it was later hit).
-            _trendlyne_cache_key = f"trendlyne_reports:{stock.id}"
-            if not cache_get(_trendlyne_cache_key):
-                try:
-                    ingest_research_reports(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Trendlyne research report ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_trendlyne_cache_key, "1", _TRENDLYNE_TTL)
-
-            # Any sector: Concall Intelligence System (Stages C0-C5, built
-            # earlier — 2026-09-14 finding: it was only ever wired up
-            # manually, so only the 2 companies it was tested on had any
-            # transcript data at all). Finds the most recent NSE-filed
-            # transcript (many companies won't have one — that's a genuine
-            # no-data case, not a failure) and runs the full pipeline:
-            # ingest -> parse -> embed -> guidance extraction ->
-            # credibility/promises. Each step is gated on the transcript's
-            # own `extraction_status` (PENDING -> PARSED -> EXTRACTED), not
-            # just the outer cache key, so re-running this for a company
-            # whose latest transcript was already fully processed skips
-            # straight to the cheap, deterministic credibility recompute —
-            # it never re-pays for guidance extraction's real Groq/Llama
-            # calls (confirmed live: ~90s with rate-limit retries) on a
-            # transcript that hasn't changed.
-            _concall_check_cache_key = f"concall_check:{stock.id}"
-            if not cache_get(_concall_check_cache_key):
-                try:
-                    from app.ingestion.nse_concall_client import find_transcript_filings, ingest_transcript
-                    from app.ingestion.concall_parser import parse_and_store_utterances
-                    from app.interpretation.concall_retrieval import embed_transcript
-                    from app.interpretation.guidance_extraction import (
-                        extract_guidance_for_transcript, extract_topic_sentiment_for_transcript,
-                    )
-                    from app.interpretation.credibility import compute_credibility, sync_promises
-                    from app.ingestion.arthneeti_client import ingest_concall_highlights
-                    from app.interpretation.concall_highlights_fallback import generate_highlights_fallback
-                    from app.infrastructure.database.models import ConcallHighlight
-
-                    filings = find_transcript_filings(symbol, lookback_days=120)
-                    if filings:
-                        transcript = ingest_transcript(db, company_id=stock.id, symbol=symbol, filing=filings[0])
-                        db.commit()
-                        if transcript is not None:
-                            if transcript.extraction_status == "PENDING":
-                                parse_and_store_utterances(db, transcript)
-                                db.commit()
-                            if transcript.extraction_status == "PARSED":
-                                embed_transcript(db, transcript.id)
-                                db.commit()
-                                extract_guidance_for_transcript(db, transcript.id)
-                                db.commit()
-                                # Premium PDF System, Stage B2 — same transcript,
-                                # no extra fetch. Runs once, same as guidance
-                                # extraction just above: this whole block is
-                                # gated on extraction_status=="PARSED", and
-                                # guidance extraction already advanced it to
-                                # "EXTRACTED" by the time this line runs, so a
-                                # later pipeline run for the same transcript
-                                # never re-enters here (its own DB unique
-                                # constraint on (transcript_id, topic) is a
-                                # second line of defense, not the primary one).
-                                extract_topic_sentiment_for_transcript(db, transcript.id)
-                                db.commit()
-                            if transcript.extraction_status == "EXTRACTED":
-                                compute_credibility(db, stock.id)
-                                sync_promises(db, transcript.id)
-                                db.commit()
-                                # Results & Concall Highlights (2026-09-15):
-                                # arthneeti.com primary (already-AI-generated,
-                                # free), our own deterministic synthesis from
-                                # the extraction just above as secondary —
-                                # gated on the transcript-unique row existing
-                                # at all, not a cache TTL, since it's a single
-                                # cheap write per transcript, not a recurring
-                                # fetch.
-                                existing_highlight = (
-                                    db.query(ConcallHighlight)
-                                    .filter_by(transcript_id=transcript.id)
-                                    .first()
-                                )
-                                if existing_highlight is None:
-                                    row = ingest_concall_highlights(
-                                        db, transcript_id=transcript.id, company_id=stock.id,
-                                        company_name=stock.company_name, quarter=transcript.quarter,
-                                    )
-                                    if row is None:
-                                        sections = generate_highlights_fallback(db, transcript.id)
-                                        if sections:
-                                            db.add(ConcallHighlight(
-                                                id=str(uuid.uuid4()), transcript_id=transcript.id,
-                                                company_id=stock.id, source="GENERATED",
-                                                sections=sections, source_url=None,
-                                                retrieved_at=datetime.now(timezone.utc),
-                                            ))
-                                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Concall Intelligence ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_concall_check_cache_key, "1", _CONCALL_CHECK_TTL)
-
-            # Any sector: governance/integrity layer (Architecture v2 Stage
-            # 3) — was fully built (shareholding %, pledge %, deterministic
-            # event detection) but never actually wired into the pipeline
-            # before now, so it only had data for the 2 companies tested
-            # manually. NSE is the sole pledge-% source (governance-critical
-            # — see shareholding_client.py's module docstring); Screener is
-            # supplementary trend depth only (no pledge field at all — see
-            # migration 0016), stored in its own table, never blended in.
-            _shareholding_cache_key = f"shareholding:{stock.id}"
-            if not cache_get(_shareholding_cache_key):
-                try:
-                    ingest_shareholding(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("NSE shareholding ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_shareholding_cache_key, "1", _SHAREHOLDING_TTL)
-
-            _screener_shareholding_cache_key = f"shareholding_screener:{stock.id}"
-            if not cache_get(_screener_shareholding_cache_key):
-                try:
-                    ingest_screener_shareholding(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Screener shareholding ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_screener_shareholding_cache_key, "1", _SCREENER_SHAREHOLDING_TTL)
-
-            # Any sector: multi-year balance sheet (P&L Analysis System,
-            # Stage P0, 2026-09-13) — was previously Banks/NBFCs-only (see
-            # the removed call above); every sector gets 12Y of Screener's
-            # balance sheet now, needed for ROE and the P&L calc engine.
-            #
-            # Real gap found live on GNFC (2026-09-22, same class of bug as
-            # pnl_history/cash_flow_schedules/ratios below, just never
-            # applied here): this call's return value was discarded and the
-            # cache always got the full 24h TTL regardless of whether
-            # CONSOLIDATED actually landed — the exact same
-            # "STANDALONE succeeded, CONSOLIDATED transiently failed, gap
-            # locked in for a full day" bug _CONSOLIDATED_GAP_RETRY_TTL was
-            # built for, just left unwired on this one and cash_flow below.
-            _balance_sheet_cache_key = f"balance_sheet_history:{stock.id}"
-            if not cache_get(_balance_sheet_cache_key):
-                _bsh_rows = []
-                try:
-                    _bsh_rows = screener_ingest_balance_sheet(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Balance sheet history ingestion failed", stock_id=stock.id, error=str(e))
-                _bsh_ttl = _BALANCE_SHEET_HISTORY_TTL if _has_consolidated_rows(_bsh_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_balance_sheet_cache_key, "1", _bsh_ttl)
-
-            # Any sector: multi-year cash flow (Balance Sheet Analysis Engine,
-            # Milestone 1) — operating/investing/financing/net/free cash flow,
-            # not previously ingested anywhere; needed for the new engine's
-            # CFO-based red flags (CFO vs. PAT divergence, capex without cash
-            # generation). Same gap-retry treatment as balance sheet above.
-            _cash_flow_history_cache_key = f"cash_flow_history:{stock.id}"
-            if not cache_get(_cash_flow_history_cache_key):
-                _cfh_rows = []
-                try:
-                    _cfh_rows = screener_ingest_cash_flow(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Cash flow history ingestion failed", stock_id=stock.id, error=str(e))
-                _cfh_ttl = _CASH_FLOW_HISTORY_TTL if _has_consolidated_rows(_cfh_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_cash_flow_history_cache_key, "1", _cfh_ttl)
-
-            # Any sector: Screener's cash-flow "Schedule" line-item
-            # breakdown (Cash Flow Analysis Engine, Milestone 1) —
-            # receivables/inventory/payables cash impact, gross debt
-            # raised/repaid, capex, dividends. Undocumented internal
-            # Screener endpoint (see screener_client.py's module comment
-            # above `ingest_cash_flow_schedules`) — degrades gracefully if
-            # it ever breaks, never fails this stage.
-            _cash_flow_schedules_cache_key = f"cash_flow_schedules:{stock.id}"
-            if not cache_get(_cash_flow_schedules_cache_key):
-                _cfs_rows = []
-                try:
-                    _cfs_rows = screener_ingest_cash_flow_schedules(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Cash flow schedules ingestion failed", stock_id=stock.id, error=str(e))
-                _cfs_ttl = _CASH_FLOW_SCHEDULES_TTL if _has_consolidated_rows(_cfs_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_cash_flow_schedules_cache_key, "1", _cfs_ttl)
-
-            # Any sector: Screener's own latest-period ratios (Balance Sheet
-            # Analysis Engine, Milestone 1) — debtor/inventory/payable days,
-            # CCC, ROCE/ROE. A same-methodology cross-check against the new
-            # engine's own (mostly yfinance-sourced) working-capital series,
-            # not its source of truth.
-            _bs_ratios_cache_key = f"bs_ratios:{stock.id}"
-            if not cache_get(_bs_ratios_cache_key):
-                _ratios_rows = []
-                try:
-                    _ratios_rows = screener_ingest_ratios(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Screener ratios ingestion failed", stock_id=stock.id, error=str(e))
-                _ratios_ttl = _BS_RATIOS_TTL if _has_consolidated_rows(_ratios_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_bs_ratios_cache_key, "1", _ratios_ttl)
-
-            # Any sector: multi-year P&L (P&L Analysis System, Stage P0,
-            # 2026-09-13) — 12 years of Screener's standalone P&L, the core
-            # input to the new P&L calculation engine (Stage P1).
-            _pnl_history_cache_key = f"pnl_history:{stock.id}"
-            if not cache_get(_pnl_history_cache_key):
-                _pnl_rows = []
-                try:
-                    _pnl_rows = ingest_pnl_history(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("P&L history ingestion failed", stock_id=stock.id, error=str(e))
-                _pnl_ttl = _PNL_HISTORY_TTL if _has_consolidated_rows(_pnl_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_pnl_history_cache_key, "1", _pnl_ttl)
-
-            # Any sector: multi-quarter P&L (Quarterly Report Extraction
-            # Engine, Tier 1, 2026-09-20) — every quarter Screener has, not
-            # just the latest, qtr_-prefixed to avoid colliding with the
-            # pnl_ (annual) namespace above on a Q4/fiscal-year-end date.
-            # Same dual STANDALONE/CONSOLIDATED loop, same gap-retry
-            # treatment as pnl_history above — see _CONSOLIDATED_GAP_RETRY_TTL's
-            # comment.
-            _quarterly_results_cache_key = f"quarterly_results:{stock.id}"
-            if not cache_get(_quarterly_results_cache_key):
-                _qr_rows = []
-                try:
-                    _qr_rows = ingest_quarterly_results(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Quarterly results ingestion failed", stock_id=stock.id, error=str(e))
-                _qr_ttl = _QUARTERLY_RESULTS_TTL if _has_consolidated_rows(_qr_rows) else _CONSOLIDATED_GAP_RETRY_TTL
-                cache_set(_quarterly_results_cache_key, "1", _qr_ttl)
-
-            # Any sector: business-segment revenue history (Deep Research
-            # System, Stage R1, 2026-09-14) — sourced from TradingView's
-            # financials-segments page, anchored to this company's own
-            # pnl_sales history just ingested above (see
-            # tradingview_segments_client.py's module docstring for why).
-            _segments_cache_key = f"business_segments:{stock.id}"
-            if not cache_get(_segments_cache_key):
-                try:
-                    ingest_business_segments(db, company_id=stock.id, symbol=symbol)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Business segment ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_segments_cache_key, "1", _BUSINESS_SEGMENTS_TTL)
-
-            # Any sector: real historical P/E and P/B (Architecture v2 Stage
-            # 4 — built earlier, never wired into the pipeline until now,
-            # found while surveying for reuse during the P&L Analysis System
-            # rollout). Also supplies real historical prices for the P&L
-            # engine's Stock Price CAGR.
-            _valuation_history_cache_key = f"valuation_history:{stock.id}"
-            if not cache_get(_valuation_history_cache_key):
-                try:
-                    ingest_valuation_history(db, company_id=stock.id, symbol=symbol, exchange=stock.exchange)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    logger.warning("Valuation history ingestion failed", stock_id=stock.id, error=str(e))
-                cache_set(_valuation_history_cache_key, "1", _VALUATION_HISTORY_TTL)
-
-            # Any sector: surface whatever's actually in the ledger for this
-            # framework's declared non-yfinance metrics (e.g. IT Services'
-            # attrition_rate/utilization_rate/deal_wins_tcv, now sourced from
-            # the earnings-call transcript above) — see ledger_bridge.py.
-            non_yfinance_ids = [m.name for m in framework.key_metrics() if not m.available_from_yfinance]
-            if non_yfinance_ids:
-                inject_ledger_bridge(financial_data, db, stock.id, non_yfinance_ids)
-
-            # Screener.in as Primary Source of Truth (2026-09-16) — must run
-            # HERE, not at the earlier "ratio_calculations" stage where
-            # `metrics` was first computed: every Screener ingestion call
-            # this depends on (balance sheet, cash flow, ratios, P&L
-            # history, company summary) runs inside THIS stage's try block,
-            # above this line, so no Screener ledger data exists yet at
-            # "ratio_calculations" for a brand-new company's first analysis.
-            # Overwrites specific `metrics` keys in place with Screener-
-            # sourced equivalents (reusing pnl_engine.py, itself already
-            # fully Screener-primary) — every key with no Screener source is
-            # left untouched, so the original yfinance value silently stays
-            # the fallback. Since `metrics` is the same dict reference used
-            # below (key_metrics_list, sector_score) and later this run
-            # (peer_comparison, scoring), overriding it here means every
-            # downstream consumer automatically sees the Screener-sourced
-            # values with no other code changes. Re-persists `analysis.metrics`
-            # immediately after so later stages that re-read it from the DB
-            # (pl_intelligence_scoring etc., via `analysis.metrics or {}`)
-            # don't see stale pre-override values. Never fails the pipeline —
-            # same degrade-gracefully contract as every other calc module.
+def _task_annual_report(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Universal, any sector (2026-09-16, moved out of the Banks-only
+        # block above): fills CASA/PCR/slippage for banks (not disclosed
+        # in BSE's quarterly filing, only the annual report's notes) and,
+        # for every sector, Gross PPE + the Other Liabilities breakdown
+        # (accrued expenses / deferred revenue) — see
+        # annual_report_ingestion.py's module docstring for what's new
+        # and why it was validated against Groq before generalizing past
+        # banking. The bank-only areas simply find no matching pages for
+        # a non-bank company and are skipped, at no extra cost.
+        _annual_report_cache_key = f"annual_report:{stock.id}"
+        if not cache_get(_annual_report_cache_key):
             try:
-                from app.calculations.screener_metrics_override import apply_screener_primary_overrides
-                apply_screener_primary_overrides(metrics, db, stock.id, sector_name=framework.sector_name)
-                _update_analysis(db, analysis, metrics=metrics)
+                ingest_annual_report(db, company_id=stock.id, symbol=symbol)
+                db.commit()
             except Exception as e:
-                logger.warning("Screener-primary metrics override failed, keeping yfinance values",
+                db.rollback()
+                logger.warning("Annual report ingestion failed, continuing with what's stored",
                                stock_id=stock.id, error=str(e))
+            # Short retry TTL, not the long one, if the primary LLM was
+            # rate-limited during this attempt — see _LLM_RATE_LIMITED_RETRY_TTL.
+            _ar_ttl = _LLM_RATE_LIMITED_RETRY_TTL if default_llm_client.last_used_fallback else _ANNUAL_REPORT_TTL
+            cache_set(_annual_report_cache_key, "1", _ar_ttl)
+    finally:
+        ctx.export(locals(), ())
 
-            sector_risks = framework.identify_risks(metrics, financial_data)
 
-            # Build key_metrics array with availability and computed status
-            key_metrics_list = []
-            available_metric_names = []
-            unavailable_metric_names = []
-            for sm in framework.key_metrics_for(basic_industry):
-                # For metrics not available from yfinance, try the generic
-                # ledger bridge first (app/sectors/ledger_bridge.py), then
-                # fall back to sector-specific compute. Real bug found
-                # 2026-09-12: this call site builds the actually-displayed
-                # key_metrics list and was calling _compute_special_metric
-                # directly, bypassing extract_sector_metrics() (and the
-                # ledger-bridge check added there) entirely — a
-                # deal_wins_tcv value genuinely on file in the ledger
-                # (HIGH confidence, $3.6bn, from Infosys's real earnings
-                # call transcript) still showed as N/A until this was fixed.
-                if sm.available_from_yfinance:
-                    val = metrics.get(sm.name)
-                    available = True
-                else:
-                    ledger_bridge = (financial_data or {}).get("_ledger_metrics", {})
-                    if sm.name in ledger_bridge:
-                        val = ledger_bridge[sm.name]
-                    else:
-                        val = framework._compute_special_metric(sm.name, metrics, financial_data)
-                    available = val is not None
+def _task_company_summary(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Universal, any sector (2026-09-12): Screener's company summary
+        # (about + key_points, sometimes a real revenue-mix breakdown —
+        # confirmed on TCS) and the BSE earnings-call transcript's raw
+        # document. Both are sector-agnostic sources; only the transcript's
+        # LLM *extraction* is sector-specific (IT-services KPIs only, so
+        # far) — the transcript itself is still found/stored for every
+        # sector, since the document alone is useful even without one.
+        _summary_cache_key = f"company_summary:{stock.id}"
+        if not cache_get(_summary_cache_key):
+            try:
+                screener_ingest_company_summary(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Company summary ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_summary_cache_key, "1", _COMPANY_SUMMARY_TTL)
+    finally:
+        ctx.export(locals(), ())
 
-                if available and val is not None:
-                    available_metric_names.append(sm.name)
-                else:
-                    unavailable_metric_names.append(sm.name)
 
-                entry = {
-                    "name": sm.name,
-                    "label": sm.label,
-                    "value": round(val, 2) if isinstance(val, float) else val,
-                    "unit": sm.unit,
-                    "importance": sm.importance,
-                    "direction": sm.direction,
-                    "weight": sm.weight,
-                    "description": sm.description,
-                    "available": sm.available_from_yfinance or val is not None,
-                    "na_message": sm.na_message if (not sm.available_from_yfinance and val is None) else None,
-                    "applicable_to": sm.applicable_to,
-                    "score": framework.score_key_metric(sm.name, val if isinstance(val, (int, float)) else None),
-                    "status": metric_status(val if isinstance(val, (int, float)) else None, sm),
-                }
-                key_metrics_list.append(entry)
+def _task_company_brands(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
+        # Any sector: structured brand extraction (Premium PDF System,
+        # Stage B1, 2026-09-14) — from the company_summary.key_points
+        # just ingested above. Silently produces nothing for companies
+        # whose Key Points is only the free-preview stub (too short to
+        # name any brand) — see brand_extraction.py's own length gate.
+        _brands_cache_key = f"company_brands:{stock.id}"
+        if not cache_get(_brands_cache_key):
+            try:
+                ingest_company_brands(db, company_id=stock.id)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Brand extraction failed", stock_id=stock.id, error=str(e))
+            cache_set(_brands_cache_key, "1", _COMPANY_SUMMARY_TTL)
+    finally:
+        ctx.export(locals(), ())
 
-            # Build red_flags array
-            red_flags_list = []
-            for rule in framework.red_flag_rules():
-                try:
-                    triggered = framework._check_rule(rule, metrics, financial_data)
-                except Exception:
-                    triggered = False
-                red_flags_list.append({
-                    "name": rule.title,
-                    "triggered": triggered,
-                    "severity": rule.severity,
-                    "message": rule.description if triggered else None,
-                })
 
-            sector_score = framework.compute_sector_score(metrics, financial_data)
+def _task_earnings_call(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        _transcript_cache_key = f"earnings_call_transcript:{stock.id}"
+        if not cache_get(_transcript_cache_key):
+            try:
+                ingest_earnings_call_transcript(
+                    db, company_id=stock.id, symbol=symbol,
+                    extract_it_metrics=(framework.sector_name == "Information Technology"),
+                    extract_fintech_metrics=(framework.sector_name == "Fintech"),
+                    extract_fmcg_metrics=(framework.sector_name == "Fast Moving Consumer Goods"),
+                )
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Earnings call transcript ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_transcript_cache_key, "1", _EARNINGS_CALL_TTL)
+    finally:
+        ctx.export(locals(), ())
 
-            sector_analysis = {
-                "sector_name": framework.sector_name,
-                "framework": framework.sector_name,
-                "framework_class": type(framework).__name__,
-                "description": f"{framework.sector_name} sector analysis framework",
-                "sector_matched": sector_matched,
-                "sector_score": sector_score,
-                "key_metrics": key_metrics_list,
-                "available_metric_names": available_metric_names,
-                "unavailable_metric_names": unavailable_metric_names,
-                "red_flags": red_flags_list,
-                "sector_risks": sector_risks,
-                "sector_weights": framework.SECTOR_WEIGHTS,
-            }
-            _update_analysis(db, analysis, sector_analysis=sector_analysis)
-            _set_stage(db, analysis, "sector_analysis", "COMPLETED", 100,
-                       f"Applied {framework.sector_name} framework ({len(available_metric_names)} of "
-                       f"{len(key_metrics_list)} metrics available)")
-        except Exception as e:
+
+def _task_yfinance_extended(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector, fully autonomous (no agent-fetch step, unlike the
+        # IndMoney analyst_consensus row) — analyst targets/ratings
+        # (own row, source=YAHOO_FINANCE, never blended with IndMoney's),
+        # forward EPS/revenue estimates, insider transactions, corporate
+        # actions, news, earnings calendar, governance risk scores.
+        _yfinance_ext_cache_key = f"yfinance_extended:{stock.id}"
+        if not cache_get(_yfinance_ext_cache_key):
+            try:
+                ingest_yfinance_extended(db, company_id=stock.id, symbol=symbol, exchange=stock.exchange,
+                                          company_name=stock.company_name)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Yahoo Finance extended ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_yfinance_ext_cache_key, "1", _YFINANCE_EXTENDED_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_news_search(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: broader news search (Deep Research System, Stage
+        # R2, 2026-09-14) — Google News RSS, additive to the Yahoo rows
+        # ingest_yfinance_extended just stored above (own source tag,
+        # deduped by URL against them). Short TTL since news is
+        # genuinely time-sensitive, unlike the other ingestion steps.
+        _news_search_cache_key = f"news_search:{stock.id}"
+        if not cache_get(_news_search_cache_key):
+            try:
+                ingest_news_search(db, company_id=stock.id, company_name=stock.company_name, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("News search ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_news_search_cache_key, "1", _NEWS_SEARCH_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_analyst_recs(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: analyst rating distribution (IndianAPI.in Free
+        # plan, 2026-09-14) — autonomously fills AnalystConsensus's
+        # buy_pct/hold_pct/sell_pct fields (migration 0012), previously
+        # only ever populated via a Claude session's IndMoney MCP call.
+        # No-op (returns None immediately) if INDIANAPI_KEY isn't set.
+        _analyst_recs_cache_key = f"analyst_recs_indianapi:{stock.id}"
+        if not cache_get(_analyst_recs_cache_key):
+            try:
+                ingest_analyst_recommendations(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("IndianAPI analyst recommendations ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_analyst_recs_cache_key, "1", _ANALYST_RECS_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_trendlyne_reports(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: broker research-report history (Trendlyne, free
+        # table only — 2026-09-14). Distinct from the analyst-rating
+        # distribution above: that's a current-snapshot aggregate, this
+        # is the dated history of individual broker calls (target
+        # price, rating, whether it was later hit).
+        _trendlyne_cache_key = f"trendlyne_reports:{stock.id}"
+        if not cache_get(_trendlyne_cache_key):
+            try:
+                ingest_research_reports(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Trendlyne research report ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_trendlyne_cache_key, "1", _TRENDLYNE_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_concall(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: Concall Intelligence System (Stages C0-C5, built
+        # earlier — 2026-09-14 finding: it was only ever wired up
+        # manually, so only the 2 companies it was tested on had any
+        # transcript data at all). Finds the most recent NSE-filed
+        # transcript (many companies won't have one — that's a genuine
+        # no-data case, not a failure) and runs the full pipeline:
+        # ingest -> parse -> embed -> guidance extraction ->
+        # credibility/promises. Each step is gated on the transcript's
+        # own `extraction_status` (PENDING -> PARSED -> EXTRACTED), not
+        # just the outer cache key, so re-running this for a company
+        # whose latest transcript was already fully processed skips
+        # straight to the cheap, deterministic credibility recompute —
+        # it never re-pays for guidance extraction's real Groq/Llama
+        # calls (confirmed live: ~90s with rate-limit retries) on a
+        # transcript that hasn't changed.
+        _concall_check_cache_key = f"concall_check:{stock.id}"
+        if not cache_get(_concall_check_cache_key):
+            try:
+                from app.ingestion.nse_concall_client import find_transcript_filings, ingest_transcript
+                from app.ingestion.concall_parser import parse_and_store_utterances
+                from app.interpretation.concall_retrieval import embed_transcript
+                from app.interpretation.guidance_extraction import (
+                    extract_guidance_for_transcript, extract_topic_sentiment_for_transcript,
+                )
+                from app.interpretation.credibility import compute_credibility, sync_promises
+                from app.ingestion.arthneeti_client import ingest_concall_highlights
+                from app.interpretation.concall_highlights_fallback import generate_highlights_fallback
+                from app.infrastructure.database.models import ConcallHighlight
+
+                filings = find_transcript_filings(symbol, lookback_days=120)
+                if filings:
+                    transcript = ingest_transcript(db, company_id=stock.id, symbol=symbol, filing=filings[0])
+                    db.commit()
+                    if transcript is not None:
+                        if transcript.extraction_status == "PENDING":
+                            parse_and_store_utterances(db, transcript)
+                            db.commit()
+                        if transcript.extraction_status == "PARSED":
+                            embed_transcript(db, transcript.id)
+                            db.commit()
+                            extract_guidance_for_transcript(db, transcript.id)
+                            db.commit()
+                            # Premium PDF System, Stage B2 — same transcript,
+                            # no extra fetch. Runs once, same as guidance
+                            # extraction just above: this whole block is
+                            # gated on extraction_status=="PARSED", and
+                            # guidance extraction already advanced it to
+                            # "EXTRACTED" by the time this line runs, so a
+                            # later pipeline run for the same transcript
+                            # never re-enters here (its own DB unique
+                            # constraint on (transcript_id, topic) is a
+                            # second line of defense, not the primary one).
+                            extract_topic_sentiment_for_transcript(db, transcript.id)
+                            db.commit()
+                        if transcript.extraction_status == "EXTRACTED":
+                            compute_credibility(db, stock.id)
+                            sync_promises(db, transcript.id)
+                            db.commit()
+                            # Results & Concall Highlights (2026-09-15):
+                            # arthneeti.com primary (already-AI-generated,
+                            # free), our own deterministic synthesis from
+                            # the extraction just above as secondary —
+                            # gated on the transcript-unique row existing
+                            # at all, not a cache TTL, since it's a single
+                            # cheap write per transcript, not a recurring
+                            # fetch.
+                            existing_highlight = (
+                                db.query(ConcallHighlight)
+                                .filter_by(transcript_id=transcript.id)
+                                .first()
+                            )
+                            if existing_highlight is None:
+                                row = ingest_concall_highlights(
+                                    db, transcript_id=transcript.id, company_id=stock.id,
+                                    company_name=stock.company_name, quarter=transcript.quarter,
+                                )
+                                if row is None:
+                                    sections = generate_highlights_fallback(db, transcript.id)
+                                    if sections:
+                                        db.add(ConcallHighlight(
+                                            id=str(uuid.uuid4()), transcript_id=transcript.id,
+                                            company_id=stock.id, source="GENERATED",
+                                            sections=sections, source_url=None,
+                                            retrieved_at=datetime.now(timezone.utc),
+                                        ))
+                                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Concall Intelligence ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_concall_check_cache_key, "1", _CONCALL_CHECK_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_shareholding(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: governance/integrity layer (Architecture v2 Stage
+        # 3) — was fully built (shareholding %, pledge %, deterministic
+        # event detection) but never actually wired into the pipeline
+        # before now, so it only had data for the 2 companies tested
+        # manually. NSE is the sole pledge-% source (governance-critical
+        # — see shareholding_client.py's module docstring); Screener is
+        # supplementary trend depth only (no pledge field at all — see
+        # migration 0016), stored in its own table, never blended in.
+        _shareholding_cache_key = f"shareholding:{stock.id}"
+        if not cache_get(_shareholding_cache_key):
+            try:
+                ingest_shareholding(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("NSE shareholding ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_shareholding_cache_key, "1", _SHAREHOLDING_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_shareholding_screener(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        _screener_shareholding_cache_key = f"shareholding_screener:{stock.id}"
+        if not cache_get(_screener_shareholding_cache_key):
+            try:
+                ingest_screener_shareholding(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Screener shareholding ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_screener_shareholding_cache_key, "1", _SCREENER_SHAREHOLDING_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_balance_sheet_history(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: multi-year balance sheet (P&L Analysis System,
+        # Stage P0, 2026-09-13) — was previously Banks/NBFCs-only (see
+        # the removed call above); every sector gets 12Y of Screener's
+        # balance sheet now, needed for ROE and the P&L calc engine.
+        #
+        # Real gap found live on GNFC (2026-09-22, same class of bug as
+        # pnl_history/cash_flow_schedules/ratios below, just never
+        # applied here): this call's return value was discarded and the
+        # cache always got the full 24h TTL regardless of whether
+        # CONSOLIDATED actually landed — the exact same
+        # "STANDALONE succeeded, CONSOLIDATED transiently failed, gap
+        # locked in for a full day" bug _CONSOLIDATED_GAP_RETRY_TTL was
+        # built for, just left unwired on this one and cash_flow below.
+        _balance_sheet_cache_key = f"balance_sheet_history:{stock.id}"
+        if not cache_get(_balance_sheet_cache_key):
+            _bsh_rows = []
+            try:
+                _bsh_rows = screener_ingest_balance_sheet(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Balance sheet history ingestion failed", stock_id=stock.id, error=str(e))
+            _bsh_ttl = _BALANCE_SHEET_HISTORY_TTL if _has_consolidated_rows(_bsh_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_balance_sheet_cache_key, "1", _bsh_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_cash_flow_history(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: multi-year cash flow (Balance Sheet Analysis Engine,
+        # Milestone 1) — operating/investing/financing/net/free cash flow,
+        # not previously ingested anywhere; needed for the new engine's
+        # CFO-based red flags (CFO vs. PAT divergence, capex without cash
+        # generation). Same gap-retry treatment as balance sheet above.
+        _cash_flow_history_cache_key = f"cash_flow_history:{stock.id}"
+        if not cache_get(_cash_flow_history_cache_key):
+            _cfh_rows = []
+            try:
+                _cfh_rows = screener_ingest_cash_flow(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Cash flow history ingestion failed", stock_id=stock.id, error=str(e))
+            _cfh_ttl = _CASH_FLOW_HISTORY_TTL if _has_consolidated_rows(_cfh_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_cash_flow_history_cache_key, "1", _cfh_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_cash_flow_schedules(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: Screener's cash-flow "Schedule" line-item
+        # breakdown (Cash Flow Analysis Engine, Milestone 1) —
+        # receivables/inventory/payables cash impact, gross debt
+        # raised/repaid, capex, dividends. Undocumented internal
+        # Screener endpoint (see screener_client.py's module comment
+        # above `ingest_cash_flow_schedules`) — degrades gracefully if
+        # it ever breaks, never fails this stage.
+        _cash_flow_schedules_cache_key = f"cash_flow_schedules:{stock.id}"
+        if not cache_get(_cash_flow_schedules_cache_key):
+            _cfs_rows = []
+            try:
+                _cfs_rows = screener_ingest_cash_flow_schedules(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Cash flow schedules ingestion failed", stock_id=stock.id, error=str(e))
+            _cfs_ttl = _CASH_FLOW_SCHEDULES_TTL if _has_consolidated_rows(_cfs_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_cash_flow_schedules_cache_key, "1", _cfs_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_bs_ratios(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: Screener's own latest-period ratios (Balance Sheet
+        # Analysis Engine, Milestone 1) — debtor/inventory/payable days,
+        # CCC, ROCE/ROE. A same-methodology cross-check against the new
+        # engine's own (mostly yfinance-sourced) working-capital series,
+        # not its source of truth.
+        _bs_ratios_cache_key = f"bs_ratios:{stock.id}"
+        if not cache_get(_bs_ratios_cache_key):
+            _ratios_rows = []
+            try:
+                _ratios_rows = screener_ingest_ratios(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Screener ratios ingestion failed", stock_id=stock.id, error=str(e))
+            _ratios_ttl = _BS_RATIOS_TTL if _has_consolidated_rows(_ratios_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_bs_ratios_cache_key, "1", _ratios_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_pnl_history(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: multi-year P&L (P&L Analysis System, Stage P0,
+        # 2026-09-13) — 12 years of Screener's standalone P&L, the core
+        # input to the new P&L calculation engine (Stage P1).
+        _pnl_history_cache_key = f"pnl_history:{stock.id}"
+        if not cache_get(_pnl_history_cache_key):
+            _pnl_rows = []
+            try:
+                _pnl_rows = ingest_pnl_history(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("P&L history ingestion failed", stock_id=stock.id, error=str(e))
+            _pnl_ttl = _PNL_HISTORY_TTL if _has_consolidated_rows(_pnl_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_pnl_history_cache_key, "1", _pnl_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_quarterly_results(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: multi-quarter P&L (Quarterly Report Extraction
+        # Engine, Tier 1, 2026-09-20) — every quarter Screener has, not
+        # just the latest, qtr_-prefixed to avoid colliding with the
+        # pnl_ (annual) namespace above on a Q4/fiscal-year-end date.
+        # Same dual STANDALONE/CONSOLIDATED loop, same gap-retry
+        # treatment as pnl_history above — see _CONSOLIDATED_GAP_RETRY_TTL's
+        # comment.
+        _quarterly_results_cache_key = f"quarterly_results:{stock.id}"
+        if not cache_get(_quarterly_results_cache_key):
+            _qr_rows = []
+            try:
+                _qr_rows = ingest_quarterly_results(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Quarterly results ingestion failed", stock_id=stock.id, error=str(e))
+            _qr_ttl = _QUARTERLY_RESULTS_TTL if _has_consolidated_rows(_qr_rows) else _CONSOLIDATED_GAP_RETRY_TTL
+            cache_set(_quarterly_results_cache_key, "1", _qr_ttl)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_business_segments(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: business-segment revenue history (Deep Research
+        # System, Stage R1, 2026-09-14) — sourced from TradingView's
+        # financials-segments page, anchored to this company's own
+        # pnl_sales history just ingested above (see
+        # tradingview_segments_client.py's module docstring for why).
+        _segments_cache_key = f"business_segments:{stock.id}"
+        if not cache_get(_segments_cache_key):
+            try:
+                ingest_business_segments(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Business segment ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_segments_cache_key, "1", _BUSINESS_SEGMENTS_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_valuation_history(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
+        # Any sector: real historical P/E and P/B (Architecture v2 Stage
+        # 4 — built earlier, never wired into the pipeline until now,
+        # found while surveying for reuse during the P&L Analysis System
+        # rollout). Also supplies real historical prices for the P&L
+        # engine's Stock Price CAGR.
+        _valuation_history_cache_key = f"valuation_history:{stock.id}"
+        if not cache_get(_valuation_history_cache_key):
+            try:
+                ingest_valuation_history(db, company_id=stock.id, symbol=symbol, exchange=stock.exchange)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Valuation history ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_valuation_history_cache_key, "1", _VALUATION_HISTORY_TTL)
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_sector_finish(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "basic_industry" in ctx:
+        basic_industry = ctx.basic_industry
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    if "sector_matched" in ctx:
+        sector_matched = ctx.sector_matched
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
+        _sector_error = ctx.group_errors.get("sector_analysis")
+        if _sector_error is not None:
+            # an earlier task of this stage failed: the old stage's `except` branch
             sector_analysis = {}
-            _set_stage(db, analysis, "sector_analysis", "FAILED", 0, error=str(e))
+            _set_stage(db, analysis, "sector_analysis", "FAILED", 0, error=str(_sector_error))
+        else:
+            try:
+                # Any sector: surface whatever's actually in the ledger for this
+                # framework's declared non-yfinance metrics (e.g. IT Services'
+                # attrition_rate/utilization_rate/deal_wins_tcv, now sourced from
+                # the earnings-call transcript above) — see ledger_bridge.py.
+                non_yfinance_ids = [m.name for m in framework.key_metrics() if not m.available_from_yfinance]
+                if non_yfinance_ids:
+                    inject_ledger_bridge(financial_data, db, stock.id, non_yfinance_ids)
 
+                # Screener.in as Primary Source of Truth (2026-09-16) — must run
+                # HERE, not at the earlier "ratio_calculations" stage where
+                # `metrics` was first computed: every Screener ingestion call
+                # this depends on (balance sheet, cash flow, ratios, P&L
+                # history, company summary) runs inside THIS stage's try block,
+                # above this line, so no Screener ledger data exists yet at
+                # "ratio_calculations" for a brand-new company's first analysis.
+                # Overwrites specific `metrics` keys in place with Screener-
+                # sourced equivalents (reusing pnl_engine.py, itself already
+                # fully Screener-primary) — every key with no Screener source is
+                # left untouched, so the original yfinance value silently stays
+                # the fallback. Since `metrics` is the same dict reference used
+                # below (key_metrics_list, sector_score) and later this run
+                # (peer_comparison, scoring), overriding it here means every
+                # downstream consumer automatically sees the Screener-sourced
+                # values with no other code changes. Re-persists `analysis.metrics`
+                # immediately after so later stages that re-read it from the DB
+                # (pl_intelligence_scoring etc., via `analysis.metrics or {}`)
+                # don't see stale pre-override values. Never fails the pipeline —
+                # same degrade-gracefully contract as every other calc module.
+                try:
+                    from app.calculations.screener_metrics_override import apply_screener_primary_overrides
+                    apply_screener_primary_overrides(metrics, db, stock.id, sector_name=framework.sector_name)
+                    _update_analysis(db, analysis, metrics=metrics)
+                except Exception as e:
+                    logger.warning("Screener-primary metrics override failed, keeping yfinance values",
+                                   stock_id=stock.id, error=str(e))
+
+                sector_risks = framework.identify_risks(metrics, financial_data, basic_industry=basic_industry)
+
+                # Build key_metrics array with availability and computed status
+                key_metrics_list = []
+                available_metric_names = []
+                unavailable_metric_names = []
+                for sm in framework.key_metrics_for(basic_industry):
+                    # For metrics not available from yfinance, try the generic
+                    # ledger bridge first (app/sectors/ledger_bridge.py), then
+                    # fall back to sector-specific compute. Real bug found
+                    # 2026-09-12: this call site builds the actually-displayed
+                    # key_metrics list and was calling _compute_special_metric
+                    # directly, bypassing extract_sector_metrics() (and the
+                    # ledger-bridge check added there) entirely — a
+                    # deal_wins_tcv value genuinely on file in the ledger
+                    # (HIGH confidence, $3.6bn, from Infosys's real earnings
+                    # call transcript) still showed as N/A until this was fixed.
+                    if sm.available_from_yfinance:
+                        val = metrics.get(sm.name)
+                        available = True
+                    else:
+                        ledger_bridge = (financial_data or {}).get("_ledger_metrics", {})
+                        if sm.name in ledger_bridge:
+                            val = ledger_bridge[sm.name]
+                        else:
+                            val = framework._compute_special_metric(sm.name, metrics, financial_data)
+                        available = val is not None
+
+                    if available and val is not None:
+                        available_metric_names.append(sm.name)
+                    else:
+                        unavailable_metric_names.append(sm.name)
+
+                    entry = {
+                        "name": sm.name,
+                        "label": sm.label,
+                        "value": round(val, 2) if isinstance(val, float) else val,
+                        "unit": sm.unit,
+                        "importance": sm.importance,
+                        "direction": sm.direction,
+                        "weight": sm.weight,
+                        "description": sm.description,
+                        "available": sm.available_from_yfinance or val is not None,
+                        "na_message": sm.na_message if (not sm.available_from_yfinance and val is None) else None,
+                        "applicable_to": sm.applicable_to,
+                        "score": framework.score_key_metric(sm.name, val if isinstance(val, (int, float)) else None),
+                        "status": metric_status(val if isinstance(val, (int, float)) else None, sm),
+                    }
+                    key_metrics_list.append(entry)
+
+                # Build red_flags array
+                red_flags_list = []
+                for rule in framework.red_flag_rules_for(basic_industry):
+                    try:
+                        triggered = framework._check_rule(rule, metrics, financial_data)
+                    except Exception:
+                        triggered = False
+                    red_flags_list.append({
+                        "name": rule.title,
+                        "triggered": triggered,
+                        "severity": rule.severity,
+                        "message": rule.description if triggered else None,
+                    })
+
+                sector_score = framework.compute_sector_score(metrics, financial_data)
+
+                sector_analysis = {
+                    "sector_name": framework.sector_name,
+                    "framework": framework.sector_name,
+                    "framework_class": type(framework).__name__,
+                    "description": f"{framework.sector_name} sector analysis framework",
+                    "sector_matched": sector_matched,
+                    "sector_score": sector_score,
+                    "key_metrics": key_metrics_list,
+                    "available_metric_names": available_metric_names,
+                    "unavailable_metric_names": unavailable_metric_names,
+                    "red_flags": red_flags_list,
+                    "sector_risks": sector_risks,
+                    "sector_weights": framework.SECTOR_WEIGHTS,
+                }
+                _update_analysis(db, analysis, sector_analysis=sector_analysis)
+                _set_stage(db, analysis, "sector_analysis", "COMPLETED", 100,
+                           f"Applied {framework.sector_name} framework ({len(available_metric_names)} of "
+                           f"{len(key_metrics_list)} metrics available)")
+            except Exception as e:
+                sector_analysis = {}
+                _set_stage(db, analysis, "sector_analysis", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ('sector_analysis', 'sector_risks'))
+
+
+def _task_peer_comparison(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    if "sector" in ctx:
+        sector = ctx.sector
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 9: Peer Comparison ──────────────────────────────────────────
         _set_stage(db, analysis, "peer_comparison", "RUNNING", 10, "Finding sector peers")
         try:
@@ -972,13 +1307,27 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
                         if median is not None:
                             entry["sector_median"] = median
                             entry["sector_percentile"] = company_percentiles.get(entry["name"])
+                        if entry["name"] == "pe_ratio" and peers.get("pe_benchmark"):
+                            entry["sector_aggregate"] = peers["pe_benchmark"]["aggregate"]  # the P/E headline
                     _update_analysis(db, analysis, sector_analysis=sector_analysis)
             except Exception as e:
                 logger.warning("Sector-median merge into key_metrics failed", stock_id=stock.id, error=str(e))
         except Exception as e:
             peers = {}
             _set_stage(db, analysis, "peer_comparison", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ('peers',))
 
+
+def _task_risk_analysis(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    if "sector_risks" in ctx:
+        sector_risks = ctx.sector_risks
+    try:
         # ── Stage 10: Risk Analysis ───────────────────────────────────────────
         _set_stage(db, analysis, "risk_analysis", "RUNNING", 10, "Identifying risk flags")
         try:
@@ -991,7 +1340,25 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             risks, catalysts = [], []
             _set_stage(db, analysis, "risk_analysis", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ('catalysts', 'risks'))
 
+
+def _task_scoring(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "financial_data" in ctx:
+        financial_data = ctx.financial_data
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "sector_matched" in ctx:
+        sector_matched = ctx.sector_matched
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 11: Scoring ─────────────────────────────────────────────────
         _set_stage(db, analysis, "scoring", "RUNNING", 10, "Computing fundamental scores")
         try:
@@ -1063,20 +1430,70 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             scores = {}
             _set_stage(db, analysis, "scoring", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ('scores',))
 
+
+def _task_ai_analysis(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "catalysts" in ctx:
+        catalysts = ctx.catalysts
+    if "company_info" in ctx:
+        company_info = ctx.company_info
+    if "metrics" in ctx:
+        metrics = ctx.metrics
+    if "peers" in ctx:
+        peers = ctx.peers
+    if "risks" in ctx:
+        risks = ctx.risks
+    if "scores" in ctx:
+        scores = ctx.scores
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12: AI Analysis ─────────────────────────────────────────────
-        _set_stage(db, analysis, "ai_analysis", "RUNNING", 10, "Running GPT-OSS 20B analysis")
+        from app.config import config as _cfg
+        _set_stage(db, analysis, "ai_analysis", "RUNNING", 10,
+                   "Running Claude analysis" if _cfg.llm_primary == "claude" else "Running GPT-OSS 20B analysis")
         _ai_start = _now()
         _ai_tokens: int | None = None
         _ai_model: str | None = None
         try:
             from app.config import config
             _ai_model = config.llm_model
-            ai_result = _run_ai_analysis(company_info, metrics, scores, sector_analysis, peers, risks, catalysts)
+            margin_directions = None
+            try:  # the same labels the report's "Margin trend" card shows (P&L engine, Screener cascade)
+                from app.calculations.pl_intelligence import compute_pl_intelligence
+                _m = (compute_pl_intelligence(db, stock.id, sector_name=(sector_analysis or {}).get("sector_name")) or {}).get("margins") or {}
+                margin_directions = {"ebitda_margin": _m.get("ebitda_margin_direction"), "pat_margin": _m.get("margin_direction")}
+                if (sector_analysis or {}).get("sector_name") in {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}:
+                    margin_directions.pop("ebitda_margin")   # a lender has no EBITDA
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("AI context: margin directions unavailable", stock_id=stock.id, error=str(exc))
+            extra_context = None
+            try:  # stored facts the model was not given before: cash conversion, latest quarter, events, news, peer ranks
+                from app.pipeline import ai_context
+                extra_context, _failed = ai_context.build(db, stock.id, peers)
+                if _failed:
+                    logger.warning("AI context: blocks unavailable", stock_id=stock.id, blocks=_failed)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("AI context: extra inputs unavailable", stock_id=stock.id, error=str(exc))
+            ai_result = _run_ai_analysis(company_info, metrics, scores, sector_analysis, peers, risks, catalysts,
+                                         margin_directions=margin_directions, extra_context=extra_context)
             if ai_result:
                 _ai_tokens = ai_result.pop("_token_count", None)
+                # Claude path only (app/llm/client.py::ask): the model that actually answered, and the cost
+                _served_model = ai_result.pop("_model", None)
+                ai_result.pop("_cost_usd", None)   # logged by _ai_analysis_with_claude
+                ai_result.pop("_used_fallback", None)
+                _prompt_version = "v1"
+                if _served_model:
+                    _ai_model, _prompt_version = _served_model, "v2-schema"
+                    ai_result["model"] = _served_model   # the page's "generated by" label (AiSection.tsx)
                 _update_analysis(db, analysis, ai_analysis=ai_result,
-                                 model_version=_ai_model, prompt_version="v1")
+                                 model_version=_ai_model, prompt_version=_prompt_version)
                 _update_analysis(db, analysis, ai_rating=ai_result.get("rating", scores.get("overall_rating")))
             _set_stage(db, analysis, "ai_analysis", "COMPLETED", 100, "AI analysis complete")
             _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "COMPLETED",
@@ -1091,35 +1508,33 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
                        error=str(e))
             _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "FAILED",
                            _ai_start, model_used=_ai_model, error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_report_blueprint(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Stage 12.5: Report Blueprint (local-Llama modular interpretation,
         # Architecture: Llama Report Interpretation, Stage L1) — additive,
         # never touches ai_analysis above. A failure here (Ollama down, weak
         # output) leaves report_blueprint empty; renderers fall back to
         # ai_analysis's narrative fields, so nothing regresses. ──────────────
-        _set_stage(db, analysis, "report_blueprint", "RUNNING", 10, "Generating business interpretation (local Llama)")
-        _blueprint_start = _now()
-        try:
-            from app.interpretation.master_object import build_master_company_object
-            from app.interpretation.llama_interpreter import generate_report_blueprint
-            master_object = build_master_company_object(db, analysis)
-            blueprint = generate_report_blueprint(master_object)
-            _update_analysis(db, analysis, report_blueprint=blueprint)
-            _set_stage(db, analysis, "report_blueprint", "COMPLETED", 100,
-                       f"Generated {len(blueprint.get('sections', []))} interpretation sections")
-            _log_agent_run(db, analysis_id, "report_blueprint", "local_llama_interpreter", "COMPLETED",
-                           _blueprint_start,
-                           duration_ms=int((_now() - _blueprint_start).total_seconds() * 1000),
-                           model_used="llama3.2:3b",
-                           input_summary=f"{company_info.get('company_name')} | sections={len(blueprint.get('sections', []))}")
-        except Exception as e:
-            logger.warning("Report blueprint generation failed, continuing without it", error=str(e))
-            _set_stage(db, analysis, "report_blueprint", "FAILED", 0,
-                       message="Local Llama interpretation unavailable — existing AI analysis remains complete",
-                       error=str(e))
-            _log_agent_run(db, analysis_id, "report_blueprint", "local_llama_interpreter", "FAILED",
-                           _blueprint_start, model_used="llama3.2:3b", error=str(e))
+        # Removed at the user's request (15 Nov 2026): the local model's "Deep research" text restated
+        # figures the report already shows, and got directions wrong (ADANIPORTS: inverted standalone vs
+        # consolidated, stale promoter holding raised as a HIGH risk). Nothing is generated or shown now.
+        _set_stage(db, analysis, "report_blueprint", "COMPLETED", 100, "Not generated (removed 15 Nov 2026)")
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_pl_intelligence(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12.6: P&L Intelligence Persistence — P&L Analysis Engine
         # Milestone 5. `compute_pl_intelligence()` is cheap, pure in-memory
         # arithmetic over already-ingested ledger rows (no network calls,
@@ -1155,7 +1570,17 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _set_stage(db, analysis, "pl_intelligence_scoring", "FAILED", 0,
                        message="P&L Intelligence unavailable — existing analysis remains complete",
                        error=str(e))
+    finally:
+        ctx.export(locals(), ('pli_result',))
 
+
+def _task_balance_sheet_intelligence(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12.7: Balance Sheet Intelligence — Balance Sheet Analysis
         # Engine. Blends Screener.in (net worth/leverage/archetype/common-
         # size, already ingested) with the yfinance-sourced `analysis.metrics`
@@ -1189,7 +1614,19 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _set_stage(db, analysis, "balance_sheet_intelligence_scoring", "FAILED", 0,
                        message="Balance Sheet Intelligence unavailable — existing analysis remains complete",
                        error=str(e))
+    finally:
+        ctx.export(locals(), ('bsi_result',))
 
+
+def _task_cash_flow_intelligence(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "bsi_result" in ctx:
+        bsi_result = ctx.bsi_result
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12.8: Cash Flow Intelligence — Cash Flow Analysis Engine.
         # Primary-sourced from Screener's undocumented "schedules" API
         # (ingested earlier this run via `ingest_cash_flow_schedules()`),
@@ -1223,7 +1660,15 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _set_stage(db, analysis, "cash_flow_intelligence_scoring", "FAILED", 0,
                        message="Cash Flow Intelligence unavailable — existing analysis remains complete",
                        error=str(e))
+    finally:
+        ctx.export(locals(), ('cfi_result',))
 
+
+def _task_quarterly_analysis(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12.85: Quarterly Analysis — Quarterly Report Extraction
         # Engine, Tier 1. Screener-primary, zero LLM cost — runs for every
         # company (not sector-gated), unlike the banking-only
@@ -1253,7 +1698,19 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _set_stage(db, analysis, "quarterly_analysis", "FAILED", 0,
                        message="Quarterly Analysis unavailable — existing analysis remains complete",
                        error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_quarterly_sector_kpis(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
+    if "stock" in ctx:
+        stock = ctx.stock
+    if "symbol" in ctx:
+        symbol = ctx.symbol
+    try:
         # ── Stage 12.86: Quarterly Sector KPIs — Quarterly Sector KPI
         # Extraction Engine (2026-09-20). Sourced from NSE quarterly
         # Investor Presentation filings, NOT annual reports — a genuinely
@@ -1296,7 +1753,21 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         else:
             _set_stage(db, analysis, "quarterly_sector_kpis", "COMPLETED", 100,
                        "Checked recently — skipped (weekly cache)")
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_score_refinement(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "bsi_result" in ctx:
+        bsi_result = ctx.bsi_result
+    if "cfi_result" in ctx:
+        cfi_result = ctx.cfi_result
+    if "pli_result" in ctx:
+        pli_result = ctx.pli_result
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stage 12.9: Score Refinement — the explicit "add the new
         # engines' metrics to the overall score" deliverable. Final stage:
         # re-reads `analysis.scores` (just persisted by the "scoring" stage
@@ -1338,7 +1809,13 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
             _set_stage(db, analysis, "score_refinement", "FAILED", 0,
                        message="Score refinement unavailable — base scores remain in place",
                        error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_company_score_snapshot(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Persist the final scores to the screenable per-company table
         # (fa_company_scores) — after refinement so the stored numbers are
         # the exact ones shown on the report. Never fails the pipeline. ────
@@ -1349,7 +1826,17 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             db.rollback()
             logger.warning("Company score snapshot failed, continuing without it", error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_framework_scores(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "framework" in ctx:
+        framework = ctx.framework
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
         # ── Stock Quality framework scores (app/framework/) from this
         # analysis's final scores and metrics. Never fails the pipeline. ──────
         try:
@@ -1363,7 +1850,53 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             db.rollback()
             logger.warning("Framework scores failed, continuing without them", error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_report_check(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
+        # ── Report check: figures printed in more than one place must agree (app/reporting/report_check.py).
+        # A disagreement fails this stage loudly and is shown at the top of the report; the PDF is still built. ──
+        _set_stage(db, analysis, "report_check", "RUNNING", 10, "Cross-checking repeated figures")
+        try:
+            from app.reporting.report_check import run as run_report_check
+            check = run_report_check(db, analysis)
+            _update_analysis(db, analysis, metrics={**(analysis.metrics or {}), "_report_check": check})
+            bad = [c["figure"] for c in check["checks"] if c["status"] == "MISMATCH"]
+            if bad:
+                _set_stage(db, analysis, "report_check", "FAILED", 100, message="Figures disagree: " + ", ".join(bad),
+                           error="; ".join(f"{c['figure']}: {c['values']}" for c in check["checks"] if c["status"] == "MISMATCH"))
+            else:
+                _set_stage(db, analysis, "report_check", "COMPLETED", 100,
+                           f"{sum(c['status'] == 'OK' for c in check['checks'])} figures agree")
+        except Exception as e:
+            db.rollback()
+            logger.warning("Report check failed to run", error=str(e))
+            _set_stage(db, analysis, "report_check", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_validation(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    if "stock" in ctx:
+        stock = ctx.stock
+    try:
+        # ── Deterministic validation (app/validation/, Claude migration Phase 2), shadow mode: records the
+        # statement identities, price checks and the two checks above in fa_verification_results; changes no
+        # stage, score or output, and runs in its own session (never raises). ──
+        from app.validation import gate as validation_gate
+        validation_gate.run(stock.id, analysis_id=analysis_id, metric_validations=analysis.metric_validations,
+                            report_check=(analysis.metrics or {}).get("_report_check"))
+    finally:
+        ctx.export(locals(), ())
+
+
+def _task_report_generation(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Stage 13: Report Generation ───────────────────────────────────────
         # A headless-Chromium snapshot of the Editorial Report tab itself
         # (2026-09-21, replacing the Node/PDFKit "equity-pdf-renderer" path
@@ -1383,7 +1916,13 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
         except Exception as e:
             logger.warning("PDF generation failed", error=str(e))
             _set_stage(db, analysis, "report_generation", "FAILED", 0, error=str(e))
+    finally:
+        ctx.export(locals(), ())
 
+
+def _task_mark_complete(ctx: PipelineContext) -> None:
+    db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
+    try:
         # ── Mark complete ─────────────────────────────────────────────────────
         _update_analysis(db, analysis,
                          status="COMPLETED",
@@ -1391,6 +1930,27 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
                          completed_at=_now())
         logger.info("Analysis completed", analysis_id=analysis_id,
                     score=analysis.overall_score)
+    finally:
+        ctx.export(locals(), ())
+
+
+def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
+    """
+    Full analysis pipeline. Runs synchronously inside a background task.
+    Updates analysis record at every stage. The stages and ingest steps are the _task_* functions above, run in
+    the order app/pipeline/full_analysis_tasks.py declares them (config.pipeline_runner: sequential | dag).
+    """
+    db = get_db()
+    try:
+        analysis = db.query(FundamentalAnalysis).filter_by(id=analysis_id).first()
+        if analysis is None:
+            logger.error("Analysis not found", analysis_id=analysis_id)
+            return
+
+        _update_analysis(db, analysis, status="RUNNING", started_at=_now())
+
+        from app.pipeline.full_analysis_tasks import run_tasks
+        run_tasks(PipelineContext(db=db, analysis=analysis, analysis_id=analysis_id, stock_id=stock_id))
 
     except Exception as e:
         logger.error("Analysis pipeline failed", analysis_id=analysis_id, error=str(e),
@@ -1407,6 +1967,44 @@ def run_analysis_pipeline(analysis_id: str, stock_id: str) -> None:
 
 
 # ── Helper functions ──────────────────────────────────────────────────────────
+
+
+def _ai_analysis_with_claude(system_prompt: str, context: dict, closing_rules: str) -> dict:
+    """Claude Opus (tier "reasoning", medium effort as the user chose on 2026-12-05, streamed) with the answer constrained to
+    app/llm/schemas/ai_analysis.py. Groq answers if Claude is unavailable; its JSON then goes through the
+    usual shape checks. Raises when no answer is usable, so the stage fails exactly as a failed model
+    call always has (the deterministic analysis stays complete)."""
+    import json
+
+    from app.llm.client import ask
+    from app.llm.schemas.ai_analysis import AiAnalysis
+
+    user = f"""Analyze this stock based on the following pre-calculated quantitative data:
+
+{json.dumps(context, indent=2)}
+
+Fill every field of the response schema. Text fields are 1-2 sentences; list fields are short sentences.
+
+{closing_rules}"""
+    r = ask(system_prompt, user, tier="reasoning", output=AiAnalysis, effort="medium", max_tokens=32_000, stream=True)
+    if r.ok and r.parsed is not None:
+        result = r.parsed.model_dump()
+    elif r.provider == "groq" and r.text:
+        try:
+            result = json.loads(r.text[r.text.find("{"): r.text.rfind("}") + 1])
+        except ValueError as e:
+            raise RuntimeError(f"AI analysis: fallback answer was not JSON ({e})") from e
+    else:
+        raise RuntimeError(f"AI analysis: no usable answer ({r.failure_kind or 'unavailable'}"
+                           f"{', ' + r.refusal_category if r.refusal_category else ''})")
+    result["_token_count"] = (r.input_tokens + r.output_tokens) or None
+    result["_model"] = r.model
+    result["_cost_usd"] = r.cost_usd
+    result["_used_fallback"] = r.used_fallback
+    logger.info("AI analysis answered", provider=r.provider, model=r.model, cost_usd=r.cost_usd,
+                tokens=result["_token_count"], elapsed_s=r.elapsed_s, used_fallback=r.used_fallback)
+    return result
+
 
 def _validate_metrics(metrics: dict, financial_data: dict) -> dict:
     """Basic metric validation — flags obviously wrong values."""
@@ -1429,6 +2027,16 @@ def _validate_metrics(metrics: dict, financial_data: dict) -> dict:
         else:
             validations[key] = {"status": "WARNING", "value": val, "message": "Value outside normal range"}
     return validations
+
+
+def _mark_nse_sources(metrics: dict, financial_data: dict) -> dict:
+    """Market figures taken from NSE's quote (apply_to_market) keep that label, so no later override replaces them."""
+    if metrics and (financial_data.get("market") or {}).get("sources"):
+        srcs = metrics.setdefault("_metric_sources", {})
+        for key in ("pe_ratio", "market_cap", "pb_ratio", "ev_to_ebitda", "ev_to_sales"):
+            if metrics.get(key) is not None:
+                srcs[key] = "NSE"
+    return metrics
 
 
 def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -> dict:
@@ -1495,7 +2103,21 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
     for p in candidates:
         try:
             fin_data = fetch_financial_data(p.exchange, p.symbol)
-            peer_m = compute_metrics(fin_data)
+            peer_mc = float(p.market_cap) if p.market_cap else None
+            if p.exchange == "NSE":  # NSE first: the peer's price, market cap and P/E as NSE publishes them
+                from app.prices.nse_market import quote as nse_quote
+                pq = nse_quote(p.symbol)
+                if pq:
+                    fin_data = {**fin_data, "market": apply_to_market(fin_data.get("market") or {}, pq)}
+                    peer_mc = pq.get("market_cap") or peer_mc
+            peer_m = _mark_nse_sources(compute_metrics(fin_data), fin_data)
+            # one definition for subject and peers: the subject's EBITDA margin, ROCE, ROE and CAGRs come from
+            # Screener (apply_screener_primary_overrides), so each peer's do too, from what is already stored
+            try:
+                from app.calculations.screener_metrics_override import apply_screener_primary_overrides
+                apply_screener_primary_overrides(peer_m, db, p.id, sector_name=framework.sector_name if framework else None)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Peer Screener override failed for %s: %s", p.id, exc)
             peer_sector_metrics: dict[str, float | None] = {k: None for k in sector_metric_ids}
             if sector_metric_ids and framework:
                 try:
@@ -1509,7 +2131,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
                 "company_name": p.company_name,
                 "symbol": p.symbol,
                 "exchange": p.exchange,
-                "market_cap": float(p.market_cap) if p.market_cap else None,
+                "market_cap": peer_mc,
                 **{k: peer_m.get(k) for k in PEER_METRICS},
                 "sector_metrics": peer_sector_metrics,
             })
@@ -1595,6 +2217,47 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
         "sector_medians": sector_medians,
         "company_percentiles": company_percentiles,
         "sector_metric_ids": sector_metric_ids,
+        "pe_benchmark": pe_benchmark(peers_with_metrics, sector_medians.get("pe_ratio")),
+    }
+
+
+def pe_benchmark(peers: list[dict], median: float | None) -> dict | None:
+    """Peer P/E benchmark; the aggregate is the headline and the median is shown second (user's choice, 6 Dec 2026).
+
+    aggregate = Σ market cap ÷ Σ earnings, earnings = market cap ÷ P/E, over peers with a positive P/E and a market
+    cap: the index-P/E construction. A peer with tiny earnings adds its full market cap but almost no earnings, rather
+    than deciding the figure as the middle of five ratios can (TANLA, 6 Dec: median 63.16 was Capillary's own P/E;
+    Technvision at 827.6x). Nothing is dropped silently and there is no cap: a peer without a usable P/E is listed with
+    the reason. `median` is the existing `sector_medians["pe_ratio"]`, passed in unchanged."""
+    used: list[tuple[float, float]] = []
+    not_meaningful: list[dict] = []
+    for p in peers:
+        pe, cap = p.get("pe_ratio"), p.get("market_cap")
+        name = p.get("company_name") or p.get("symbol")
+        if pe is not None and pe > 0 and cap and cap > 0:
+            used.append((float(pe), float(cap)))
+            continue
+        pat_margin = p.get("pat_margin")
+        if (pe is not None and pe <= 0) or (pe is None and pat_margin is not None and pat_margin < 0):
+            why = "loss"
+        elif pe is None:
+            why = "no P/E"
+        else:
+            why = "no market cap"
+        not_meaningful.append({"name": name, "symbol": p.get("symbol"), "why": why})
+    if not used:
+        return None
+    total_cap = sum(cap for _, cap in used)
+    total_earnings = sum(cap / pe for pe, cap in used)
+    pes = [pe for pe, _ in used]
+    return {
+        "aggregate": round(total_cap / total_earnings, 2),
+        "median": median,
+        "n_used": len(used),
+        "low": round(min(pes), 2),
+        "high": round(max(pes), 2),
+        "not_meaningful": not_meaningful,
+        "method": "total market cap ÷ total earnings of the peers with a positive P/E",
     }
 
 
@@ -1691,6 +2354,12 @@ def _identify_universal_risks(metrics: dict, financial_data: dict) -> list[dict]
     return risks
 
 
+def _has_net_cash(metrics: dict) -> bool:
+    """Latest annual net debt (borrowings − cash and equivalents) below zero."""
+    nd = metrics.get("net_debt")
+    return isinstance(nd, (int, float)) and nd < 0
+
+
 def _identify_catalysts(metrics: dict, financial_data: dict) -> list[dict]:
     """Identify positive catalysts."""
     catalysts = []
@@ -1725,9 +2394,10 @@ def _identify_catalysts(metrics: dict, financial_data: dict) -> list[dict]:
             "confidence": 0.88,
         })
 
-    # Debt reduction
+    # Debt reduction: only for a company that has net debt to reduce (TANLA, net cash, was shown "Deleveraging"
+    # because its 0.03x debt/equity edged down)
     de_trend = metrics.get("debt_trend")
-    if de_trend in ("IMPROVING", "STRONGLY_IMPROVING"):
+    if de_trend in ("IMPROVING", "STRONGLY_IMPROVING") and not _has_net_cash(metrics):
         catalysts.append({
             "type": "BALANCE_SHEET",
             "title": "Deleveraging",
@@ -1749,15 +2419,22 @@ def _identify_catalysts(metrics: dict, financial_data: dict) -> list[dict]:
 
 
 def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
-                     sector_analysis: dict, peers: dict, risks: list, catalysts: list) -> dict:
-    """Call GPT-OSS 20B for structured investment analysis."""
+                     sector_analysis: dict, peers: dict, risks: list, catalysts: list,
+                     margin_directions: dict | None = None, extra_context: dict | None = None) -> dict:
+    """Call GPT-OSS 20B for structured investment analysis.
+
+    `margin_directions` are the report's own computed margin trends; they replace the model-facing trend
+    labels, and any sentence contradicting them is removed afterwards (ai_schema.check_directions).
+    `extra_context` (pipeline/ai_context.py) adds stored facts: cash_flow, latest_quarter, corporate_events,
+    recent_news, peer_position. Only blocks with data are present."""
+    from app.llm.ai_schema import (check_conviction, check_directions, check_peer_claims, check_unsupported_valuation,
+                                   finalise, shape_problems)
     from app.llm.client import llm_client
 
     # Build sector-aware metrics context for the LLM
     framework_name = sector_analysis.get("framework_class", "GenericSector") if sector_analysis else "GenericSector"
     sector_name = sector_analysis.get("sector_name", "Generic") if sector_analysis else "Generic"
     unavailable_metrics = sector_analysis.get("unavailable_metric_names", []) if sector_analysis else []
-    available_metrics = sector_analysis.get("available_metric_names", []) if sector_analysis else []
 
     is_financial = sector_name in {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}
     is_bank = sector_name == "Banks"
@@ -1809,6 +2486,9 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
             "name": company_info.get("company_name"),
             "sector": company_info.get("sector"),
             "industry": company_info.get("industry"),
+            # NSE's own line of business (TANLA: "Software Products"); the framework name below is only the scoring
+            # template and was being repeated as the business ("an IT services company")
+            "basic_industry": company_info.get("basic_industry"),
         },
         "sector_framework": sector_name,
         "framework_class": framework_name,
@@ -1818,15 +2498,17 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         "unavailable_metrics": unavailable_metrics[:10],  # context cap
         "trends": {
             "roce_trend": metrics.get("roce_trend"),
-            "ebitda_margin_trend": metrics.get("ebitda_margin_trend"),
-            "pat_margin_trend": metrics.get("pat_margin_trend"),
-            "debt_trend": metrics.get("debt_trend"),
+            "ebitda_margin_trend": (margin_directions or {}).get("ebitda_margin") or metrics.get("ebitda_margin_trend"),
+            "pat_margin_trend": (margin_directions or {}).get("pat_margin") or metrics.get("pat_margin_trend"),
+            # a company holding more cash than borrowings is not "reducing debt", whatever its tiny D/E did
+            "debt_trend": "NET_CASH" if _has_net_cash(metrics) else metrics.get("debt_trend"),
             "fcf_trend": metrics.get("fcf_trend"),
         },
         "risks_count": len(risks),
         "high_risks": [r for r in risks if r.get("severity") == "HIGH"],
         "catalysts": catalysts,
         "years_of_data": metrics.get("data_years", 0),
+        **(extra_context or {}),
     }
 
     import json
@@ -1871,6 +2553,21 @@ All numbers provided are deterministic Python calculations, not your estimates.
 {sector_instruction}
 Respond ONLY with valid JSON matching the exact schema requested."""
 
+    closing_rules = """Base your analysis ONLY on the quantitative data provided. Do not invent company facts.
+The labels in "trends" are computed and final: describe each trend with that label (STABLE means stable, not
+rising or falling). debt_trend NET_CASH means the company holds more cash than borrowings: do not describe it
+as reducing debt. Describe the business by company.basic_industry; sector_framework is only the scoring template.
+Conviction must agree with the wording: a cautious or hedged view is not HIGH conviction.
+When peer_position is present, describe any metric relative to peers only as its percentile shows (a margin above
+most peers' is not "modest"). Compare P/E with peer_aggregate when it is given (the report's peer P/E; the median
+is secondary). When cash_flow is present, judge cash conversion from it, including any fall in CFO
+while operating profit rose. Use latest_quarter for recent growth and say which quarter it is.
+corporate_events are exchange filings: their revenue or profit contribution is not given, so do not estimate it.
+recent_news are headlines as published and not verified: you may name a development as a risk or catalyst, but do
+not state figures from a headline as fact.
+Every list field is a flat list of sentences.
+If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
+
     user_prompt = f"""Analyze this stock based on the following pre-calculated quantitative data:
 
 {json.dumps(context, indent=2)}
@@ -1897,13 +2594,33 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
   "monitoring_points": ["metric 1 to watch", "metric 2 to watch", "metric 3 to watch"]
 }}
 
-Base your analysis ONLY on the quantitative data provided. Do not invent company facts.
-If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
+{closing_rules}"""
 
-    result = llm_client.chat_json(system_prompt, user_prompt)
+    from app.config import config
 
-    # Attach token count for audit logging (orchestrator pops this before saving)
-    result["_token_count"] = getattr(llm_client, "last_token_count", None)
+    if config.llm_primary == "claude":
+        result = _ai_analysis_with_claude(system_prompt, context, closing_rules)
+        problems = shape_problems(result)
+    else:
+        result = llm_client.chat_json(system_prompt, user_prompt)
+        problems = shape_problems(result)
+    if problems and config.llm_primary != "claude":  # one retry; keep whichever answer is better formed
+        logger.warning("AI analysis: malformed answer, retrying once", problems=problems)
+        tokens = getattr(llm_client, "last_token_count", None)
+        try:
+            retry = llm_client.chat_json(system_prompt, user_prompt)
+        except Exception as exc:  # noqa: BLE001 — the first answer stands
+            logger.warning("AI analysis: retry failed", error=str(exc))
+            retry = None
+        retry_problems = shape_problems(retry)
+        if len(retry_problems) < len(problems):
+            result, problems = retry, retry_problems
+        if tokens and getattr(llm_client, "last_token_count", None):
+            llm_client.last_token_count = tokens + llm_client.last_token_count
+
+    # Attach token count and model for audit logging (orchestrator pops these before saving)
+    if config.llm_primary != "claude":
+        result["_token_count"] = getattr(llm_client, "last_token_count", None)
 
     # Ensure required fields exist
     defaults = {
@@ -1930,4 +2647,9 @@ If data is insufficient for a conclusion, say so explicitly in the relevant fiel
         if k not in result:
             result[k] = v
 
-    return result
+    result = finalise(result, problems)
+    result = check_directions(result, {k: v for k, v in (margin_directions or {}).items() if v})
+    # Phase 5: relative words must agree with the stored peer ranks, and no valuation claim the inputs cannot support
+    result = check_peer_claims(result, (peers or {}).get("company_percentiles") or {})
+    result = check_unsupported_valuation(result, has_valuation_range="valuation_range" in context)
+    return check_conviction(result)

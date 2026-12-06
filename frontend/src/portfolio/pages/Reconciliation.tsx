@@ -5,21 +5,22 @@
 import { Fragment, useState } from "react";
 import { AMBER, BLUE, Card, GREEN, PageHeader, RED, ThemedPage, fmtCurrency, invalidatePortfolio, pfPost, tint, usePf, usePrivacy } from "../shared";
 
-type Exception = { kind: "UNMATCHED_SELL" | "HELD_NOT_BOUGHT" | "PENDING_COST"; symbol: string; isin: string | null; name: string; quantity: number;
+type Exception = { kind: "UNMATCHED_SELL" | "HELD_NOT_BOUGHT" | "PENDING_COST" | "NOT_AT_BROKER" | "TRANSFER_UNCOVERED"; symbol: string; isin: string | null; name: string; quantity: number;
   first_date: string | null; first_price?: number; proceeds?: number; sales?: number; partial_sales?: number; suggested?: string; listing_date?: string | null;
   default_date?: string; held_at_broker?: number; held_by_trades?: number; lot_id?: number; source_type?: string };
 type Lot = { id: number; symbol: string; isin: string | null; source_type: string; source_label: string; quantity: number; price: number | null; cost: number | null;
   pending_cost: boolean; acquired_on: string; credited_on: string | null; notes: string | null; created_at: string; updated_at: string; deleted_at: string | null };
 type Data = { summary: { pending: number; unmatched_sell_qty: number; ipo_to_enter: number; opening_to_enter: number; missing_cost: number; pending_cost_sold_qty: number;
-  partial_sales: number; completed: number }; exceptions: Exception[]; lots: Lot[]; source_types: Record<string, string>;
+  partial_sales: number; completed: number; transfers_to_enter?: number }; exceptions: Exception[]; lots: Lot[]; source_types: Record<string, string>;
   audit: { lot_id: number; action: string; before: Lot | null; after: Lot | null; at: string }[] };
-type Alloc = { sell_trade_pk: number; lot_kind: string; opening_lot_id: number | null; sell_date: string; buy_date: string | null; quantity: number;
+type Alloc = { sell_trade_pk: number | null; sale_kind?: string; transfer_lot_id?: number | null; lot_kind: string; opening_lot_id: number | null; sell_date: string; buy_date: string | null; quantity: number;
   buy_price: number | null; sell_price: number; cost: number | null; proceeds: number; realised: number | null; holding_days: number | null };
 
 const KIND = { UNMATCHED_SELL: { label: "Sold, no purchase", color: RED }, HELD_NOT_BOUGHT: { label: "Held, never bought", color: AMBER },
-  PENDING_COST: { label: "Cost not known", color: AMBER } } as const;
+  PENDING_COST: { label: "Cost not known", color: AMBER }, NOT_AT_BROKER: { label: "Not at broker", color: AMBER },
+  TRANSFER_UNCOVERED: { label: "Transfer larger than holding", color: RED } } as const;
 const FILTERS: [string, string][] = [["pending", "Pending"], ["completed", "Completed"], ["IPO", "IPO allotments"], ["EXISTING", "Existing holdings"],
-  ["TRANSFER", "Transferred holdings"], ["CORPORATE_ACTION", "Corporate actions"]];
+  ["TRANSFER", "Transferred holdings"], ["CORPORATE_ACTION", "Corporate actions"], ["TRANSFER_OUT", "Transferred out"]];
 const day = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const q = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 4 });
 const field = { background: "var(--pf-bg)", border: "1px solid var(--pf-border)", color: "var(--pf-text)" };
@@ -30,6 +31,7 @@ function LotForm({ start, types, onSave, onCancel, busy }: { start: Form; types:
   const [f, setF] = useState<Form>(start);
   const cost = !f.cost_unknown && Number(f.quantity) > 0 && f.price !== "" ? Number(f.quantity) * Number(f.price) : null;
   const ipo = f.source_type === "IPO";
+  const out = f.source_type === "TRANSFER_OUT";   // leaves at the cost of the lots it takes: no price
   return (
     <div className="rounded-lg p-4 space-y-3" style={{ border: "1px solid var(--pf-border-strong)", background: tint("blue", 0.03) }}>
       <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
@@ -38,21 +40,22 @@ function LotForm({ start, types, onSave, onCancel, busy }: { start: Form; types:
         <label>Stock<input value={f.symbol} readOnly className="block mt-1 rounded-md px-2 py-1.5 text-xs w-32 opacity-80" style={field} /></label>
         <label>ISIN<input value={f.isin} onChange={(e) => setF({ ...f, isin: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs w-36" style={field} /></label>
         <label>{ipo ? "Allotted quantity" : "Quantity"}<input type="number" min="0" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs w-28" style={field} /></label>
-        <label>{ipo ? "Allotment price ₹" : "Acquisition price ₹"}<input type="number" min="0" step="0.01" value={f.cost_unknown ? "" : f.price} disabled={f.cost_unknown}
-          onChange={(e) => setF({ ...f, price: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs w-28 disabled:opacity-40" style={field} /></label>
-        <label>{ipo ? "Allotment date" : "Acquisition date"}<input type="date" value={f.acquired_on} onChange={(e) => setF({ ...f, acquired_on: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs" style={field} /></label>
+        {!out && <label>{ipo ? "Allotment price ₹" : "Acquisition price ₹"}<input type="number" min="0" step="0.01" value={f.cost_unknown ? "" : f.price} disabled={f.cost_unknown}
+          onChange={(e) => setF({ ...f, price: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs w-28 disabled:opacity-40" style={field} /></label>}
+        <label>{ipo ? "Allotment date" : out ? "Transfer date" : "Acquisition date"}<input type="date" value={f.acquired_on} onChange={(e) => setF({ ...f, acquired_on: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs" style={field} /></label>
         {ipo && <label>Demat credit date (optional)<input type="date" value={f.credited_on} onChange={(e) => setF({ ...f, credited_on: e.target.value })} className="block mt-1 rounded-md px-2 py-1.5 text-xs" style={field} /></label>}
       </div>
       <div className="flex flex-wrap items-center gap-4 text-xs">
+        {out ? <span className="text-slate-400">The shares leave at the cost of the lots they take, first in, first out: no gain or loss, nothing taxed.</span> :
         <label className="flex items-center gap-1.5 text-slate-400"><input type="checkbox" checked={f.cost_unknown} onChange={(e) => setF({ ...f, cost_unknown: e.target.checked })} />
-          Cost not known yet (kept as pending cost basis, left out of realised P&amp;L and tax; never taken as zero)</label>
+          Cost not known yet (kept as pending cost basis, left out of realised P&amp;L and tax; never taken as zero)</label>}
         <input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Notes (optional)" className="rounded-md px-2 py-1.5 text-xs flex-1 min-w-[200px]" style={field} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button disabled={busy || !(Number(f.quantity) > 0) || !f.acquired_on || (!f.cost_unknown && f.price === "")} onClick={() => onSave(f)}
-                className="px-4 py-1.5 rounded-full text-xs font-semibold disabled:opacity-40" style={{ background: GREEN, color: "#ffffff" }}>Save opening lot</button>
+        <button disabled={busy || !(Number(f.quantity) > 0) || !f.acquired_on || (!out && !f.cost_unknown && f.price === "")} onClick={() => onSave(f)}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold disabled:opacity-40" style={{ background: GREEN, color: "#ffffff" }}>{out ? "Save transfer" : "Save opening lot"}</button>
         <button onClick={onCancel} className="text-xs underline text-slate-500">Cancel</button>
-        <span className="text-xs text-slate-400">{cost != null ? `Acquisition cost ₹${cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : f.cost_unknown ? "Cost: pending" : ""}</span>
+        <span className="text-xs text-slate-400">{out ? "" : cost != null ? `Acquisition cost ₹${cost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : f.cost_unknown ? "Cost: pending" : ""}</span>
       </div>
     </div>
   );
@@ -69,7 +72,7 @@ function Matching({ symbol }: { symbol: string }) {
         <th className="font-medium">Bought</th><th className="font-medium">Buy price</th><th className="font-medium">Sell price</th><th className="font-medium">Realised</th><th className="font-medium">Days</th></tr></thead>
       <tbody>{data.allocations.map((a, i) => (
         <tr key={i} className="text-right" style={{ borderTop: "1px solid var(--pf-line)" }}>
-          <td className="py-1 text-left">{day(a.sell_date)}</td><td>{q(a.quantity)}</td>
+          <td className="py-1 text-left">{day(a.sell_date)}{a.sale_kind === "TRANSFER_OUT" && <span className="ml-1 text-[10px]" style={{ color: BLUE }}>transfer out</span>}</td><td>{q(a.quantity)}</td>
           <td className="pl-3 text-left" style={{ color: a.lot_kind === "UNMATCHED" ? RED : a.lot_kind === "OPENING" ? BLUE : undefined }}>
             {a.lot_kind === "UNMATCHED" ? "nothing (unmatched)" : a.lot_kind === "OPENING" ? `opening lot #${a.opening_lot_id}` : "purchase"}</td>
           <td>{day(a.buy_date)}</td><td>{a.buy_price == null ? (a.lot_kind === "OPENING" ? "pending" : "—") : a.buy_price.toFixed(2)}</td><td>{a.sell_price.toFixed(2)}</td>
@@ -93,7 +96,7 @@ export default function Reconciliation() {
   const save = async (f: Form, lotId?: number) => {
     setBusy(true); setMsg(null);
     try {
-      const body = { symbol: f.symbol, isin: f.isin || null, source_type: f.source_type, quantity: Number(f.quantity), price: f.cost_unknown ? null : Number(f.price),
+      const body = { symbol: f.symbol, isin: f.isin || null, source_type: f.source_type, quantity: Number(f.quantity), price: f.cost_unknown || f.source_type === "TRANSFER_OUT" ? null : Number(f.price),
                      cost_unknown: f.cost_unknown, acquired_on: f.acquired_on, credited_on: f.credited_on || null, notes: f.notes || null };
       const r = await pfPost<{ changed_symbols: string[] }>(lotId ? `/opening-lots/${lotId}` : "/opening-lots", body, lotId ? "PUT" : "POST");
       setMsg({ ok: true, text: `Saved. FIFO rematched${r.changed_symbols.length ? `: ${r.changed_symbols.join(", ")}` : ""}; realised P&L and tax now include it.` });
@@ -122,6 +125,7 @@ export default function Reconciliation() {
         {stat("Unmatched sell qty", q(s.unmatched_sell_qty), s.unmatched_sell_qty ? RED : undefined)}
         {stat("IPO allotments to enter", s.ipo_to_enter)}
         {stat("Opening positions to enter", s.opening_to_enter)}
+        {!!s.transfers_to_enter && stat("Transfers to enter", s.transfers_to_enter, AMBER)}
         {stat("Missing cost basis", s.missing_cost, s.missing_cost ? AMBER : undefined)}
         {stat("Partly matched sales", s.partial_sales)}
         {stat("Completed", s.completed, GREEN)}
@@ -145,8 +149,10 @@ export default function Reconciliation() {
                     {e.kind === "UNMATCHED_SELL" && <span className="text-slate-300">{q(e.quantity)} sold without a purchase · first on {day(e.first_date)} at ₹{e.first_price?.toFixed(2)}{e.partial_sales ? ` · ${e.partial_sales} sale(s) partly matched` : ""}</span>}
                     {e.kind === "HELD_NOT_BOUGHT" && <span className="text-slate-300">broker holds {q(e.held_at_broker ?? 0)}, the trades leave {q(e.held_by_trades ?? 0)}: {q(e.quantity)} unaccounted for</span>}
                     {e.kind === "PENDING_COST" && <span className="text-slate-300">{q(e.quantity)} in an opening lot of unknown cost</span>}
+                    {e.kind === "NOT_AT_BROKER" && <span className="text-slate-300">the trades leave {q(e.held_by_trades ?? 0)}, the broker holds {q(e.held_at_broker ?? 0)}: {q(e.quantity)} transferred out, or sold in a trade the ledger lacks</span>}
+                    {e.kind === "TRANSFER_UNCOVERED" && <span className="text-slate-300">a transfer out of {q(e.quantity)} more than was held: check its quantity and date</span>}
                     {e.suggested && <span className="text-slate-500">likely: {data.source_types[e.suggested]}{e.listing_date ? ` (listed ${day(e.listing_date)})` : ""}</span>}
-                    {e.kind !== "PENDING_COST" ? <button onClick={() => setEditing(editing === key ? null : key)} className="ml-auto px-3 py-1 rounded-md text-xs font-medium"
+                    {e.kind === "TRANSFER_UNCOVERED" ? null : e.kind !== "PENDING_COST" ? <button onClick={() => setEditing(editing === key ? null : key)} className="ml-auto px-3 py-1 rounded-md text-xs font-medium"
                       style={{ background: tint("green", 0.12), color: GREEN, border: `1px solid ${tint("green", 0.25)}` }}>Resolve</button>
                       : <button onClick={() => setEditing(`lot:${e.lot_id}`)} className="ml-auto px-3 py-1 rounded-md text-xs font-medium" style={{ background: tint("amber", 0.12), color: AMBER }}>Enter cost</button>}
                   </div>
@@ -173,7 +179,7 @@ export default function Reconciliation() {
                   <tr className="text-right" style={{ borderTop: "1px solid var(--pf-line)" }}>
                     <td className="py-2 text-left"><button className="font-mono font-bold" onClick={() => setOpen(open === l.symbol ? null : l.symbol)}>{l.symbol}</button></td>
                     <td className="py-2 text-left text-slate-400">{l.source_label}</td><td>{q(l.quantity)}</td>
-                    <td style={{ color: l.pending_cost ? AMBER : undefined }}>{l.price == null ? "pending" : l.price.toFixed(2)}</td>
+                    <td style={{ color: l.pending_cost ? AMBER : undefined }}>{l.source_type === "TRANSFER_OUT" ? "at cost" : l.price == null ? "pending" : l.price.toFixed(2)}</td>
                     <td>{l.cost == null ? "—" : fmtCurrency(l.cost)}</td><td>{day(l.acquired_on)}{l.credited_on ? ` (credited ${day(l.credited_on)})` : ""}</td>
                     <td className="pl-3 text-left text-slate-500 max-w-[220px] truncate" title={l.notes ?? undefined}>{l.notes ?? ""}</td>
                     <td className="py-2 pl-2 whitespace-nowrap">
@@ -198,7 +204,7 @@ export default function Reconciliation() {
               {a.action === "UPDATE" && a.before && a.after
                 ? Object.entries(a.after).filter(([k, v]) => ["quantity", "price", "acquired_on", "source_type", "credited_on", "notes"].includes(k) && (a.before as Record<string, unknown>)[k] !== v)
                     .map(([k, v]) => `${k} ${String((a.before as Record<string, unknown>)[k] ?? "—")} → ${String(v ?? "—")}`).join(", ") || "no change"
-                : `${q(lot?.quantity ?? 0)} @ ${lot?.price == null ? "pending" : lot.price} (${lot?.source_label})`}</li>;
+                : `${q(lot?.quantity ?? 0)} @ ${lot?.source_type === "TRANSFER_OUT" ? "cost" : lot?.price == null ? "pending" : lot.price} (${lot?.source_label})`}</li>;
           })}</ul>)}
       </Card>
     </ThemedPage>

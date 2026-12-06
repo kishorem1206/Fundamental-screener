@@ -132,11 +132,16 @@ def find_transcript_filings(symbol: str, session: requests.Session | None = None
         logger.warning("nse_concall_client: filing search failed", symbol=symbol, error=str(e))
         return []
 
+    # Most companies file transcripts under the con-call category; some (Infosys) file them under
+    # "Updates" with the text "Earnings Call Transcript" (seen 2026-12-05). A filing whose own text
+    # calls it a transcript counts in any category.
     return [
         row for row in rows
-        if row.get("desc") == _CONCALL_DESC
-        and "transcript" in (row.get("attchmntText") or "").lower()
+        if "transcript" in (row.get("attchmntText") or "").lower()
         and row.get("attchmntFile")
+        and (row.get("desc") == _CONCALL_DESC or re.search(r"(earnings|con\.?\s?call|analyst|investor)[^.]{0,40}transcript"
+                                                        r"|transcript[^.]{0,40}(earnings|con\.?\s?call|call)",
+                                                        row.get("attchmntText") or "", re.I))
     ]
 
 

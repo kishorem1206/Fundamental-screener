@@ -84,3 +84,31 @@ def coverage(db: Session) -> dict:
         "stocks": {"count": stocks, "bars": bars_n, "first": first, "last": last, "on_latest_days": [{"day": d, "stocks": n} for d, n in latest]},
         "indices": {"count": indices, "bars": ibars, "first": ifirst, "last": ilast},
     }
+
+
+def nse_daily_closes(symbol: str, exchange: str = "NSE", days: int = 365, weekly: bool = False) -> list[tuple[str, float]]:
+    """[(date iso, close), …] oldest first from the stored NSE prices (split/bonus adjusted), for callers
+    that have no session. `weekly` keeps the last close of each week. [] when nothing is stored (a BSE-only
+    stock), so the caller can fall back. Never raises."""
+    from datetime import timedelta
+
+    from app.infrastructure.database.client import get_db
+
+    if (exchange or "NSE").upper() != "NSE" or not symbol:
+        return []
+    db = get_db()
+    try:
+        rows = db.query(PriceBar.bar_date, PriceBar.close).filter(
+            PriceBar.stock_id == f"NSE:{symbol.upper()}", PriceBar.bar_date >= date.today() - timedelta(days=days)).order_by(PriceBar.bar_date).all()
+    except Exception:  # noqa: BLE001
+        return []
+    finally:
+        db.close()
+    out = [(d.isoformat(), float(c)) for d, c in rows if c]
+    if weekly:
+        last: dict[tuple[int, int], tuple[str, float]] = {}
+        for d, c in out:
+            y, w, _ = date.fromisoformat(d).isocalendar()
+            last[(y, w)] = (d, c)
+        out = [last[k] for k in sorted(last)]
+    return out

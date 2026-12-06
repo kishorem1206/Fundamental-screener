@@ -1,0 +1,125 @@
+symbol: HDFCBANK
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+sources:
+  screener: {document: 'Screener.in quarterly figures (as stored in the ledger, source SCREENER)'}
+  xbrl_q2: {document: 'NSE results data file (XBRL), standalone, quarter ended 30 Sep 2026', url: nsearchives .../INTEGRATED_FILING_BANKING_1740912_17102026054806_WEB.xml}
+  results_q2: {document: 'Outcome of Board Meeting - results, 17 Oct 2026 (NSE)', url: 'https://archives.nseindia.com/corporate/HDFCBANK_17102026135520_OutcomeofBMResults_17oct2026.pdf'}
+  ar: {document: HDFC Bank Integrated Annual Report 2025-26, storage_key: bie/NSE_HDFCBANK/ANNUAL_REPORT/92de3c75b6fc05af_AR_29735_HDFCBANK_2025_2026_A_12667766_11072026001055.pdf}
+fields:
+- metric: gross_npa
+  value: 1.11
+  unit: '%'
+  period: 2026-09-30
+  statement: standalone
+  source: screener
+  cross_check: xbrl_q2 PercentageOfGrossNpa 0.0111; results_q2 page 2
+  verified: true
+  checks: {nse_xbrl: matches exactly, results_page_2: found, screener: matches}
+  verified_by: 'automated check 2026-12-05: nse xbrl + results page 2 + screener'
+- metric: net_npa
+  value: 0.37
+  unit: '%'
+  period: 2026-09-30
+  statement: standalone
+  source: screener
+  cross_check: xbrl_q2 PercentageOfNpa 0.0037; results_q2 page 2
+  verified: true
+  checks: {nse_xbrl: matches exactly, results_page_2: found, screener: matches}
+  verified_by: 'automated check 2026-12-05: nse xbrl + results page 2 + screener'
+- metric: roa
+  value: 0.45
+  unit: '%'
+  period: 2026-09-30
+  statement: standalone
+  source: xbrl_q2
+  cross_check: results_q2 page 2 'Return on assets (average) - not annualized 0.45%'
+  verified: true
+  note: not in Screener
+  checks: {nse_xbrl: matches exactly, results_page_2: found}
+  verified_by: 'automated check 2026-12-05: nse xbrl + results page 2'
+- metric: capital_adequacy_ratio
+  value: 18.87
+  unit: '%'
+  period: 2026-09-30
+  statement: standalone
+  source: results_q2
+  page: 2
+  verified: true
+  note: not in Screener or the data file; the June-quarter column reads 19.57% (the OCR trap)
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: advances
+  value: 3195566.06
+  unit: INR crore
+  period: 2026-09-30
+  statement: standalone
+  source: results_q2
+  page: 4
+  verified: true
+  note: used for credit cost, not stored on its own
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: deposits
+  value: 3327448.93
+  unit: INR crore
+  period: 2026-09-30
+  statement: standalone
+  source: results_q2
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: casa_ratio
+  value: 34.1
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 280
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: provision_coverage_ratio
+  value: 67.21
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 425
+  verified: true
+  note: excludes written-off assets; page 69 rounds it to 67.2
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: cet1_ratio
+  value: 17.28
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 403
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: tier1_ratio
+  value: 17.73
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 403
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: slippage_ratio
+  value: null
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  verified: true
+  note: 'No slippage ratio is REPORTED (a model-reported value is wrong). The app may CALCULATE it from printed figures: additions to gross NPAs during the year 31,246.58 / opening standard advances 2,608,288.19
+    = 1.198% (page 423), stored with reported_or_calculated=CALCULATED.'
+  checks: {page: not stated (expected empty), calculation: 'components found on page 423; 31,246.58 / 2,608,288.19 * 100 = 1.198'}
+  verified_by: 'automated check 2026-12-05: page text'
+  calculated_value: 1.2
+  calculated_formula: fresh slippages / opening standard advances * 100, both from the NPA movement schedule (page 423)

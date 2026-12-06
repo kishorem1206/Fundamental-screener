@@ -152,7 +152,12 @@ def compute_balance_sheet_intelligence(
     # ── Cross-source bridge: yfinance cash/current-liabilities, in Crores ──
     cash_series_yf = yfinance_metrics.get("cash_series") or {}
     cl_series_yf = yfinance_metrics.get("current_liabilities_series") or {}
-    cash_value = snapshot.yfinance_value_in_crores(cash_series_yf, period)
+    # Yahoo's series are fiscal-year ends only ("FY2026" = 31 Mar 2026). A half-year Screener period (30 Sep 2026)
+    # shares the year digits, so it used to take March's cash: TANLA's net debt was Sep borrowings ₹75 Cr − Mar cash
+    # ₹748 Cr = −₹673 Cr, a figure for no date (Sep cash per NSE XBRL: ₹719 Cr). Cash is only paired at a year end;
+    # otherwise net debt is withheld and the report shows the latest annual figure with its year.
+    cash_value = (snapshot.yfinance_value_in_crores(cash_series_yf, period)
+                  if snapshot.is_fiscal_year_end(series, period) else None)
     current_liabilities_value = snapshot.yfinance_value_in_crores(cl_series_yf, period)
 
     # ── EBIT/EBITDA/revenue, reused from pl_intelligence (not recomputed) ──
@@ -251,6 +256,7 @@ def compute_balance_sheet_intelligence(
         screener_ratios_history = snapshot.screener_ratios_history(db, company_id, statement_type)
         working_capital = working_capital_module.compute_working_capital_blend(
             yfinance_metrics, screener_ratios_history,
+            nse_payable_days=snapshot.nse_payable_days(db, company_id, statement_type),
         )
         # Raw current-assets isn't exposed as its own `engine.py` series
         # (only the ratio is) — net/gross working-capital AMOUNTS therefore

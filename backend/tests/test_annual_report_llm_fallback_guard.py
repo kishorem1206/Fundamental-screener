@@ -36,7 +36,7 @@ def _common_mocks(monkeypatch, *, used_fallback: bool):
     monkeypatch.setattr(ari, "put_document", lambda key, data, content_type: None)
     monkeypatch.setattr(ari, "_fetch_nse_annual_report", lambda symbol: _FAKE_FETCH_RESULT)
     monkeypatch.setattr(ari, "locate_sections", lambda pdf_bytes: (_FAKE_SECTIONS, _FAKE_STATEMENT_TYPES))
-    monkeypatch.setattr(ari, "_extract_pages_text", lambda pdf_bytes, pages: "fake note text")
+    monkeypatch.setattr(ari, "_extract_pages_text", lambda pdf_bytes, pages: "(In ₹ crore) Deferred revenue 694 612")  # the value must be on the page (grounding)
     monkeypatch.setattr(ari, "extract_area", lambda area, text: _FAKE_EXTRACTED)
     monkeypatch.setattr(ari.default_llm_client, "last_used_fallback", used_fallback)
 
@@ -98,3 +98,17 @@ def test_single_input_ratio_recovers_numerator_from_an_earlier_run_when_this_run
     assert len(pct_rows) == 1
     assert pct_rows[0].period == period
     assert float(pct_rows[0].value) == round(3915.25 / 7773.0 * 100, 2)
+
+
+def test_values_missing_from_the_page_are_not_stored(monkeypatch, db):
+    _common_mocks(monkeypatch, used_fallback=False)
+    monkeypatch.setattr(ari, "_extract_pages_text", lambda pdf_bytes, pages: "(In ₹ crore) Deferred revenue 612")
+    assert ari.ingest_annual_report(db, company_id="NSE:MARUTI", symbol="MARUTI") == []
+
+
+def test_amounts_in_million_are_stored_in_crore(monkeypatch, db):
+    _common_mocks(monkeypatch, used_fallback=False)
+    monkeypatch.setattr(ari, "_extract_pages_text",
+                        lambda pdf_bytes, pages: "(All amounts in ₹ million, unless otherwise stated) Deferred revenue 694")
+    (row,) = ari.ingest_annual_report(db, company_id="NSE:MARUTI", symbol="MARUTI")
+    assert float(row.value) == 69.4 and row.unit == "cr" and row.raw_reported_value == "694.0 (million)"

@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.company_kpis import extract, pages
+from app.config import config
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CompanyDeck, CompanyKpi, CompanyPlan, ResultsCalendar, Stock
 from app.ingestion import nse_client
@@ -114,13 +115,16 @@ def _read_quarter(db: Session, stock: Stock, quarter: date, session, lookback_da
             deck = _save(db, stock.id, quarter, status="NO_TEXT", note=note, pages=len(all_pages), pages_read=0, kept=0, rejected=0, **meta)
             db.commit()
             return {"status": deck.status}
-        if len(pdf) > _MAX_PDF_BYTES:
+        if len(pdf) > _MAX_PDF_BYTES and config.llm_primary != "claude":   # Claude mode splits big files instead
             deck = _save(db, stock.id, quarter, status="FAILED", note=f"The filing is {len(pdf) // 1_000_000} MB, over the reader's limit", pages=len(all_pages), pages_read=0, kept=0, rejected=0, **meta)
             db.commit()
             return {"status": deck.status}
-        unique, plans, rejected = extract.clean(extract.read_pdf(pdf, stock.sector), all_pages)
+        reading = extract.read_pdf(pdf, stock.sector)
+        unique, plans, rejected = extract.clean(reading, all_pages)
         status = "READ" if unique or plans else "NO_KPIS"
-        deck = _save(db, stock.id, quarter, status=status, pages=len(all_pages), pages_read=len(all_pages), kept=len(unique) + len(plans), rejected=rejected, note=None, **meta)
+        pages_read = reading.get("pages_read") or len(all_pages)
+        note = f"Read the first {pages_read} of {len(all_pages)} pages" if pages_read < len(all_pages) else None
+        deck = _save(db, stock.id, quarter, status=status, pages=len(all_pages), pages_read=pages_read, kept=len(unique) + len(plans), rejected=rejected, note=note, **meta)
         db.query(CompanyKpi).filter(CompanyKpi.deck_id == deck.id).delete()
         db.query(CompanyPlan).filter(CompanyPlan.deck_id == deck.id).delete()
         db.bulk_insert_mappings(CompanyKpi, [{**row, "deck_id": deck.id, "stock_id": stock.id} for row in unique])

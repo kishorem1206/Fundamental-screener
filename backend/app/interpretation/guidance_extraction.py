@@ -224,6 +224,21 @@ def _validate_item(item: dict, source_text: str) -> bool:
     return True
 
 
+def _extract(system: str, user_prompt: str, kind: str) -> dict:
+    """Claude migration, batch 1e-3: with config.llm_primary == "claude", Claude Haiku (medium effort) with the
+    fixed vocabularies enforced by a schema (app/llm/schemas/batch3.py); otherwise exactly the previous
+    llm_client.chat_json call. The validators below run on either answer."""
+    from app.config import config
+
+    if config.llm_primary != "claude":
+        return llm_client.chat_json(system, user_prompt)
+    from app.llm.client import extract_json
+    from app.llm.schemas.batch3 import guidance_schema, topic_schema
+
+    schema = guidance_schema() if kind == "guidance" else topic_schema()
+    return extract_json(system, user_prompt, schema, effort="medium")
+
+
 def _extract_from_batch(utterances: list[ConcallUtterance]) -> dict[str, list[dict]]:
     """One LLM call covering several utterances — {utterance_id: [items]}.
     Never raises — logs and returns {} on failure, same contract as every
@@ -231,7 +246,7 @@ def _extract_from_batch(utterances: list[ConcallUtterance]) -> dict[str, list[di
     numbered = "\n\n".join(f"Utterance {i}:\n{u.text}" for i, u in enumerate(utterances, start=1))
     user_prompt = f"{numbered}\n\nRespond with ONLY a JSON object matching this schema:\n{_SCHEMA_HINT}"
     try:
-        result = llm_client.chat_json(_GUIDANCE_SYSTEM_RULES, user_prompt)
+        result = _extract(_GUIDANCE_SYSTEM_RULES, user_prompt, "guidance")
     except Exception as e:
         logger.warning("guidance_extraction: batch extraction call failed", batch_size=len(utterances), error=str(e))
         return {}
@@ -452,7 +467,7 @@ def _extract_topics_from_batch(utterances: list[ConcallUtterance]) -> dict[str, 
     numbered = "\n\n".join(f"Utterance {i}:\n{u.text}" for i, u in enumerate(utterances, start=1))
     user_prompt = f"{numbered}\n\nRespond with ONLY a JSON object matching this schema:\n{_TOPIC_SCHEMA_HINT}"
     try:
-        result = llm_client.chat_json(_TOPIC_SENTIMENT_SYSTEM_RULES, user_prompt)
+        result = _extract(_TOPIC_SENTIMENT_SYSTEM_RULES, user_prompt, "topics")
     except Exception as e:
         logger.warning("guidance_extraction: topic-sentiment batch call failed", batch_size=len(utterances), error=str(e))
         return {}

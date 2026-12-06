@@ -1,0 +1,76 @@
+symbol: MARUTI
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+source: {document: 'Investor presentation, Q4 FY26 and FY26 standalone results (28 Apr 2026); figures in INR million except volumes and ratios', storage_key: bie/NSE_MARUTI/COMPANY_FILING/111f66a61f837967_MARUTI_28042026145617_StxIntimation_InvstPresentation_31Mar2026.pdf}
+kpis:
+- kpi: sales_volume
+  value: 2422713
+  unit: vehicles
+  period: FY2026
+  page: 14
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: net_sales
+  value: 1743695
+  unit: INR million
+  period: FY2026
+  page: 14
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A statement line (Screener is the source for statements); the company-KPI prompt leaves out profit and loss lines on purpose, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: operating_ebitda
+  value: 214502
+  unit: INR million
+  period: FY2026
+  page: 14
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A statement line (Screener is the source for statements); the company-KPI prompt leaves out profit and loss lines on purpose, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: operating_ebitda_margin
+  value: 12.3
+  unit: '% of net sales'
+  period: FY2026
+  page: 15
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A statement line (Screener is the source for statements); the company-KPI prompt leaves out profit and loss lines on purpose, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: material_cost_ratio
+  value: 75.9
+  unit: '% of net sales'
+  period: FY2026
+  page: 15
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A statement line (Screener is the source for statements); the company-KPI prompt leaves out profit and loss lines on purpose, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: export_volume
+  value: 447774
+  unit: vehicles
+  period: FY2026
+  page: 16
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: uv_domestic_volume
+  value: 760987
+  unit: vehicles
+  period: FY2026
+  page: 16
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: sales_volume_quarter
+  value: 676209
+  unit: vehicles
+  period: Q4FY2026
+  page: 6
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

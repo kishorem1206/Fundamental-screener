@@ -16,7 +16,6 @@ import PeerSection from "./sections/PeerSection";
 import RisksSection from "./sections/RisksSection";
 import NewsSection from "./sections/NewsSection";
 import CalendarSection from "./sections/CalendarSection";
-import DeepResearchSection from "./sections/DeepResearchSection";
 import AiSection from "./sections/AiSection";
 import ConcallSection from "./sections/ConcallSection";
 import CompanyKpis from "./CompanyKpis";
@@ -27,8 +26,9 @@ import QuarterlySection from "./sections/QuarterlySection";
 import BankRoeSection from "./sections/BankRoeSection";
 import EditorialReport from "./EditorialReport";
 import { StockDetail as FrameworkDetail } from "./CombinedScore";
+import { ResearchPanel } from "./research/ResearchCards";
 
-type Tab = "overview" | "company_kpis" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "research" | "ai";
+type Tab = "overview" | "company_kpis" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "ai";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -50,7 +50,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "news", label: "News" },
   { key: "calendar", label: "Calendar" },
   { key: "concall", label: "Concall" },
-  { key: "research", label: "Deep Research" },
   { key: "ai", label: "AI Analysis" },
 ];
 
@@ -259,6 +258,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
       <div>
         {tab === "overview" && <div className="card-rich p-4 mb-6"><StockGlance stockId={analysis.stock_id} hide={["analysis"]} /></div>}
         {tab === "overview" && <OverviewSection analysis={analysis} />}
+        {tab === "overview" && <ResearchPanel stockId={analysis.stock_id} kind="overview" />}
         {tab === "editorial" && <EditorialReport analysis={analysis} />}
         {tab === "company_kpis" && company?.symbol && <CompanyKpis symbol={company.symbol} />}
         {tab === "summary" && <SummarySection analysis={analysis} />}
@@ -272,14 +272,16 @@ export default function AnalysisDashboard({ analysis }: Props) {
         {tab === "pl_intelligence" && <PlIntelligenceSection analysis={analysis} />}
         {tab === "balance_sheet_intelligence" && <BalanceSheetIntelligenceSection analysis={analysis} />}
         {tab === "cash_flow_intelligence" && <CashFlowIntelligenceSection analysis={analysis} />}
+        {tab === "scores" && <ResearchPanel stockId={analysis.stock_id} kind="scores" />}
         {tab === "scores" && <ScoresSection analysis={analysis} />}
         {tab === "sector" && <SectorSection analysis={analysis} />}
+        {tab === "sector" && <div className="mt-4"><ResearchPanel stockId={analysis.stock_id} kind="sector" /></div>}
         {tab === "peers" && <PeerSection analysis={analysis} />}
         {tab === "risks" && <RisksSection analysis={analysis} />}
+        {tab === "risks" && <div className="mt-4"><ResearchPanel stockId={analysis.stock_id} kind="risks" /></div>}
         {tab === "news" && <NewsSection analysis={analysis} />}
         {tab === "calendar" && <CalendarSection analysis={analysis} />}
         {tab === "concall" && <ConcallSection analysis={analysis} />}
-        {tab === "research" && <DeepResearchSection analysis={analysis} />}
         {tab === "ai" && <AiSection analysis={analysis} />}
       </div>
     </div>

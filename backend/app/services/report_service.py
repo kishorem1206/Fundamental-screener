@@ -1123,7 +1123,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     # this pipeline stage is best-effort and never blocks the report. The
     # 6 pnl_-prefixed sections are rendered in their own dedicated P&L
     # section below instead, not here — see _render_blueprint_sections.) ───
-    blueprint = analysis.report_blueprint or {}
+    blueprint: dict = {}   # "Deep research" text removed 15 Nov 2026 (user decision)
     all_sections = blueprint.get("sections") or []
     narrative_sections = [s for s in all_sections if not s.get("id", "").startswith("pnl_")]
     pnl_narrative_sections = [s for s in all_sections if s.get("id", "").startswith("pnl_")]

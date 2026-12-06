@@ -13,6 +13,8 @@ unconfigured sector is a clean no-op, not an error.
 """
 from __future__ import annotations
 
+from tests.conftest import page_with
+
 from datetime import datetime, timezone
 
 from app.infrastructure.database import metric_store
@@ -128,7 +130,7 @@ def _common_mocks(monkeypatch, extracted: dict, page_text: str = "Q1FY27 highlig
 
     class _FakePage:
         def extract_text(self_inner, **kw):
-            return "Sub: Investor Presentation for the quarter ended 30th June 2026\n" + page_text
+            return "Sub: Investor Presentation for the quarter ended 30th June 2026\n" + page_with(extracted, page_text)
 
     class _FakePdf:
         pages = [_FakePage()]
@@ -499,7 +501,7 @@ def _mock_transcript(monkeypatch, extracted: dict, seen: dict | None = None):
 
     class _Page:
         def extract_text(self_inner, **kw):
-            return "Q1 FY27 earnings call. ARPOB for the quarter stood at INR 77,900."
+            return page_with(extracted, "Q1 FY27 earnings call. ARPOB for the quarter stood at INR 77,900.")
 
     class _Pdf:
         pages = [_Page()]

@@ -18,9 +18,27 @@ def _period(matches: list[te.Match], start: date | None, end: date | None) -> li
     return [m for m in matches if ta.in_range(m.sell_date, start, end)]
 
 
-def _match(m: te.Match, n: int | None = None) -> dict:
-    intraday = m.holding_days == 0 and m.trade_cost >= m.invested - 0.005
+def _intraday(m: te.Match) -> bool:
+    return m.holding_days == 0 and m.trade_cost >= m.invested - 0.005
+
+
+def _dp_days(matches: list[te.Match]) -> set[int]:
+    """The sales that carry the depository charge: one per stock per day shares left the demat
+    (the first delivery sale of that stock that day); intraday sales carry none."""
+    seen: set[tuple[str, date]] = set()
+    out: set[int] = set()
+    for m in sorted(matches, key=lambda m: (m.sell_date, m.sell_trade_id)):
+        if not _intraday(m) and (m.symbol, m.sell_date) not in seen:
+            seen.add((m.symbol, m.sell_date))
+            out.add(m.sell_trade_id)
+    return out
+
+
+def _match(m: te.Match, n: int | None = None, dp: bool = False) -> dict:
+    intraday = _intraday(m)
     c = te.charges(m.trade_cost, m.exit_value, intraday)   # no buy-side charges on shares from an opening lot
+    if dp:
+        c = {**c, "dp": te.DP_CHARGE, "total": c["total"] + te.DP_CHARGE}
     return {**({"id": n} if n is not None else {}), "symbol": m.symbol, "buy_date": m.buy_date.isoformat(), "sell_date": m.sell_date.isoformat(),
             "holding_days": m.holding_days, "quantity": m.qty, "buy_price": m.buy_price, "sell_price": m.sell_price, "invested_value": m.invested,
             "exit_value": m.exit_value, "profit": m.profit, "return_pct": m.return_pct, "intraday": intraday, "charges": c["total"],
@@ -85,14 +103,15 @@ def journal(db: Session, user_id: int, start: date | None = None, end: date | No
     matches.sort(key=lambda m: m.sell_date, reverse=True)
     limit = max(1, min(limit, 5000))
     offset = (max(page, 1) - 1) * limit
-    rows = [_match(m, offset + i + 1) for i, m in enumerate(matches[offset:offset + limit])]
-    totals = [_match(m) for m in matches]
-    breakdown = defaultdict(float)
-    for m in matches:
-        for k, v in te.charges(m.trade_cost, m.exit_value, m.holding_days == 0 and m.trade_cost >= m.invested - 0.005).items():
-            breakdown[k] += v
+    dp = _dp_days(matches)
+    rows = [_match(m, offset + i + 1, m.sell_trade_id in dp) for i, m in enumerate(matches[offset:offset + limit])]
+    totals = [_match(m, dp=m.sell_trade_id in dp) for m in matches]
+    # the period's charges as the contract notes add them: on the trades made in the period (an entry's own
+    # figure is that sale's share, including its purchase's charges whenever the purchase was)
+    breakdown = te.period_charges(ta.load(db, user_id, symbol), start, end)
+    gross = sum(r["profit"] for r in totals)
     return {"entries": rows, "total": len(matches), "page": page, "limit": limit,
-            "gross_profit": sum(r["profit"] for r in totals), "charges": dict(breakdown), "net_profit": sum(r["net_profit"] for r in totals),
+            "gross_profit": gross, "charges": breakdown, "net_profit": gross - breakdown["total"],
             "intraday_count": sum(1 for r in totals if r["intraday"]), "delivery_count": sum(1 for r in totals if not r["intraday"])}
 
 
@@ -144,8 +163,8 @@ def tax(db: Session, user_id: int, fy: str | None = None) -> dict:
     sale date; losses set off against gains of the same kind, a net short-term loss also against
     long-term gains; the long-term exemption once a year. An estimate, not tax advice."""
     matched = te.fifo(ta.load(db, user_id, pending=True))
-    lots = [lot for lot in matched.lots if not lot.pending]   # a lot of unknown cost has no gain to tax yet
-    pending = [lot for lot in matched.lots if lot.pending]
+    lots = [lot for lot in matched.lots if not lot.pending and not lot.transfer]   # unknown cost: no gain yet; a transfer: no sale
+    pending = [lot for lot in matched.lots if lot.pending and not lot.transfer]
     entries = [{"symbol": lot.symbol, "buy_date": lot.buy_date.isoformat(), "sell_date": lot.sell_date.isoformat(), "holding_days": lot.holding_days,
                 "quantity": lot.qty, "buy_value": lot.buy_value, "sell_value": lot.sell_value, "profit": lot.profit,
                 "tax_type": te.tax_kind(lot.holding_days, lot.buy_date, lot.sell_date), "financial_year": te.financial_year(lot.sell_date),

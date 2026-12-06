@@ -10,7 +10,7 @@ read from the archived filing; nothing is inferred from the headline.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,7 @@ _NEXT_ITEM = re.compile(r"\n\s*(?:\d{1,2}\.\s|Sl\.\s)")
 _DONE = re.compile(r"\b(?:has|have)\s+(?:today\s+)?(?:further\s+)?(?:completed|acquired)\b|\btoday\s+has\s+(?:further\s+)?acquired\b|"
                    r"\bcompleted\s+(?:the\s+)?acquisition\b", re.I)
 _NOT_YET = re.compile(r"subject to|within\s+(?:~\s*)?\d|expected to|proposed to|by\s+\w+\s+\d{4}", re.I)
-MAX_FILINGS = 10
+MAX_FILINGS = 16
 
 
 def target_key(headline: str) -> str:
@@ -49,6 +49,40 @@ def _row(text: str, starts: str, header_ends: str) -> str | None:
     return (body[:cut.start()] if cut else body).strip()
 
 
+_FY = re.compile(r"(?:FY|F\.Y\.|financial year|year ended[^\n]{0,20}?)\s*'?(20\d{2}|\d{2})(?:\s*[-–/]\s*'?(\d{2,4}))?", re.I)
+
+
+def read_turnover(text: str) -> tuple[float | None, int | None, str | None]:
+    """The acquired company's latest annual turnover from the disclosure's background row ("history of last 3
+    years turnover"): (₹, fiscal year it ends, quoted amount). The amount nearest after the latest FY label wins;
+    with no labels, the first amount. "Nil" or a new company with no history is (0, None, quote)."""
+    # the header row ("Brief background about the entity acquired … (in brief)") runs to ~300 characters
+    head = re.search(r"Brief background[\s\S]{0,500}?(?:\(in brief\)|in brief|significant information)[^\n]*\n", text, re.I)
+    if head is None:
+        return None, None, None
+    body = text[head.end():head.end() + 900]
+    cut = _NEXT_ITEM.search(body)
+    row = (body[:cut.start()] if cut else body).strip()
+    if not row:
+        return None, None, None
+    amounts = list(_AMOUNT.finditer(row))
+    if not amounts:
+        nil = re.search(r"\b(?:nil|not applicable|newly incorporated|yet to commence)\b", row, re.I)
+        return (0.0, None, nil.group(0)) if nil else (None, None, None)
+    best = None
+    for a in amounts:
+        label = None
+        for m in _FY.finditer(row[max(0, a.start() - 60):a.start()]):
+            y = m.group(2) or m.group(1)
+            y = int(y) if len(y) == 4 else 2000 + int(y)
+            label = y
+        if best is None or (label or 0) > (best[1] or 0):
+            best = (a, label)
+    a, fy = best
+    value = float(a.group(1).replace(",", "")) * _UNITS[a.group(2)[:2].lower()]
+    return value, fy, a.group(0)
+
+
 def read_filing(pages: list[str]) -> dict:
     """{status, consideration, cost (₹), quote, page (0-based)} from one disclosure's text."""
     pages = [p.replace("\r\n", "\n").replace("\r", "\n") for p in pages]
@@ -68,6 +102,7 @@ def read_filing(pages: list[str]) -> dict:
         consideration = "shares" if re.search(r"swap|issue of|allot", paid_in, re.I) and not re.match(r"cash", paid_in, re.I) else "cash"
     # `priced_elsewhere`: the filing has no cost row at all (a bare completion notice), so the agreement it completes holds the price.
     out = {"status": status, "consideration": consideration, "cost": None, "quote": None, "page": 0, "priced_elsewhere": cost_text is None}
+    out["target_turnover"], out["turnover_fy"], out["turnover_quote"] = read_turnover(text)
     amount = _AMOUNT.search(cost_text or "")
     if amount:
         out["cost"] = float(amount.group(1).replace(",", "")) * _UNITS[amount.group(2)[:2].lower()]
@@ -89,7 +124,9 @@ def ingest_acquisitions(db: Session, nse, stock: Stock, fy_end: date, touch=lamb
     events = db.query(BieFact).filter(BieFact.company_id == stock.id, BieFact.fact_type == "corporate_event",
                                       BieFact.key == "ACQUISITION").order_by(BieFact.period_end.desc()).all()
     db.query(BieFact).filter(BieFact.company_id == stock.id, BieFact.fact_type == "acquisition").delete(synchronize_session=False)
-    queue = [e for e in events if e.period_end and e.period_end > fy_end][:MAX_FILINGS]
+    # the year before the balance sheet too: deals completed in it explain part of that year's growth (organic vs
+    # acquired, research_context). Only deals after `fy_end` enter the equity bridge (since_balance_sheet).
+    queue = [e for e in events if e.period_end and e.period_end > fy_end - timedelta(days=366)][:MAX_FILINGS]
     seen, summary = set(), {"filings": 0, "with_cost": 0, "completed": 0, "pending": 0}
     while queue:
         event = queue.pop(0)
@@ -114,7 +151,8 @@ def ingest_acquisitions(db: Session, nse, stock: Stock, fy_end: date, touch=lamb
             period_type="INSTANT", period_end=event.period_end, value_num=read["cost"], value_text=(event.value_text or "")[:600],
             unit="INR" if read["cost"] is not None else None,
             attributes={"target": key, "status": read["status"], "consideration": read["consideration"], "filing_url": url,
-                        "priced_elsewhere": read["priced_elsewhere"]},
+                        "priced_elsewhere": read["priced_elsewhere"], "target_turnover": read["target_turnover"],
+                        "turnover_fy": read["turnover_fy"], "turnover_quote": read["turnover_quote"]},
             nature="REPORTED", document=document, locator_type="PAGE", page=read["page"] + 1, quote=read["quote"],
             extraction_method="PDF_TEXT", source_tier=1, confidence="MEDIUM", replace=False)
         summary["filings"] += 1

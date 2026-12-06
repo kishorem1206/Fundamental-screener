@@ -51,6 +51,14 @@ def rebuild(db: Session, user_id: int, reason: str) -> dict:
         sale = sales[lot.sell_id]
         opening = lot.buy_kind == "OPENING"
         cost = None if lot.pending else round(lot.buy_value, 2)
+        if lot.transfer:   # shares that left by transfer: at cost, no gain or loss
+            rows.append(PortfolioFifoAllocation(
+                user_id=user_id, symbol=lot.symbol, sell_trade_pk=None, sale_kind="TRANSFER_OUT", transfer_lot_id=-lot.sell_id,
+                lot_kind="OPENING" if opening else "TRADE", buy_trade_pk=None if opening else lot.buy_id, opening_lot_id=-lot.buy_id if opening else None,
+                sell_date=lot.sell_date, buy_date=lot.buy_date, quantity=lot.qty, buy_price=None if lot.pending else lot.buy_value / lot.qty if lot.qty else None,
+                sell_price=lot.buy_value / lot.qty if lot.qty else 0, cost=cost, proceeds=cost or 0, realised=None if cost is None else 0,
+                holding_days=lot.holding_days, computed_at=now))
+            continue
         rows.append(PortfolioFifoAllocation(
             user_id=user_id, symbol=lot.symbol, sell_trade_pk=lot.sell_id, lot_kind="OPENING" if opening else "TRADE",
             buy_trade_pk=None if opening else lot.buy_id, opening_lot_id=-lot.buy_id if opening else None, sell_date=lot.sell_date,
@@ -58,8 +66,11 @@ def rebuild(db: Session, user_id: int, reason: str) -> dict:
             sell_price=sale.price, cost=cost, proceeds=round(lot.sell_value, 2), realised=None if cost is None else round(lot.sell_value - cost, 2),
             holding_days=lot.holding_days, computed_at=now))
     for t, left in result.unmatched:
-        rows.append(PortfolioFifoAllocation(user_id=user_id, symbol=t.symbol, sell_trade_pk=t.id, lot_kind="UNMATCHED", sell_date=t.day,
-                                            quantity=left, sell_price=t.price, proceeds=round(left * t.price, 2), computed_at=now))
+        transfer = t.kind == "TRANSFER"
+        rows.append(PortfolioFifoAllocation(user_id=user_id, symbol=t.symbol, sell_trade_pk=None if transfer else t.id,
+                                            sale_kind="TRANSFER_OUT" if transfer else "SALE", transfer_lot_id=-t.id if transfer else None,
+                                            lot_kind="UNMATCHED", sell_date=t.day, quantity=left, sell_price=t.price,
+                                            proceeds=round(left * t.price, 2), computed_at=now))
     db.query(PortfolioFifoAllocation).filter(PortfolioFifoAllocation.user_id == user_id).delete(synchronize_session=False)
     db.add_all(rows)
     after = _signature((r.symbol, r.quantity, r.realised, r.quantity, r.lot_kind) for r in rows)
@@ -83,7 +94,7 @@ def for_stock(db: Session, user_id: int, symbol: str) -> list[dict]:
     rows = db.query(PortfolioFifoAllocation).filter(PortfolioFifoAllocation.user_id == user_id, PortfolioFifoAllocation.symbol == symbol.upper()) \
         .order_by(PortfolioFifoAllocation.sell_date, PortfolioFifoAllocation.sell_trade_pk, PortfolioFifoAllocation.buy_date).all()
     num = lambda v: None if v is None else float(v)  # noqa: E731
-    return [{"sell_trade_pk": r.sell_trade_pk, "lot_kind": r.lot_kind, "buy_trade_pk": r.buy_trade_pk, "opening_lot_id": r.opening_lot_id,
+    return [{"sell_trade_pk": r.sell_trade_pk, "sale_kind": r.sale_kind, "transfer_lot_id": r.transfer_lot_id, "lot_kind": r.lot_kind, "buy_trade_pk": r.buy_trade_pk, "opening_lot_id": r.opening_lot_id,
              "sell_date": r.sell_date.isoformat(), "buy_date": r.buy_date.isoformat() if r.buy_date else None, "quantity": num(r.quantity),
              "buy_price": num(r.buy_price), "sell_price": num(r.sell_price), "cost": num(r.cost), "proceeds": num(r.proceeds),
              "realised": num(r.realised), "holding_days": r.holding_days} for r in rows]

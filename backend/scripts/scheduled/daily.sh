@@ -4,6 +4,13 @@
 # stages and convergence, NSE's bhavcopy with delivery for Daily Market Intelligence, macro, FPI and news, company KPIs from new filings, then full analyses for stocks whose new quarter has landed.
 JOB=daily
 source "$(dirname "$0")/_common.sh"
+# NIGHTLY_RUNNER=chain in backend/.env (plan Phase 8, needs the user's approval): the same steps through
+# app/jobs/nightly.py under the price-jobs lock the backend's catch-up also takes. Default: the lines below.
+if grep -qE '^NIGHTLY_RUNNER="?chain"?' .env 2>/dev/null; then
+  $PY -m app.jobs.nightly daily
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"
+  exit 0
+fi
 $PY -m app.portfolio.nightly
 $PY -m app.prices.runner
 $PY -m app.results.runner
@@ -12,7 +19,11 @@ $PY -m scripts.refresh_price_scores
 $PY -m app.canslim.runner
 $PY -m app.stages.runner
 $PY -m app.trendlines.runner
+$PY -m app.bollinger.scan
+$PY -m app.mtf.scan
 $PY -m app.market.runner
+$PY -m app.opportunities.structure_job
+$PY -m app.opportunities.build --snapshot
 $PY -m app.daily.runner
 $PY -m app.convergence.runner
 $PY -m app.macro.runner

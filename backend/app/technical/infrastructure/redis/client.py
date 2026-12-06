@@ -5,7 +5,7 @@ from app.logger import logger
 
 # The technical screener keeps the key prefix it had as a separate app, so its
 # cached scans survive the move and never collide with the fundamental "fa:" keys.
-_KEY_PREFIX = "screener:"
+_KEY_PREFIX = config.technical_redis_key_prefix  # "screener:" except in benchmark runs
 
 _redis_client: redis.Redis | None = None
 

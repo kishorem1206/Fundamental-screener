@@ -78,6 +78,8 @@ def _set(metrics: dict, sources: dict, key: str, value, source: str = "SCREENER"
     purpose)."""
     if value is None:
         return
+    if sources.get(key) == "NSE":   # NSE's own figure (price, market cap, P/E) outranks Screener's (15 Nov 2026)
+        return
     metrics[key] = value
     sources[key] = source
 
@@ -201,7 +203,16 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
     cascade = build_income_cascade(db, company_id, statement_type=bsi["statement_type"])
     period = bsi["period"]
     cascade_period = cascade.get(period) or {}
+    if not cascade_period.get("revenue") and cascade:
+        # a half-year balance sheet has no P&L period of its own: the latest full year's (Screener's operating
+        # profit), not Yahoo's EBITDA, so the report carries one EBITDA definition (15 Nov 2026)
+        cascade_period = cascade[max(cascade)]
     ebitda, ebit, revenue = cascade_period.get("ebitda"), cascade_period.get("ebit"), cascade_period.get("revenue")
+    if dm.get("net_debt_to_ebitda") is None and ebitda and metrics.get("net_debt") is not None:
+        # no cash figure for the balance-sheet period: the latest annual net debt over the same year's
+        # operating profit (₹ Cr → ₹), so the ratio's EBITDA is the report's one EBITDA definition
+        _set(metrics, sources, "net_debt_to_ebitda", round(float(metrics["net_debt"]) / (ebitda * 1e7), 2),
+             source="ANNUAL_NET_DEBT / SCREENER_OPERATING_PROFIT")
     if revenue:
         if ebitda is not None:
             _set(metrics, sources, "ebitda_margin", round(ebitda / revenue * 100, 2))

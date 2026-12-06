@@ -14,6 +14,11 @@ remains the only currently-wired live-price path; swapping in a real Dhan/
 Kite REST integration would need separate API credentials configured for
 this backend specifically.
 
+NSE first (15 Nov 2026, the user's NSE-first rule): NSE's own quote
+(`app/prices/nse_market.quote`) — last price, previous close, day range,
+52-week range, market cap, P/E. Yahoo's `fast_info` is only the fallback
+when NSE's quote can't be read (BSE-only stocks, NSE down).
+
 Never raises — logs and returns None on failure, matching every other
 ingestion path's contract."""
 from __future__ import annotations
@@ -26,6 +31,19 @@ SOURCE = "YAHOO_FINANCE"
 
 
 def fetch_live_price(symbol: str, exchange: str = "NSE") -> dict | None:
+    if exchange == "NSE":
+        try:
+            from app.prices.nse_market import quote
+
+            q = quote(symbol)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("live_price: NSE quote failed, trying Yahoo", symbol=symbol, error=str(e))
+            q = None
+        if q:
+            return {"price": q["last_price"], "previous_close": q["previous_close"], "change_pct": q["change_pct"],
+                    "day_high": q["high"], "day_low": q["low"], "week52_high": q["week52_high"], "week52_low": q["week52_low"],
+                    "market_cap": q["market_cap"], "pe": q["pe"], "currency": "INR", "as_of": q["as_of"] or datetime.now(timezone.utc).isoformat(),
+                    "source": "NSE", "nse_quote": q}
     try:
         import yfinance as yf
     except ImportError:

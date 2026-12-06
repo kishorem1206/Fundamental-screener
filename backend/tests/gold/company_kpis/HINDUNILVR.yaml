@@ -1,0 +1,78 @@
+symbol: HINDUNILVR
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+source: {document: 'Investor presentation, 9 Sep 2026', storage_key: bie/NSE_HINDUNILVR/COMPANY_FILING/0b197580c333f4ad_HINDUNILVR_09092026181504_SEIntimationInvestorPresentation09092026Signed.pdf}
+kpis:
+- kpi: annual_turnover
+  value: 6.5
+  unit: EUR billion
+  period: FY2026
+  page: 4
+  verified: true
+  note: converted at a constant INR 97.6/EUR, as the slide states
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: market_capitalisation
+  value: 48
+  unit: EUR billion
+  period: 2026-09-04
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A company-overview figure with no period printed on the page; company-KPI values are kept only when their period label is printed on the cited page, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: ebitda_margin
+  value: 23.6
+  unit: '%'
+  period: FY2026
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: households_using_brands
+  value: 9 out of 10
+  unit: ratio
+  period: FY2026
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A company-overview figure with no period printed on the page; company-KPI values are kept only when their period label is printed on the cited page, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: packs_sold_per_year
+  value: 85
+  unit: billion (85 Bn+)
+  period: FY2026
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A company-overview figure with no period printed on the page; company-KPI values are kept only when their period label is printed on the cited page, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: outlets_reached
+  value: 9
+  unit: million (9 Mn+)
+  period: FY2026
+  page: 4
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A company-overview figure with no period printed on the page; company-KPI values are kept only when their period label is printed on the cited page, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: medium_term_ebitda_margin_range
+  value: 22-24
+  unit: '%'
+  period: medium term
+  page: 37
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: capex_target_share_of_turnover
+  value: 2 to 3
+  unit: '% of turnover'
+  period: medium term
+  page: 37
+  verified: true
+  note: step-up from 2% to 3%
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

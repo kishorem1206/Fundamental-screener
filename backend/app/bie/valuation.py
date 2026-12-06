@@ -645,6 +645,8 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
     # ── peer multiple ────────────────────────────────────────────────────
     peer_pes, peer_inputs = [], []
     pe_by_segment: dict[str, list[float]] = {}
+    peers_used: list[dict] = []        # shown with the lens, so the reader sees which companies set the multiple
+    peers_left_out: list[dict] = []
     for peer, peer_segment in select_peers(db, stock):
         pb = FactBook(db, peer.id)
         pbasis = next(iter(pb.bases()), None)
@@ -655,8 +657,13 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
         if cap is not None and earn is not None and (_v(earn) or 0) > 0 and _v(cap) / _v(earn) <= 60:
             peer_pes.append(_v(cap) / _v(earn))
             peer_inputs += [cap, earn]
+            peers_used.append({"symbol": peer.symbol, "name": peer.company_name, "pe": round(_v(cap) / _v(earn), 1)})
             if peer_segment:
                 pe_by_segment.setdefault(peer_segment, []).append(_v(cap) / _v(earn))
+        else:
+            why = ("no market value on file" if cap is None else "no full-year statements on file" if earn is None
+                   else "loss in the latest year" if (_v(earn) or 0) <= 0 else f"{_v(cap) / _v(earn):.1f}×, above the 60× limit")
+            peers_left_out.append({"symbol": peer.symbol, "name": peer.company_name, "why": why})
     peer_pe = median(peer_pes) if len(peer_pes) >= 2 else None
     pe_parts: list[dict] = []
     if peer_pe and by_segment and pe_by_segment:
@@ -834,7 +841,9 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
 
     out.update({
         "price": price, "price_date": price_f.period_end, "fy": fy, "basis": basis, "net_liquid": net_liquid, "shares": shares,
-        "sotp_unallocated": unallocated, "sheet0": sheet0, "associates": associates, "pe_parts": pe_parts, "payout": payout, "liquid0": liquid0, "roc": locals().get("roc"),
+        "sotp_unallocated": unallocated, "sheet0": sheet0, "associates": associates, "pe_parts": pe_parts,
+        "peer_multiple": {"multiple": peer_pe, "used": peers_used, "left_out": peers_left_out},
+        "payout": payout, "liquid0": liquid0, "roc": locals().get("roc"),
         "equity_bridge": {"items": bridge_items, "added": added, "minority": minority, "fact_ids": [f.id for f in bridge_facts]},
         "deals": {k: [{**{x: y for x, y in d.items() if x != "facts"}, "fact_ids": [f.id for f in d["facts"]]} for d in v] for k, v in deals.items()},
         "peer_pe": peer_pe, "peer_count": len(peer_pes), "units": units, "tax_rate": tax_rate, "bridge": bridge,

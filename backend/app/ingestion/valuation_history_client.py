@@ -91,16 +91,29 @@ def _screener_annual(symbol: str) -> dict[str, dict]:
     if isinstance(ratios, dict):
         face_value = ratios.get("face_value")
 
+    # Shares on today's basis for each year, implied by Screener's EPS (which it restates for splits and
+    # bonuses): net profit ÷ EPS. The earlier formula, (equity capital + reserves) ÷ equity capital × face
+    # value, used today's face value for every year, so any year before a split or bonus was wrong (HDFC Bank
+    # FY25 ₹682 against ₹381 after its 1:1 bonus; Bajaj Finance ₹780 against ₹183). It stays as the fallback
+    # for a loss year, when EPS gives no share count.
+    implied_shares = {}
+    for row in profit_loss:
+        period_end = _screener_period_end(str(row.get("year", "")))
+        eps, profit = row.get("eps"), row.get("net_profit")
+        if period_end and eps and profit and float(eps) > 0 and float(profit) > 0:
+            implied_shares[period_end] = float(profit) / float(eps)
+
     bal_by_period = {}
     for row in balance_sheet:
         period_end = _screener_period_end(str(row.get("year", "")))
         if not period_end:
             continue
         equity_capital, reserves = row.get("equity_capital"), row.get("reserves")
-        if equity_capital and reserves is not None and face_value:
-            # BVPS = (equity_capital + reserves) / equity_capital * face_value —
-            # avoids needing historical shares-outstanding: equity_capital / face_value
-            # IS shares outstanding for that year, so this simplifies cleanly.
+        if equity_capital is None or reserves is None:
+            continue
+        if implied_shares.get(period_end):
+            bal_by_period[period_end] = round((equity_capital + reserves) / implied_shares[period_end], 4)
+        elif equity_capital and face_value:
             bal_by_period[period_end] = round((equity_capital + reserves) / equity_capital * face_value, 4)
 
     result: dict[str, dict] = {}
@@ -150,8 +163,17 @@ def _yfinance_annual(exchange: str, symbol: str) -> dict[str, dict]:
 
 
 def _monthly_prices(exchange: str, symbol: str) -> list[tuple[str, float]]:
-    """[(date_iso, close), ...] ascending, from yfinance monthly history.
+    """[(date_iso, close), ...] ascending, monthly. NSE's stored prices first (15 Nov 2026, NSE-first rule;
+    they reach back as far as the NSE backfill); yfinance only when nothing is stored.
     Never raises — returns [] on failure."""
+    from app.prices.store import nse_daily_closes
+
+    nse = nse_daily_closes(symbol, exchange, 365 * 10)
+    if nse:
+        month_end: dict[str, tuple[str, float]] = {}
+        for d, c in nse:
+            month_end[d[:7]] = (d, c)
+        return [month_end[k] for k in sorted(month_end)]
     suffix = ".BO" if exchange.upper() == "BSE" else ".NS"
     try:
         ticker = yf.Ticker(f"{symbol}{suffix}")

@@ -1,0 +1,86 @@
+symbol: MARUTI
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+sources:
+  ar: {document: Maruti Suzuki Annual Report 2025-26, storage_key: bie/NSE_MARUTI/ANNUAL_REPORT/74978030488f5565_AR_30271_MARUTI_2025_2026_A_19335803_08082026213212.pdf}
+note: The report is in INR MILLION; the ledger stores crore (1 crore = 10 million). Screener carries none of these fields.
+fields:
+- metric: raw_material_cost
+  value: 111663.3
+  printed: 1,116,633 (INR million)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 194
+  verified: true
+  note: Cost of materials consumed
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: raw_material_cost
+  value: 111663.5
+  printed: 1,116,635 (INR million)
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 235
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 1227.3
+  printed: 12,273 (INR million)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 214
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: power_fuel_cost
+  value: 1229.0
+  printed: 12,290 (INR million)
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 254
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: units_sold
+  value: 2422713
+  unit: vehicles
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 36
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: units_sold_prior_year
+  value: 2234266
+  unit: vehicles
+  period: FY2025
+  statement: standalone
+  source: ar
+  page: 36
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- metric: rd_expenditure_total
+  value: 676.3
+  printed: 6,763 (INR million)
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 44
+  verified: true
+  note: '''R&D spend'' in the overview; check whether the notes state a different total'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: Factual, but stated only as a headline KPI on the overview page ('₹ 6,763 Mn R&D spend'); the report has no R&D expenditure disclosure (the 'expenditure on research and development' table
+    the rd_expenditure area reads), so the extractor is not expected to find it.

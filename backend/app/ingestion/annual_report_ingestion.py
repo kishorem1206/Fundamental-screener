@@ -255,7 +255,9 @@ _AREA_PROMPTS = {
         "line at all, return null for it — never invent a number, and never re-guess a different "
         "line for the same field if you're not confident; nulls are expected and fine for most "
         "companies on most of these fields. Values shown in parentheses like (1,234) are negative "
-        "— convert to -1234. Respond with JSON:\n"
+        "— convert to -1234. accrued_expenses is the CURRENT accrued-expenses line; some companies show it in "
+        "the 'Other financial liabilities' note instead of 'Other liabilities' — use it from there too, but "
+        "never the non-current line. Respond with JSON:\n"
         "{\n"
         '  "deferred_revenue": number|null,\n'
         '  "accrued_expenses": number|null,\n'
@@ -632,11 +634,35 @@ def _extract_pages_text(pdf_bytes: bytes, page_indices: list[int]) -> str:
         return "\n\n".join(chunks)
 
 
+# With Claude (config.llm_primary == "claude") the 8,000-TPM Groq ceiling behind the caps above doesn't
+# apply: Haiku reads ~40,000 characters for about $0.001. Measured 2026-12-05 on HDFC Bank: the PCR (page
+# 425) and CET1 (page 403) tables were on the located pages but past the 8,000-character cut, so neither
+# model saw them.
+_CLAUDE_MAX_CHARS = 40000
+
+
+def area_max_chars(area: str) -> int:
+    """How much of an area's page text the model is sent (the number check reads the same span)."""
+    from app.config import config
+
+    base = _MAX_CHARS_OVERRIDE.get(area, _MAX_CHARS_PER_AREA)
+    return max(base, _CLAUDE_MAX_CHARS) if config.llm_primary == "claude" else base
+
+
 def extract_area(area: str, text: str, llm_client=None) -> dict:
-    client = llm_client or default_llm_client
+    """An explicitly passed client (tests) is used as before. Otherwise app/llm/client.py::extract_json
+    (Claude migration, batch 1e-2): Claude Haiku with the area's schema (built from its own prompt) when
+    config.llm_primary == "claude", else exactly the previous GPT-OSS call. Either way
+    default_llm_client.last_used_fallback says whether a fallback model answered (the guard below)."""
     prompt = _AREA_PROMPTS[area]
-    max_chars = _MAX_CHARS_OVERRIDE.get(area, _MAX_CHARS_PER_AREA)
-    return client.chat_json(prompt, text[:max_chars], max_tokens=_MAX_TOKENS)
+    max_chars = area_max_chars(area) if llm_client is None else _MAX_CHARS_OVERRIDE.get(area, _MAX_CHARS_PER_AREA)
+    if llm_client is not None:
+        return llm_client.chat_json(prompt, text[:max_chars], max_tokens=_MAX_TOKENS)
+    from app.llm.client import extract_json
+    from app.llm.schemas.prompt_fields import schema_from_prompt
+
+    return extract_json(prompt, text[:max_chars], schema_from_prompt(f"AnnualReport_{area}", prompt),
+                        legacy_max_tokens=_MAX_TOKENS)
 
 
 def _parse_period(period_label: str | None, fallback: datetime) -> str:
@@ -770,6 +796,20 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
         logger.warning("annual_report_ingestion: locator failed", symbol=symbol, error=str(e))
         return inserted
 
+    from app.validation.grounding import PERCENT, amount_unit, declared_units, find_numbers, locate, to_crore
+
+    # Each area's page text, read once; the unit most of the report declares is the default for an amount
+    # whose own page states none.
+    area_texts: dict[str, str] = {}
+    for area in _AREA_METRIC_FIELDS:
+        if sections.get(area):
+            try:
+                area_texts[area] = _extract_pages_text(pdf_bytes, sections[area]) or ""
+            except Exception as e:  # noqa: BLE001
+                logger.warning("annual_report_ingestion: page text failed", symbol=symbol, area=area, error=str(e))
+    report_units = declared_units("\n".join(area_texts.values()))
+    report_unit = report_units.most_common(1)[0][0] if report_units else "crore"
+
     for area, metric_fields in _AREA_METRIC_FIELDS.items():
         # Per-area, not a blanket assumption — see locate_sections()'s own
         # docstring for the real bug this fixes (every insert here used to
@@ -777,10 +817,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
         # which statement type the selected pages actually came from).
         statement_type = area_statement_types.get(area, "STANDALONE")
         try:
-            page_indices = sections.get(area, [])
-            if not page_indices:
-                continue
-            text = _extract_pages_text(pdf_bytes, page_indices)
+            text = area_texts.get(area)
             if not text:
                 continue
             extracted = extract_area(area, text)
@@ -811,9 +848,50 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
             continue
 
         period = _parse_period(extracted.get("period_label"), fallback_date)
+        # Every number stored must be printed in the text the model was sent, and amounts are stored in
+        # crore whatever unit the page uses (Maruti reports in INR million, PTCIL in lakhs; app/validation/
+        # grounding.py). Brought in on 2026-12-05 after the batch-2 pilot.
+        sent = text[:area_max_chars(area)]
+        hits = find_numbers(sent)
+
+        def statement_by_section(raw: float) -> str | None:
+            """CONSOLIDATED / STANDALONE when the printed amount appears in only one of the report's two
+            statement sections (e.g. Infosys's MD&A "India 5,102" is the consolidated note's figure)."""
+            from app.ingestion.annual_report_locator import section_with_number
+
+            return section_with_number(pdf_bytes, raw)
+
+        def statement_near(hit) -> str:
+            """The basis a value is stated on: the area's label, unless the text just before the number
+            names exactly one basis ("...of Consolidated revenue from operations, with export sales of
+            493.73 crores" in an MD&A, where the page position says nothing)."""
+            window = sent[max(0, hit.start - 300): hit.end + 60].lower()
+            cons, stand = "consolidated" in window, "standalone" in window
+            if cons and not stand:
+                return "CONSOLIDATED"
+            if stand and not cons:
+                return "STANDALONE"
+            return statement_type
+
+        def grounded_value(field: str, unit: str):
+            raw = _to_float(extracted.get(field))
+            if raw is None:
+                return None, None, statement_type
+            hit = locate(raw, hits, PERCENT if unit == "%" else (1.0,))
+            if hit is None:
+                logger.warning("annual_report_ingestion: value not in the source text, not stored",
+                               symbol=symbol, area=area, field=field, value=raw)
+                return None, None, statement_type
+            basis = (statement_by_section(raw) if unit == "cr" else None) or statement_near(hit)
+            if unit != "cr":
+                return raw, str(extracted.get(field)), basis
+            page_unit = amount_unit(sent, hit) or report_unit
+            value = round(to_crore(raw, page_unit), 4)
+            return value, (str(extracted.get(field)) if page_unit == "crore" else f"{extracted.get(field)} ({page_unit})"), basis
+
         got_slippage_ratio = False
         for metric_key, field, unit in metric_fields:
-            value = _to_float(extracted.get(field))
+            value, raw_reported, value_basis = grounded_value(field, unit)
             if value is None:
                 continue
             row = metric_store.insert_metric_value(
@@ -823,7 +901,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
                 period=period,
                 value=value,
                 unit=unit,
-                statement_type=statement_type,
+                statement_type=value_basis,
                 source=source,
                 source_tier=1,
                 reported_or_calculated="REPORTED",
@@ -831,7 +909,7 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
                 source_url=source_url,
                 source_document=source_document,
                 source_date=fallback_date,
-                raw_reported_value=str(extracted.get(field)),
+                raw_reported_value=raw_reported,
             )
             if row is not None:
                 inserted.append(row)
@@ -842,8 +920,8 @@ def ingest_annual_report(db: Session, company_id: str, symbol: str) -> list:
         # derive it from the NPA movement schedule's raw figures instead,
         # reusing this same extraction call rather than spending another one.
         if area == "asset_quality" and not got_slippage_ratio:
-            fresh = _to_float(extracted.get("fresh_slippages_amount"))
-            opening = _to_float(extracted.get("opening_standard_advances"))
+            fresh, _, _ = grounded_value("fresh_slippages_amount", "amount")    # same unit cancels out
+            opening, _, _ = grounded_value("opening_standard_advances", "amount")
             if fresh is not None and opening:
                 row = metric_store.insert_metric_value(
                     db,

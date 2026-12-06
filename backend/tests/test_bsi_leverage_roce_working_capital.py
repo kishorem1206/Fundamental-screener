@@ -70,7 +70,8 @@ def test_leverage_handles_missing_cash_gracefully():
         equity_capital=100.0, reserves=400.0, borrowings=50.0,
         total_liabilities=1000.0, total_assets=1000.0, cash_value=None, ebitda=100.0,
     )
-    assert result["net_debt"] == 50.0
+    # borrowings are not net debt: with no cash figure none is stated (15 Nov 2026, ADANIPORTS report printed gross debt as net debt)
+    assert result["net_debt"] is None and result["net_debt_to_ebitda"] is None
     assert result["net_debt_source"] == "BORROWINGS_ONLY_NO_CASH_FOR_PERIOD"
 
 
@@ -211,7 +212,10 @@ def test_working_capital_blend_extends_series_with_a_year_yfinance_lacks():
     assert result["single_period_fallback"] == {"dso": True, "dio": True, "ccc": True}
     assert "dpo" not in result["single_period_fallback"]
     assert result["dso_series"] == {"FY2025": 70.0, "FY2026": 79.0}
-    assert result["dpo_series"] == metrics["payable_days_series"]
+    # Screener's FY2026 cycle (79 = debtor days) leaves payables out and no filed payable days were given, so
+    # Yahoo's 54.7 is no longer shown beside it (TANLA review, 2026-12-06); FY2025 has no Screener cycle to clash with.
+    assert result["dpo_series"] == {"FY2025": 47.0}
+    assert result["ccc_payables_basis"] == "excludes_payables"
 
 
 def test_working_capital_blend_reconciles_latest_year_onto_one_shared_key():

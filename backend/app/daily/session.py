@@ -94,15 +94,27 @@ def _factors(db: Session, dates: list[date]) -> pd.DataFrame:
     return pd.DataFrame(out, index=idx)
 
 
-def build(db: Session, day: date | None = None) -> dict:
+def build(db: Session, day: date | None = None, live: dict | None = None) -> dict:
+    """`live` (app/prices/live.py LiveFeed.live_session): today's provisional rows from NSE's minute feed, appended
+    after the stored sessions so every measure (RVOL, RSI, returns, 20-day high, sectors) is computed the same way."""
     all_days = sessions(db)
     if not all_days:
         return {"session": None, "rows": [], "reason": "No NSE bhavcopy stored yet: run python -m app.daily.runner"}
-    day = max(d for d in all_days if d <= day) if day and any(d <= day for d in all_days) else all_days[-1]
-    days = [d for d in all_days if d <= day][-HISTORY:]
+    if live:
+        day = live["day"]
+        days = [d for d in all_days if d < day][-(HISTORY - 1):] + [day]
+    else:
+        day = max(d for d in all_days if d <= day) if day and any(d <= day for d in all_days) else all_days[-1]
+        days = [d for d in all_days if d <= day][-HISTORY:]
     raw = pd.read_sql(text("""select bar_date, symbol, series, stock_id, prev_close, open, high, low, close, volume, turnover_lacs, trades,
                                      deliv_qty, deliv_pct from nse_bhavcopy_daily where bar_date >= :a and bar_date <= :b"""),
-                      db.bind, params={"a": days[0], "b": day})
+                      db.bind, params={"a": days[0], "b": days[-2] if live else day})
+    if live:
+        ids = dict(db.execute(text("select distinct on (symbol) symbol, stock_id from nse_bhavcopy_daily where stock_id is not null "
+                                   "and bar_date >= :a order by symbol, bar_date desc"), {"a": days[-2] if len(days) > 1 else day}).all())
+        today_rows = pd.DataFrame(live["rows"])
+        today_rows["stock_id"] = today_rows["symbol"].map(ids)
+        raw = pd.concat([raw, today_rows], ignore_index=True)
     raw["rank"] = raw["series"].map({s: i for i, s in enumerate(SERIES_ORDER)})
     raw = raw.sort_values("rank").drop_duplicates(["bar_date", "symbol"]).drop(columns="rank")
     for c in ("prev_close", "open", "high", "low", "close", "volume", "turnover_lacs", "trades", "deliv_qty", "deliv_pct"):
@@ -177,10 +189,15 @@ def build(db: Session, day: date | None = None) -> dict:
             **_vs_history(hist_high.get(sid), t["high"], t["close"]),
             **_accumulation(acc.get(symbol), etf=symbol in etfs),
         })
-    return {"session": day.isoformat(), "previous_session": prev_day.isoformat() if prev_day else None, "sessions_stored": len(all_days),
-            "first_session": all_days[0].isoformat(), "indices": idx, "breadth": _breadth(db, day), "rows": rows,
-            "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "source": "NSE full bhavcopy (official, completed session); breadth averages from Market Structure"}
+    out = {"session": day.isoformat(), "previous_session": prev_day.isoformat() if prev_day else None, "sessions_stored": len(all_days),
+           "first_session": all_days[0].isoformat(), "indices": idx, "breadth": _breadth(db, day), "sector_indices": _sector_indices(db, days), "rows": rows,
+           "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "source": "NSE full bhavcopy (official, completed session); breadth averages from Market Structure"}
+    if live:
+        out.update(provisional=True, live_as_of=live.get("as_of"), market_open=bool(live.get("open")),
+                   source="NSE's live minute feed (provisional: last price, volume and value so far; open/high/low from NSE's MCP every "
+                          "5 minutes; delivery comes with NSE's evening file); history from NSE's bhavcopy")
+    return out
 
 
 def _clv(c, h, lo):
@@ -290,6 +307,40 @@ def _index_moves(db: Session, days: list[date]) -> dict:
     return out
 
 
+def _sector_indices(db: Session, days: list[date]) -> dict:
+    """Each NSE sector's official index (benchmarks.NSE_SECTOR_INDEX) on the session: change, 5- and 20-session return
+    and RS against Nifty 500 (20-session return minus Nifty 500's), by exact session date. During market hours the
+    session's row is the live job's provisional one."""
+    from app.prices.benchmarks import BROAD_MARKET, NSE_SECTOR_INDEX
+
+    want = {"now": days[-1], "prev": days[-2] if len(days) > 1 else None, "b5": days[-6] if len(days) > 5 else None,
+            "b20": days[-21] if len(days) > 20 else None}
+    names = sorted({n for n, _ in NSE_SECTOR_INDEX.values()} | {BROAD_MARKET})
+    got: dict[str, dict[date, tuple[float, str]]] = {}
+    for name, d, close, src in db.execute(text(
+            "select index_name, bar_date, close, source_url from index_bars_daily where index_name = any(:n) and bar_date = any(:d)"),
+            {"n": names, "d": [d for d in want.values() if d]}).all():
+        got.setdefault(name, {})[d] = (float(close), str(src))
+
+    def moves(name: str) -> dict | None:
+        g = got.get(name, {})
+        now = g.get(want["now"])
+        if now is None:
+            return None
+        ret = lambda k: round((now[0] / g[want[k]][0] - 1) * 100, 2) if want[k] and want[k] in g else None  # noqa: E731
+        return {"close": now[0], "change_pct": ret("prev"), "ret5": ret("b5"), "ret20": ret("b20"), "provisional": not now[1].startswith("http")}
+
+    broad = moves(BROAD_MARKET) or {}
+    out = {}
+    for sector, (name, kind) in NSE_SECTOR_INDEX.items():
+        m = moves(name)
+        out[sector] = {"index": name, "kind": kind, **(m or {"close": None, "change_pct": None, "ret5": None, "ret20": None, "provisional": None}),
+                       "available": m is not None}
+        if m and m.get("ret20") is not None and broad.get("ret20") is not None:
+            out[sector]["rs20"] = round(m["ret20"] - broad["ret20"], 2)
+    return out
+
+
 def _breadth(db: Session, day: date) -> dict:
     rows = db.execute(text("select universe, stocks, advances, declines, unchanged, above_20, above_50, above_200, new_highs, new_lows "
                            "from market_breadth_daily where bar_date = :d and universe = any(:u)"), {"d": day, "u": ["all", *UNIVERSES]}).all()
@@ -301,8 +352,31 @@ def _f(v):
     return None if v is None else float(v)
 
 
+def _live() -> dict | None:
+    """Today's provisional session from the running app's NSE minute feed, when today is not stored yet."""
+    try:
+        from app.prices.live import feed
+        return feed.live_session()
+    except Exception:  # noqa: BLE001 — no live feed (a script, or the feed is off): stored sessions only
+        return None
+
+
 def get(db: Session, day: date | None = None) -> dict:
-    key = f"daily:session:{_gen()}:{day.isoformat() if day else 'latest'}"
+    """The newest session (live while NSE's file for today is not out yet), or a chosen stored one. The cache key
+    carries the newest stored session, so a newly stored NSE file shows at once, whoever stored it."""
+    newest = db.execute(text("select max(bar_date) from nse_bhavcopy_daily")).scalar()
+    if day is None:
+        live = _live()
+        if live and newest and live["day"] > newest and live["rows"]:
+            key = f"daily:live:v2:{live['day'].isoformat()}:{(live.get('as_of') or '')[:16]}"
+            hit = cache_get_json(key)
+            if hit:
+                return hit
+            out = build(db, None, live)
+            if out.get("session"):
+                cache_set_json(key, out, 180)
+            return out
+    key = f"daily:session:v2:{_gen()}:{newest}:{day.isoformat() if day else 'latest'}"
     hit = cache_get_json(key)
     if hit:
         return hit

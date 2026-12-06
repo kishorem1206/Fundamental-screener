@@ -1,0 +1,72 @@
+symbol: INFY
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+source: {document: Outcome of board meeting 23 Jul 2026 - Q1 FY27 fact sheet and press release, storage_key: bie/NSE_INFY/COMPANY_FILING/333cc90436c5ca52_Infosys_23072026161911_Outcome23072026V1_1.pdf}
+note: Infosys files no slide deck with NSE; the fact sheet is its quarterly KPI disclosure.
+kpis:
+- kpi: revenue_usd
+  value: 5082
+  unit: USD million
+  period: Q1FY2027
+  page: 10
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+  in_extractor_scope: false
+  scope_note: 'A statement line (Screener is the source for statements); the company-KPI prompt leaves out profit and loss lines on purpose, so the extractor is not expected to store it. User decision 2026-12-05.'
+- kpi: constant_currency_growth_yoy
+  value: 2.4
+  unit: '%'
+  period: Q1FY2027
+  page: 8
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: operating_margin
+  value: 21.1
+  unit: '%'
+  period: Q1FY2027
+  page: 10
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: large_deal_tcv
+  value: 3.6
+  unit: USD billion
+  period: Q1FY2027
+  page: 8
+  verified: true
+  note: 61% net new
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: total_employees
+  value: 328062
+  unit: count
+  period: 2026-06-30
+  page: 9
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: voluntary_attrition_ltm
+  value: 13.0
+  unit: '%'
+  period: Q1FY2027
+  page: 9
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: utilization_excluding_trainees
+  value: 84.9
+  unit: '%'
+  period: Q1FY2027
+  page: 9
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- kpi: fy27_revenue_guidance_cc
+  value: 1.5-3.0
+  unit: '%'
+  period: FY2027
+  page: 28
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

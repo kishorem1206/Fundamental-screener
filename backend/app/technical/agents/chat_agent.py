@@ -378,7 +378,36 @@ Rules:
 
 
 def _llm_extract_filters(message: str) -> dict | None:
-    """Ask the LLM to convert natural language into structured filter JSON."""
+    """Ask the LLM to convert natural language into structured filter JSON.
+
+    With config.llm_primary == "claude" (batch 1e-3): Claude Haiku with the ScreenFilters schema (only the
+    indicators, operators, timeframes and universes the screener supports); otherwise the GPT-OSS call below."""
+    from app.config import config
+
+    if config.llm_primary == "claude":
+        from app.llm.schemas.batch3 import ScreenFilters
+        from app.technical.llm.providers.claude import ClaudeProvider
+
+        try:
+            result = ClaudeProvider("fast", "low").complete(LLMCompletionOptions(
+                messages=[LLMMessage(role="user", content=message)], system_prompt=_FILTER_EXTRACTION_SYSTEM,
+                max_tokens=600), output=ScreenFilters)
+            filters = json.loads(result.content)
+            # An indicator condition naming no indicator can't be screened (seen once in the pilot: a stray
+            # {"type": "indicator", "field": "value", "op": "eq", "value": 0}); dropped. A missing timeframe
+            # takes the prompt's own default, "1D".
+            kept = []
+            for c in filters.get("conditions", []):
+                if c.get("type") == "indicator":
+                    if not c.get("indicator"):
+                        continue
+                    c.setdefault("timeframe", "1D")
+                kept.append(c)
+            filters["conditions"] = kept
+            return filters
+        except Exception as e:  # noqa: BLE001 — same contract as below: no filters, the rule-based path stands
+            logger.debug("LLM filter extraction failed", error=str(e))
+            return None
     if not llm_provider.is_configured():
         return None
     try:
@@ -941,12 +970,14 @@ class LLMChatAgent:
 
         messages.append(LLMMessage(role="user", content=user_content))
 
-        result = llm_provider.complete(LLMCompletionOptions(
-            messages=messages,
-            system_prompt=_SYSTEM_PROMPT,
-            temperature=0.3,
-            max_tokens=1024,
-        ))
+        options = LLMCompletionOptions(messages=messages, system_prompt=_SYSTEM_PROMPT, temperature=0.3, max_tokens=1024)
+        from app.config import config
+
+        if config.llm_primary == "claude":  # Claude migration, batch 1e-4: Opus, low effort, with the conversation
+            from app.technical.llm.providers.claude import ClaudeProvider
+
+            return ClaudeProvider("reasoning", "low").complete(options).content
+        result = llm_provider.complete(options)
         return result.content
 
 

@@ -135,3 +135,34 @@ def test_the_same_opening_lot_cannot_be_entered_twice():
         db.query(AuthUser).filter(AuthUser.id == uid).delete()
         db.commit()
         db.close()
+
+
+def test_a_transfer_out_is_entered_and_keeps_later_sales_on_newer_lots(db):
+    """The user's INFY: 43 older shares moved to another demat on 6 Jul 2026; the 9 sold on 30 Jul came
+    from the 19 bought on 6 Jul, as Zerodha's P&L matches them."""
+    uid = person(db)
+    ti.commit(db, uid, f(HEAD + """INFY,INE009A01021,2025-10-03,NSE,EQ,EQ,buy,false,43,1400,7001,8001,2025-10-03T10:00:00
+INFY,INE009A01021,2026-07-06,NSE,EQ,EQ,buy,false,19,1035.5,7002,8002,2026-07-06T12:47:47
+INFY,INE009A01021,2026-07-30,NSE,EQ,EQ,sell,false,9,1155.1,7003,8003,2026-07-30T15:19:47
+"""))
+    made = rc.create_lot(db, uid, lot(symbol="INFY", isin="INE009A01021", source_type="TRANSFER_OUT", quantity=43, price=None, acquired_on="2026-07-06"))
+    assert made["lot"]["pending_cost"] is False
+    rows = allocations(db, uid, "INFY")
+    assert [(r.sale_kind, r.lot_kind, float(r.quantity), float(r.realised)) for r in rows] == [
+        ("TRANSFER_OUT", "TRADE", 43, 0.0), ("SALE", "TRADE", 9, pytest.approx(9 * 119.6))]
+    assert ta.realised(db, uid).matches[0].buy_price == pytest.approx(1035.5)
+
+
+def test_a_renamed_stock_follows_the_brokers_symbol(db):
+    """SETFGOLD is now SBIGOLD: same ISIN, the broker holds the new symbol, so the old purchase is its lot."""
+    from datetime import datetime, timezone
+
+    from app.infrastructure.database.models import PortfolioHolding
+
+    uid = person(db)
+    ti.commit(db, uid, f(HEAD + "SETFGOLD,INF200KA16D8,2025-01-17,NSE,EQ,EQ,buy,false,8,68.7,7101,8101,2025-01-17T10:00:00\n"))
+    db.add(PortfolioHolding(id=str(uuid.uuid4()), user_id=uid, source="KITE", symbol="SBIGOLD", name="SBI Gold ETF", asset_class="EQUITY", isin="INF200KA16D8", quantity=8, avg_price=68.7, value=920,
+                            as_of=datetime.now(timezone.utc)))
+    db.flush()
+    assert {lot.symbol: lot.qty for lot in ta.realised(db, uid).open_lots} == {"SBIGOLD": 8}
+    assert rc.overview(db, uid)["exceptions"] == []

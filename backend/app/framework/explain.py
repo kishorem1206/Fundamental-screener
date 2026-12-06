@@ -80,7 +80,11 @@ def explain(db: Session, row, row_values: dict, alternative: dict | None, use_mo
     p = pack(row_values, row.detail or {}, alternative)
     if not p["decision"].get("classification"):
         return {"summary": "No decision yet: this stock has no Quality Score.", "author": "rules"}
-    key = hashlib.sha256(json.dumps(p, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    from app.config import config
+
+    claude = config.llm_primary == "claude"
+    # In Claude mode the key also names the model, so an explanation written by GPT-OSS isn't reused as Opus's.
+    key = hashlib.sha256((json.dumps(p, sort_keys=True, default=str) + ("|claude" if claude else "")).encode()).hexdigest()[:16]
     cached = (row.detail or {}).get("explanation")
     if cached and cached.get("key") == key and (cached.get("author") == "rules" or _consistent(cached, p["decision"])):
         return cached
@@ -88,10 +92,17 @@ def explain(db: Session, row, row_values: dict, alternative: dict | None, use_mo
     if use_model:
         from app.bie.llm_assist import _ask  # validated wrapper: refuses the stand-in model's answers
 
-        raw = _ask(SYSTEM, json.dumps(p, default=str), max_tokens=2500)
+        if claude:  # Claude migration, batch 1e-4: Opus (medium effort) with the answer's shape enforced
+            from app.llm.schemas.batch3 import DecisionExplanation
+
+            raw = _ask(SYSTEM, json.dumps(p, default=str), max_tokens=2500, output=DecisionExplanation,
+                       tier="reasoning", effort="medium")
+        else:
+            raw = _ask(SYSTEM, json.dumps(p, default=str), max_tokens=2500)
         if raw and _consistent(raw, p["decision"]):
             answer = {"summary": raw["summary"], "major_risks": raw.get("major_risks") or [],
-                      "what_would_change_it": raw.get("what_would_change_it"), "author": "gpt-oss"}
+                      "what_would_change_it": raw.get("what_would_change_it"),
+                      "author": config.llm_reasoning_model if claude else "gpt-oss"}
     answer = answer or fallback(p)
     answer["key"] = key
     row.detail = {**(row.detail or {}), "explanation": answer}

@@ -64,7 +64,7 @@ section { break-inside: avoid; page-break-inside: avoid; }
   <ul class="tight">{% for w in decision.why or [] %}<li>{{ w[0] | upper }}{{ w[1:] }}.</li>{% endfor %}
   {% if decision.gates and decision.gates.red_flags %}<li class="bad">Red flags: {{ decision.gates.red_flags | join("; ") }}.</li>{% endif %}</ul>
   {% if valuation.interpretation %}<div class="callout">Quality and price together: {{ valuation.interpretation }}.</div>{% endif %}
-  <h3>In plain words <span class="pill {{ 'ai' if explanation.author == 'gpt-oss' else 'model' }}">{{ "written by gpt-oss, checked against the decision" if explanation.author == "gpt-oss" else "from the rules" }}</span></h3>
+  <h3>In plain words <span class="pill {{ 'ai' if explanation.author and explanation.author != 'rules' else 'model' }}">{{ "written by " ~ explanation.author ~ ", checked against the decision" if explanation.author and explanation.author != "rules" else "from the rules" }}</span></h3>
   <p style="color:var(--ink-2);max-width:none">{{ explanation.summary }}</p>
   {% if explanation.major_risks %}<p style="color:var(--ink-2);max-width:none"><b>Major risks:</b> {{ explanation.major_risks | join("; ") }}.</p>{% endif %}
   {% if explanation.what_would_change_it %}<p style="color:var(--ink-2);max-width:none"><b>What would change it:</b> {{ explanation.what_would_change_it }}</p>{% endif %}

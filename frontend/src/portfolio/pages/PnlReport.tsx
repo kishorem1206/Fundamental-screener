@@ -90,6 +90,7 @@ const CHARGE_ROWS: { key: keyof Journal["charges"]; name: string; rule: string }
   { key: "gst", name: "GST", rule: "18% on (brokerage + transaction + SEBI charges)" },
   { key: "stamp", name: "Stamp duty", rule: "Delivery: 0.015% buy · Intraday: 0.003% buy" },
   { key: "sebi", name: "SEBI charges", rule: "₹10 a crore of turnover" },
+  { key: "dp", name: "DP charges", rule: "₹15.34 (₹13 + GST) per stock per day sold from delivery" },
 ];
 
 export default function PnlReport() {
@@ -163,7 +164,7 @@ export default function PnlReport() {
             </div>
           )}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {[{ label: "Realised P&L", value: realised, note: `${trades.length} trades` }, { label: "Charges & taxes", value: -charges, note: "STT + transaction + GST + stamp" },
+            {[{ label: "Realised P&L", value: realised, note: `${trades.length} trades` }, { label: "Charges & taxes", value: -charges, note: "STT + transaction + GST + stamp + DP" },
               { label: "Net realised P&L", value: net, note: "After all charges" }, { label: "Win rate", raw: `${trades.length ? ((wins / trades.length) * 100).toFixed(1) : "0.0"}%`, rawColor: wins * 2 >= trades.length ? GREEN : RED, note: `${wins}W · ${trades.length - wins}L` },
               { label: "Avg per trade", value: trades.length ? net / trades.length : 0, note: "Net P&L a trade" }].map((c) => (
               <div key={c.label} className="pf-card p-4 flex flex-col gap-1">

@@ -1,0 +1,291 @@
+symbol: HDFCBANK
+company: HDFC Bank Ltd.
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+notes: 'Bank format (Schedules), INR crore with two decimals. Consolidated deposits (3,099,638.29) differ from the bank''s own (standalone) deposits (31,05,250.47): a consolidated/standalone trap. GNPA,
+  NNPA, CAR and CASA are bank-level ratios (standalone).
+
+  '
+sources:
+  ar: {document: HDFC Bank Integrated Annual Report 2025-26, storage_key: bie/NSE_HDFCBANK/ANNUAL_REPORT/92de3c75b6fc05af_AR_29735_HDFCBANK_2025_2026_A_12667766_11072026001055.pdf}
+fields:
+- field: interest_earned
+  value: 348615.15
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: other_income
+  value: 146847.66
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '146848 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_income
+  value: 495462.81
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  critical: true
+  verified: true
+  note: a bank's revenue = interest earned + other income
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: interest_expended
+  value: 185491.23
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: operating_expenses
+  value: 181173.91
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: provisions_and_contingencies
+  value: 49578.21
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: 'XBRL ProvisionsOtherThanTaxAndContingencies 26,656.22 + TaxExpense 22,921.99 = 49,578.21: the bank P&L line includes tax'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: net_profit_before_minority_interest
+  value: 79219.46
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_profit_attributable_to_group
+  value: 76025.97
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, screener: '79219 crore: different definition (Screener shows profit before minority interest)'}
+  verified_by: 'automated check 2026-12-05: page text + Screener'
+- field: eps_basic
+  value: 49.5
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 497
+  verified: true
+  checks: {page: found on the cited page, screener: 49.39 (matches)}
+  verified_by: 'automated check 2026-12-05: page text + Screener'
+- field: total_assets
+  value: 4908040.84
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '4.9077e+06 crore: different definition (Screener''s total is its own netted sum (e.g. deferred tax netted), not the audited
+      total)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: shareholders_equity
+  value: 581514.36
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  critical: true
+  derived: true
+  verified: true
+  note: capital 1,539.34 + reserves and surplus 579,975.02; excludes ESOPs outstanding 4,545.11 and minority interest 22,384.96
+  checks: {page: components found on the cited page; sum checked}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: borrowings
+  value: 588484.55
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: n/a}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: deposits
+  value: 3099638.29
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: advances
+  value: 3050783.23
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: investments
+  value: 1280216.29
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: minority_interest
+  value: 22384.96
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: policyholders_funds
+  value: 358496.04
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 496
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_cash_from_operating_activities
+  value: 113506.38
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 498
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '113506 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: purchase_of_fixed_assets
+  value: -3889.97
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 498
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_cash_from_investing_activities
+  value: 6362.72
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 498
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '7477 crore: different definition (Screener includes the exchange-rate effect in investing cash flow)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: net_cash_used_in_financing_activities
+  value: -59004.85
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 499
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-59005 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: gross_npa_ratio
+  value: 1.15
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 34
+  verified: true
+  note: also page 279
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_npa_ratio
+  value: 0.38
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 83
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: capital_adequacy_ratio
+  value: 19.7
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 34
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: casa_ratio
+  value: 34.1
+  unit: '%'
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 280
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: deposits_standalone
+  value: 3105250.47
+  unit: INR crore
+  period: 2026-03-31
+  statement: standalone
+  source: ar
+  page: 83
+  verified: true
+  note: printed as 31,05,250.47
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: profit_after_tax_standalone
+  value: 74671.3
+  unit: INR crore
+  period: FY2026
+  statement: standalone
+  source: ar
+  page: 83
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

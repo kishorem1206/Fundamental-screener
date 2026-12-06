@@ -56,5 +56,5 @@ def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     result["catalysts"] = analysis.catalysts or []
     result["ai_analysis"] = analysis.ai_analysis
     result["metric_validations"] = analysis.metric_validations
-    result["report_blueprint"] = analysis.report_blueprint
+    result["report_blueprint"] = None   # the local model's "Deep research" text, removed 15 Nov 2026; stored rows are not read
     return result

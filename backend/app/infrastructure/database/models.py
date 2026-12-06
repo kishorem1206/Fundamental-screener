@@ -30,6 +30,8 @@ class Stock(Base):
     basic_industry: Mapped[str | None] = mapped_column(String, nullable=True)
     macro_sector: Mapped[str | None] = mapped_column(String, nullable=True)
     market_cap: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    shares_outstanding: Mapped[float | None] = mapped_column(Numeric(20, 0), nullable=True)   # NSE issued size (app/prices/nse_market.py)
+    shares_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
     market_cap_category: Mapped[str | None] = mapped_column(String, nullable=True)
     market_cap_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -1577,6 +1579,42 @@ class DataProvenanceLog(Base):
 # technical score read one consistent series instead of calling Yahoo per
 # request. See app/prices/.
 
+class IntradayBar(Base):
+    """A 5- or 60-minute candle inside NSE's 09:15–15:30 session (migration 0070). NSE candles are recorded by the
+    app from NSE's minute feed (app/bollinger/recorder.py); Yahoo candles fill the past (app/bollinger/backfill.py)."""
+
+    __tablename__ = "intraday_bars"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False)
+    interval: Mapped[str] = mapped_column(String(4), nullable=False)
+    bar_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    open: Mapped[float] = mapped_column(Numeric(16, 4), nullable=False)
+    high: Mapped[float] = mapped_column(Numeric(16, 4), nullable=False)
+    low: Mapped[float] = mapped_column(Numeric(16, 4), nullable=False)
+    close: Mapped[float] = mapped_column(Numeric(16, 4), nullable=False)
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
+    samples: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cum_volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    partial: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("stock_id", "interval", "bar_start"),
+        Index("intraday_bars_start_idx", "interval", "bar_start"),
+    )
+
+
+class BbIntradayWatch(Base):
+    """Stocks beyond Nifty 500 that get intraday candles: flagged by the daily Bollinger scan or opened by the user."""
+
+    __tablename__ = "bb_intraday_watch"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
+    reason: Mapped[str] = mapped_column(String, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
 class PriceBar(Base):
     """One trading day of one stock. `close` is adjusted for splits and bonus
     issues only (what a chart shows); `adj_close` is also adjusted for
@@ -1875,7 +1913,9 @@ class PortfolioFifoAllocation(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
     symbol: Mapped[str] = mapped_column(String, nullable=False)
-    sell_trade_pk: Mapped[int] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=False)
+    sell_trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
+    sale_kind: Mapped[str] = mapped_column(String, nullable=False, default="SALE", server_default="SALE")   # SALE | TRANSFER_OUT
+    transfer_lot_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_opening_lots.id", ondelete="CASCADE"), nullable=True)
     lot_kind: Mapped[str] = mapped_column(String, nullable=False)           # TRADE | OPENING | UNMATCHED
     buy_trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
     opening_lot_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_opening_lots.id", ondelete="CASCADE"), nullable=True)
@@ -2695,3 +2735,28 @@ class AuthUsage(Base):
     hour: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     section: Mapped[str] = mapped_column(String, primary_key=True)
     seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class VerificationResult(Base):
+    """One deterministic check on a company's data (app/validation/, plan Phase 2). Recorded in shadow mode:
+    nothing acts on these yet. A run's rows share run_id."""
+
+    __tablename__ = "fa_verification_results"
+    __table_args__ = (Index("ix_fa_verification_company_created", "company_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    company_id: Mapped[str] = mapped_column(String, nullable=False)
+    analysis_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    check_name: Mapped[str] = mapped_column(String, nullable=False)          # "check" is a reserved SQL word
+    status: Mapped[str] = mapped_column(String, nullable=False, index=True)   # PASS WARNING REJECT REQUIRES_RETRY REQUIRES_RETRIEVAL
+    reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    statement_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    period: Mapped[str | None] = mapped_column(String, nullable=True)
+    difference: Mapped[float | None] = mapped_column(Float, nullable=True)
+    denominator: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tolerance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    mode: Mapped[str] = mapped_column(String, nullable=False)                 # record | enforce
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

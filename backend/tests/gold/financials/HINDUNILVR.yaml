@@ -1,0 +1,278 @@
+symbol: HINDUNILVR
+company: Hindustan Unilever Ltd.
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+notes: 'FY2026 has a discontinued operation (the ice cream business was demerged), so continuing and total figures differ. The PDF pages are two-page spreads (e.g. PDF page 185 = printed pages 362-363).
+
+  '
+sources:
+  ar: {document: Hindustan Unilever Integrated Annual Report 2025-26, storage_key: bie/NSE_HINDUNILVR/ANNUAL_REPORT/ab3842889a4dbfe6_AR_29330_HINDUNILVR_2025_2026_A_21643813_02062026215058.pdf}
+fields:
+- field: revenue_from_operations_continuing
+  value: 64468
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '64468 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: other_income
+  value: 751
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '4923 crore: different definition (Screener includes exceptional items in other income)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_expenses
+  value: 51157
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: depreciation_and_amortisation
+  value: 1333
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  note: continuing only; the cash flow shows 1,436 incl. discontinued (page 188)
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '1333 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: finance_costs
+  value: 410
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '410 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: profit_before_tax_continuing
+  value: 13812
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: 'XBRL ProfitBeforeTax 13,827 is before the JV share of -15; the report''s line includes it'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: profit_for_the_year_continuing
+  value: 10652
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: 'XBRL 10,667 is before the JV share of -15; total PAT 15,059 matches in both'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: profit_from_discontinued_operations
+  value: 4407
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: profit_for_the_year
+  value: 15059
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  critical: true
+  verified: true
+  note: continuing 10,652 + discontinued 4,407; attributable to owners 15,040
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '15059 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: eps_basic_total
+  value: 64.01
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: 64.01 (matches)}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: eps_basic_continuing
+  value: 45.25
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 186
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: total_assets
+  value: 79752
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '79738 crore: different definition (Screener''s total is its own netted sum (e.g. deferred tax netted), not the audited total)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_equity
+  value: 49008
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  critical: true
+  verified: true
+  note: incl. NCI 269
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: borrowings_current
+  value: 0
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  critical: true
+  verified: true
+  note: printed '-' (1 in FY2025); no non-current borrowings line
+  checks: {page: no borrowings line on the cited page (zero is not printed), nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: equity_share_capital
+  value: 235
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '235 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: inventories
+  value: 4789
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: trade_receivables
+  value: 3379
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: cash_and_cash_equivalents
+  value: 2583
+  unit: INR crore
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 185
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: net_cash_from_operating_activities
+  value: 10999
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 188
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '10999 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: purchase_of_property_plant_and_equipment
+  value: -1258
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 188
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_cash_used_in_financing_activities
+  value: -10810
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 188
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-10810 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: dividends_paid
+  value: -10124
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 188
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: segment_revenue_home_care
+  value: 23672
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 229
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: segment_revenue_beauty_and_wellbeing
+  value: 14990
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 229
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: segment_revenue_personal_care
+  value: 9564
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 229
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: segment_revenue_foods
+  value: 14061
+  unit: INR crore
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 229
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

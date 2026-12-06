@@ -1,27 +1,46 @@
-/* Technical screener styles — moved from the Stock screener app's index.css.
-   Scoped to .technical-root so its blue palette and controls stay exactly as
-   they were without touching the fundamental pages' gold theme. */
+/* Technical screener styles. The screener is written in Tailwind colour classes, and each Tailwind colour is a CSS
+   variable (tailwind.config.js). Inside .technical-root the grays are re-pointed at the app's palette (navy panels,
+   warm ink) and the blues at its gold accent, so every tab follows the app's look and both themes. Signal colours
+   (green, red, teal, sky, amber …) keep their meaning and are untouched. */
 .technical-root {
-  --bg-base:        #030712;
-  --bg-panel:       #0A1020;
-  --bg-panel-2:     #0D1424;
-  --border-subtle:  rgba(255, 255, 255, 0.07);
-  --border-mid:     rgba(255, 255, 255, 0.11);
-  --accent-blue:    #4F7CFF;
-  --accent-purple:  #8B5CF6;
-  --text-primary:   #F8FAFC;
-  --text-muted:     #94A3B8;
-  --text-dim:       #4B5680;
-  font-family: 'Inter', system-ui, sans-serif;
-  background-color: var(--bg-base);
+  background: var(--bg-base);
   color: var(--text-primary);
+  font-family: var(--font-body);
+  /* grays: warm ink for text, navy for panels and borders (dark) */
+  --tw-gray-50: 243 240 230;  --tw-gray-100: 243 240 230; --tw-gray-200: 228 224 212; --tw-gray-300: 200 205 218;
+  --tw-gray-400: 169 179 201; --tw-gray-500: 111 124 150; --tw-gray-600: 92 104 130;  --tw-gray-700: 52 68 102;
+  --tw-gray-800: 30 46 80;    --tw-gray-900: 15 31 61;    --tw-gray-950: 7 15 31;
+  /* blues: the app's gold accent */
+  --tw-blue-50: 252 246 225;  --tw-blue-100: 247 234 190; --tw-blue-200: 240 220 150; --tw-blue-300: 232 199 102;
+  --tw-blue-400: 232 199 102; --tw-blue-500: 201 162 39;  --tw-blue-600: 201 162 39;  --tw-blue-700: 150 120 30;
+  --tw-blue-800: 100 80 22;   --tw-blue-900: 70 56 16;    --tw-blue-950: 40 32 10;
 }
+[data-theme="light"] .technical-root {
+  --tw-gray-50: 31 31 28;     --tw-gray-100: 31 31 28;    --tw-gray-200: 45 45 40;    --tw-gray-300: 70 70 64;
+  --tw-gray-400: 85 85 79;    --tw-gray-500: 107 107 99;  --tw-gray-600: 107 107 99;  --tw-gray-700: 200 199 192;
+  --tw-gray-800: 230 229 224; --tw-gray-900: 246 246 243; --tw-gray-950: 255 255 255;
+  --tw-blue-50: 40 32 10;     --tw-blue-100: 70 56 16;    --tw-blue-200: 100 80 22;   --tw-blue-300: 122 93 12;
+  --tw-blue-400: 122 93 12;   --tw-blue-500: 138 106 16;  --tw-blue-600: 138 106 16;  --tw-blue-700: 200 170 90;
+  --tw-blue-800: 235 220 170; --tw-blue-900: 245 236 205; --tw-blue-950: 252 248 235;
+}
+.technical-root h1, .technical-root h2, .technical-root h3 { font-family: var(--font-body); letter-spacing: -0.03em; }
+.technical-root .eyebrow { color: var(--text-secondary); letter-spacing: 0.14em; }
+.technical-root .card-rich { box-shadow: none; backdrop-filter: none; border-radius: 16px; }
+.technical-root .tech-tile { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 14px; transition: border-color 0.16s ease, transform 0.16s ease; }
+.technical-root .tech-tile:hover { border-color: var(--border-accent); transform: translateY(-1px); }
+.technical-root .tech-panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; }
+.technical-root .tech-side { background: var(--glass); border-right: 1px solid var(--border-subtle); }
+.technical-root input:not([type]), .technical-root input[type="text"], .technical-root input[type="number"], .technical-root select {
+  background: var(--bg-input); border-color: var(--border-subtle); color: var(--text-primary);
+}
+.technical-root table tbody tr:hover { background: var(--bg-card-hover); }
+.technical-root input[type="checkbox"], .technical-root input[type="radio"] { accent-color: var(--accent-gold); }
 
 /* ── Ambient background glow (chat welcome area) ─────────────────────────── */
 .technical-root .chat-ambient-bg {
   background:
-    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(var(--r-4f7cff),0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 50% 40% at 50% 44%, rgba(var(--r-8b5cf6),0.04) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(var(--accent-gold-rgb),0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 40% at 50% 44%, rgba(var(--accent-gold-bright-rgb),0.04) 0%, transparent 65%),
     var(--bg-base);
 }
 
@@ -40,12 +59,12 @@
 
 /* ── New Chat gradient button ─────────────────────────────────────────────── */
 .technical-root .btn-new-chat {
-  background: linear-gradient(135deg, var(--accent-blue) 0%, var(--accent-purple) 100%);
-  box-shadow: 0 0 0 0 rgba(var(--r-4f7cff),0);
+  background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-bright) 100%);
+  box-shadow: 0 0 0 0 rgba(var(--accent-gold-rgb),0);
   transition: box-shadow 0.25s ease, opacity 0.2s ease, transform 0.15s ease;
 }
 .technical-root .btn-new-chat:hover {
-  box-shadow: 0 0 18px 2px rgba(var(--r-4f7cff),0.28), 0 0 32px 4px rgba(var(--r-8b5cf6),0.14);
+  box-shadow: 0 0 18px 2px rgba(var(--accent-gold-rgb),0.28), 0 0 32px 4px rgba(var(--accent-gold-bright-rgb),0.14);
   opacity: 0.92;
 }
 .technical-root .btn-new-chat:active {
@@ -58,27 +77,26 @@
   border: 1px solid transparent;
 }
 .technical-root .session-item:hover {
-  background: rgba(var(--r-4f7cff),0.08);
-  border-color: rgba(var(--r-4f7cff),0.14);
+  background: rgba(var(--accent-gold-rgb),0.08);
+  border-color: rgba(var(--accent-gold-rgb),0.14);
 }
 .technical-root .session-item.active {
-  background: rgba(var(--r-4f7cff),0.13);
-  border-color: rgba(var(--r-4f7cff),0.28);
-  color: var(--t-93bbff);
+  background: rgba(var(--accent-gold-rgb),0.13);
+  border-color: rgba(var(--accent-gold-rgb),0.28);
+  color: var(--accent-gold-bright);
 }
 
-/* ── Tab nav active state ─────────────────────────────────────────────────── */
+/* ── Active tab / view: the app's gold pill ─────────────────────────────────── */
 .technical-root .tab-active {
-  background: linear-gradient(135deg, rgba(var(--r-4f7cff),0.18) 0%, rgba(var(--r-8b5cf6),0.14) 100%);
-  border: 1px solid rgba(var(--r-4f7cff),0.3);
-  color: var(--t-93bbff);
-  box-shadow: 0 0 12px rgba(var(--r-4f7cff),0.18);
+  background: rgba(var(--accent-gold-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.45);
+  color: var(--accent-gold-bright);
 }
 
 /* ── Welcome icon glow ────────────────────────────────────────────────────── */
 @keyframes icon-pulse {
-  0%, 100% { box-shadow: 0 0 20px 4px rgba(var(--r-4f7cff),0.18); }
-  50%       { box-shadow: 0 0 32px 8px rgba(var(--r-8b5cf6),0.22); }
+  0%, 100% { box-shadow: 0 0 20px 4px rgba(var(--accent-gold-rgb),0.18); }
+  50%       { box-shadow: 0 0 32px 8px rgba(var(--accent-gold-bright-rgb),0.22); }
 }
 .technical-root .icon-glow {
   animation: icon-pulse 3.5s ease-in-out infinite;
@@ -92,9 +110,9 @@
   transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
 .technical-root .prompt-chip:hover {
-  background: rgba(var(--r-4f7cff),0.09);
-  border-color: rgba(var(--r-4f7cff),0.28);
-  box-shadow: 0 0 16px rgba(var(--r-4f7cff),0.14);
+  background: rgba(var(--accent-gold-rgb),0.09);
+  border-color: rgba(var(--accent-gold-rgb),0.28);
+  box-shadow: 0 0 16px rgba(var(--accent-gold-rgb),0.14);
   transform: translateY(-1px);
 }
 .technical-root .prompt-chip:active {
@@ -103,11 +121,11 @@
 
 /* ── Send button ──────────────────────────────────────────────────────────── */
 .technical-root .btn-send {
-  background: linear-gradient(135deg, var(--accent-blue) 0%, var(--accent-purple) 100%);
+  background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-bright) 100%);
   transition: box-shadow 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
 }
 .technical-root .btn-send:hover:not(:disabled) {
-  box-shadow: 0 0 14px rgba(var(--r-4f7cff),0.35);
+  box-shadow: 0 0 14px rgba(var(--accent-gold-rgb),0.35);
   opacity: 0.9;
 }
 .technical-root .btn-send:active:not(:disabled) {
@@ -129,7 +147,7 @@
 
 /* ── User bubble gradient ─────────────────────────────────────────────────── */
 .technical-root .bubble-user {
-  background: linear-gradient(135deg, var(--t-4f7cff) 0%, var(--t-6d6aff) 100%);
+  background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-bright) 100%);
 }
 
 /* ── AI bubble glass ──────────────────────────────────────────────────────── */
@@ -142,13 +160,13 @@
 /* ── Input glass container ────────────────────────────────────────────────── */
 .technical-root .input-glass {
   background: rgba(var(--overlay-rgb),0.04);
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-subtle);
   backdrop-filter: blur(12px);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .technical-root .input-glass:focus-within {
-  border-color: rgba(var(--r-4f7cff),0.4);
-  box-shadow: 0 0 0 3px rgba(var(--r-4f7cff),0.08), inset 0 1px 0 rgba(var(--overlay-rgb),0.06);
+  border-color: rgba(var(--accent-gold-rgb),0.4);
+  box-shadow: 0 0 0 3px rgba(var(--accent-gold-rgb),0.08), inset 0 1px 0 rgba(var(--overlay-rgb),0.06);
 }
 
 /* ── Range slider ─────────────────────────────────────────────────────────── */
@@ -163,8 +181,8 @@
   /* track fill via inline --pct variable set in JSX */
   background: linear-gradient(
     to right,
-    var(--accent-blue) 0%,
-    var(--accent-blue) var(--pct),
+    var(--accent-gold) 0%,
+    var(--accent-gold) var(--pct),
     rgba(var(--overlay-rgb),0.1) var(--pct),
     rgba(var(--overlay-rgb),0.1) 100%
   );
@@ -175,14 +193,14 @@
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  border: 2.5px solid var(--accent-blue);
-  box-shadow: 0 0 10px rgba(var(--r-4f7cff),0.55);
+  border: 2.5px solid var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb),0.55);
   cursor: grab;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 .technical-root .range-slider::-webkit-slider-thumb:hover {
   transform: scale(1.25);
-  box-shadow: 0 0 20px rgba(var(--r-4f7cff),0.8);
+  box-shadow: 0 0 20px rgba(var(--accent-gold-rgb),0.8);
 }
 .technical-root .range-slider:active::-webkit-slider-thumb {
   cursor: grabbing;
@@ -193,8 +211,8 @@
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  border: 2.5px solid var(--accent-blue);
-  box-shadow: 0 0 10px rgba(var(--r-4f7cff),0.55);
+  border: 2.5px solid var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb),0.55);
   cursor: grab;
 }
 
@@ -219,14 +237,14 @@
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  border: 2.5px solid var(--accent-blue);
-  box-shadow: 0 0 10px rgba(var(--r-4f7cff),0.55);
+  border: 2.5px solid var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb),0.55);
   cursor: grab;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 .technical-root .dual-range::-webkit-slider-thumb:hover {
   transform: scale(1.25);
-  box-shadow: 0 0 20px rgba(var(--r-4f7cff),0.8);
+  box-shadow: 0 0 20px rgba(var(--accent-gold-rgb),0.8);
 }
 .technical-root .dual-range:active::-webkit-slider-thumb {
   cursor: grabbing;
@@ -238,8 +256,8 @@
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  border: 2.5px solid var(--accent-blue);
-  box-shadow: 0 0 10px rgba(var(--r-4f7cff),0.55);
+  border: 2.5px solid var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb),0.55);
   cursor: grab;
 }
 
@@ -254,18 +272,5 @@
   background: rgba(var(--overlay-rgb),0.2);
 }
 
-/* Light theme */
-[data-theme="light"] .technical-root {
-  --bg-base: #ffffff;
-  --bg-panel: #f6f6f3;
-  --bg-panel-2: #eeeeea;
-  --border-subtle: rgba(31, 31, 28, 0.1);
-  --border-mid: rgba(31, 31, 28, 0.18);
-  --accent-blue: #2f5fd0;
-  --accent-purple: #6d3fd6;
-  --text-primary: #1f1f1c;
-  --text-muted: #55554f;
-  --text-dim: #6b6b63;
-}
 /* In dark these are near-invisible hints; a shared shade would be too faint on white. */
 [data-theme="light"] .technical-root .text-gray-700, [data-theme="light"] .technical-root .text-gray-800 { color: #6b6b63; }

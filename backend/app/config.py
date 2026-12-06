@@ -51,6 +51,34 @@ class Settings(BaseSettings):
     # rate limit (429), not for other failure modes (a malformed prompt
     # should surface as a real error, not silently degrade to a weaker
     # model). See app/llm/client.py's module docstring.
+    # Claude (Anthropic API), used through app/llm/client.py::ask (Phase 1 of the Claude migration).
+    # llm_primary is the rollback switch: "groq" sends every ask() to Groq gpt-oss (today's behaviour);
+    # "claude" sends fast work to Haiku and reasoning to Opus, with Groq as the fallback.
+    # The key is read from backend/.env and passed to the SDK explicitly; never export it in a shell
+    # (the Claude Code CLI would then bill the API instead of the user's subscription).
+    llm_primary: str = "groq"
+    # Deterministic validation (app/validation/, plan Phase 2): "record" stores every check's result and acts on
+    # none; "off" skips it. Off until the user approves migration 0076 on the production database (the bench sets
+    # VALIDATION_MODE=record in scripts/bench_env.sh). "enforce" is a later step that needs the user's approval.
+    validation_mode: str = "off"
+    # Opus advisory verifier (app/validation/advisor.py, plan Phase 6): "on" sends an analysis's non-PASS findings
+    # to Opus once for a likely cause and a suggested action. Advice only: it never changes a status or a value.
+    # Off by default because each analysis it runs on is a billed Opus call; turning it on needs the user's approval.
+    validation_advisor: str = "off"
+    # Full-analysis runner (app/orchestration/, plan Phase 4): "sequential" runs the task list in its declared
+    # order; "dag" schedules it over its dependency graph (first ready task in declared order, so with one
+    # worker the order is identical). More than one worker is Phase 5 and needs the user's approval.
+    pipeline_runner: str = "sequential"
+    pipeline_max_workers: int = 1
+    # Nightly/weekly chains (app/jobs/, plan Phase 8): "script" runs scripts/scheduled/daily.sh and weekly.sh as they
+    # always ran; "chain" runs the same steps through app/jobs/nightly.py under a cross-process lock that the
+    # backend's live catch-up and recalculation also take. Switching to "chain", and more than one worker, each
+    # need the user's approval.
+    nightly_runner: str = "script"
+    nightly_max_workers: int = 1
+    anthropic_api_key: str = ""
+    llm_fast_model: str = "claude-haiku-5-5"
+    llm_reasoning_model: str = "claude-opus-5-5"
     llm_fallback_enabled: bool = True
     llm_fallback_base_url: str = "http://localhost:11434/v1"
     llm_fallback_model: str = "llama3.2:3b"
@@ -72,6 +100,12 @@ class Settings(BaseSettings):
     minio_secret_key: str = "screener123"
     minio_bucket: str = "fa-documents"
     minio_secure: bool = False
+    # Benchmark runs (scripts/bench_env.sh) set this so no document is written to the shared bucket;
+    # put_document then skips the write and returns the digest as if stored. Never set in normal use.
+    storage_read_only: bool = False
+    # Key prefix of the technical screener's own Redis cache (app/technical/infrastructure/redis/client.py).
+    # Only benchmark runs change it, so they never read or overwrite the real cache.
+    technical_redis_key_prefix: str = "screener:"
 
     cors_origins: str = "http://localhost:5174,http://localhost:3000"
     reports_dir: str = "./reports"

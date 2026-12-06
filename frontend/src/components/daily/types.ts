@@ -32,4 +32,10 @@ export type Breadth = { stocks: number; advances: number; declines: number; unch
 export type DailySession = {
   session: string | null; previous_session?: string | null; sessions_stored?: number; first_session?: string; reason?: string;
   indices: Record<string, IndexMove>; breadth: Record<string, Breadth>; rows: DailyRow[]; computed_at?: string; source?: string;
+  // a live session from NSE's minute feed, before NSE's evening file (backend app/daily/session.py get)
+  provisional?: boolean; live_as_of?: string | null; market_open?: boolean;
+  // each NSE sector's official Nifty index on the session (backend app/daily/session.py _sector_indices)
+  sector_indices?: Record<string, SectorIndex>;
 };
+export type SectorIndex = { index: string; kind: "official" | "closest"; available: boolean; close: number | null; change_pct: number | null;
+  ret5: number | null; ret20: number | null; rs20?: number | null; provisional: boolean | null };

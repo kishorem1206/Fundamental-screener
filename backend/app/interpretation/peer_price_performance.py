@@ -18,7 +18,13 @@ from app.logger import logger
 
 
 def _daily_closes(symbol: str, exchange: str, period: str) -> list[tuple[str, float]]:
-    """[(date_iso, close), ...] ascending. Never raises — returns [] on failure."""
+    """[(date_iso, close), ...] ascending. NSE's stored prices first (15 Nov 2026, NSE-first rule);
+    Yahoo only when nothing is stored. Never raises — returns [] on failure."""
+    from app.prices.store import nse_daily_closes
+
+    nse = nse_daily_closes(symbol, exchange, {"1y": 365, "3y": 1100, "5y": 1830}.get(period, 365))
+    if nse:
+        return nse
     suffix = ".BO" if (exchange or "NSE").upper() == "BSE" else ".NS"
     try:
         ticker = yf.Ticker(f"{symbol}{suffix}")

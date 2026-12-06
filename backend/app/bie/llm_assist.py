@@ -45,10 +45,26 @@ _MEASURE_SYSTEM = (
 UNAVAILABLE = False  # set when the configured model could not be reached (rate limit): the caller can retry later
 
 
-def _ask(system: str, user: str, max_tokens: int = 2500) -> dict | None:
+def _ask(system: str, user: str, max_tokens: int = 2500, output: type | None = None,
+         tier: str = "fast", effort: str = "low") -> dict | None:
     """One JSON answer from the configured model, or None. An answer from the small local stand-in model (used when the
-    configured one is rate-limited) is not accepted: these are judgement calls it gets wrong, and nothing is better than wrong."""
+    configured one is rate-limited) is not accepted: these are judgement calls it gets wrong, and nothing is better than wrong.
+
+    With `output` (a pydantic model) and config.llm_primary == "claude" (batch 1e-3): Claude Haiku with that schema; a
+    fallback answer (Groq) is likewise not accepted here."""
     global UNAVAILABLE
+    from app.config import config
+
+    if output is not None and config.llm_primary == "claude":
+        from app.llm.client import ask
+
+        r = ask(system, user, tier=tier, output=output, effort=effort,
+                max_tokens=max(max_tokens, 8000 if tier == "fast" else 16000))
+        if r.used_fallback or r.failure_kind in ("unavailable", "deadline"):
+            UNAVAILABLE = True
+            logger.warning("bie: Claude unavailable; step skipped rather than use a fallback model", failure=r.failure_kind)
+            return None
+        return r.parsed.model_dump() if r.ok and r.parsed is not None else None
     try:
         from app.llm.client import LLMClient
         client = LLMClient()
@@ -85,10 +101,14 @@ def classify_segments(db: Session, stock: Stock) -> dict:
     activities = [f.dimension for f in book.of_type("business_activity")][:8]
     global UNAVAILABLE
     UNAVAILABLE = False
+    from app.llm.schemas.batch3 import SegmentMatches
+
     answer = _ask(_SEGMENT_SYSTEM, json.dumps({"company": stock.company_name, "own_classification": stock.basic_industry,
                                                 "what_the_company_says_it_does": activities, "segments": segments,
-                                                "nse_basic_industries": industries}, ensure_ascii=False))
+                                                "nse_basic_industries": industries}, ensure_ascii=False), output=SegmentMatches)
     chosen = (answer or {}).get("segments")
+    if isinstance(chosen, list):  # the schema form: [{"segment": ..., "industry": ...}] -> {segment: industry}
+        chosen = {m.get("segment"): m.get("industry") for m in chosen if isinstance(m, dict)}
     if not isinstance(chosen, dict):
         return {"skipped": "no usable answer from the model; any earlier classification is kept", "model_unavailable": UNAVAILABLE}
     db.query(BieFact).filter(BieFact.company_id == stock.id, BieFact.fact_type == "segment_industry").delete(synchronize_session=False)
@@ -133,7 +153,9 @@ def read_measures(pages: list[str], company_name: str) -> list[dict]:
     """Operating measures the model found on the best pages, each checked against the page: {label, value, unit, period, quote, page}."""
     out, seen = [], set()
     for page in pick_pages(pages):
-        answer = _ask(_MEASURE_SYSTEM, f"Company: {company_name}\n\nPage text:\n{pages[page][:7000]}")
+        from app.llm.schemas.batch3 import OperatingMeasures
+
+        answer = _ask(_MEASURE_SYSTEM, f"Company: {company_name}\n\nPage text:\n{pages[page][:7000]}", output=OperatingMeasures)
         for item in (answer or {}).get("measures") or []:
             if not isinstance(item, dict):
                 continue

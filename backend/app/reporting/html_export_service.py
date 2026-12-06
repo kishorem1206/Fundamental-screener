@@ -73,6 +73,9 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
     from app.routes.bank_roe import get_bank_roe
     from app.routes.quarterly_intelligence import get_quarterly_intelligence
     from app.routes.governance import get_credit_ratings
+    from urllib.parse import quote
+
+    from app.routes.bie import research_context
 
     bundle: dict = {
         f"/premium/{cid}": _safe(get_premium_extras, cid),
@@ -90,6 +93,8 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
         f"/concall/{cid}": _safe(get_concall_intelligence, cid),
         f"/bank-roe/{cid}": _safe(get_bank_roe, cid),
         f"/governance/{cid}/credit-ratings": _safe(get_credit_ratings, cid),
+        # Editorial report summary cards (valuation lenses, ownership, market & technical position)
+        f"/bie/{quote(cid.split(':')[-1], safe='')}/research-context": _safe(research_context, cid.split(":")[-1]),   # key as encodeURIComponent writes it (M&M → M%26M)
     }
 
     # These 4 tabs have a Consolidated/Standalone toggle (statement_type

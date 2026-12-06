@@ -28,6 +28,9 @@ class SectorRedFlag:
     severity: str                    # "HIGH" | "MEDIUM" | "LOW"
     title: str
     description: str
+    # NSE basic industries this rule does not apply to, though the framework covers them (the IT framework also scores
+    # "Software Products", where services norms such as a 16% EBIT margin or attrition do not hold). Empty = everyone.
+    not_for: list[str] = field(default_factory=list)
 
 
 def _piecewise(value: float, pts: list[tuple[float, float]]) -> float:
@@ -140,6 +143,14 @@ class SectorFramework:
             return self.key_metrics()
         return [m for m in self.key_metrics() if "all" in m.applicable_to or basic_industry in m.applicable_to]
 
+    def red_flag_rules_for(self, basic_industry: str | None) -> list[SectorRedFlag]:
+        """`red_flag_rules()` without the rules marked `not_for` this NSE basic industry (case-insensitive). Red flags
+        feed no score and no decision gate; this changes only which flags are shown and listed as risks."""
+        if not basic_industry:
+            return self.red_flag_rules()
+        b = basic_industry.strip().lower()
+        return [r for r in self.red_flag_rules() if b not in {x.lower() for x in r.not_for}]
+
     def required_metric_ids(self) -> dict[str, list[str]]:
         """The declarative "which metrics does this sector need, by
         category" view — Architecture v2 Stage 5. Derived live from
@@ -243,7 +254,7 @@ class SectorFramework:
             return None
         return round(weighted_score / total_weight, 1)
 
-    def identify_risks(self, metrics: dict, financial_data: dict) -> list[dict]:
+    def identify_risks(self, metrics: dict, financial_data: dict, basic_industry: str | None = None) -> list[dict]:
         """Same ledger-bridge merge fix as `compute_sector_score()`
         (2026-09-17), same underlying bug: a red flag `condition` string
         referencing a ledger-only metric (e.g. IT Services' own
@@ -264,7 +275,7 @@ class SectorFramework:
                     augmented[m.name] = ledger_bridge[m.name]
             metrics = augmented
         risks = []
-        for rule in self.red_flag_rules():
+        for rule in self.red_flag_rules_for(basic_industry):
             try:
                 triggered = self._check_rule(rule, metrics, financial_data)
                 if triggered:

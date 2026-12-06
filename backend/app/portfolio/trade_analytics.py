@@ -48,18 +48,20 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
     `extra`: rows not stored yet (an import's preview), in the same shape, added before restating."""
     from app.infrastructure.database.models import PortfolioOpeningLot
 
-    q = db.query(PortfolioTrade).filter(PortfolioTrade.user_id == user_id)
-    if symbol:
-        q = q.filter(PortfolioTrade.symbol == symbol.upper())
+    q = db.query(PortfolioTrade).filter(PortfolioTrade.user_id == user_id)   # every stock: a rename joins symbols, so `symbol` filters at the end
     rows = [r for r in q.order_by(PortfolioTrade.trade_date, PortfolioTrade.id) if (r.segment or "EQ") in ("EQ", "")]
     rows += [r for r in (extra or []) if (r.segment or "EQ") in ("EQ", "")]
     lots = db.query(PortfolioOpeningLot).filter(PortfolioOpeningLot.user_id == user_id, PortfolioOpeningLot.deleted_at.is_(None))
-    if symbol:
-        lots = lots.filter(PortfolioOpeningLot.symbol == symbol.upper())
-    opening = [lot for lot in lots if pending or lot.price is not None]
+    lots = list(lots)
+    opening = [lot for lot in lots if lot.source_type != "TRANSFER_OUT" and (pending or lot.price is not None)]
     rows += [SimpleNamespace(id=-lot.id, symbol=lot.symbol, trade_date=lot.acquired_on, trade_type="BUY", quantity=lot.quantity,
                              price=lot.price if lot.price is not None else 0, isin=lot.isin, stock_id=lot.stock_id, executed_at=None,
                              trade_id=None, kind="OPENING", pending=lot.price is None) for lot in opening]
+    # shares that left by off-market transfer: they take lots at cost (trade_engine.fifo), never a sale
+    rows += [SimpleNamespace(id=-lot.id, symbol=lot.symbol, trade_date=lot.acquired_on, trade_type="SELL", quantity=lot.quantity, price=0,
+                             isin=lot.isin, stock_id=lot.stock_id, executed_at=None, trade_id=None, kind="TRANSFER", pending=False)
+             for lot in lots if lot.source_type == "TRANSFER_OUT"]
+    renamed = _renames(db, user_id, rows)
     ids = sorted({r.stock_id for r in rows if r.stock_id})
     actions: dict[str, list[tuple[date, float, str]]] = defaultdict(list)
     if ids:
@@ -69,8 +71,9 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
             actions[sid].append((ex, float(factor), purpose))
     out = []
     for r in rows:
-        t = te.Trade(r.id, r.symbol, r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin, r.stock_id,
-                     at=r.executed_at, ref=r.trade_id, kind=getattr(r, "kind", "TRADE"), pending=getattr(r, "pending", False))
+        t = te.Trade(r.id, renamed.get(r.symbol, r.symbol), r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin, r.stock_id,
+                     at=r.executed_at, ref=r.trade_id, kind=getattr(r, "kind", "TRADE"), pending=getattr(r, "pending", False),
+                     exchange=(getattr(r, "exchange", None) or None))
         later = [a for a in actions.get(r.stock_id, []) if a[0] > r.trade_date]
         if later:
             factor = 1.0
@@ -78,6 +81,30 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
                 factor *= f
             t = replace(t, qty=t.qty / factor, price=t.price * factor, adjusted=", ".join(f"{p} ({ex})" for ex, _, p in later))
         out.append(t)
+    if symbol:
+        out = [t for t in out if t.symbol == symbol.upper()]
+    return te.chronological(out)    # opening lots in date order with the trades, not after them
+
+
+def _renames(db: Session, user_id: int, rows: list) -> dict[str, str]:
+    """{old symbol: current symbol} for a stock renamed since it was traded (SETFGOLD is now SBIGOLD): the
+    broker holds it under a new symbol with the same ISIN, the old symbol is not held, and every row
+    of the old symbol carries that ISIN. Two companies sharing an ISIN after a demerger (TMCV and TMPV)
+    are left alone, because the old symbol's rows carry more than one ISIN or it is still held."""
+    held = {(h.symbol or "").upper().replace("-EQ", "").replace("-BE", ""): (h.isin or "").upper()
+            for h in db.query(PortfolioHolding.symbol, PortfolioHolding.isin).filter(
+                PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS), PortfolioHolding.isin.isnot(None))}
+    by_isin = {isin: sym for sym, isin in held.items() if isin}
+    isins: dict[str, set[str]] = defaultdict(set)
+    for r in rows:
+        isins[r.symbol].add((r.isin or "").upper())
+    out = {}
+    for sym, seen in isins.items():
+        if sym in held or len(seen) != 1:
+            continue
+        new = by_isin.get(next(iter(seen)))
+        if new and new != sym:
+            out[sym] = new
     return out
 
 

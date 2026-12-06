@@ -1,0 +1,270 @@
+symbol: PTCIL
+company: PTC Industries Ltd.
+drafted: 2026-12-05; values checked against the cited page text, NSE's results XBRL (FY2026) and Screener (see each entry's checks)
+notes: 'Amounts are in INR LAKHS (1 crore = 100 lakhs): the third scale in this gold set, after crore and million. The FY2025 comparative profit before tax differs between the P&L (7,827.47, page 210) and
+  the cash flow statement (7,921.34, page 211), so the report itself is not internally consistent there.
+
+  '
+sources:
+  ar: {document: PTC Industries Annual Report 2025-26 (NSE annual report download), storage_key: null, local_copy: nse annual report cache file PTCIL_2025_2026.pdf}
+fields:
+- field: revenue_from_operations
+  value: 60277.67
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '603 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_income
+  value: 64328.55
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: total_expenses
+  value: 47100.67
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: 'XBRL Expenses 51,633.99 = 47,100.67 + finance costs 864.03 + D&A 3,669.29; PTCIL''s P&L shows expenses before those lines'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: ebitda_as_reported
+  value: 17227.88
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  note: printed as 'Profit before finance cost, depreciation and amortisation and tax'
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: finance_costs
+  value: 864.03
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '9 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: depreciation_and_amortisation
+  value: 3669.29
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '37 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: profit_before_tax
+  value: 12694.56
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '127 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: profit_for_the_year
+  value: 10155.87
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '102 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: eps_basic
+  value: 67.76
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: 67.74 (matches)}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: eps_diluted
+  value: 67.74
+  unit: INR
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: changes_in_inventories
+  value: -23665.84
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 210
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: total_assets
+  value: 195624.67
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  critical: true
+  verified: true
+  note: printed as 1,95,624.67
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '1956 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: total_equity
+  value: 150710.99
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  critical: true
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: borrowings_total
+  value: 26134.19
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  critical: true
+  derived: true
+  verified: true
+  note: non-current 15,122.56 (21a) + current 11,011.63 (21b)
+  checks: {page: components found on the cited page; sum checked, nse_xbrl: matches exactly, screener: '261 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: borrowings_non_current
+  value: 15122.56
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: borrowings_current
+  value: 11011.63
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: equity_share_capital
+  value: 1499.25
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '15 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: other_equity
+  value: 149211.74
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: inventories
+  value: 29900.8
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: trade_receivables
+  value: 27392.56
+  unit: INR lakh
+  period: 2026-03-31
+  statement: consolidated
+  source: ar
+  page: 209
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL'
+- field: net_cash_from_operating_activities
+  value: -6865.98
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 211
+  verified: true
+  note: 'page 79 summary shows (68.66) crore: consistent'
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-69 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: purchase_of_ppe_and_intangibles
+  value: -31732.37
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 211
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'
+- field: net_cash_used_in_investing_activities
+  value: -27147.32
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 211
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '-271 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: net_cash_from_financing_activities
+  value: 18526.24
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 212
+  verified: true
+  checks: {page: found on the cited page, nse_xbrl: matches exactly, screener: '185 (matches, whole crore)'}
+  verified_by: 'automated check 2026-12-05: page text + NSE XBRL + Screener'
+- field: proceeds_from_long_term_borrowings
+  value: 10455.04
+  unit: INR lakh
+  period: FY2026
+  statement: consolidated
+  source: ar
+  page: 212
+  verified: true
+  checks: {page: found on the cited page}
+  verified_by: 'automated check 2026-12-05: page text'

@@ -1,4 +1,5 @@
 import type { FullAnalysis } from "../../types";
+import { peBenchmarkCell } from "../../peBenchmark";
 
 const STATUS_CFG: Record<string, { color: string; label: string; score: number }> = {
   PASS: { color: "var(--accent-green)", label: "Pass", score: 100 },
@@ -78,6 +79,7 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
               description?: string;
               sector_median?: number | null;
               sector_percentile?: number | null;
+              sector_aggregate?: number | null;
             }) => (
               <div key={m.name} className="metric-row">
                 <div className="flex-1 min-w-0">
@@ -96,7 +98,9 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                   </div>
                   {m.sector_median !== null && m.sector_median !== undefined && (
                     <div className="text-[11px] tabular-nums" style={{ color: "var(--text-dim)" }}>
-                      vs sector avg {m.sector_median}{m.unit || ""}
+                      {m.sector_aggregate != null
+                        ? `vs peers ${peBenchmarkCell(m.sector_aggregate, m.sector_median)}`
+                        : `vs sector avg ${m.sector_median}${m.unit || ""}`}
                       {m.sector_percentile !== null && m.sector_percentile !== undefined && (
                         <span> · {m.sector_percentile}th pct</span>
                       )}

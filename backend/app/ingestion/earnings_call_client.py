@@ -2,9 +2,12 @@
 IT-only. Any listed company can file one; confirmed live (2026-09-12) that
 Infosys files its transcript as a Regulation 30 disclosure on BSE, real
 text layer (no OCR needed), right alongside — not part of — the standard
-financial-results filing. Reuses bse_client.py's session/download/document-
-storage machinery, since it's the same exchange announcements feed, just a
-different headline pattern.
+financial-results filing.
+
+Source: NSE since 2026-12-05 (was BSE, whose company lookup began answering 403 to every request; the
+user's NSE-first rule decided the replacement). The transcript comes from NSE's corporate-announcements
+feed through app/ingestion/nse_concall_client.py::find_transcript_filings, and is stored under the same
+`nse_concall/...` key that module uses, so the concall system and this one share one copy.
 
 Two layers, deliberately separate:
   1. `ingest_earnings_call_transcript()` — find, download, durably store
@@ -34,18 +37,11 @@ from datetime import datetime, timezone
 import pdfplumber
 from sqlalchemy.orm import Session
 
-from app.ingestion import bse_client
+from app.ingestion import nse_client
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Document
 from app.infrastructure.storage.minio_client import put_document
-from app.llm.client import llm_client as default_llm_client
 from app.logger import logger
-
-_TRANSCRIPT_HEADLINE_RE = re.compile(
-    r"(earnings call transcript|con\s?call transcript|analyst call transcript|"
-    r"investor call transcript|transcript of.*(earnings|con\s?call|investor))",
-    re.I,
-)
 
 _MAX_TOKENS = 3000
 _MAX_CHARS = 16000  # density-selected pages still run longer than a single
@@ -121,34 +117,6 @@ _FMCG_OPERATIONAL_PROMPT = (
 _FMCG_KPI_TERMS = ["volume growth", "uvg", "underlying volume", "volumes", "premium", "rural"]
 
 
-def find_latest_earnings_call_transcript(
-    scrip_code: str, session=None, lookback_days: int = 150
-) -> dict | None:
-    """Most recent earnings-call/press-conference transcript filing for a
-    BSE scrip code, or None if nothing matches in the window. Searches the
-    full announcements feed (not the "Result" category — transcripts are
-    filed under the broader "Company Update"/Reg 30 category)."""
-    from datetime import timedelta
-
-    s = session or bse_client._session()
-    to_date = datetime.now()
-    from_date = to_date - timedelta(days=lookback_days)
-    params = {
-        "pageno": 1, "strCat": -1, "subcategory": "-1",
-        "strPrevDate": from_date.strftime("%Y%m%d"), "strToDate": to_date.strftime("%Y%m%d"),
-        "strSearch": "P", "strscrip": scrip_code, "strType": "C",
-    }
-    r = s.get(f"{bse_client.API_URL}/AnnSubCategoryGetData/w", params=params, timeout=20)
-    r.raise_for_status()
-    rows = [
-        row for row in r.json().get("Table", [])
-        if row.get("ATTACHMENTNAME") and _TRANSCRIPT_HEADLINE_RE.search(row.get("NEWSSUB") or "")
-    ]
-    if not rows:
-        return None
-    rows.sort(key=lambda row: row.get("NEWS_DT", ""), reverse=True)
-    return rows[0]
-
 
 _KPI_TERMS = ["attrition", "utilization", "tcv", "large deal", "headcount", "dso", "net new"]
 
@@ -188,19 +156,33 @@ def _locate_kpi_text(pdf_bytes: bytes, terms: list[str] = _KPI_TERMS, max_pages:
         return "\n\n".join(page_texts[i] for i in selected)
 
 
+def _extract(prompt: str, text: str, schema, llm_client) -> dict:
+    """An explicitly passed client (tests) is used as before. Otherwise app/llm/client.py::extract_json:
+    Claude Haiku with `schema` enforced when config.llm_primary == "claude" (Claude migration, batch 1e-1),
+    else exactly the previous GPT-OSS call."""
+    if llm_client is not None:
+        return llm_client.chat_json(prompt, text[:_MAX_CHARS], max_tokens=_MAX_TOKENS)
+    from app.llm.client import extract_json
+
+    return extract_json(prompt, text[:_MAX_CHARS], schema, legacy_max_tokens=_MAX_TOKENS)
+
+
 def extract_it_operational_metrics(text: str, llm_client=None) -> dict:
-    client = llm_client or default_llm_client
-    return client.chat_json(_IT_OPERATIONAL_PROMPT, text[:_MAX_CHARS], max_tokens=_MAX_TOKENS)
+    from app.llm.schemas.earnings_call import ItKpis
+
+    return _extract(_IT_OPERATIONAL_PROMPT, text, ItKpis, llm_client)
 
 
 def extract_fintech_operational_metrics(text: str, llm_client=None) -> dict:
-    client = llm_client or default_llm_client
-    return client.chat_json(_FINTECH_OPERATIONAL_PROMPT, text[:_MAX_CHARS], max_tokens=_MAX_TOKENS)
+    from app.llm.schemas.earnings_call import FintechKpis
+
+    return _extract(_FINTECH_OPERATIONAL_PROMPT, text, FintechKpis, llm_client)
 
 
 def extract_fmcg_operational_metrics(text: str, llm_client=None) -> dict:
-    client = llm_client or default_llm_client
-    return client.chat_json(_FMCG_OPERATIONAL_PROMPT, text[:_MAX_CHARS], max_tokens=_MAX_TOKENS)
+    from app.llm.schemas.earnings_call import FmcgKpis
+
+    return _extract(_FMCG_OPERATIONAL_PROMPT, text, FmcgKpis, llm_client)
 
 
 # One entry per sector-specific extraction schema — (keyword terms for
@@ -228,20 +210,39 @@ _EXTRACTION_JOBS = {
 }
 
 
+def _latest_transcript_filing(symbol: str, session) -> dict | None:
+    """The newest transcript filing on NSE in the last ~5 months, or None."""
+    from app.ingestion.nse_concall_client import find_transcript_filings
+
+    def when(row):
+        try:
+            return datetime.strptime((row.get("an_dt") or "").split(" ")[0], "%d-%b-%Y")
+        except ValueError:
+            return datetime.min
+
+    filings = find_transcript_filings(symbol, session=session, lookback_days=150)
+    return max(filings, key=when) if filings else None
+
+
+def _filing_datetime(filing: dict) -> datetime:
+    try:
+        return datetime.strptime((filing.get("an_dt") or "").split(" ")[0], "%d-%b-%Y")
+    except ValueError:
+        return datetime.now()
+
+
 def _store_transcript_document(db: Session, company_id: str, filing: dict, pdf_bytes: bytes) -> None:
-    attachment = filing.get("ATTACHMENTNAME", "unknown")
-    storage_key = f"bse_earnings_call/{company_id}/{attachment}"
+    url = filing.get("attchmntFile") or ""
+    storage_key = f"nse_concall/{company_id}/{url.rsplit('/', 1)[-1] or 'unknown.pdf'}"
     try:
         if db.query(Document).filter_by(storage_key=storage_key).first():
-            return
+            return  # already stored, by this module or the concall system
         sha256 = put_document(storage_key, pdf_bytes, content_type="application/pdf")
         if sha256 is None:
             return
         db.add(Document(
-            id=str(uuid.uuid4()), company_id=company_id, source="BSE_EARNINGS_CALL",
-            document_type="EARNINGS_CALL_TRANSCRIPT",
-            url=filing.get("NSURL") or bse_client.ATTACHMENT_URL.format(name=attachment),
-            sha256=sha256, storage_key=storage_key, file_size=len(pdf_bytes),
+            id=str(uuid.uuid4()), company_id=company_id, source="NSE", document_type="CONCALL_TRANSCRIPT",
+            url=url, sha256=sha256, storage_key=storage_key, file_size=len(pdf_bytes),
             retrieved_at=datetime.now(timezone.utc),
         ))
         db.flush()
@@ -264,16 +265,12 @@ def ingest_earnings_call_transcript(
     PDF. Never raises — logs and returns zero counts on failure, matching
     every other ingestion path's contract."""
     try:
-        session = bse_client._session()
-        scrip_code = bse_client.resolve_scrip_code(symbol, session=session)
-        if not scrip_code:
-            logger.warning("earnings_call_client: could not resolve BSE scrip code", symbol=symbol)
-            return {"stored": False, "metrics_inserted": 0}
-        filing = find_latest_earnings_call_transcript(scrip_code, session=session)
+        session = nse_client._session()
+        filing = _latest_transcript_filing(symbol, session)
         if not filing:
-            logger.info("earnings_call_client: no transcript found", symbol=symbol)
+            logger.info("earnings_call_client: no transcript found on NSE", symbol=symbol)
             return {"stored": False, "metrics_inserted": 0}
-        pdf_bytes = bse_client.download_filing_pdf(filing["ATTACHMENTNAME"], session=session)
+        pdf_bytes = nse_client.download_pdf(filing["attchmntFile"], session=session)
     except Exception as e:
         logger.warning("earnings_call_client: fetch/download failed", symbol=symbol, error=str(e))
         return {"stored": False, "metrics_inserted": 0}
@@ -290,14 +287,10 @@ def ingest_earnings_call_transcript(
     if not jobs:
         return {"stored": True, "metrics_inserted": 0}
 
-    news_dt = filing.get("NEWS_DT", "")
-    try:
-        fallback_date = datetime.fromisoformat(news_dt) if news_dt else datetime.now()
-    except ValueError:
-        fallback_date = datetime.now()
+    fallback_date = _filing_datetime(filing)
     period = fallback_date.date().isoformat()
-    source_url = filing.get("NSURL") or bse_client.ATTACHMENT_URL.format(name=filing["ATTACHMENTNAME"])
-    source_document = filing.get("NEWSSUB", "BSE earnings call transcript")
+    source_url = filing.get("attchmntFile")
+    source_document = (filing.get("attchmntText") or "NSE earnings call transcript")[:250]
 
     inserted = 0
     for terms, extract_fn, field_map in jobs:
@@ -309,6 +302,14 @@ def ingest_earnings_call_transcript(
         except Exception as e:
             logger.warning("earnings_call_client: extraction failed", symbol=symbol, error=str(e))
             continue
+        # Only numbers printed in the text the model was sent are stored (app/validation/grounding.py);
+        # the fintech prompt asks for % as bps, so scale changes of x100 / x1000 are accepted.
+        from app.validation.grounding import CONVERSIONS, ground
+
+        extracted, dropped = ground(extracted or {}, text[:_MAX_CHARS], scales=CONVERSIONS)
+        if dropped:
+            logger.warning("earnings_call_client: values not in the transcript text, not stored",
+                           symbol=symbol, dropped=dropped)
 
         for metric_key, (field, unit) in field_map.items():
             value = extracted.get(field)
@@ -320,7 +321,7 @@ def ingest_earnings_call_transcript(
                 continue
             row = metric_store.insert_metric_value(
                 db, company_id=company_id, metric_key=metric_key, period=period,
-                value=value, unit=unit, source="BSE_EARNINGS_CALL", source_tier=1,
+                value=value, unit=unit, source="NSE_CONCALL", source_tier=1,
                 reported_or_calculated="REPORTED", confidence="HIGH",
                 source_url=source_url, source_document=source_document,
                 source_date=fallback_date, raw_reported_value=str(extracted.get(field)),

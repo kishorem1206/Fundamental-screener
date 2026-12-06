@@ -390,7 +390,7 @@ export default function AssistantPage({ onPage, onWatch, onView }: { onPage: (pa
           flexDirection: "column",
           padding: "12px",
           gap: "12px",
-          background: "var(--bg-panel)",
+          background: "var(--glass)",
           borderRight: "1px solid var(--border-subtle)",
           overflowY: "auto",
         }}

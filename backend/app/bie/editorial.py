@@ -121,6 +121,20 @@ def build_risks(r: dict) -> list[dict]:
     return sorted(risks, key=lambda x: order[x["severity"]])
 
 
+_RESTRUCTURE_WATCH = "approvals, the effective date and the effect on reported figures"
+_EVENT_WATCH = {   # kinds are builder._EVENT_LABELS
+    "Acquisition": "completion, cost and first reported contribution",
+    "Regulatory order": "the order's terms, any penalty or appeal, and the effect on operations",
+    "Litigation": "the outcome, the amount at stake and any provision",
+    "Restructuring": _RESTRUCTURE_WATCH,
+    "Scheme of arrangement": _RESTRUCTURE_WATCH,
+}
+
+
+def _event_watch(e: dict) -> str:
+    return f"{e['kind']} disclosed {e['date']:%d %b %Y}: {_EVENT_WATCH.get(e['kind'], 'follow-up filings')}"
+
+
 def build_triggers(r: dict) -> dict:
     """What to check in each new filing: the Bull and Bear assumptions restated as thresholds."""
     v = r["valuation"]
@@ -158,7 +172,7 @@ def build_triggers(r: dict) -> dict:
             out["bearish"].append(f"Gross bad loans rising above {_pct(b['gnpa'] + 0.005, 2)} of advances")
             out["bullish"].append(f"Cost-to-income falling below {_pct(b['cti'] - 0.02)}" if b["cti"] else "Cost-to-income falling")
     for e in r["events"][:3]:
-        out["watch"].append(f"{e['kind']} disclosed {e['date']:%d %b %Y}: completion, cost and first reported contribution")
+        out["watch"].append(_event_watch(e))
     if r["guidance"]:
         out["watch"].append("Whether management repeats, raises or lowers the guidance quoted in this report at the next earnings call")
     out["watch"].append("Any new exceptional item, discontinued operation or scheme of arrangement in the next results filing")
@@ -232,21 +246,39 @@ def write_narrative(r: dict, risks: list[dict]) -> dict:
 
     from app.config import config
     packed = json.dumps(pack, ensure_ascii=False, default=str, sort_keys=True)
-    cache = Path(config.reports_dir).resolve() / ".narratives" / f"{hashlib.sha256(packed.encode()).hexdigest()[:32]}.json"
+    claude = config.llm_primary == "claude"
+    # In Claude mode the cache file names the model, so a narrative written by GPT-OSS isn't reused as Opus's.
+    cache = Path(config.reports_dir).resolve() / ".narratives" / (
+        ("claude-" if claude else "") + f"{hashlib.sha256(packed.encode()).hexdigest()[:32]}.json")
     if cache.exists():
         try:
             return {"sections": json.loads(cache.read_text()), "author": "llm"}
         except (OSError, ValueError):
             pass
-    try:
-        from app.llm.client import LLMClient
-        # Plain mode with room to think: this model's JSON mode returns nothing when its reasoning uses up a small budget.
-        raw = LLMClient().chat(_SYSTEM, json.dumps(pack, ensure_ascii=False, default=str), max_tokens=3000)
-        match = re.search(r"\{.*\}", raw or "", re.S)
-        answer = json.loads(match.group(0)) if match else None
-    except Exception as e:  # noqa: BLE001
-        logger.warning("bie: narrative LLM call failed", error=str(e))
-        return fallback
+    if claude:  # Claude migration, batch 1e-4: Opus (high effort) with the five answers enforced by a schema
+        from app.llm.client import ask
+        from app.llm.schemas.batch3 import EditorialNarrative
+
+        try:
+            r = ask(_SYSTEM, json.dumps(pack, ensure_ascii=False, default=str), tier="reasoning", output=EditorialNarrative,
+                    effort="high", max_tokens=32000)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("bie: narrative Claude call failed", error=str(e))
+            return fallback
+        if r.used_fallback or not r.ok or r.parsed is None:   # the deep report takes no fallback model's prose
+            logger.warning("bie: no Opus narrative; rule-written one used", failure=r.failure_kind, fallback=r.used_fallback)
+            return fallback
+        answer = r.parsed.model_dump()
+    else:
+        try:
+            from app.llm.client import LLMClient
+            # Plain mode with room to think: this model's JSON mode returns nothing when its reasoning uses up a small budget.
+            raw = LLMClient().chat(_SYSTEM, json.dumps(pack, ensure_ascii=False, default=str), max_tokens=3000)
+            match = re.search(r"\{.*\}", raw or "", re.S)
+            answer = json.loads(match.group(0)) if match else None
+        except Exception as e:  # noqa: BLE001
+            logger.warning("bie: narrative LLM call failed", error=str(e))
+            return fallback
     if not isinstance(answer, dict) or any(not isinstance(answer.get(k), str) or len(answer[k]) < 40 for k, _ in _QUESTIONS):
         return fallback
     allowed = _numbers(json.dumps(pack, ensure_ascii=False, default=str))

@@ -1058,8 +1058,31 @@ _SECTOR_CONFIG = {
 
 
 def extract_area(prompt_key: str, text: str, llm_client=None, prefix: str = "") -> dict:
-    client = llm_client or default_llm_client
-    return client.chat_json(prefix + _AREA_PROMPTS[prompt_key], text[:_MAX_CHARS_PER_AREA], max_tokens=_MAX_TOKENS)
+    """An explicitly passed client (tests) is used as before. Otherwise app/llm/client.py::extract_json
+    (Claude migration, batch 1e-2): Claude Haiku with the area's schema (built from its own prompt) when
+    config.llm_primary == "claude", else exactly the previous GPT-OSS call. Either way
+    default_llm_client.last_used_fallback says whether a fallback model answered (the guards below)."""
+    prompt = prefix + _AREA_PROMPTS[prompt_key]
+    if llm_client is not None:
+        return llm_client.chat_json(prompt, text[:_MAX_CHARS_PER_AREA], max_tokens=_MAX_TOKENS)
+    from app.llm.client import extract_json
+    from app.llm.schemas.prompt_fields import schema_from_prompt
+
+    schema = schema_from_prompt(f"QuarterlyKpi_{prompt_key}", _AREA_PROMPTS[prompt_key])
+    return extract_json(prompt, text[:_MAX_CHARS_PER_AREA], schema, legacy_max_tokens=_MAX_TOKENS)
+
+
+def _grounded(extracted: dict, area_text: str, symbol: str) -> dict:
+    """Numbers not printed in the text the model was sent are set to null before storing (app/validation/
+    grounding.py, brought in 2026-12-05). These prompts ask for some conversions (US$ bn as mn, % as bps),
+    so those scale changes are accepted; a number computed from others is not."""
+    from app.validation.grounding import CONVERSIONS, ground
+
+    kept, dropped = ground(extracted or {}, area_text[:_MAX_CHARS_PER_AREA], scales=CONVERSIONS)
+    if dropped:
+        logger.warning("quarterly_operating_metrics_ingestion: values not in the source text, not stored",
+                       symbol=symbol, dropped=dropped)
+    return kept
 
 
 def _prior_year_period(period: str) -> str | None:
@@ -1160,6 +1183,7 @@ def _ingest_from_deck(db: Session, company_id: str, symbol: str, sector_name: st
     except Exception as e:
         logger.warning("quarterly_operating_metrics_ingestion: extraction failed", symbol=symbol, error=str(e))
         return inserted
+    extracted = _grounded(extracted, area_text, symbol)
 
     # Same fallback-LLM guard as the annual engine — skip storage entirely
     # rather than risk a wrong value tagged as trustworthy.
@@ -1272,6 +1296,7 @@ def _ingest_from_filing(db: Session, company_id: str, symbol: str, sector_name: 
         except Exception as e:
             logger.warning("quarterly_operating_metrics_ingestion: extraction failed", symbol=symbol, kind=kind, error=str(e))
             continue
+        extracted = _grounded(extracted, area_text, symbol)
         if default_llm_client.last_used_fallback:
             logger.warning("quarterly_operating_metrics_ingestion: skipping, fallback LLM served this extraction",
                             symbol=symbol, sector=sector_name, kind=kind)

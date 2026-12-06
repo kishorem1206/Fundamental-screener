@@ -30,6 +30,10 @@ pipeline, software ARR/NRR/CAC/LTV, hardware unit/ASP data.
 from __future__ import annotations
 from app.sectors.base import SectorFramework, SectorMetric, SectorRedFlag
 
+# This framework also scores NSE "Software Products" (TANLA, OFSS, Ramco, Nucleus, ...). Flags built on services norms
+# (a 16% EBIT margin, attrition) are not shown for them (user decision, 6 Dec 2026). Scores and thresholds unchanged.
+_SERVICES_ONLY = ["Software Products"]
+
 
 class ITServicesSector(SectorFramework):
     sector_name = "Information Technology"
@@ -115,7 +119,7 @@ class ITServicesSector(SectorFramework):
                 "Revenue productivity per employee — higher = better pricing/mix or automation",
                 thresholds=[(15, 20), (20, 38), (25, 55), (30, 70), (40, 83), (55, 93), (70, 100)],
                 available_from_yfinance=False,
-                na_message="Employee count not in yfinance; requires HR data from annual reports",
+                na_message="Needs US-dollar revenue and headcount from the company's results; not converted from rupees at an assumed rate",
             ),
             SectorMetric(
                 "client_concentration_top10", "Top-10 Client Revenue %", 0.06, "medium",
@@ -207,9 +211,9 @@ class ITServicesSector(SectorFramework):
             ),
             # ── Balance Sheet ─────────────────────────────────────────────────
             SectorMetric(
-                "debt_to_equity", "Net Debt/Equity", 0.06, "medium",
+                "debt_to_equity", "Debt/Equity (gross)", 0.06, "medium",
                 "lower_is_better", "x",
-                "IT companies should be net-cash; D/E above 0.3x warrants scrutiny",
+                "Total borrowings / equity, cash not netted — IT companies should be net-cash; above 0.3x warrants scrutiny",
                 thresholds=[(-1.0, 100), (0, 92), (0.2, 78), (0.5, 55), (0.8, 35), (1.2, 15), (2.0, 0)],
             ),
             # ── Valuation ─────────────────────────────────────────────────────
@@ -239,18 +243,21 @@ class ITServicesSector(SectorFramework):
                 condition="ebit_margin < 16",
                 severity="MEDIUM",
                 title="Below-Par EBIT Margin",
+                not_for=_SERVICES_ONLY,
                 description="EBIT margin 12-16% is below industry norm — needs recovery or risks market share loss to lower-cost peers.",
             ),
             SectorRedFlag(
                 condition="attrition_rate > 22",
                 severity="HIGH",
                 title="Very High Attrition",
+                not_for=_SERVICES_ONLY,
                 description="Attrition above 22% disrupts delivery, raises hiring costs, and signals talent flight — clients may get nervous.",
             ),
             SectorRedFlag(
                 condition="attrition_rate > 18",
                 severity="MEDIUM",
                 title="Elevated Attrition",
+                not_for=_SERVICES_ONLY,
                 description="Attrition 18-22% is elevated — watch for talent cost inflation and project delivery risks.",
             ),
             SectorRedFlag(
@@ -280,23 +287,10 @@ class ITServicesSector(SectorFramework):
         ]
 
     def _compute_special_metric(self, name: str, metrics: dict, data: dict) -> float | None:
-        if name == "revenue_per_employee":
-            employees = (data.get("company_info") or {}).get("employees")
-            revenue_series = (data.get("income") or {}).get("revenue") or {}
-            if not employees or employees <= 0:
-                return None
-            latest_revenue = None
-            for yr in sorted(revenue_series.keys(), reverse=True):
-                v = revenue_series[yr]
-                if v is not None:
-                    latest_revenue = v
-                    break
-            if latest_revenue is None:
-                return None
-            # revenue is in absolute INR/USD; convert to USD thousands proxy
-            # revenue_per_employee in USD k = revenue_M / employees * 1000
-            revenue_m = latest_revenue / 1e6  # absolute → millions
-            return round(revenue_m / employees * 1000, 1)
+        # revenue_per_employee: only from the ledger (qtr_it_revenue_per_employee = US-dollar revenue from the
+        # results / headcount). The old fallback divided Yahoo's rupee revenue by its employee count and labelled
+        # the result "USD k" (TANLA: 42,355.8, which is ₹ thousand per employee), scoring it at the top band.
+        # No FY rupee/dollar rate is stored to convert it, so it stays unavailable instead.
         return None
 
     def _check_rule(self, rule: SectorRedFlag, metrics: dict, data: dict) -> bool:

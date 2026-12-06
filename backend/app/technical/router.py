@@ -9,13 +9,13 @@ from fastapi import APIRouter
 
 from app.technical.agents.registry import agent_registry
 from app.technical.routes import (
-    admin, chat, explain, fundamentals, health, indicators, macd, nifty_index, quotes,
+    admin, bollinger, chat, explain, mtf, opportunities, fundamentals, health, indicators, macd, nifty_index, quotes,
     rsi_divergence, rsi_momentum, screens, stocks, tv_screener, universes,
 )
 
 router = APIRouter(prefix="/api/technical")
 for _module in (health, universes, stocks, indicators, screens, quotes, fundamentals, explain, chat,
-                rsi_momentum, admin, nifty_index, rsi_divergence, macd, tv_screener):
+                rsi_momentum, admin, nifty_index, rsi_divergence, macd, tv_screener, bollinger, mtf, opportunities):
     router.include_router(_module.router)
 
 

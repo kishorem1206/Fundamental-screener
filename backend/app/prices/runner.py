@@ -14,7 +14,7 @@ from datetime import date, timedelta
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock
-from app.prices import nse_bhavcopy, nse_indices, store, yahoo
+from app.prices import nse_bhavcopy, nse_indices, nse_stocks, store
 
 
 _WHOLE_DAY = 0.9        # a day with fewer stocks than this share of the day before was not read in full
@@ -33,8 +33,13 @@ def run(years: int | None = None, symbols: list[str] | None = None, indices: boo
             if symbols:
                 q = q.filter(Stock.symbol.in_(symbols))
             universe = q.order_by(Stock.market_cap.desc().nullslast()).all()
-            progress = lambda done, empty: print(f"  stocks stored {done}, no data {empty}", flush=True)
-            out["stocks"] = yahoo.backfill(db, universe, years=years, on_batch=progress) if years else yahoo.update(db, universe)
+            def progress(done: int, total: int) -> None:
+                print(f"  stocks rebuilt {done} of {total}", flush=True)
+            # NSE's own daily files (app/prices/nse_stocks.py); Yahoo is no longer a price source (15 Nov 2026)
+            out["stocks"] = nse_stocks.rebuild(db, universe, years=years, on_batch=progress) if years else nse_stocks.update(db, universe)
+        if stocks:
+            from app.prices import nse_market
+            out["market_caps"] = nse_market.refresh_market_caps(db)   # NSE close × NSE issued shares
         out["coverage"] = store.coverage(db)
         days = out["coverage"]["stocks"]["on_latest_days"]
         if len(days) == 2 and days[0]["stocks"] < _WHOLE_DAY * days[1]["stocks"]:
@@ -51,8 +56,16 @@ def main() -> None:
     ap.add_argument("--no-indices", action="store_true")
     ap.add_argument("--no-stocks", action="store_true")
     ap.add_argument("--check", action="store_true", help="only compare stored closes with NSE's official bhavcopy")
+    ap.add_argument("--shares", action="store_true", help="only refresh every stock's issued shares and market cap from NSE's quote (weekly)")
     a = ap.parse_args()
-    if a.check:
+    if a.shares:
+        from app.prices import nse_market
+        db = get_db()
+        try:
+            result = nse_market.refresh_shares(db)
+        finally:
+            db.close()
+    elif a.check:
         db = get_db()
         try:
             result = nse_bhavcopy.compare(db)

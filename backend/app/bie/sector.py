@@ -67,6 +67,9 @@ DRIVERS = {
     # Keyed by NSE basic industry where the sector-wide formula would mislead (an insurer is not a lender).
     "Life Insurance": ("New business value = annualised premium on new policies × new business margin", ["First-year premium growth and market share", "Product mix (protection, savings, unit-linked)", "New business margin", "Persistency (policies renewed)", "Solvency ratio"]),
     "General Insurance": ("Underwriting result = net earned premium × (1 − combined ratio); profit adds investment income on the float", ["Gross premium growth and market share", "Mix of motor, health and commercial lines", "Claims ratio", "Combined ratio", "Investment yield and solvency"]),
+    # The Information Technology formula below is for services firms; a product company sells usage or licences
+    # (TANLA's messaging platform, Ramco's ERP), not billed people (user decision, 6 Dec 2026).
+    "Software Products": ("Revenue = customers × usage or licences × price per unit; recurring share and net retention", ["Customer additions and wallet share", "Usage or licence volume", "Pricing and pass-through costs", "Recurring revenue share", "Net revenue retention"]),
     "Financial Services": ("Net interest income = average earning assets × net interest margin", ["Loan and deposit growth", "Yield on advances and cost of funds", "Fee income", "Credit cost (provisions ÷ advances)", "Cost-to-income"]),
     "Fast Moving Consumer Goods": ("Revenue = volume × price × product mix", ["Volume growth", "Price and mix", "Distribution reach", "Input-cost pass-through", "Advertising intensity"]),
     "Healthcare": ("Revenue = Σ market (India, US, others) × products × price", ["India prescription growth and market share", "US launches and price erosion", "Regulatory approvals and plant status", "R&D spend"]),

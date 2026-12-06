@@ -599,7 +599,7 @@ export function StockDetail({ symbol, onAnalyse, showConvergence }: { symbol: st
                 <div style={{ color: "var(--text-primary)" }}>{why.summary}</div>
                 {why.major_risks && why.major_risks.length > 0 && <div>Major risks: {why.major_risks.join("; ")}.</div>}
                 {why.what_would_change_it && <div>What would change it: {why.what_would_change_it}</div>}
-                <div style={{ color: "var(--text-dim)" }}>Written by {why.author === "gpt-oss" ? "gpt-oss from the numbers above, checked against the decision" : "the rules (model unavailable or its answer disagreed with the decision)"}.</div>
+                <div style={{ color: "var(--text-dim)" }}>Written by {why.author && why.author !== "rules" ? `${why.author} from the numbers above, checked against the decision` : "the rules (model unavailable or its answer disagreed with the decision)"}.</div>
               </div>
             ) : (
               <button disabled={asking} onClick={() => { setAsking(true); api.explainFramework(d.symbol).then(setWhy).finally(() => setAsking(false)); }}

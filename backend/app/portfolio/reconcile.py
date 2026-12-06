@@ -27,7 +27,9 @@ from app.portfolio import fifo_ledger
 from app.portfolio.tradebook import match
 
 SOURCE_TYPES = {"IPO": "IPO allotment", "EXISTING": "Pre-existing demat holding", "TRANSFER": "Transferred from another broker",
-                "CORPORATE_ACTION": "Corporate action", "OTHER": "Other opening position"}
+                "CORPORATE_ACTION": "Corporate action", "OTHER": "Other opening position",
+                "TRANSFER_OUT": "Transferred out (off-market, to another demat or a person)"}
+OUT = "TRANSFER_OUT"   # shares leaving, not arriving: they take lots first in, first out at cost, with no gain or loss
 _ISIN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 
@@ -43,7 +45,8 @@ def _view(lot: PortfolioOpeningLot) -> dict:
     qty = float(lot.quantity)
     price = None if lot.price is None else float(lot.price)
     return {"id": lot.id, "symbol": lot.symbol, "isin": lot.isin, "source_type": lot.source_type, "source_label": SOURCE_TYPES.get(lot.source_type),
-            "quantity": qty, "price": price, "cost": None if price is None else round(qty * price, 2), "pending_cost": price is None,
+            "quantity": qty, "price": price, "cost": None if price is None else round(qty * price, 2),
+            "pending_cost": price is None and lot.source_type != OUT,
             "acquired_on": lot.acquired_on.isoformat(), "credited_on": lot.credited_on.isoformat() if lot.credited_on else None, "notes": lot.notes,
             "created_at": lot.created_at.isoformat(), "updated_at": lot.updated_at.isoformat(),
             "deleted_at": lot.deleted_at.isoformat() if lot.deleted_at else None}
@@ -63,7 +66,12 @@ def overview(db: Session, user_id: int) -> dict:
     rows = db.query(PortfolioFifoAllocation).filter(PortfolioFifoAllocation.user_id == user_id).all()
     unmatched: dict[str, list] = defaultdict(list)
     by_sale: dict[int, set] = defaultdict(set)
+    uncovered_transfers: dict[str, float] = defaultdict(float)
     for r in rows:
+        if r.sale_kind == OUT:
+            if r.lot_kind == "UNMATCHED":
+                uncovered_transfers[r.symbol] += float(r.quantity)
+            continue
         by_sale[r.sell_trade_pk].add(r.lot_kind)
         if r.lot_kind == "UNMATCHED":
             unmatched[r.symbol].append(r)
@@ -87,11 +95,14 @@ def overview(db: Session, user_id: int) -> dict:
     from app.portfolio import trade_engine as te
     from app.portfolio.trade_analytics import load
 
-    held = {s: sum(q for _, q in v) for s, v in te.fifo(load(db, user_id, pending=True)).held.items()}
+    trades = load(db, user_id, pending=True)
+    held = {s: sum(q for _, q in v) for s, v in te.fifo(trades).held.items()}
     broker: dict[str, float] = defaultdict(float)
-    for sym, qty in db.query(PortfolioHolding.symbol, PortfolioHolding.quantity).filter(
+    as_of = None
+    for sym, qty, at in db.query(PortfolioHolding.symbol, PortfolioHolding.quantity, PortfolioHolding.as_of).filter(
             PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS), PortfolioHolding.symbol.isnot(None)):
-        broker[sym.upper()] += float(qty or 0)
+        broker[sym.upper().replace("-EQ", "").replace("-BE", "")] += float(qty or 0)
+        as_of = max(as_of, at) if as_of and at else (at or as_of)
     for sym, qty in sorted(broker.items()):
         extra = round(qty - held.get(sym, 0.0), 4)
         if extra > 1e-4 and sym not in unmatched:
@@ -105,8 +116,29 @@ def overview(db: Session, user_id: int) -> dict:
                                "suggested": "IPO" if listing and (date.today() - listing).days <= 365 else "EXISTING",
                                "listing_date": listing.isoformat() if listing else None,
                                "default_date": (listing or (ref - timedelta(days=1))).isoformat()})
+    # the trades leave more than the broker holds: shares transferred out (or a sale the ledger lacks).
+    # Only against a broker's holdings, and not counting the last day's purchases, which Kite lists
+    # among holdings from the next trading day
+    if broker:
+        last_day = as_of.astimezone(timezone(timedelta(hours=5, minutes=30))).date() if as_of else date.today()
+        fresh: dict[str, float] = defaultdict(float)
+        last_trade: dict[str, date] = {}
+        for t in trades:
+            if t.side == "BUY" and t.kind == "TRADE" and t.day >= last_day:
+                fresh[t.symbol] += t.qty
+            last_trade[t.symbol] = max(last_trade.get(t.symbol, t.day), t.day)
+        for sym, qty in sorted(held.items()):
+            surplus = round(qty - broker.get(sym, 0.0) - fresh.get(sym, 0.0), 4)
+            if surplus > 1e-4 and sym not in unmatched:
+                st = stocks.get(sym)
+                exceptions.append({"kind": "NOT_AT_BROKER", "symbol": sym, "isin": isins.get(sym) or (st.isin if st else None),
+                                   "name": st.company_name if st else sym, "quantity": surplus, "held_at_broker": broker.get(sym, 0.0),
+                                   "held_by_trades": round(qty, 4), "first_date": None, "suggested": OUT,
+                                   "default_date": last_trade.get(sym, date.today()).isoformat()})
+    for sym, qty in sorted(uncovered_transfers.items()):
+        exceptions.append({"kind": "TRANSFER_UNCOVERED", "symbol": sym, "isin": isins.get(sym), "name": sym, "quantity": round(qty, 4), "first_date": None})
     for lot in live:
-        if lot.price is None:
+        if lot.price is None and lot.source_type != OUT:
             exceptions.append({"kind": "PENDING_COST", "symbol": lot.symbol, "isin": lot.isin, "name": lot.symbol, "quantity": float(lot.quantity),
                                "lot_id": lot.id, "source_type": lot.source_type, "first_date": lot.acquired_on.isoformat()})
     pending_sales = sum(float(r.quantity) for r in rows if r.lot_kind == "OPENING" and r.cost is None)
@@ -115,7 +147,8 @@ def overview(db: Session, user_id: int) -> dict:
         "ipo_to_enter": sum(1 for e in exceptions if e["kind"] in ("UNMATCHED_SELL", "HELD_NOT_BOUGHT") and e["suggested"] == "IPO"),
         "opening_to_enter": sum(1 for e in exceptions if e["kind"] in ("UNMATCHED_SELL", "HELD_NOT_BOUGHT") and e["suggested"] != "IPO"),
         "missing_cost": sum(1 for e in exceptions if e["kind"] == "PENDING_COST"), "pending_cost_sold_qty": round(pending_sales, 4),
-        "partial_sales": len(partial), "completed": sum(1 for lot in live if lot.price is not None),
+        "partial_sales": len(partial), "completed": sum(1 for lot in live if lot.price is not None or lot.source_type == OUT),
+        "transfers_to_enter": sum(1 for e in exceptions if e["kind"] == "NOT_AT_BROKER"),
     }
     audit = db.query(PortfolioOpeningLotAudit).filter(PortfolioOpeningLotAudit.user_id == user_id).order_by(PortfolioOpeningLotAudit.at.desc()).limit(100).all()
     return {"summary": summary, "exceptions": exceptions, "lots": [_view(lot) for lot in lots], "source_types": SOURCE_TYPES,
@@ -140,7 +173,7 @@ def _clean(data: dict) -> dict:
         raise ReconcileError("quantity must be above zero")
     unknown = bool(data.get("cost_unknown"))
     price = data.get("price")
-    if unknown:
+    if unknown or src == OUT:     # a transfer out leaves at the cost of the lots it takes
         price = None
     else:
         try:

@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import MoverTable, { type Col } from "./MoverTable";
 import { C, priceVolume } from "./columns";
-import type { DailyRow, Research } from "./types";
+import type { DailyRow, Research, SectorIndex } from "./types";
 
 const DIM = "var(--text-dim)";
 const field = { background: "var(--bg-input, var(--glass))", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" };
@@ -295,7 +295,7 @@ type SectorRow = { sector: string; n: number; adv: number; dec: number; avg: num
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const share = (xs: (boolean | null | undefined)[]) => { const v = xs.filter((x) => x != null); return v.length ? (v.filter(Boolean).length / v.length) * 100 : null; };
 
-export function SectorRotation({ rows, research, onPick }: { rows: DailyRow[]; research: Research | null; onPick: (sector: string) => void }) {
+export function SectorRotation({ rows, indices, research, onPick }: { rows: DailyRow[]; indices: Record<string, SectorIndex>; research: Research | null; onPick: (sector: string) => void }) {
   const [sort, setSort] = useState<{ key: keyof SectorRow; desc: boolean }>({ key: "rs", desc: true });
   const sectors = useMemo(() => {
     const by = new Map<string, DailyRow[]>();
@@ -305,11 +305,14 @@ export function SectorRotation({ rows, research, onPick }: { rows: DailyRow[]; r
       const idx = new Map<string, { n: number; q: string | null; rank: number | null }>();
       list.forEach((r) => { const x = r.stock_id ? research?.stocks[r.stock_id] : undefined; if (x?.sector_index) { const e = idx.get(x.sector_index) ?? { n: 0, q: x.sector_quadrant ?? null, rank: x.sector_rank ?? null }; e.n += 1; idx.set(x.sector_index, e); } });
       const top = [...idx.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+      // returns are the sector's official NSE index (benchmarks.NSE_SECTOR_INDEX), never an average of its stocks
+      const ix = indices[sector];
       return { sector, n: list.length, adv: list.filter((r) => (r.change_pct ?? 0) > 0).length, dec: list.filter((r) => (r.change_pct ?? 0) < 0).length,
-        avg: mean(list.map((r) => r.change_pct)), ret5: mean(list.map((r) => r.ret5)), ret20: mean(list.map((r) => r.ret20)), rs: mean(list.map((r) => r.rs20)),
-        above20: share(list.map((r) => r.above20)), above50: share(list.map((r) => r.above50)), index: top?.[0] ?? null, quadrant: top?.[1].q ?? null, rank: top?.[1].rank ?? null };
+        avg: ix?.change_pct ?? null, ret5: ix?.ret5 ?? null, ret20: ix?.ret20 ?? null, rs: ix?.rs20 ?? null,
+        above20: share(list.map((r) => r.above20)), above50: share(list.map((r) => r.above50)), index: ix?.index ?? top?.[0] ?? null,
+        quadrant: top?.[1].q ?? null, rank: top?.[1].rank ?? null };
     });
-  }, [rows, research]);
+  }, [rows, research, indices]);
   const sorted = [...sectors].sort((a, b) => {
     const x = a[sort.key], y = b[sort.key];
     if (x == null) return 1;
@@ -327,15 +330,15 @@ export function SectorRotation({ rows, research, onPick }: { rows: DailyRow[]; r
     <div className="card-rich p-4">
       <div className="text-sm font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Sector rotation</div>
       <div className="text-[11px] mb-3" style={{ color: DIM }}>
-        The session's shares by sector (equal weight, the filters above applied): advances, average returns, relative strength against Nifty 500 over 20 sessions, and the
-        share above their simple 20- and 50-session averages. The rotation class is Market Structure's reading of the sector's NSE index (its RS-ratio and momentum
+        Each sector's official NSE index: change, 5- and 20-session returns and relative strength against Nifty 500 (20-session return minus Nifty 500's); sectors with no
+        NSE index show none. Advances, declines and the share above their 20- and 50-session averages count the sector's stocks (the filters above applied). The rotation class is Market Structure's reading of the sector's NSE index (its RS-ratio and momentum
         against Nifty 500), not recomputed here. Click a sector to filter the other sections.</div>
       {!research && <div className="text-[11px] mb-2" style={{ color: DIM }}>Loading Market Structure's rotation…</div>}
       <div className="overflow-auto max-h-[620px]" style={{ borderTop: "1px solid var(--border-subtle)" }}>
         <table className="w-full text-xs tabular-nums">
           <thead className="sticky top-0 z-10" style={{ background: "var(--bg-card)" }}>
-            <tr>{head("sector", "Sector", undefined, true)}{head("n", "Stocks")}{head("adv", "Up")}{head("dec", "Down")}{head("avg", "Avg today")}{head("ret5", "Avg 5d")}
-              {head("ret20", "Avg 20d")}{head("rs", "RS vs Nifty 500", "Average 20-session return minus Nifty 500's")}{head("above20", "Above 20d avg")}{head("above50", "Above 50d avg")}
+            <tr>{head("sector", "Sector", undefined, true)}{head("n", "Stocks")}{head("adv", "Up")}{head("dec", "Down")}{head("avg", "Index today")}{head("ret5", "Index 5d")}
+              {head("ret20", "Index 20d")}{head("rs", "RS vs Nifty 500", "The sector index's 20-session return minus Nifty 500's")}{head("above20", "Above 20d avg")}{head("above50", "Above 50d avg")}
               {head("rank", "Rotation (Market Structure)", "Quadrant and rank of the sector's NSE index", true)}</tr>
           </thead>
           <tbody>{sorted.map((s) => (

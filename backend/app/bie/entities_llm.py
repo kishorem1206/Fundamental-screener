@@ -22,6 +22,19 @@ _SYSTEM = ("You transcribe tables from Indian annual reports. Return JSON only: 
 _MAX_PAGES = 8
 
 
+def _read(client, text: str) -> dict:
+    """Claude Haiku with the GroupEntities schema when config.llm_primary == "claude" (batch 1e-3), else the
+    previous client.chat_json call. Either way names and holdings are checked against the page below."""
+    from app.config import config
+
+    if config.llm_primary != "claude":
+        return client.chat_json(_SYSTEM, text)
+    from app.llm.client import extract_json
+    from app.llm.schemas.batch3 import GroupEntities
+
+    return extract_json(_SYSTEM, text, GroupEntities)
+
+
 def read_entities(db: Session, company_id: str) -> dict:
     if db.query(BieFact.id).filter(BieFact.company_id == company_id, BieFact.fact_type == "group_entity").first():
         return {"skipped": "entities already on file"}
@@ -41,7 +54,7 @@ def read_entities(db: Session, company_id: str) -> dict:
     for page in (location.attributes or {}).get("pages", [])[:_MAX_PAGES]:
         text = texts[page - 1]
         try:
-            result = client.chat_json(_SYSTEM, text[:14000])
+            result = _read(client, text[:14000])
         except Exception as e:  # noqa: BLE001
             logger.warning("bie: entity read failed", page=page, error=str(e))
             continue

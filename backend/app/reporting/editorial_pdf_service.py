@@ -39,16 +39,39 @@ _FOOTER_TEMPLATE = """
 _HEADER_TEMPLATE = '<div></div>'
 
 
+def _newer_than(path: Path, *sources: Path) -> bool:
+    """True when `path` exists and is at least as new as every source that exists."""
+    if not path.exists():
+        return False
+    built = path.stat().st_mtime
+    return all(built >= s.stat().st_mtime for s in sources if s.exists())
+
+
+def export_html_is_current(html_path: Path) -> bool:
+    """A cached export HTML is reused only if it was built from the current template. The template is the
+    pre-built frontend bundle (`npm run build:export`); TANLA's 6 Dec PDF came from a 15 Nov template and so
+    lacked the peer list, payable-days source and net-debt labels the live UI already showed."""
+    from app.reporting.html_export_service import _TEMPLATE_PATH
+    return _newer_than(html_path, _TEMPLATE_PATH)
+
+
+def editorial_pdf_is_current(pdf_path: Path, html_path: Path) -> bool:
+    """A cached PDF is reused only if it is newer than both the template and the export HTML it was printed from."""
+    from app.reporting.html_export_service import _TEMPLATE_PATH
+    return _newer_than(pdf_path, _TEMPLATE_PATH, html_path)
+
+
 def generate_editorial_pdf(analysis_id: str, db) -> str:
-    """Ensures the export HTML bundle exists for this analysis (building it
-    if needed, same as the "Download HTML" path), then renders its
-    `?view=editorial-print` route to a same-named .pdf via Playwright's
-    native page.pdf(). Returns the PDF's file path."""
+    """Ensures the export HTML bundle exists for this analysis and was built
+    from the current template (rebuilding it otherwise, same as the "Download
+    HTML" path), then renders its `?view=editorial-print` route to a
+    same-named .pdf via Playwright's native page.pdf(). Returns the PDF's
+    file path."""
     from app.reporting.html_export_service import generate_html_export
 
     reports_dir = Path(config.reports_dir).resolve()
     html_path = reports_dir / f"{analysis_id}.html"
-    if not html_path.exists():
+    if not export_html_is_current(html_path):
         generate_html_export(analysis_id, db)
 
     pdf_path = reports_dir / f"{analysis_id}.pdf"

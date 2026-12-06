@@ -306,7 +306,7 @@ def build_report_context(analysis_id: str, db: Session) -> dict:
     pnl_analysis = compute_pnl_analysis(
         db, company_id, sector_name=sector_analysis.get("sector_name")
     ) if company_id else {}
-    all_blueprint_sections = (analysis.report_blueprint or {}).get("sections") or []
+    all_blueprint_sections: list = []   # "Deep research" text removed 15 Nov 2026 (user decision)
     narrative_sections = [s for s in all_blueprint_sections if not s.get("id", "").startswith("pnl_")]
     pnl_narrative_sections = [s for s in all_blueprint_sections if s.get("id", "").startswith("pnl_")]
 

@@ -383,18 +383,47 @@ daily history from two tables instead of calling Yahoo on every request.
 | Table | What | Source |
 |---|---|---|
 | `index_bars_daily` | Every NSE index: open, high, low, close, volume, turnover, P/E, P/B, dividend yield | NSE daily index file `nsearchives.nseindia.com/content/indices/ind_close_all_DDMMYYYY.csv` |
-| `price_bars_daily` | Every active stock: open, high, low, close, adjusted close, volume | Yahoo Finance daily history (adjusted for splits, bonuses and dividends) |
+| `price_bars_daily` | Every active stock: open, high, low, close, adjusted close (= close), volume | NSE's daily bhavcopy (`sec_bhavdata_full`, kept in `nse_bhavcopy_daily`, 5 years) adjusted for splits and bonuses from NSE's corporate-action list (several on one day multiply), demergers from the special-session open ÷ previous close (NSE's PREV_CLOSE is not adjusted on ex-dates). A move beyond 25% with no listed action: actions re-read from NSE, then a standard split/bonus ratio is applied as INFERRED, a relisting from a token price starts the history (HISTORY_RESET), anything else stays as a genuine move; `rebuild` lists every case. Dividends not adjusted, so returns are price only. Gaps from NSE's MCP. Yahoo until 15 Nov 2026 |
 
 ```bash
 cd backend
 .venv/bin/python -m app.prices.runner              # daily update: only the new days
 .venv/bin/python -m app.prices.runner --years 3    # first fill, or a full re-read
 .venv/bin/python -m app.prices.runner --check      # compare stored closes with NSE's official bhavcopy
+.venv/bin/python -m app.prices.runner --shares     # weekly: issued shares + market cap for every stock from NSE's quote
 ```
 
-The daily update re-reads a stock's whole history when Yahoo has restated it
-(split, bonus or dividend). Run it after the market closes; NSE publishes the
-day's files in the evening.
+**NSE is the source for every value NSE publishes** (the user's rule, 15 Nov 2026; `app/prices/nse_stocks.py`, `app/prices/nse_market.py`):
+- **Daily update:** fetches NSE's new bhavcopy files, appends each stock's new bars, and rebuilds a stock whole when a new session carries an adjustment (an ex-date).
+- **Renamed symbols:** joined to the stock through NSE's `symbolchange.csv`.
+- **Market cap:** NSE's last close × NSE's issued shares (`stocks.shares_outstanding`, refreshed weekly from NSE's quote; migration 0069).
+- **At analysis time:** NSE's quote supplies the price, previous close, 52-week range, market cap and P/E. P/B and EV ratios are restated on NSE's market cap (`apply_to_market`), and NSE's figures outrank the Screener snapshot overrides.
+- **Reports and screens:** price charts, peer performance, the valuation band and the Technical Screener's daily, weekly and monthly bars read the stored NSE prices. Yahoo remains only for intraday bars, BSE-only stocks and global markets, which NSE doesn't publish.
+- **Beta:** computed from NSE prices against Nifty 50 (one year of daily returns) in the Editorial report's market section; Yahoo's beta is not used.
+
+**Research cards** (Editorial Report sections 10, 12 and 13, and the analysis tabs; `frontend/src/components/research/ResearchCards.tsx`, data from `GET /api/bie/{symbol}/research-context`, cached 6 hours, cache key carries `research_context.VERSION`):
+
+| Card | Tab | Source |
+|---|---|---|
+| Industry drivers | Sector | The deep report's driver framework, plus regulator volumes, the MoSPI production index, the company's sector KPIs and management's plans and guidance |
+| Market context | Sector | Market & Macro series mapped by sector (`SECTOR_MACRO`), plus NSDL FPI flows |
+| Value chain | Overview | BRSR filing on NSE (top 1,000 companies) |
+| Segments | Overview | The deep report: NSE results XBRL. A company without a deep report gets one started. |
+| Acquisitions, goodwill, organic growth | Overview | NSE results XBRL and acquisition disclosures, which give target turnover; goodwill change is the cross-check |
+| Cyclicality and economic sensitivity | Overview | Screener sales and margins; World Bank GDP growth |
+| Trend table and screens | Overview | Stored NSE prices (daily, weekly, monthly), plus the stored CANSLIM, Stage, Trendline and Combined scores |
+| Management and governance | Risks & Catalysts | NSE integrated governance filing (board and roles), NSE announcements (director and KMP changes), governance events |
+| Ownership | Risks & Catalysts | Exchange shareholding filings |
+| Valuation lenses and more fair values | Scores | The deep report (DCF, sum of the parts, peer P/E); historical P/E and P/B from NSE month-ends; Earnings Power Value; margin of safety |
+
+None of these feed a score.
+
+**Editorial report checks** (every full analysis):
+- **One EBITDA:** Screener's operating profit everywhere (bridge, margins, peer table; peers get the same Screener override from stored data).
+- **AI answer:** checked for shape (one retry if malformed) and for sentences that contradict the report's computed margin trends, which are removed and noted in the AI section (`app/llm/ai_schema.py`).
+- **Report check stage** (`app/reporting/report_check.py`, before the PDF): figures printed in more than one place are compared. A mismatch fails the stage, is logged as an error and shows a banner at the top of the report.
+
+Run the daily update after the market closes; NSE publishes the day's files in the evening.
 
 API: `/api/prices/status`, `/api/prices/check`, `/api/prices/indices`,
 `/api/prices/index/{name}`, `/api/prices/stock/{symbol}`.
@@ -412,7 +441,7 @@ While the backend runs, `app/prices/live.py` adds today's candle for every stock
 - **How often:** every minute while NSE is open, and until 16:15 after the close.
 - **Sources:**
   - Kite is used if an admin has logged in to Kite in Portfolio → Broker settings that day and their Kite plan includes quotes.
-  - Otherwise NSE's website gives the last price and volume for every stock, Yahoo's daily bar fills in the open, high and low every 5 minutes, and NSE gives every index.
+  - Otherwise NSE's website gives the last price and volume for every stock, NSE's live MCP feed (`cm_get_equity_stocks`) fills in the open, high and low every 5 minutes (Yahoo only for stocks it doesn't return), and NSE gives every index.
 - **Storage:** the candle goes into the same two tables, with `source` (or `source_url`) set to `live_nse` or `live_kite`. That is how charts, scans and screens all read it without changes.
 - **Recalculation:** after an update, the price-based screens are recalculated in the background, at most every 5 minutes. A full pass takes about 2½ minutes: price scores, CANSLIM, stages, trendlines, market structure and convergence.
 - **Nightly replacement:** the candle is provisional. At 20:30 the nightly price job treats live rows as not yet stored and replaces them with the final bars.
@@ -503,6 +532,21 @@ compare whole sectors. A full analysis writes its own framework row when it fini
   tax all use `trade_engine.fifo`. It replaced the earlier weighted-average matching on 13 Nov 2026.
   The figures are gross: brokerage and taxes are shown separately as estimates.
   Shares from an opening lot carry no buy-side charges, and an allotment sold on listing day is not counted as intraday.
+- **Matching as Zerodha's P&L does** (checked against the user's FY 2026-27 statement):
+  - **Intraday first:** each day, per stock, sales pair first with that day's purchases (intraday), then with the oldest lots.
+  - **Transfers out:** a TRANSFER_OUT lot on the Reconciliation page records shares moved off-market to another
+    demat or a person. It takes the oldest lots at cost, with no gain or loss and nothing taxed. XIRR still
+    counts those shares as owned. The ledger records it with `sale_kind` TRANSFER_OUT (migration 0068).
+    Reconciliation lists "Not at broker" when the trades leave more than the broker holds, not counting the last day's buys (T+1).
+  - **Renames:** a trade under an old symbol follows the broker's current symbol when the ISIN matches and
+    the old symbol isn't held (SETFGOLD → SBIGOLD). A demerger pair sharing an ISIN (TMCV/TMPV) is left alone.
+  - **Charges:** period totals are computed per trade in the period the trade happened, like contract notes
+    (`te.period_charges`):
+    - no STT on ETFs (ISIN INF…);
+    - NSE 0.00297% and BSE 0.00375% transaction charges;
+    - SEBI fee of ₹10 a crore;
+    - DP charge of ₹15.34 per stock per delivery-sale day.
+  - **Still outside the app:** "Other credits & debits" such as AMC, smallcase fees and off-market transfer fees.
 - **Opening lots in the portfolio:**
   - **Holdings:** a small "O" marks a holding that includes opening-lot shares. It is amber when some have no cost yet.
   - **Per stock:** `opening_qty` is listed apart from `bought_qty`, and trade counts include only real trades.

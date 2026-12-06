@@ -1,0 +1,57 @@
+# Fundamental screener
+
+Personal equity-research app for Indian listed companies: FastAPI backend (`backend/`, port 3002,
+`uv run uvicorn app.main:app --port 3002`), React/Vite frontend (`frontend/`, port 5174), Postgres in Docker
+(`screener-postgres`, host port 5434), Redis (6380, key prefix `fa:`), MinIO (9092). See `HOW_TO_RUN.md`.
+
+## Claude migration (in progress)
+The app's model calls are moving from Groq GPT-OSS to Claude (Haiku for extraction, Opus for reasoning),
+phase by phase with the user's approval. **Read `docs/claude-migration/` first**:
+- `STATUS.md`: where each phase stands, user decisions, how to run the bench and gates, what is next
+- `FINDINGS.md`: bugs found and fixed, production issues, design decisions
+- `METRICS.md`: pilot and gate results, accuracy against the gold sets, cost
+Rollback steps: `docs/development/rollback-runbook.md`.
+
+## Standing rules
+- One phase or batch at a time, each with the user's explicit approval; no production data changes, commits
+  or git tags without it.
+- **Before every live Claude API call** (pilot, gate, smoke test, benchmark), ask the user, giving the calls,
+  models, expected input/output tokens and expected cost. A phase approval does not cover the spend in it.
+- `LLM_PRIMARY=claude` in production since 2026-12-06 (user); every migrated site keeps its old path in groq
+  mode, the rollback (local Llama, Ollama and Gemini stay). Tests pin groq (`tests/conftest.py`).
+- Never export the backend's `ANTHROPIC_API_KEY` in a shell: Claude Code runs on the user's claude.ai login
+  and would switch to API billing.
+- NSE first for anything NSE publishes; Screener for statements; ROCE from Screener only; credit ratings
+  never affect scores.
+- Exact factual values: gold sets in `backend/tests/gold/` (verified against page text, NSE XBRL, Screener).
+- Never recommend individual stocks. Never place, change or cancel orders; brokers and portfolios are read only.
+
+## Switches (backend/.env)
+- `LLM_PRIMARY`: `groq` | `claude`.
+- `VALIDATION_MODE`: `record` (production) | `off`. Results in `fa_verification_results`
+  (`uv run python -m app.validation.gate --symbols X --dry-run`).
+- `VALIDATION_ADVISOR`: `off` (default) | `on`: Opus advice on non-PASS findings, one billed call per analysis.
+- `NIGHTLY_RUNNER`: `script` (default) | `chain`: nightly/weekly steps via `app/jobs/nightly.py` under a cross-process
+  lock shared with the backend's catch-up (`--dry-run` prints the order). `NIGHTLY_MAX_WORKERS` 1 = today's order.
+
+## Commands
+```bash
+cd backend && uv run pytest tests -q                       # run WITHOUT bench_env in the shell
+cd backend && uv run pytest ../.claude/hooks/tests -q      # the Claude Code hooks
+cd backend && source scripts/bench_env.sh                   # bench DB, bench Redis prefixes, read-only MinIO
+cd backend && scripts/bench_reset.sh reset                  # bench DB back to its seed
+cd backend && uv run alembic upgrade head                   # check the target DB name first
+cd frontend && npx tsc --noEmit -p .
+```
+
+## Research sessions in Claude Code
+`claude --agent research-orchestrator` coordinates `data-retriever` (Haiku, NSE MCP read-only) and
+`retrieval-verifier` (Opus). One level of delegation; NSE MCP calls are paced by a hook; write-type broker and
+chart tools are denied. Details: `docs/architecture/agent-orchestration.md`; skills `mcp-retrieval` and
+`full-analysis-pipeline`.
+
+## Context
+- `/compact` at a phase boundary or once a long tool output has been summarised; `/clear` between unrelated
+  tasks. Durable facts belong in `docs/claude-migration/` or memory, not in the conversation.
+- A research session's `.claude/runs/handoff.json` is re-injected at the next start only if the branch and
+  commit still match and it is under 24 hours old.

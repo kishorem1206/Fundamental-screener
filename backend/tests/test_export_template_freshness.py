@@ -1,0 +1,92 @@
+"""The PDF and HTML exports must come from the current frontend bundle.
+
+TANLA's 6 Dec PDF was printed from a template built on 15 Nov, so the peer list, the payable-days source and the
+net-debt labels the live UI showed were missing from it. Two caches kept it stale: the export HTML was rebuilt only
+when missing, and the PDF only when `report_path` was missing."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+import app.reporting.editorial_pdf_service as eps
+import app.reporting.html_export_service as hes
+
+_FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
+
+
+def _touch(path: Path, mtime: float) -> Path:
+    path.write_text("x", encoding="utf-8")
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+@pytest.fixture
+def template(tmp_path, monkeypatch):
+    t = _touch(tmp_path / "template.html", 2_000)
+    monkeypatch.setattr(hes, "_TEMPLATE_PATH", t)
+    return t
+
+
+def test_html_older_than_template_is_stale(tmp_path, template):
+    assert not eps.export_html_is_current(_touch(tmp_path / "a.html", 1_000))
+
+
+def test_html_newer_than_template_is_current(tmp_path, template):
+    assert eps.export_html_is_current(_touch(tmp_path / "a.html", 3_000))
+
+
+def test_missing_html_is_stale(tmp_path, template):
+    assert not eps.export_html_is_current(tmp_path / "missing.html")
+
+
+def test_pdf_must_be_newer_than_template_and_html(tmp_path, template):
+    html = _touch(tmp_path / "a.html", 3_000)
+    assert eps.editorial_pdf_is_current(_touch(tmp_path / "a.pdf", 4_000), html)
+    assert not eps.editorial_pdf_is_current(_touch(tmp_path / "b.pdf", 2_500), html)   # older than the HTML
+    assert not eps.editorial_pdf_is_current(_touch(tmp_path / "c.pdf", 1_500), html)   # older than the template
+    assert not eps.editorial_pdf_is_current(tmp_path / "missing.pdf", html)
+
+
+def _fake_playwright(calls: list):
+    class _Page:
+        def goto(self, *a, **k): pass
+        def evaluate(self, *a, **k): pass
+        def wait_for_selector(self, *a, **k): pass
+        def emulate_media(self, *a, **k): pass
+        def wait_for_timeout(self, *a, **k): pass
+        def pdf(self, path, **k): calls.append(("pdf", path)); Path(path).write_text("pdf", encoding="utf-8")
+
+    class _Browser:
+        def new_page(self): return _Page()
+        def close(self): pass
+
+    class _P:
+        chromium = type("C", (), {"launch": staticmethod(lambda: _Browser())})()
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    return lambda: _P()
+
+
+@pytest.mark.parametrize("html_mtime, rebuilt", [(1_000, True), (3_000, False)])
+def test_generate_pdf_rebuilds_html_only_when_template_is_newer(tmp_path, template, monkeypatch, html_mtime, rebuilt):
+    calls: list = []
+    _touch(tmp_path / "FA-1.html", html_mtime)
+    monkeypatch.setattr(eps.config, "reports_dir", str(tmp_path))
+    monkeypatch.setattr(eps, "sync_playwright", _fake_playwright(calls))
+    monkeypatch.setattr(hes, "generate_html_export", lambda aid, db: calls.append(("html", aid)))
+    path = eps.generate_editorial_pdf("FA-1", db=None)
+    assert (("html", "FA-1") in calls) is rebuilt
+    assert path == str(tmp_path / "FA-1.pdf") and ("pdf", path) in calls
+
+
+@pytest.mark.skipif(not _FRONTEND_SRC.is_dir(), reason="frontend/ not present")
+def test_export_template_is_not_older_than_frontend_source():
+    newest = max(p.stat().st_mtime for p in _FRONTEND_SRC.rglob("*") if p.is_file())
+    template = hes._TEMPLATE_PATH
+    assert template.exists(), "export template missing: run `npm run build:export` in frontend/"
+    assert template.stat().st_mtime >= newest, (
+        "frontend/src changed after the export template was built, so PDFs and HTML exports would show old "
+        "components: run `npm run build:export` in frontend/ (HOW_TO_RUN.md)")

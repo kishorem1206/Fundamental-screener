@@ -46,3 +46,10 @@ backend/reports/
 /Replit Equity-PDF-Renderer/
 /pdf-renderer/
 /Screener website/
+
+# Claude Code personal settings
+.claude/settings.local.json
+.claude/runs/
+
+# cross-process job locks (app/jobs/lock.py)
+backend/.locks/

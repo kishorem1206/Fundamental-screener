@@ -8,6 +8,8 @@ overwriting that REPORTED value with a lower-confidence CALCULATED one.
 """
 from __future__ import annotations
 
+from tests.conftest import page_with
+
 from datetime import datetime, timezone
 
 from app.infrastructure.database import metric_store
@@ -29,7 +31,7 @@ def _common_mocks(monkeypatch, extracted):
     monkeypatch.setattr(ari, "put_document", lambda key, data, content_type: None)
     monkeypatch.setattr(ari, "_fetch_nse_annual_report", lambda symbol: _FAKE_FETCH_RESULT)
     monkeypatch.setattr(ari, "locate_sections", lambda pdf_bytes: (_FAKE_SECTIONS, _FAKE_STATEMENT_TYPES))
-    monkeypatch.setattr(ari, "_extract_pages_text", lambda pdf_bytes, pages: "fake MD&A text")
+    monkeypatch.setattr(ari, "_extract_pages_text", lambda pdf_bytes, pages: page_with(extracted, "fake MD&A text"))
     monkeypatch.setattr(ari, "extract_area", lambda area, text: extracted)
     monkeypatch.setattr(ari.default_llm_client, "last_used_fallback", False)
 

@@ -2,7 +2,7 @@
 sourced facts and download its sector-first report."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import FileResponse
@@ -244,5 +244,27 @@ def assumption_ranking(symbol: str):
     db = get_db()
     try:
         return {"ranking": ranking(db, _stock(db, symbol).id)}
+    finally:
+        db.close()
+
+
+@router.get("/{symbol}/research-context")
+def research_context(symbol: str):
+    """The Editorial report's summary cards (app/reporting/research_context.py): valuation lenses, segments,
+    goodwill, deals, ownership, risks and triggers, technical and market position. No model call; cached 6 hours."""
+
+    from app.reporting.research_context import VERSION, build
+    db = get_db()
+    try:
+        stock = _stock(db, symbol)
+        from app.infrastructure.redis.client import cache_get_json, cache_set_json
+        key = f"research:context:v{VERSION}:{stock.id}:{date.today().isoformat()}"
+        hit = cache_get_json(key)
+        if hit:
+            return hit
+        out = build(db, stock)
+        db.commit()
+        cache_set_json(key, out, ttl_seconds=6 * 3600)
+        return out
     finally:
         db.close()

@@ -36,6 +36,13 @@ def _parse_datetime(text: str | None) -> datetime | None:
     return None
 
 
+def _real_url(url: str | None) -> str | None:
+    """NSE's integrated feed sends ".../corporate/null" when a filing has no PDF (seen 2026-12-05)."""
+    if not url or url.rstrip("/").rsplit("/", 1)[-1].lower() in ("null", "none", "-"):
+        return None
+    return url
+
+
 @dataclass
 class ResultsFiling:
     period_end: date
@@ -107,7 +114,7 @@ class NseFilings:
                 period_end=period_end,
                 basis="CONSOLIDATED" if row.get("consolidated") == "Consolidated" else "STANDALONE",
                 audited=(row.get("audited") or "").lower().startswith("audited"),
-                xbrl_url=row["xbrl"], readable_url=row.get("ixbrl") or None, pdf_url=row.get("pdf_attach") or None,
+                xbrl_url=row["xbrl"], readable_url=row.get("ixbrl") or None, pdf_url=_real_url(row.get("pdf_attach")),
                 published_at=_parse_datetime(row.get("broadcast_Date") or row.get("creation_Date")), feed="integrated",
             ))
         seen = {(f.period_end, f.basis) for f in out}

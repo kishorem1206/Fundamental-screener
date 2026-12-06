@@ -53,3 +53,30 @@ def sector_benchmark(sector: str | None, industry: str | None = None) -> dict:
 
 def all_index_names() -> set[str]:
     return {MARKET, BROAD_MARKET} | {n for n, _ in _BY_INDUSTRY.values()} | {n for n, _ in _BY_SECTOR.values()}
+
+
+# The official NSE index for each of NSE's sector labels, for showing how a sector moved (the Markets page's sector
+# tiles and rotation table: user, 20 Nov 2026, "use only the official Nifty index for all"). Kept apart from
+# sector_benchmark above, which the relative-strength scores use. `closest`: an NSE index covering most of the sector
+# (cement for construction materials; commercial & transport services for NSE's broad "Services"). Sectors with no
+# NSE index (Textiles, Forest Materials, Diversified, Utilities) are shown as such, never as an average of stocks.
+NSE_SECTOR_INDEX = {
+    "Automobile and Auto Components": ("Nifty Auto", "official"),
+    "Capital Goods": ("Nifty Capital Goods", "official"),
+    "Chemicals": ("Nifty Chemicals", "official"),
+    "Construction": ("Nifty Construction", "official"),
+    "Construction Materials": ("Nifty Cement", "closest"),
+    "Consumer Durables": ("Nifty Consumer Durables", "official"),
+    "Consumer Services": ("Nifty Consumer Services", "official"),
+    "Fast Moving Consumer Goods": ("Nifty FMCG", "official"),
+    "Financial Services": ("Nifty Financial Services", "official"),
+    "Healthcare": ("Nifty Healthcare Index", "official"),
+    "Information Technology": ("Nifty IT", "official"),
+    "Media, Entertainment & Publication": ("Nifty Media", "official"),
+    "Metals & Mining": ("Nifty Metal", "official"),
+    "Oil, Gas & Consumable Fuels": ("Nifty Oil & Gas", "official"),
+    "Power": ("Nifty Power", "official"),
+    "Realty": ("Nifty Realty", "official"),
+    "Services": ("Nifty Commercial & Transport Services", "closest"),
+    "Telecommunication": ("Nifty Telecommunications", "official"),
+}

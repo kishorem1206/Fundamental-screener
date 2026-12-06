@@ -65,7 +65,7 @@ def _stage(db: Session, stock: Stock) -> dict | None:
         return None
     return {"stage": s.stage, "sub_stage": s.sub_stage, "weeks_in_stage": s.weeks_in_stage, "confidence": _f(s.confidence, 0), "reason": s.reason,
             "next_stage": s.next_stage, "rs": _f(s.rs), "near_breakout": s.near_breakout, "high_distance_pct": _f(s.high_distance_pct),
-            "as_of": s.as_of.isoformat() if s.as_of else None, "provisional": s.provisional}
+            "last_breakout": (s.detail or {}).get("last_breakout"), "as_of": s.as_of.isoformat() if s.as_of else None, "provisional": s.provisional}
 
 
 def _trendline(db: Session, stock: Stock) -> list[dict]:

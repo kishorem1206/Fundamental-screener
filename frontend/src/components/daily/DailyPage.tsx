@@ -9,7 +9,7 @@ import MoverTable, { pct, plain, signTone, type Col } from "./MoverTable";
 import { C } from "./columns";
 import { Accumulation, Closing, Delivery, Expansion, HighsLows, ResearchShortlist, SectorRotation, UnusualVolume } from "./sections";
 import { openGlance } from "../StockGlance";
-import type { DailyRow, DailySession, Research } from "./types";
+import type { DailyRow, DailySession, Research, SectorIndex } from "./types";
 
 const DIM = "var(--text-dim)", INK = "var(--text-secondary)", TEXT = "var(--text-primary)";
 const UNIVERSES: [string, string][] = [["all", "All NSE"], ["nifty-50", "Nifty 50"], ["nifty-100", "Nifty 100"], ["nifty-200", "Nifty 200"], ["nifty-500", "Nifty 500"], ["watch", "Watchlist"]];
@@ -53,6 +53,15 @@ export default function DailyPage() {
     setData(null); setErr("");
     api.dailySession(on).then((d) => { setData(d); setRows(d.rows); }).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load"));
   }, [on]);
+  // live: while today's session comes from NSE's minute feed, reload every minute (keeping the watch flags as set)
+  useEffect(() => {
+    if (on || !data?.provisional) return;
+    const t = window.setInterval(() => {
+      api.dailySession().then((d) => { setData(d); setRows((old) => { const w = new Map(old.map((r) => [r.symbol, r.watch])); return d.rows.map((r) => ({ ...r, watch: w.get(r.symbol) ?? r.watch })); }); })
+        .catch(() => undefined);
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [on, data?.provisional]);
 
   const universe = useMemo(() => rows.filter((r) => inUniverse(r, f.universe)), [rows, f.universe]);
   // every filter but the sector: the heatmap uses this, so a sector clicked there keeps the others in view
@@ -81,14 +90,19 @@ export default function DailyPage() {
           Each completed session from NSE's own bhavcopy: prices, volume, turnover and delivery for every share. A daily discovery layer: it ranks
           and points, and feeds no score. Click a stock for its readings on every page.</p>
         <div className="flex flex-wrap items-center gap-3 mt-3 text-xs" style={{ color: DIM }}>
-          <span>Session <b style={{ color: TEXT }}>{day(data?.session)}</b>{data?.session ? " · completed" : ""}</span>
+          <span>Session <b style={{ color: TEXT }}>{day(data?.session)}</b>
+            {data?.provisional
+              ? <b style={{ color: "var(--accent-green)" }}> · live{data.market_open ? "" : " (market closed)"}, as of {data.live_as_of ? new Date(data.live_as_of).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—"} · provisional</b>
+              : data?.session ? " · completed" : ""}</span>
           {sessions.length > 0 && (
             <select value={on ?? ""} onChange={(e) => setOn(e.target.value || undefined)} aria-label="Session" className="rounded-md px-2 py-1" style={field}>
               <option value="">Latest</option>
               {sessions.slice(0, 120).map((s) => <option key={s} value={s}>{day(s)}</option>)}
             </select>)}
           <span>{data?.sessions_stored ? `${data.sessions_stored} sessions stored from ${day(data.first_session)}` : ""}</span>
-          <span>NSE publishes each day's file in the evening; the page shows the newest completed session.</span>
+          <span>{data?.provisional
+            ? "Today from NSE's minute feed, refreshed every minute: prices, volume and value so far; delivery figures come with NSE's evening file, which replaces this automatically."
+            : "During market hours the page shows today live; after NSE's evening file it shows the completed session."}</span>
         </div>
       </div>
 
@@ -101,7 +115,7 @@ export default function DailyPage() {
           {UNIVERSES.map(([id, label]) => <button key={id} className="stage-pill" aria-pressed={f.universe === id} onClick={() => setF({ ...f, universe: id })}>{label}</button>)}
         </div>
         <Overview data={data} rows={f.etfs ? universe : universe.filter((r) => !r.etf)} universe={f.universe} etfs={f.etfs} />
-        <SectorHeatmap rows={unsectored} active={f.sector} onPick={(s) => setF({ ...f, sector: f.sector === s ? "" : s })} />
+        <SectorHeatmap rows={unsectored} indices={data.sector_indices ?? {}} active={f.sector} onPick={(s) => setF({ ...f, sector: f.sector === s ? "" : s })} />
 
         <div className="card-rich p-4 flex flex-wrap items-center gap-2 text-xs">
           <input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search symbol or company" className="rounded-md px-3 py-1.5 w-52" style={field} />
@@ -141,7 +155,7 @@ export default function DailyPage() {
         {part === "closing" && <Closing rows={filtered} onWatch={watch} />}
         {part === "accumulation" && <Accumulation rows={filtered} onWatch={watch} />}
         {part === "delivery" && <Delivery rows={filtered} onWatch={watch} />}
-        {part === "sectors" && <SectorRotation rows={unsectored} research={research} onPick={(s) => { setF({ ...f, sector: s }); setPart("movers"); }} />}
+        {part === "sectors" && <SectorRotation rows={unsectored} indices={data.sector_indices ?? {}} research={research} onPick={(s) => { setF({ ...f, sector: s }); setPart("movers"); }} />}
         {part === "research" && <ResearchShortlist rows={filtered} research={research} onWatch={watch} onOpen={(r) => r.stock_id && openGlance(r.stock_id)} />}
         <p className="text-[11px]" style={{ color: DIM }}>{data.source}. Averages leave the session itself out and are adjusted for splits and bonuses. RVOL is
           blank where fewer than 15 of the 20 sessions before have a trade. Delivery is reported by NSE for each session; it is not evidence of institutional buying.</p>
@@ -191,15 +205,17 @@ function Overview({ data, rows, universe, etfs }: { data: DailySession; rows: Da
   );
 }
 
-function SectorHeatmap({ rows, active, onPick }: { rows: DailyRow[]; active: string; onPick: (s: string) => void }) {
+// Each sector's move is its official NSE index (user, 20 Nov 2026: "use only the official Nifty index for all"), not
+// an average of its stocks; a sector with no NSE index says so. The up/down counts are the stocks' own, for context.
+function SectorHeatmap({ rows, indices, active, onPick }: { rows: DailyRow[]; indices: Record<string, SectorIndex>; active: string; onPick: (s: string) => void }) {
   const sectors = useMemo(() => {
     const by = new Map<string, DailyRow[]>();
     rows.forEach((r) => { if (r.sector && r.change_pct != null) by.set(r.sector, [...(by.get(r.sector) ?? []), r]); });
     return [...by.entries()].map(([sector, list]) => ({
       sector, n: list.length, adv: list.filter((r) => (r.change_pct ?? 0) > 0).length, dec: list.filter((r) => (r.change_pct ?? 0) < 0).length,
-      avg: list.reduce((s, r) => s + (r.change_pct ?? 0), 0) / list.length, turnover: list.reduce((s, r) => s + (r.turnover_cr ?? 0), 0),
-    })).sort((a, b) => b.avg - a.avg);
-  }, [rows]);
+      idx: indices[sector] ?? null, chg: indices[sector]?.change_pct ?? null, turnover: list.reduce((s, r) => s + (r.turnover_cr ?? 0), 0),
+    })).sort((a, b) => (a.chg == null ? 1 : 0) - (b.chg == null ? 1 : 0) || (b.chg ?? 0) - (a.chg ?? 0));
+  }, [rows, indices]);
   if (!sectors.length) return null;
   const shade = (v: number) => {
     const a = Math.min(Math.abs(v) / 3, 1) * 0.55 + 0.08;
@@ -209,16 +225,17 @@ function SectorHeatmap({ rows, active, onPick }: { rows: DailyRow[]; active: str
     <div className="card-rich p-4">
       <div className="flex items-baseline justify-between mb-3">
         <div className="text-sm font-semibold" style={{ color: TEXT }}>Sectors today</div>
-        <div className="text-[11px]" style={{ color: DIM }}>Average change of the stocks in each sector (equal weight), best first. Click one to filter the tables.</div>
+        <div className="text-[11px]" style={{ color: DIM }}>Each sector's official NSE index, best first (* an index covering most of the sector). Counts are the sector's stocks up and down. Click one to filter the tables.</div>
       </div>
       <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
         {sectors.map((s) => (
           <button key={s.sector} onClick={() => onPick(s.sector)} className="rounded-lg p-2.5 text-left"
-                  style={{ background: shade(s.avg), border: `1px solid ${active === s.sector ? "var(--accent-gold-bright)" : "var(--border-subtle)"}` }}
-                  title={`${s.sector}: ${s.n} stocks, ${s.adv} up, ${s.dec} down, turnover ₹${Math.round(s.turnover).toLocaleString("en-IN")} cr`}>
+                  style={{ background: s.chg == null ? "var(--glass, transparent)" : shade(s.chg), border: `1px solid ${active === s.sector ? "var(--accent-gold-bright)" : "var(--border-subtle)"}` }}
+                  title={`${s.sector}: ${s.idx ? `${s.idx.index}${s.idx.kind === "closest" ? " (covers most of the sector)" : ""}${s.idx.provisional ? ", live" : ""}` : "no NSE index for this sector"} · ${s.n} stocks, ${s.adv} up, ${s.dec} down, turnover ₹${Math.round(s.turnover).toLocaleString("en-IN")} cr`}>
             <div className="text-[11px] font-semibold truncate" style={{ color: TEXT }}>{s.sector}</div>
-            <div className="text-sm font-bold tabular-nums" style={{ color: TEXT }}>{pct(s.avg)}</div>
-            <div className="text-[10px]" style={{ color: INK }}>{s.adv}↑ {s.dec}↓ · {s.n}</div>
+            <div className="text-sm font-bold tabular-nums" style={{ color: s.chg == null ? DIM : TEXT }}>{s.chg == null ? "no NSE index" : pct(s.chg)}</div>
+            <div className="text-[10px] truncate" style={{ color: INK }}>{s.idx ? `${s.idx.index}${s.idx.kind === "closest" ? "*" : ""}` : ""}</div>
+            <div className="text-[10px]" style={{ color: DIM }}>{s.adv}↑ {s.dec}↓ · {s.n}</div>
           </button>))}
       </div>
     </div>

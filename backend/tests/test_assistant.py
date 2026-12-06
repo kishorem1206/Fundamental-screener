@@ -73,7 +73,7 @@ def test_a_running_or_finished_analysis_is_not_repeated(monkeypatch):
     running = SimpleNamespace(id="r", status="RUNNING", overall_progress=40, completed_at=None)
     done = SimpleNamespace(id="d", status="COMPLETED", overall_progress=100, completed_at=datetime.now(timezone.utc))
     assert tools.run_full_analysis(_Db(running), _turn(), "HCL Tech")["already_running"]
-    assert tools.run_full_analysis(_Db(done), _turn(), "HCL Tech")["already_done_today"]
+    assert tools.run_full_analysis(_Db(done), _turn(), "HCL Tech")["already_done"]
 
 
 def test_asking_again_after_a_finished_run_does_run(monkeypatch):

@@ -19,6 +19,8 @@ from app.logger import logger
 
 _client: Minio | None = None
 _bucket_ensured = False
+# Called as observe(storage_key, sha256, size) for each write skipped in read-only mode (the bench trace listens here).
+skipped_write_observers: list = []
 
 
 def _get_client() -> Minio | None:
@@ -49,11 +51,19 @@ def put_document(storage_key: str, content: bytes, content_type: str = "applicat
     """Store bytes under `storage_key`, return their sha256 hex digest, or
     None on failure (never raises — matching every ingestion path's
     graceful-degradation contract; a failed MinIO write shouldn't break the
-    caller's actual ingestion)."""
+    caller's actual ingestion).
+
+    With `config.storage_read_only` (benchmark runs only) nothing is written:
+    the digest is returned as if stored, so the caller behaves as in a real run."""
+    sha256 = hashlib.sha256(content).hexdigest()
+    if config.storage_read_only:
+        logger.info("MinIO write skipped (storage_read_only)", storage_key=storage_key, bytes=len(content))
+        for observe in skipped_write_observers:
+            observe(storage_key, sha256, len(content))
+        return sha256
     client = _get_client()
     if client is None:
         return None
-    sha256 = hashlib.sha256(content).hexdigest()
     try:
         client.put_object(
             config.minio_bucket, storage_key, io.BytesIO(content), length=len(content),

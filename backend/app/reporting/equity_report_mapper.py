@@ -1658,7 +1658,7 @@ def _deep_research(analysis) -> list[dict] | None:
     note, already shown once at the end of the AI view section) —
     inventing a distinct tag per section would misrepresent precision
     this app doesn't have."""
-    sections = (analysis.report_blueprint or {}).get("sections") or []
+    sections: list = []   # "Deep research" text removed 15 Nov 2026 (user decision)
     out = []
     for s in sections:
         if s.get("id") == "key_questions":  # defensive — already removed at generation time

@@ -129,6 +129,33 @@ def screener_ratios_history(db: Session, company_id: str, statement_type: str) -
     return out
 
 
+def nse_payable_days(db: Session, company_id: str, statement_type: str) -> dict[str, float]:
+    """{fiscal year end: trade payables (current + non-current) ÷ revenue from operations × 365} from the company's
+    NSE XBRL results (bie_facts), the same closing-balance-over-revenue method as the other day counts. Yahoo's
+    "payables" can include other payables (TANLA FY26: ₹1,069 Cr implied against ₹678.76 Cr filed trade payables),
+    so the filed figure is preferred where it exists (NSE first)."""
+    from sqlalchemy import text
+
+    try:
+        rows = db.execute(text(
+            "select distinct on (period_end, key) period_end, key, period_type, value_num from bie_facts "
+            "where company_id = :c and statement_type = :s and value_num is not null and coalesce(dimension, '') = '' "
+            "and ((key in ('TradePayablesCurrent', 'TradePayablesNoncurrent') and period_type = 'INSTANT') "
+            "  or (key = 'RevenueFromOperations' and period_type = 'FY')) "
+            "order by period_end, key, created_at desc, id desc"), {"c": company_id, "s": statement_type}).all()
+    except Exception:  # noqa: BLE001 - no deep-report facts table: nothing to prefer
+        db.rollback()
+        return {}
+    payables: dict[str, float] = {}
+    revenue: dict[str, float] = {}
+    for end, key, _ptype, value in rows:
+        if key == "RevenueFromOperations":
+            revenue[end.isoformat()] = float(value)
+        else:
+            payables[end.isoformat()] = payables.get(end.isoformat(), 0.0) + float(value)
+    return {end: round(payables[end] / revenue[end] * 365, 1) for end in payables if revenue.get(end)}
+
+
 def latest_period(series_by_field: dict[str, dict[str, float]]) -> str | None:
     """The most recent period with at least `total_assets` on record — the
     one field every downstream calculation needs, so it's the natural
@@ -160,6 +187,19 @@ def fiscal_year(period: str) -> str | None:
     string, since neither format is a substring of the other."""
     match = _YEAR_RE.search(period)
     return match.group(1) if match else None
+
+
+def is_fiscal_year_end(series: dict, period: str) -> bool:
+    """True when `period` falls in the month most of the company's Screener balance-sheet periods end in (its
+    fiscal year end; a half-year column such as 30 Sep for a March company is not). Unknown shape -> True, the
+    behaviour before this check."""
+    from collections import Counter
+
+    periods = {p for values in series.values() if isinstance(values, dict) for p in values}
+    months = Counter(p[5:7] for p in periods if isinstance(p, str) and len(p) >= 7 and p[4] == "-")
+    if not months or len(str(period)) < 7:
+        return True
+    return str(period)[5:7] == months.most_common(1)[0][0]
 
 
 def value_at_fiscal_year(series: dict[str, float], screener_period: str) -> float | None:

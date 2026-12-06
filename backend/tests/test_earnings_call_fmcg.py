@@ -9,6 +9,8 @@ rapidly from 11% to 14%".
 """
 from __future__ import annotations
 
+from tests.conftest import page_with
+
 from datetime import datetime
 
 from app.infrastructure.database import metric_store
@@ -50,13 +52,17 @@ def test_extract_passes_transcript_text_to_the_llm():
 
 def test_ingest_stores_only_stated_values(monkeypatch, db):
     """Britannia-shaped: volume stated, premium/rural not -> exactly one row."""
-    monkeypatch.setattr(ecc.bse_client, "_session", lambda: object())
-    monkeypatch.setattr(ecc.bse_client, "resolve_scrip_code", lambda symbol, session=None: "500825")
-    monkeypatch.setattr(ecc, "find_latest_earnings_call_transcript", lambda code, session=None: {
-        "ATTACHMENTNAME": "x.pdf", "NEWS_DT": "2026-08-12T19:22:18", "NEWSSUB": "Transcript of Q1 FY27 call"})
-    monkeypatch.setattr(ecc.bse_client, "download_filing_pdf", lambda name, session=None: b"%PDF")
+    class _Session:
+        def get(self, url, **kw):
+            return type("R", (), {"status_code": 200, "content": b"%PDF-1.4 transcript %%EOF",
+                                  "raise_for_status": lambda self: None})()
+
+    monkeypatch.setattr(ecc.nse_client, "_session", lambda: _Session())
+    monkeypatch.setattr(ecc, "_latest_transcript_filing", lambda symbol, session: {
+        "attchmntFile": "https://nsearchives.nseindia.com/corporate/x.pdf", "an_dt": "12-Aug-2026 19:22:18",
+        "attchmntText": "Transcript of Q1 FY27 call"})
     monkeypatch.setattr(ecc, "_store_transcript_document", lambda *a, **k: None)
-    monkeypatch.setattr(ecc, "_locate_kpi_text", lambda pdf, terms=None: "some transcript text")
+    monkeypatch.setattr(ecc, "_locate_kpi_text", lambda pdf, terms=None: "some transcript text: volume growth 9")
     job = ecc._EXTRACTION_JOBS["fmcg"]
     monkeypatch.setitem(ecc._EXTRACTION_JOBS, "fmcg", (job[0], lambda text: {
         "volume_growth_pct": 9, "premium_share_pct": None, "rural_share_pct": None}, job[2]))
@@ -65,5 +71,5 @@ def test_ingest_stores_only_stated_values(monkeypatch, db):
     assert res == {"stored": True, "metrics_inserted": 1}
     row = metric_store.get_latest_period_value(db, "NSE:BRITANNIA", "volume_growth_yoy")
     assert float(row.value) == 9.0
-    assert row.source == "BSE_EARNINGS_CALL"
+    assert row.source == "NSE_CONCALL" and row.period == "2026-08-12"
     assert metric_store.get_latest_period_value(db, "NSE:BRITANNIA", "premiumization_pct") is None

@@ -5,6 +5,11 @@ narrative pipeline uses — see llama_interpreter.py) rather than `llm_client`
 extraction pass over one company-description text, not the noisy
 multi-utterance transcript work that justified a stronger model there.
 
+Claude migration, step 1b (2026-12-05): with config.llm_primary == "claude" the call goes to Claude
+Haiku (app/llm/client.py::ask, tier "fast", low effort) with the reply constrained to
+app/llm/schemas/brands.py, and Groq as the fallback. With "groq" (the rollback switch) nothing changes:
+local Llama primary, Groq fallback, as described above. The grounding check below applies to both.
+
 Source is CompanySummary.key_points — specifically the FULL, logged-in
 version (see screener_client.py's _fetch_full_key_points module docstring)
 that actually names individual brands with market share. The free/
@@ -93,21 +98,91 @@ def _validate_brand(item: dict, source_numbers: set[float]) -> bool:
     return True
 
 
+_QUOTE_VARIANTS = str.maketrans({"'": "’", "’": "'", "‘": "'", "`": "'"})
+
+
+def _verbatim_name(name: str, text: str) -> str | None:
+    """The brand name as the text spells it, or None if the text doesn't contain it (an ungrounded name).
+    Only apostrophe style and letter case may differ; anything else means the name isn't in the text."""
+    if not name:
+        return None
+    if name in text:
+        return name
+    for candidate in (name.translate(_QUOTE_VARIANTS), name.replace("’", "'"), name.replace("'", "’")):
+        if candidate in text:
+            return candidate
+    lowered = text.lower()  # lower(), not casefold(): keeps positions aligned with the original text
+    for candidate in (name, name.translate(_QUOTE_VARIANTS)):
+        i = lowered.find(candidate.lower())
+        if i >= 0:
+            return text[i:i + len(candidate)]
+    return None
+
+
+def _extract_with_claude(key_points: str) -> list[dict] | None:
+    """Claude Haiku (tier "fast", low effort) with the Brands schema enforced. Groq gpt-oss answers if
+    Claude is unavailable. Returns the raw items, or None when nothing usable came back. Duplicate brand
+    names are collapsed here (company_brands is unique per company and brand)."""
+    from app.llm.client import ask
+    from app.llm.schemas.brands import Brands
+
+    user = (f"<key_points>\n{key_points}\n</key_points>\n\n"
+            "Extract the brands named in the Key Points above, following the rules. Copy each brand_name "
+            "exactly as the text writes it, including accents and apostrophes. A technology, process or "
+            "material the text names (for example a manufacturing technique) is not a brand unless the "
+            "text says products are sold under that name.")
+    try:
+        result = ask(_BRAND_SYSTEM_RULES, user, tier="fast", output=Brands, effort="low", max_tokens=8_000)
+    except Exception as e:  # LLMRequestError / LLMTruncatedError / LLMSchemaError: logged, never raised here
+        logger.warning("brand_extraction: Claude extraction failed", error=str(e))
+        return None
+    if not result.ok or result.parsed is None:
+        logger.warning("brand_extraction: no usable answer", failure=result.failure_kind,
+                       provider=result.provider, errors=result.errors[-2:])
+        return None
+    items, seen, ungrounded = [], set(), []
+    for brand in result.parsed.brands:
+        name = _verbatim_name(brand.brand_name.strip(), key_points)
+        if name is None:
+            ungrounded.append(brand.brand_name)
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(brand.model_dump() | {"brand_name": name})
+    if ungrounded:
+        logger.info("brand_extraction: dropped names not in the text", names=ungrounded[:10])
+    logger.info("brand_extraction: extracted", provider=result.provider, model=result.model,
+                used_fallback=result.used_fallback, brands=len(items), cost_usd=result.cost_usd)
+    return items
+
+
 def extract_brands(key_points: str) -> list[dict]:
-    """Never raises — returns [] on any failure."""
+    """Never raises — returns [] on any failure.
+
+    With config.llm_primary == "claude": Claude Haiku via app/llm/client.py::ask (Groq fallback).
+    Otherwise exactly as before: local Llama primary, Groq fallback (local_llm_client)."""
     if not key_points or len(key_points) < _MIN_KEY_POINTS_LEN:
         return []
 
-    user_prompt = f"{key_points}\n\nRespond with ONLY a JSON object matching this schema:\n{_SCHEMA_HINT}"
-    try:
-        result = local_llm_client.chat_json(_BRAND_SYSTEM_RULES, user_prompt)
-    except Exception as e:
-        logger.warning("brand_extraction: extraction call failed", error=str(e))
-        return []
+    from app.config import config
 
-    items = result.get("brands")
-    if not isinstance(items, list):
-        return []
+    if config.llm_primary == "claude":
+        items = _extract_with_claude(key_points)
+        if items is None:
+            return []
+    else:
+        user_prompt = f"{key_points}\n\nRespond with ONLY a JSON object matching this schema:\n{_SCHEMA_HINT}"
+        try:
+            result = local_llm_client.chat_json(_BRAND_SYSTEM_RULES, user_prompt)
+        except Exception as e:
+            logger.warning("brand_extraction: extraction call failed", error=str(e))
+            return []
+
+        items = result.get("brands")
+        if not isinstance(items, list):
+            return []
 
     source_numbers = _text_numbers(key_points)
     valid = []

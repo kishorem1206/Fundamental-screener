@@ -7,6 +7,21 @@ new LLM call site is added, a model changes, or a rate-limit workaround is
 retuned — it exists so a future session doesn't have to re-derive this from
 scratch.
 
+## 0. Claude migration (2026-12-05) — read this first
+Every call site below now has a Claude path, chosen by `config.llm_primary` ("groq" today, the rollback
+switch; "claude" after the user approves the switch). In "groq" mode every site behaves exactly as described
+in sections 1-6 (Groq, local Ollama/Llama, Gemini for company KPIs).
+- Claude entry points in `app/llm/client.py`: `ask()` (one call, optional pydantic schema), `extract_json()`
+  (drop-in for `chat_json`), `ask_turn()` (one step of the assistant's tool loop). Shared failure policy,
+  hard deadlines (`_within`), Groq as fallback, cost per call from `app/llm/pricing.py`.
+- Haiku 5.5 (`config.llm_fast_model`) for extraction; Opus 5.5 (`config.llm_reasoning_model`) for AI
+  analysis, editorial narrative, decision explanation, technical chat reply, the assistant loop and company
+  KPIs (PDF read directly; replaces Gemini in "claude" mode).
+- The per-site table (tier, effort, schema), gates and results: `docs/claude-migration/STATUS.md` and
+  `METRICS.md`. The backend's `ANTHROPIC_API_KEY` lives in `backend/.env`; never export it in a shell.
+- Kept until the switch to "claude" and the rollback drill: `interpretation/llama_interpreter.py`,
+  `local_llm_client`, the Ollama fallback and the Gemini config, because "groq" mode still uses them.
+
 ## 1. The core client — `app/llm/client.py`
 
 One class, `LLMClient`, instantiated twice as module-level singletons:

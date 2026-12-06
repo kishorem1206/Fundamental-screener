@@ -35,8 +35,10 @@ class Trade:
     adjusted: str | None = None   # the corporate action the quantity and price were restated for
     at: datetime | None = None    # execution time, when the source gives it
     ref: str | None = None        # the exchange's trade ID, when the source gives it
-    kind: str = "TRADE"           # TRADE, or OPENING: an opening lot entered by hand (IPO allotment, older holding), never a trade
+    kind: str = "TRADE"           # TRADE; OPENING: an opening lot entered by hand (IPO allotment, older holding), never a trade;
+                                  # TRANSFER: shares that left by off-market transfer (side SELL), at cost, never a sale
     pending: bool = False         # an opening lot whose cost is not known yet: matched, but left out of realised P&L and tax
+    exchange: str | None = None   # NSE | BSE, when the source gives it (the transaction charge differs)
 
 
 @dataclass
@@ -94,7 +96,8 @@ def realise(trades: list[Trade]) -> Realised:
     out = Realised()
     by_sale: dict[int, list[TaxLot]] = defaultdict(list)
     for lot in r.lots:
-        by_sale[lot.sell_id].append(lot)
+        if not lot.transfer:                 # a transfer out is not a sale: no realised gain or loss
+            by_sale[lot.sell_id].append(lot)
     sales = {t.id: t for t in trades if t.side == "SELL"}
     for sell_id, slices in by_sale.items():
         t = sales[sell_id]
@@ -112,6 +115,8 @@ def realise(trades: list[Trade]) -> Realised:
                                  (exit_value - cost) / cost * 100 if cost > 0 else 0.0, t.id, sum(x.buy_value for x in costed if x.buy_kind == "TRADE")))
     out.matches.sort(key=lambda m: (m.sell_date, m.sell_trade_id))
     for t, left in r.unmatched:
+        if t.kind == "TRANSFER":
+            continue                         # listed by the reconciliation, not a sale
         out.unmatched_sells.append(replace(t, qty=left))
         if t.symbol not in out.negative_inventory:
             out.negative_inventory.append(t.symbol)
@@ -141,6 +146,8 @@ class TaxLot:
     buy_id: int = 0               # the purchase's trade, or minus the opening lot's id
     buy_kind: str = "TRADE"       # TRADE | OPENING
     pending: bool = False         # matched to an opening lot of unknown cost: no gain can be stated
+    transfer: bool = False        # taken by a transfer out, not a sale: no gain or loss, not taxed
+    intraday: bool = False        # a sale matched to a purchase of the same day
 
     @property
     def holding_days(self) -> int:
@@ -160,27 +167,47 @@ class FifoResult:
 
 
 def fifo(trades: list[Trade]) -> FifoResult:
-    """Sales matched lot by lot to the earliest purchase still held. A sale larger than what is held is
-    never matched against a made-up purchase: the rest is reported as unmatched."""
+    """Sales matched lot by lot, as Zerodha's P&L matches them. Day by day, for each stock:
+      1. opening lots of the day join the queue (an allotment credited that day);
+      2. each sale is matched first to that day's purchases (intraday), then to the earliest lot held;
+      3. transfers out take the earliest lots held, at cost (no gain or loss);
+      4. the day's purchases left over join the queue.
+    A sale or transfer larger than what is held is never matched against a made-up purchase: the rest
+    is reported as unmatched."""
     lots: dict[str, list[list]] = defaultdict(list)   # [quantity left, buy or opening lot]
     out = FifoResult()
-    for t in chronological(trades):
-        if t.side == "BUY":
-            lots[t.symbol].append([abs(t.qty), t])
-            continue
-        left = abs(t.qty)
-        queue = lots[t.symbol]
+
+    def take(t: Trade, left: float, queue: list[list], intraday: bool = False) -> float:
         while left > 1e-9 and queue:
             qty, buy = queue[0]
             used = min(qty, left)
-            out.lots.append(TaxLot(t.symbol, buy.day, t.day, used, used * buy.price, used * t.price, t.id, buy.id, buy.kind, buy.pending))
+            out.lots.append(TaxLot(t.symbol, buy.day, t.day, used, used * buy.price, used * (buy.price if t.kind == "TRANSFER" else t.price),
+                                   t.id, buy.id, buy.kind, buy.pending, t.kind == "TRANSFER", intraday))
             left -= used
             if qty - used <= 1e-9:
                 queue.pop(0)
             else:
                 queue[0][0] = qty - used
-        if left > 1e-6:
-            out.unmatched.append((t, left))
+        return left
+
+    days: dict[tuple[date, str], list[Trade]] = defaultdict(list)
+    for t in chronological(trades):
+        days[(t.day, t.symbol)].append(t)
+    for (_, symbol), rows in sorted(days.items(), key=lambda kv: kv[0]):
+        queue = lots[symbol]
+        queue.extend([abs(t.qty), t] for t in rows if t.side == "BUY" and t.kind != "TRADE")
+        today = [[abs(t.qty), t] for t in rows if t.side == "BUY" and t.kind == "TRADE"]
+        for t in rows:
+            if t.side == "SELL" and t.kind == "TRADE":
+                left = take(t, take(t, abs(t.qty), today, intraday=True), queue)
+                if left > 1e-6:
+                    out.unmatched.append((t, left))
+        for t in rows:
+            if t.side == "SELL" and t.kind == "TRANSFER":
+                left = take(t, abs(t.qty), queue)
+                if left > 1e-6:
+                    out.unmatched.append((t, left))
+        queue.extend(today)
     out.held = {s: [(b, q) for q, b in queue] for s, queue in lots.items() if queue}
     out.open = {s: [[b.day, q, b.price] for b, q in held if not b.pending] for s, held in out.held.items()}
     out.open = {s: v for s, v in out.open.items() if v}
@@ -271,6 +298,8 @@ def covered(trades: list[Trade]) -> tuple[list[Trade], dict[str, float]]:
     out: list[Trade] = []
     left_out: dict[str, float] = defaultdict(float)
     for t in chronological(trades):
+        if t.kind == "TRANSFER":
+            continue                         # shares moved to another demat are still owned: not money in
         if t.side == "BUY":
             held[t.symbol] += t.qty
             out.append(t)
@@ -454,14 +483,56 @@ def bucket(matches: list[Match]) -> dict:
 
 # ── Charges (Zerodha's published rates for equity, from the earlier dashboard's Charges.md) ──
 
+DP_CHARGE = 15.34   # Zerodha's depository charge, ₹13 + 18% GST, per stock per day shares leave the demat (delivery sales)
+
+
+NSE_TXN, BSE_TXN = 0.0000297, 0.0000375   # exchange transaction charges (NSE from 1 Oct 2024; BSE group A/B)
+
+
+def period_charges(trades: list[Trade], start: date | None = None, end: date | None = None) -> dict:
+    """Charges the way a contract note adds them up: on each trade, in the period it happened (a
+    purchase's charges fall in the year of the purchase, not of the sale). Per stock per day, the
+    quantity both bought and sold is intraday (0.03% or ₹20 brokerage, 0.025% STT on the sale, 0.003%
+    stamp); the rest is delivery (no brokerage, 0.1% STT both sides, 0.015% stamp on the buy, and the
+    DP charge once per stock per day shares are sold). ETFs and other fund units (ISIN INF…) carry no
+    STT here: none on gold, liquid or debt ETFs, and a negligible 0.001% on an equity ETF's sale.
+    Estimates: the broker's contract notes are the record."""
+    rows = [t for t in trades if t.kind == "TRADE" and (start is None or t.day >= start) and (end is None or t.day <= end)]
+    day: dict[tuple[str, date], dict[str, float]] = defaultdict(lambda: {"BUY": 0.0, "SELL": 0.0})
+    for t in rows:
+        day[(t.symbol, t.day)][t.side] += t.qty
+    out = {"brokerage": 0.0, "stt": 0.0, "transaction": 0.0, "sebi": 0.0, "stamp": 0.0, "gst": 0.0, "dp": 0.0}
+    intraday_value: dict[tuple[str, date, str], float] = defaultdict(float)
+    for t in rows:
+        d = day[(t.symbol, t.day)]
+        both = min(d["BUY"], d["SELL"])
+        value = t.qty * t.price
+        iv = value * (both / d[t.side]) if d[t.side] else 0.0
+        dv = value - iv
+        fund = (t.isin or "").upper().startswith("INF")
+        if t.side == "BUY":
+            out["stt"] += 0.0 if fund else dv * 0.001
+            out["stamp"] += dv * 0.00015 + iv * 0.00003
+        else:
+            out["stt"] += 0.0 if fund else dv * 0.001 + iv * 0.00025
+        out["transaction"] += value * (BSE_TXN if t.exchange == "BSE" else NSE_TXN)
+        out["sebi"] += value * 0.000001   # ₹10 a crore
+        intraday_value[(t.symbol, t.day, t.side)] += iv
+    out["brokerage"] = sum(min(v * 0.0003, 20.0) for v in intraday_value.values() if v > 0)
+    out["gst"] = (out["brokerage"] + out["transaction"] + out["sebi"]) * 0.18
+    out["dp"] = DP_CHARGE * sum(1 for d in day.values() if d["SELL"] - min(d["BUY"], d["SELL"]) > 1e-9)
+    out["total"] = sum(out.values())
+    return out
+
+
 def charges(buy_value: float, sell_value: float, intraday: bool) -> dict:
     """Brokerage, STT, exchange transaction charge, SEBI fee, stamp duty and GST on one closed trade.
     Delivery: no brokerage, 0.1% STT both sides, 0.015% stamp on the buy. Intraday: 0.03% or ₹20 per
     order whichever is lower, 0.025% STT on the sell, 0.003% stamp. NSE 0.00307%, SEBI ₹10 a crore, GST 18%."""
     brokerage = (min(buy_value * 0.0003, 20) + min(sell_value * 0.0003, 20)) if intraday else 0.0
     stt = sell_value * 0.00025 if intraday else (buy_value + sell_value) * 0.001
-    txn = (buy_value + sell_value) * 0.0000307
-    sebi = (buy_value + sell_value) * 0.0000001
+    txn = (buy_value + sell_value) * NSE_TXN
+    sebi = (buy_value + sell_value) * 0.000001   # ₹10 a crore
     stamp = buy_value * (0.00003 if intraday else 0.00015)
     gst = (brokerage + sebi + txn) * 0.18
     return {"brokerage": brokerage, "stt": stt, "transaction": txn, "sebi": sebi, "stamp": stamp, "gst": gst,

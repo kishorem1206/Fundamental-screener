@@ -63,7 +63,9 @@ def _num(v: str):
 
 
 def parse(text_: str, day: date) -> list[dict]:
-    reader = csv.reader(io.StringIO(text_))
+    # splitlines: some older files (2022) end rows with a bare carriage return, which csv rejects as a newline
+    # inside an unquoted field
+    reader = csv.reader(text_.splitlines())
     head = [h.strip().upper() for h in next(reader, [])]
     if "SYMBOL" not in head or "DELIV_PER" not in head:
         raise BhavcopyError(f"unexpected bhavcopy columns for {day}: {head[:6]}")
@@ -151,7 +153,7 @@ def update(db: Session, sessions: int = 270, newest: date | None = None) -> dict
             else:
                 try:
                     rows = fetch(day, client)
-                except (httpx.HTTPError, BhavcopyError) as exc:
+                except (httpx.HTTPError, BhavcopyError, csv.Error) as exc:
                     failed.append(day.isoformat())
                     logger.warning("bhavcopy: fetch failed", day=day.isoformat(), error=str(exc))
                     rows = None

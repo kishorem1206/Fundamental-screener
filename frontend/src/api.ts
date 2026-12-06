@@ -54,6 +54,8 @@ export const api = {
   },
   bieSummary: (symbol: string) =>
     req<import("./components/sections/DeepReportSection").DeepReportSummary>(`/bie/${encodeURIComponent(symbol)}/summary`),
+  researchContext: (symbol: string) =>
+    req<import("./types").ResearchContext>(`/bie/${encodeURIComponent(symbol)}/research-context`),
   bieStatus: (symbol: string) =>
     req<import("./components/DeepReportButton").DeepReportStatus>(`/bie/${encodeURIComponent(symbol)}/status`),
   bieBuild: (symbol: string) =>

@@ -82,6 +82,7 @@ def get_history_charts(company_id: str):
             {
                 "period": y,
                 "sales": (table.get("sales") or {}).get(y),
+                "operating_profit": (table.get("operating_profit") or {}).get(y),
                 "opm": (table.get("opm") or {}).get(y),
                 "npm": _npm(y),
                 "net_profit": (table.get("net_profit") or {}).get(y),

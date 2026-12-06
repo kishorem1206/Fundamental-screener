@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import or_, select, desc
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import ChatSession, ChatMessage
+from app.config import config
 from app.logger import logger
 
 
@@ -25,7 +26,7 @@ class ChatService:
             session = ChatSession(
                 id=session_id,
                 title=title,
-                llm_provider="gpt-oss",
+                llm_provider=config.llm_reasoning_model if config.llm_primary == "claude" else "gpt-oss",
                 message_count=0,
                 last_active_at=now,
                 created_at=now,

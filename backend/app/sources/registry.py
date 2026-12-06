@@ -74,9 +74,17 @@ SOURCE_REGISTRY: dict[str, SourceDefinition] = {
         verified_at="2026-09-12",
     ),
     "NSE_XBRL": SourceDefinition(
-        id="NSE_XBRL", type="exchange", tier=1, status="PARTIAL",
-        notes="Documented but unverified from this environment — NSE has historically blocked datacenter IPs on some endpoints even while others (annual reports, shareholding pattern) work fine.",
-        verified_at="2026-09-06",
+        id="NSE_XBRL", type="exchange", tier=1, status="ACTIVE",
+        notes=("Results data files from NSE's integrated-filing feed (app/bie/nse_filings.py). Bank P&L lines, "
+               "GNPA %, NNPA % and ROA are read from them directly (app/ingestion/banking_ingestion.py)."),
+        verified_at="2026-12-05",
+    ),
+    "NSE_FILING_OCR": SourceDefinition(
+        id="NSE_FILING_OCR", type="exchange", tier=1, status="ACTIVE",
+        notes=("The results PDF attached to NSE's 'Outcome of Board Meeting' announcement, OCR'd and read by the "
+               "model, for capital adequacy, advances and deposits (not in the data file). Replaced "
+               "BSE_FILING_OCR on 2026-12-05."),
+        verified_at="2026-12-05",
     ),
     "NSE_ANNUAL_REPORT": SourceDefinition(
         id="NSE_ANNUAL_REPORT", type="exchange", tier=1, status="ACTIVE",
@@ -89,26 +97,25 @@ SOURCE_REGISTRY: dict[str, SourceDefinition] = {
         verified_at="2026-09-11",
     ),
     "BSE_RESULTS_API": SourceDefinition(
-        id="BSE_RESULTS_API", type="exchange", tier=1, status="ACTIVE",
-        notes="Structured TabResults_PAR/w snapshot, in active use (app/ingestion/banking_ingestion.py).",
-        verified_at="2026-09-06",
+        id="BSE_RESULTS_API", type="exchange", tier=1, status="BLOCKED",
+        notes=("Structured TabResults_PAR/w snapshot (bank CAR %). Unreachable since 2026-12: BSE's company "
+               "lookup (PeerSmartSearch) answers 403 to every request. Replaced by NSE sources "
+               "(NSE_XBRL, NSE_FILING_OCR) in app/ingestion/banking_ingestion.py."),
+        verified_at="2026-12-05",
     ),
     "BSE_FILING_OCR": SourceDefinition(
-        id="BSE_FILING_OCR", type="exchange", tier=1, status="ACTIVE",
-        notes="Scanned SEBI-format quarterly filings, Tesseract OCR + LLM extraction, in active use.",
-        verified_at="2026-09-06",
+        id="BSE_FILING_OCR", type="exchange", tier=1, status="BLOCKED",
+        notes=("Scanned SEBI-format quarterly filings, Tesseract OCR + model extraction. Unreachable since "
+               "2026-12 (BSE company lookup 403). Replaced by NSE_FILING_OCR, the same results PDF taken "
+               "from NSE's announcement."),
+        verified_at="2026-12-05",
     ),
     "BSE_EARNINGS_CALL": SourceDefinition(
-        id="BSE_EARNINGS_CALL", type="exchange", tier=1, status="ACTIVE",
-        notes=("Earnings-call/press-conference transcripts filed on BSE as a Regulation 30 "
-               "disclosure, alongside (not part of) the standard financial-results filing. "
-               "Real text layer (no OCR) — confirmed live on Infosys's Q1 FY27 transcript: "
-               "exact attrition/headcount/TCV/DSO figures stated in prepared remarks. "
-               "Sector-agnostic adapter (any company can file one), though the extraction "
-               "schema built so far only covers IT-services operational KPIs "
-               "(app/ingestion/earnings_call_client.py) — other sectors can add their own "
-               "extraction schema against the same adapter later."),
-        verified_at="2026-09-12",
+        id="BSE_EARNINGS_CALL", type="exchange", tier=1, status="BLOCKED",
+        notes=("Earnings-call transcripts filed on BSE as a Regulation 30 disclosure. Unreachable since "
+               "2026-12 (BSE company lookup 403). Replaced by the same transcripts from NSE's "
+               "corporate-announcements feed (source NSE_CONCALL), app/ingestion/earnings_call_client.py."),
+        verified_at="2026-12-05",
     ),
     "SCREENER": SourceDefinition(
         id="SCREENER", type="aggregator", tier=2, status="ACTIVE",

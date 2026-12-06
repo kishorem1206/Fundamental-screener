@@ -28,6 +28,8 @@ SOURCE_LABELS = {
     "NSE_INVESTOR_PRESENTATION": "Investor presentation",
     "NSE_PRESS_RELEASE": "Results press release",
     "NSE_RESULTS_FILING": "Results filing",
+    "NSE_XBRL": "Results data file (NSE)",
+    "NSE_FILING_OCR": "Results filing",
     "TRAI_REPORT": "TRAI monthly report",
     "CEA_REPORT": "CEA monthly report (sector benchmark)",
     "PPAC_REPORT": "PPAC monthly snapshot",

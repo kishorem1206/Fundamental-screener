@@ -104,7 +104,7 @@ def _merge_screener_primary(yfinance_series: dict, screener_series: dict) -> dic
     return merged
 
 
-def compute_working_capital_blend(metrics: dict, screener_ratios_history: dict) -> dict:
+def compute_working_capital_blend(metrics: dict, screener_ratios_history: dict, nse_payable_days: dict | None = None) -> dict:
     """`metrics` is the persisted `MetricsCalculator.compute_all()` output
     (`FundamentalAnalysis.metrics`) — passed in by the orchestrator, never
     fetched here (this package has no yfinance access of its own, matching
@@ -123,11 +123,36 @@ def compute_working_capital_blend(metrics: dict, screener_ratios_history: dict) 
     quick_ratio_series = metrics.get("quick_ratio_series") or {}
     cash_ratio_series = metrics.get("cash_ratio_series") or {}
 
+    nse_payable_days = nse_payable_days or {}
     yfinance_by_label = {"dso": dso_yf, "dio": dio_yf, "dpo": dpo_yf, "ccc": ccc_yf}
+    # Payable days: Screener first (its cycle includes them), then the filed trade payables (NSE XBRL), then Yahoo.
+    base_by_label = {**yfinance_by_label, "dpo": _merge_screener_primary(dpo_yf, nse_payable_days)}
     all_series = {
-        label: _merge_screener_primary(yfinance_by_label[label], screener_ratios_history.get(ratios_key, {}))
+        label: _merge_screener_primary(base_by_label[label], screener_ratios_history.get(ratios_key, {}))
         for label, _series_key, ratios_key in _CROSS_CHECK_PAIRS
     }
+
+    # Screener's cash conversion cycle leaves payables out in a year it has no payable days for (service companies:
+    # TANLA FY26 cycle 82 = debtor days 82), yet a payable-days figure from another source used to be shown beside it
+    # (88.30 from Yahoo) as if the cycle had netted it. Such a year now either nets the filed payable days (the cycle
+    # becomes Screener's figure minus them) or, with only Yahoo's unverified figure, shows no payable days at all.
+    screener_ccc = screener_ratios_history.get("cash_conversion_cycle", {})
+    screener_dpo_years = {_fiscal_year(k) for k in screener_ratios_history.get("days_payable", {})}
+    nse_dpo_by_year = {_fiscal_year(k): v for k, v in nse_payable_days.items()}
+    ccc_nets_filed_payables: list[str] = []
+    ccc_excludes_payables: list[str] = []
+    for period, cycle in screener_ccc.items():
+        year = _fiscal_year(period)
+        if year is None or year in screener_dpo_years or cycle is None:
+            continue
+        ccc_key = _key_for_year(all_series["ccc"], year)
+        dpo_key = _key_for_year(all_series["dpo"], year)
+        if year in nse_dpo_by_year and ccc_key is not None:
+            all_series["ccc"][ccc_key] = round(cycle - nse_dpo_by_year[year], 2)
+            ccc_nets_filed_payables.append(year)
+        elif dpo_key is not None:
+            all_series["dpo"].pop(dpo_key)
+            ccc_excludes_payables.append(year)
 
     # Reconcile the OVERALL latest fiscal year onto ONE shared key across
     # all 4 series. Each series above was merged independently, so two
@@ -201,6 +226,15 @@ def compute_working_capital_blend(metrics: dict, screener_ratios_history: dict) 
         "latest_cross_check": latest_cross_check,
         "single_period_fallback": single_period_fallback,
         "ccc_latest": ccc_series.get(latest_period) if latest_period else None,
+        # how the latest cycle treats payables: "screener" (Screener's own, payables included), "filed_payables"
+        # (Screener's cycle less the NSE-filed payable days), "excludes_payables" (Screener has none for the year)
+        "ccc_payables_basis": (None if latest_period is None or _fiscal_year(latest_period) not in
+                               {_fiscal_year(k) for k in screener_ccc} else
+                               "filed_payables" if _fiscal_year(latest_period) in ccc_nets_filed_payables else
+                               "screener" if _fiscal_year(latest_period) in screener_dpo_years else "excludes_payables"),
+        "dpo_source_latest": (None if latest_period is None or dpo_series.get(latest_period) is None else
+                              "Screener" if _fiscal_year(latest_period) in screener_dpo_years else
+                              "NSE XBRL trade payables" if _fiscal_year(latest_period) in nse_dpo_by_year else "Yahoo Finance"),
         "current_ratio_latest": current_ratio_series.get(ratio_latest_period) if ratio_latest_period else None,
         "quick_ratio_latest": quick_ratio_series.get(ratio_latest_period) if ratio_latest_period else None,
         "cash_ratio_latest": cash_ratio_series.get(ratio_latest_period) if ratio_latest_period else None,

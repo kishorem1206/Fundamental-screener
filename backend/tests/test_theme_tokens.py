@@ -32,7 +32,7 @@ def test_every_token_a_page_reads_exists_in_dark():
     technical = set(re.findall(r"(--[\w-]+):", (ROOT / "technical/technical.css").read_text()))
     technical |= _portfolio()[0].keys()
     used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
-            for v in re.findall(r"var\((--[\w-]+)", path.read_text())}
+            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,)", path.read_text())}   # var(--x, fallback): the fallback is checked instead
     assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}
 
 
