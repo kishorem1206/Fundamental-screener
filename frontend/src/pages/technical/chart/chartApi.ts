@@ -36,3 +36,20 @@ export function mergeSince(cur: ChartCandle[], fresh: ChartCandle[]): ChartCandl
 }
 
 export const LIVE_POLL_MS = 60_000;
+
+// ── indicators (Phase 5) ───────────────────────────────────────────────────────────────────────────────────────────
+export interface CatalogItem { id: string; label: string; group: string; pane: "price" | "own"; inputs: Record<string, number | string>; note: string; levels: number[]; intraday_only: boolean; daily_only: boolean }
+export interface IndicatorSpec { key: string; id: string; params: Record<string, number | string>; color: string; visible: boolean }
+export interface SeriesOut { id: string; pane: "price" | "own"; levels: number[]; params: Record<string, number | string>; lines: Record<string, { t: number; v: number }[]>; histogram: Record<string, { t: number; v: number }[]> }
+
+export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/chart/indicators/catalog");
+
+export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number) {
+  const p = new URLSearchParams({ tf, limit: String(Math.min(5000, Math.max(1, limit))), specs: JSON.stringify(specs.map((s) => ({ key: s.key, id: s.id, params: s.params }))) });
+  return req<{ series: Record<string, SeriesOut>; errors: Record<string, string> }>(`/technical/chart/${encodeURIComponent(symbol)}/indicators?${p.toString()}`);
+}
+
+export interface Template { name: string; specs: IndicatorSpec[]; updated_at: string }
+export const listTemplates = () => req<{ templates: Template[] }>("/technical/chart/templates");
+export const saveTemplate = (name: string, specs: IndicatorSpec[]) => req<Template>("/technical/chart/templates", { method: "PUT", body: JSON.stringify({ name, specs }) });
+export const deleteTemplate = (name: string) => req<{ deleted: boolean }>(`/technical/chart/templates/${encodeURIComponent(name)}`, { method: "DELETE" });

@@ -2760,3 +2760,17 @@ class VerificationResult(Base):
     details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     mode: Mapped[str] = mapped_column(String, nullable=False)                 # record | enforce
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ChartIndicatorTemplate(Base):
+    """A named set of chart indicators one user saved (Technical Screener → Chart). User content only: no market
+    values are stored for the chart (docs/specs/tradingview/)."""
+
+    __tablename__ = "chart_indicator_templates"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_chart_indicator_templates_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    specs: Mapped[list] = mapped_column(JSON, nullable=False)          # [{"id", "params", "style"}]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

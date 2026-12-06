@@ -57,3 +57,110 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
                 "corporate_actions": ch.corporate_actions(db, stock.id), "live": _live_state()}
     finally:
         db.close()
+
+
+@router.get("/chart/indicators/catalog")
+def chart_indicator_catalog():
+    from app.technical.chart.studies import catalog
+    return {"indicators": catalog()}
+
+
+@router.get("/chart/{symbol}/indicators")
+def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int = Query(1500, ge=1, le=5000),
+                     to: int | None = None, since: int | None = None):
+    """Each requested indicator computed on request over the timeframe's whole stored history (so its warm-up is
+    right), then cut to the same window as /candles. `specs`: [{"key", "id", "params"}]. Nothing is stored."""
+    import json
+    import math
+
+    import numpy as np
+
+    from app.glance import resolve
+    from app.technical.bollinger.sessions import IST
+    from app.technical.chart import candles as ch
+    from app.technical.chart.studies import STUDIES, Bars, compute
+
+    if tf not in ch.TIMEFRAMES:
+        raise HTTPException(status_code=400, detail=f"tf must be one of {', '.join(ch.TIMEFRAMES)}")
+    try:
+        wanted = json.loads(specs)
+        assert isinstance(wanted, list)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="specs must be a JSON list of {key, id, params}")
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        full = ch.series(db, stock.id, tf, datetime.now(IST))
+        shown, _ = ch.window(full, limit, to, since)
+        first = ch.epoch(shown[0].start) if shown else None
+        last = ch.epoch(shown[-1].start) if shown else None
+        bars = Bars(np.array([ch.epoch(c.start) for c in full], dtype=float), np.array([c.open for c in full]), np.array([c.high for c in full]),
+                    np.array([c.low for c in full]), np.array([c.close for c in full]),
+                    np.array([math.nan if c.volume is None else c.volume for c in full], dtype=float), tf in ch.INTRADAY)
+
+        def points(arr):
+            return [{"t": int(t), "v": round(float(v), 6)} for t, v in zip(bars.t, arr)
+                    if first is not None and first <= t <= last and not math.isnan(float(v)) and not math.isinf(float(v))]
+
+        series, errors = {}, {}
+        for spec in wanted[:20]:
+            key, sid = str(spec.get("key")), spec.get("id")
+            if sid not in STUDIES:
+                errors[key] = "unknown indicator"
+                continue
+            try:
+                got = compute(sid, bars, spec.get("params") or {})
+            except Exception as exc:  # noqa: BLE001
+                errors[key] = str(exc)[:200]
+                continue
+            series[key] = {"id": sid, "pane": got["pane"], "levels": got["levels"], "params": got["params"],
+                           "lines": {k: points(v) for k, v in got.get("lines", {}).items()},
+                           "histogram": {k: points(v) for k, v in got.get("histogram", {}).items()}}
+        return {"tf": tf, "series": series, "errors": errors}
+    finally:
+        db.close()
+
+
+# ── per-user content: indicator templates ──────────────────────────────────────────────────────────────────────────
+from fastapi import Body, Depends  # noqa: E402
+
+from app.auth import CurrentUser, current_user  # noqa: E402
+
+
+@router.get("/chart/templates")
+def list_chart_templates(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        return {"templates": store.list_templates(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.put("/chart/templates")
+def save_chart_template(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_template(db, user.id, str(body.get("name", "")), body.get("specs"))
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/chart/templates/{name}")
+def delete_chart_template(name: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        gone = store.delete_template(db, user.id, name)
+        db.commit()
+        return {"deleted": gone}
+    finally:
+        db.close()
