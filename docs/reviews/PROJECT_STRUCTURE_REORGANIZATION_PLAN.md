@@ -424,3 +424,58 @@ Listed so they are not lost. None of these is part of the phases above, and each
 - It does not move `backend/`, `backend/scripts/scheduled/` or `backend/cache/`. The AppleScript apps, the plists and
   the job logs use their absolute paths.
 - It does not settle the remediation questions still open (Q3, Q4, Q6, backfill, the TANLA cache, the Groq check).
+
+## 9. Execution record (6 Dec 2026)
+Phases 0–12 were carried out on branch `project-reorganisation`, one commit per phase, each after its checks passed.
+Phase 13 has not started.
+
+| Phase | Commit | Notes |
+|---|---|---|
+| 0 | `d508a4f` | all pending work committed; full copy in `~/Backups/fundamental-screener-2026-12-06-pre-reorg` |
+| 1 | `82ca363` | docs to `docs/specs`, `docs/reviews`; samples to `samples/` |
+| 2 | `e71cd9e` | 13 modules quarantined in `app/legacy/`; the 3 test-tied modules stay in place |
+| 3 | `c2d3447` | technical Redis client and correlation middleware into `app/infrastructure` |
+| 4 | `1c48c7e` | `technical/llm` into `app/llm/providers` |
+| 5 | `2dd8efa` | agents into `app/agents` |
+| 6 | `ceeb36c` | five price-based screens under `app/technical` |
+| 7 | `186c4f6` | `app/markets/{structure,daily,macro}` |
+| 8 | `3dd6c71` | data clients into `app/ingestion` |
+| 9 | `6e673cd` | routes grouped in six subfolders; no registration change |
+| 10a–d | `2e33935`, `01da4bd`, `31e1e0e`, `274b3bf` | `app/fundamental/…` |
+| 11 | `8d5148a` | tests grouped by area |
+| 12a–c | `4b1dc5c`, `4d7c94b`, `3b64aa6` | frontend `app/`, `shared/`, `pages/`, `api/`, `types/` |
+
+**How each phase was checked** (§3), against baselines taken before Phase 1:
+- C1: the same 1,606 test IDs, and the same result: 1,605 pass, plus the one known live-TradingView failure.
+- C2–C5, C7: the same modules, apart from the new package markers. Routes, the OpenAPI document and middleware are
+  identical and in the same order. Every module string resolves, and the nightly and weekly dry runs list the same
+  steps. Location-sensitive paths resolve to the same folders.
+- C6: no old module or path left (one false positive: the package `app.routes.portfolio` has the old module's name).
+- C12: the offline bench replay of 5 full analyses is identical to the baseline replay.
+- C11: the HTML export data, the visible text of every dashboard tab, and the editorial PDF text are identical
+  (timestamps and relative ages masked).
+- 10c: the validation gate dry run is identical.
+- 10d: the deep report PDF text, its fonts and the workbook cells are identical.
+
+**Departures from the plan, and why:**
+- **C12 is replay-versus-replay.** The bench seed lacks migration 0076's table, and NSE queries carry today's date,
+  so the 5 Dec cassette can't reproduce a record run. Both replays run with validation off and refuse the same 28
+  requests. No new record run was made, and no live call.
+- **C10 hit a stale server for Phases 2–12.** A debugging backend left on port 3002 from 15:47 answered the smoke
+  runs of Phases 2–12, so those runs checked the frontend against the pre-move backend. The run on the final tree,
+  on its own fresh server, renders all 14 pages with no errors and the same page text sizes as the baseline. The
+  backend was covered phase by phase by C1, C3, C11 and C12.
+- **Two wrong rewrites by the tooling were corrected.**
+  - A double-mapped `main.py` import in Phase 9 (the `routes.portfolio` name collision) was fixed before the checks.
+  - Five standalone-app explainers in `docs/specs/Technical screener/explained` were restored in Phase 10b; they
+    describe the old app's layout.
+- **Two path joins in tests were fixed by hand.** `test_theme_tokens.py` builds two frontend paths in code
+  (`portfolio/pf.css`, `technical/technical.css`).
+
+**Still open (your decisions):**
+- Merge `project-reorganisation` into `main`.
+- Phase 13, after a week of quarantine.
+- The 3 test-tied legacy candidates.
+- Updating the memory notes that cite old paths.
+- `backend/.env` has one comment that still cites `Important md files/indianapi.md`; it was left alone, because no
+  phase edits `.env`.
