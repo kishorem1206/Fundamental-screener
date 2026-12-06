@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout, ChartUserSettings
+from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout, ChartScript, ChartUserSettings
 
 MAX_NAME = 80
 
@@ -260,3 +260,45 @@ def read_image(user_id: int, name: str) -> tuple[bytes, str] | None:
         return None
     ctype = {v: k for k, v in IMAGE_TYPES.items()}[name.rsplit(".", 1)[1]]
     return data, ctype
+
+
+# ── my scripts (W6) ─────────────────────────────────────────────────────────────────────────────────────────────────
+def check_script(code: str) -> list[str]:
+    """Run the formula on a short synthetic series to catch errors; returns the names it plots."""
+    import numpy as np
+
+    from app.technical.chart.studies import Bars
+    from app.technical.chart.studies_w6 import run_script
+    n = 300
+    c = 100 + np.cumsum(np.sin(np.arange(n) / 7.0))
+    b = Bars(np.arange(n) * 86400.0, c, c + 1, c - 1, c, np.full(n, 1000.0), False)
+    return list(run_script(code, b))
+
+
+def list_scripts(db: Session, user_id: int) -> list[dict]:
+    rows = db.execute(select(ChartScript).where(ChartScript.user_id == user_id).order_by(ChartScript.name)).scalars()
+    return [{"name": r.name, "code": r.code, "pane": r.pane, "updated_at": r.updated_at.isoformat()} for r in rows]
+
+
+def save_script(db: Session, user_id: int, name: str, code: str, pane: str) -> dict:
+    name = (name or "").strip()[:MAX_NAME]
+    if not name:
+        raise ValueError("a script needs a name")
+    plots = check_script(code or "")            # raises ScriptError (a ValueError) with the line and the problem
+    pane = "price" if pane == "price" else "own"
+    row = db.execute(select(ChartScript).where(ChartScript.user_id == user_id, ChartScript.name == name)).scalar_one_or_none()
+    if row is None:
+        row = ChartScript(user_id=user_id, name=name, code=code, pane=pane, updated_at=_now())
+        db.add(row)
+    else:
+        row.code, row.pane, row.updated_at = code, pane, _now()
+    db.flush()
+    return {"name": row.name, "code": row.code, "pane": row.pane, "plots": plots, "updated_at": row.updated_at.isoformat()}
+
+
+def delete_script(db: Session, user_id: int, name: str) -> bool:
+    row = db.execute(select(ChartScript).where(ChartScript.user_id == user_id, ChartScript.name == name)).scalar_one_or_none()
+    if row is None:
+        return False
+    db.delete(row)
+    return True

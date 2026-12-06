@@ -88,8 +88,12 @@ export interface IndicatorSpec { key: string; id: string; params: Record<string,
 }
 export interface Segment { t0: number; p0: number; t1: number; p1: number; text?: string; dash?: boolean }
 export interface Marker { t: number; p: number; text: string; pos: "above" | "below"; dir: "up" | "down" | "" }
+/** W6: a volume or TPO profile: rows [p0, p1, value, letters?] between two candle times. */
+export interface Profile { t0: number; t1: number; kind: "volume" | "tpo"; rows: [number, number, number, string?][]; poc: number; vah: number; val: number }
+export interface StrategyTrade { side: "long" | "short"; entry_t: number; entry: number; exit_t: number | null; exit: number; pnl: number; pnl_pct: number; bars: number; open?: boolean }
+export interface StrategyResult { summary: [string, string][]; trades: StrategyTrade[]; equity: { t: number; v: number }[]; note: string }
 export interface SeriesOut { id: string; pane: "price" | "own"; levels: number[]; params: Record<string, ParamValue>; lines: Record<string, { t: number; v: number }[]>; histogram: Record<string, { t: number; v: number }[]>;
-  segments?: Segment[]; markers?: Marker[]; table?: [string, string][] }
+  segments?: Segment[]; markers?: Marker[]; table?: [string, string][]; profiles?: Profile[]; strategy?: StrategyResult | null; note?: string | null }
 
 export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/chart/indicators/catalog");
 
@@ -101,6 +105,13 @@ export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[
   if (adj) p.set("adj", "true");
   return req<{ series: Record<string, SeriesOut>; errors: Record<string, string> }>(`/technical/chart/${encodeURIComponent(symbol)}/indicators?${p.toString()}`);
 }
+
+// ── my scripts (W6) ───────────────────────────────────────────────────────────────────────────────────────────────
+export interface Script { name: string; code: string; pane: "own" | "price"; updated_at: string; plots?: string[] }
+export const listScripts = () => req<{ scripts: Script[] }>("/technical/chart/scripts");
+export const saveScript = (name: string, code: string, pane: string) => req<Script>("/technical/chart/scripts", { method: "PUT", body: JSON.stringify({ name, code, pane }) });
+export const deleteScript = (name: string) => req<{ deleted: boolean }>(`/technical/chart/scripts/${encodeURIComponent(name)}`, { method: "DELETE" });
+export const checkScript = (code: string) => req<{ ok: boolean; plots?: string[]; error?: string }>("/technical/chart/scripts/check", { method: "POST", body: JSON.stringify({ code }) });
 
 export interface Template { name: string; specs: IndicatorSpec[]; updated_at: string }
 export const listTemplates = () => req<{ templates: Template[] }>("/technical/chart/templates");

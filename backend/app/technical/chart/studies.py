@@ -474,3 +474,8 @@ def compute(study_id: str, bars: Bars, params: dict | None = None, depth: int = 
 from app.technical.chart.studies_more import MORE  # noqa: E402
 
 STUDIES.update({s.id: s for s in MORE})
+
+# W6: profiles, patterns, strategies, my scripts
+from app.technical.chart.studies_w6 import w6_studies  # noqa: E402
+
+STUDIES.update({s.id: s for s in w6_studies()})

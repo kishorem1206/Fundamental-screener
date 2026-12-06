@@ -4,13 +4,14 @@ import type { ScaleState } from "../chartApi";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 
-export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "help";
+export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "help";
 const SIDES: { id: SideId; label: string; icon: () => JSX.Element }[] = [
   { id: "mtf", label: "Timeframes (multi-timeframe matrix)", icon: Icon.timeframes },
   { id: "sector", label: "Sector, index and peers", icon: Icon.sector },
   { id: "patterns", label: "Candlestick and chart patterns", icon: Icon.patterns },
   { id: "objects", label: "Object tree: drawings and indicators", icon: Icon.tree },
   { id: "data", label: "Data window: every value under the crosshair", icon: Icon.dataWindow },
+  { id: "tester", label: "Strategy tester: past results of a strategy on this chart", icon: Icon.tester },
   { id: "help", label: "Keyboard shortcuts and help", icon: Icon.help },
 ];
 

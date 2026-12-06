@@ -2790,6 +2790,20 @@ class ChartLayout(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ChartScript(Base):
+    """A formula one user wrote for the chart ("My scripts", W6): the text only; values are computed when drawn."""
+
+    __tablename__ = "chart_scripts"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_chart_scripts_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    code: Mapped[str] = mapped_column(Text, nullable=False)
+    pane: Mapped[str] = mapped_column(String, nullable=False, default="own")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ChartUserSettings(Base):
     """One user's chart settings (W1): colours, status line, scales, canvas, events, shortcuts. User content only."""
 

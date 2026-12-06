@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { deleteTemplate, getCatalog, listTemplates, saveTemplate, type CatalogItem, type IndicatorSpec, type Template } from "../chartApi";
 import { IndicatorSettings } from "./IndicatorSettings";
+import { ScriptsTab } from "./ScriptsTab";
 
 export const PALETTE = ["#f5b942", "#38bdf8", "#a78bfa", "#f472b6", "#34d399", "#fb923c", "#60a5fa", "#e879f9"];
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
@@ -48,7 +49,7 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: 
   const toggleFav = (id: string) => { const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id]; setFavs(next); localStorage.setItem(FAV, JSON.stringify(next)); };
 
   const match = (c: CatalogItem) => !q || `${c.label} ${c.id} ${c.group}`.toLowerCase().includes(q.toLowerCase());
-  const list = q ? catalog.filter(match)                                 // search runs across every tab
+  const list = q ? catalog.filter((c) => match(c) && c.id !== "script")                                 // search runs across every tab
     : tab === "favorites" ? catalog.filter((c) => favs.includes(c.id))
     : tab === "technicals" ? catalog.filter((c) => (c.tab ?? "indicators") === sub) : [];
   const groups = useMemo(() => {
@@ -86,7 +87,7 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: 
               {specs.map((s) => (
                 <div key={s.key} className="flex items-center gap-1 px-2 py-0.5">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
-                  <button className="flex-1 text-left truncate text-xs" onClick={() => setEditing(s.key)} title="Settings" style={{ color: s.visible ? "var(--text-primary)" : "var(--text-dim)" }}>{byId[s.id]?.label ?? s.id}</button>
+                  <button className="flex-1 text-left truncate text-xs" onClick={() => setEditing(s.key)} title="Settings" style={{ color: s.visible ? "var(--text-primary)" : "var(--text-dim)" }}>{s.id === "script" ? String(s.params.name) : byId[s.id]?.label ?? s.id}</button>
                   <button className="text-xs" aria-label={`Remove ${byId[s.id]?.label ?? s.id}`} onClick={() => onChange(specs.filter((x) => x.key !== s.key))} style={{ color: "var(--accent-red)" }}>✕</button>
                 </div>
               ))}
@@ -99,10 +100,10 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: 
               </div>
             )}
             <div className="flex-1 overflow-auto px-3 py-2">
-              {tab === "scripts" && !q && (extraTabs?.scripts ?? <p style={{ color: "var(--text-dim)" }}>Your own formulas arrive with phase W6.</p>)}
+              {tab === "scripts" && !q && (extraTabs?.scripts ?? <ScriptsTab onAdd={(x) => { onChange([...specs, { ...x, key: `script-${Date.now().toString(36)}`, color: PALETTE[specs.length % PALETTE.length] }]); setNote(`Added ${String(x.params.name)}`); }} />)}
               {later && <p style={{ color: "var(--text-dim)" }}>{later}</p>}
               {tab === "favorites" && !q && !favs.length && <p style={{ color: "var(--text-dim)" }}>Star an indicator to keep it here.</p>}
-              {tab !== "scripts" && groups.map(([g, items]) => (
+              {(q || tab !== "scripts") && groups.map(([g, items]) => (
                 <div key={g} className="mb-2">
                   <p className="eyebrow mb-1">{g}</p>
                   {items.map((c) => {

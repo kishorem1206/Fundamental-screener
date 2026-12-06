@@ -16,6 +16,7 @@ import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
 import type { RemoveWhat } from "../shell/LeftRail";
 import type { ChartHandle } from "../engine/ChartView";
 import { DataWindow } from "../indicators/DataWindow";
+import { StrategyTester } from "../indicators/StrategyTester";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
 import { useIndicatorLayer } from "../indicators/useIndicatorLayer";
@@ -50,7 +51,7 @@ function IndicatorRow({ spec, label, values, table, t, onChange, onRemove, onSet
   spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; table?: [string, string][]; t: number | null;
   onChange: (s: IndicatorSpec) => void; onRemove: () => void; onSettings: () => void; showValues: boolean; locked?: boolean; labelOf: (id: string) => string;
 }) {
-  const params = Object.values(spec.params).map((v) => (typeof v === "object" ? `on ${labelOf((v as SourceRef).study)}` : String(v))).join(", ");
+  const params = spec.id === "script" ? "" : Object.values(spec.params).map((v) => (typeof v === "object" ? `on ${labelOf((v as SourceRef).study)}` : String(v))).join(", ");
   const valueAt = (m: Map<number, number>) => (t !== null ? m.get(t) : [...m.values()].pop());
   return (
     <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
@@ -104,7 +105,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
   // hidden by the Hide menu, or not shown on this interval (W5 visibility)
   const shownSpecs = built ? [] : specs.map((s) => (drawPrefs.hideIndicators || !shownOn(s, tf) ? { ...s, visible: false } : s));
-  const { errors, values, tables } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
+  const { errors, values, tables, strategies } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
   const [editing, setEditing] = useState<string | null>(null);
   const replaying = active && replayT !== null;
   const catalog = useCatalog();
@@ -176,6 +177,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
 
   const setSpecs = (s: IndicatorSpec[]) => onChange({ specs: s });
   const labelOf = (id: string) => catalog.find((c) => c.id === id)?.label ?? id.toUpperCase();
+  const specLabel = (s: IndicatorSpec) => (s.id === "script" ? String(s.params.name ?? "My script") : labelOf(s.id));
   const showVals = settings.status?.indicatorValues !== false;
   const legendExtra = (t: number | null) => {
     const at = t ?? handle?.candles[handle.candles.length - 1]?.t ?? null;
@@ -183,7 +185,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return (
       <>
         {specs.map((s) => (
-          <IndicatorRow key={s.key} spec={s} label={labelOf(s.id)} values={values[s.key]} table={tables[s.key]} t={t} showValues={showVals} locked={drawPrefs.lockIndicators}
+          <IndicatorRow key={s.key} spec={s} label={specLabel(s)} values={values[s.key]} table={tables[s.key]} t={t} showValues={showVals} locked={drawPrefs.lockIndicators}
                         labelOf={labelOf} onSettings={() => setEditing(s.key)}
                         onChange={(n) => setSpecs(specs.map((x) => (x.key === s.key ? n : x)))} onRemove={() => setSpecs(specs.filter((x) => x.key !== s.key))} />
         ))}
@@ -233,6 +235,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
+    : side === "tester" ? <StrategyTester specs={shownSpecs} results={strategies} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "data" ? <DataWindow handle={handle} specs={shownSpecs} values={values} tables={tables} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "help" ? <HelpPanel onClose={() => setSide(null)} />
     : null;

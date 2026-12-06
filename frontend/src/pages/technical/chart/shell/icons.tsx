@@ -60,4 +60,5 @@ export const Icon = {
   forecast: () => <S><path {...P} d="M3 14l4-4 3 2" /><path {...P} d="M10 12l7-7" strokeDasharray="2 2" /><path {...P} d="M13 5h4v4" /></S>,
   volume: () => <S><path {...P} d="M3 4h6M3 8h10M3 12h7M3 16h4" /><path {...P} d="M3 2v16" /></S>,
   dataWindow: () => <S><rect {...P} x="3" y="3" width="14" height="14" rx="1.5" /><path {...P} d="M3 7h14M7 7v10M9.5 10h5M9.5 13h5" /></S>,
+  tester: () => <S><path {...P} d="M3 17h14M5 14l3-4 3 2 4-6" /><circle {...P} cx="15" cy="6" r="1.3" /></S>,
 };

@@ -1,4 +1,4 @@
-"""The 17 candlestick patterns in the brief (docs/specs/tradingview/BRIEF.md §5.7), each a fixed rule over completed
+"""The candlestick patterns: the 17 in the brief, plus 24 more in candles_more.py (W6). The 17 in the brief (docs/specs/tradingview/BRIEF.md §5.7), each a fixed rule over completed
 candles. Terms, for candle i:
   body = |close − open|, range = high − low, upper = high − max(open, close), lower = min(open, close) − low
   long body   body ≥ the average body of the 10 candles before it
@@ -161,6 +161,7 @@ def detect(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, v: np.nda
             if all(bear[x] and body[x] >= 0.5 * ab and rng[x] > 0 and lo_sh[x] <= 0.3 * rng[x] for x in three) \
                     and c[k] > c[j] > c[i] and o[k] > o[j] >= c[k] and o[j] > o[i] >= c[j]:
                 hits.append(("three_black_crows", k, "bearish"))
+        hits += hits_more(o, h, l, c, i)          # W6: the rest of the standard set
         if not hits:
             continue
         va = _avg(v, i, VOL_N)
@@ -169,7 +170,7 @@ def detect(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, v: np.nda
             rule = RULES[rid]
             hi, lo = float(h[first:i + 1].max()), float(l[first:i + 1].min())
             status = None
-            if rid not in ("three_white_soldiers", "three_black_crows", "marubozu"):
+            if rid not in NO_CONFIRM:
                 status = "pending" if i + 1 >= n else "unconfirmed"
                 for x in range(i + 1, min(n, i + 1 + CONFIRM_N)):
                     up_ok, down_ok = c[x] > hi, c[x] < lo
@@ -191,3 +192,11 @@ def detect(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, v: np.nda
                         "volume_confirms": vol_conf, "confirmation": status, "prior_trend": prior3 if rule.candles == 3 else prior2 if rule.candles == 2 else prior,
                         "confidence": "lower" if reasons else "normal", "reasons": reasons})
     return out
+
+
+# W6: the rest of the standard set (candles_more.py), detected in the same loop
+from app.technical.chart.patterns.candles_more import RULES_MORE, hits_more  # noqa: E402
+
+RULES.update(RULES_MORE)
+NO_CONFIRM = {"three_white_soldiers", "three_black_crows", "marubozu", "bullish_kicking", "bearish_kicking", "rising_window", "falling_window",
+              "upside_tasuki_gap", "downside_tasuki_gap", "rising_three_methods", "falling_three_methods"}

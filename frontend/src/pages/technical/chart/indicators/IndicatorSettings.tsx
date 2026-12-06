@@ -9,6 +9,7 @@ const PRICE = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
 const CHOICES: Record<string, string[]> = {
   type: ["traditional", "fibonacci", "woodie", "classic", "dm", "camarilla"],
   period: ["auto", "D", "W", "M", "Q", "Y"], anchor: ["auto", "D", "W", "M", "Q", "Y"], smoothing: ["sma", "rma"],
+  pane: ["own", "price"], direction: ["both", "long", "short"],
 };
 export const UNITS: { id: string; label: string }[] = [{ id: "m", label: "Minutes" }, { id: "H", label: "Hours" }, { id: "D", label: "Days" }, { id: "W", label: "Weeks" }, { id: "M", label: "Months" }];
 /** The interval unit of a timeframe: 15m → m, 4H → H, 1D → D, 1W → W, 3M → M. */
@@ -48,6 +49,9 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
                   {PRICE.map((p) => <option key={p} value={p}>{p}</option>)}
                   {others.filter((o) => typeof o.params.source !== "object").map((o) => <option key={o.key} value={`ind:${o.key}`}>{labelOf(o.id)} (on the chart)</option>)}
                 </select>
+              ) : k === "code" ? (
+                <textarea aria-label="code" defaultValue={String(v)} key={`${spec.key}-code`} rows={6} spellCheck={false} className="px-1 py-0.5 rounded w-56 font-mono text-xs" style={box}
+                          onBlur={(e) => set(k, e.target.value)} />
               ) : CHOICES[k] ? (
                 <select aria-label={k} value={String(v)} onChange={(e) => set(k, e.target.value)} style={box} className="px-1 py-0.5 rounded w-44">
                   {CHOICES[k].map((c) => <option key={c} value={c}>{c}</option>)}

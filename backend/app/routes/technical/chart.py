@@ -70,6 +70,13 @@ def chart_indicator_catalog():
     return {"indicators": catalog()}
 
 
+def _strategy_window(s: dict | None, first, last) -> dict | None:
+    """The backtest runs over the whole history; the equity curve is cut to the candles shown."""
+    if not s or first is None:
+        return s
+    return {**s, "equity": [e for e in s["equity"] if first <= e["t"] <= last]}
+
+
 @router.get("/chart/{symbol:path}/indicators")
 def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int = Query(1500, ge=1, le=5000),
                      to: int | None = None, since: int | None = None, adj: bool = False):
@@ -130,7 +137,10 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
                            # W5: straight pieces, markers and a small table (legend)
                            "segments": [x for x in got.get("segments", []) if inside(x["t0"]) and x["t1"] >= (first or 0)],
                            "markers": [x for x in got.get("markers", []) if first is not None and first <= x["t"] <= last],
-                           "table": got.get("table", [])}
+                           "table": got.get("table", []),
+                           # W6: profiles (in the window) and a strategy's backtest
+                           "profiles": [x for x in got.get("profiles", []) if inside(x["t0"]) and x["t1"] >= (first or 0)],
+                           "strategy": _strategy_window(got.get("strategy"), first, last), "note": got.get("note")}
         return {"tf": tf, "series": series, "errors": errors}
     finally:
         db.close()
@@ -496,6 +506,53 @@ def get_chart_image(name: str, user: CurrentUser = Depends(current_user)):
     if got is None:
         raise HTTPException(status_code=404, detail="no such image")
     return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ── my scripts (W6) ────────────────────────────────────────────────────────────────────────────────────────────────
+@router.get("/chart/scripts")
+def list_chart_scripts(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        return {"scripts": store.list_scripts(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.post("/chart/scripts/check")
+def check_chart_script(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    try:
+        return {"ok": True, "plots": store.check_script(str(body.get("code") or ""))}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.put("/chart/scripts")
+def save_chart_script(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_script(db, user.id, str(body.get("name") or ""), str(body.get("code") or ""), str(body.get("pane") or "own"))
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/chart/scripts/{name}")
+def delete_chart_script(name: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        gone = store.delete_script(db, user.id, name)
+        db.commit()
+        return {"deleted": gone}
+    finally:
+        db.close()
 
 
 @router.delete("/chart/drawings/{drawing_id}")
