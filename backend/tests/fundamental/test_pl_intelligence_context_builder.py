@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.fundamental.interpretation.context_builder import build_context
+from app.legacy.interpretation.context_builder import build_context
 
 _MASTER = {
     "company": {"name": "Test Co"},

@@ -15,7 +15,7 @@ import pytest
 
 from app.fundamental.calculations import quarterly_sector_kpis as qsk
 from app.infrastructure.database import metric_store
-from app.reporting import equity_report_mapper as erm
+from app.legacy.reporting import equity_report_mapper as erm
 from app.fundamental.sectors import ledger_bridge
 from app.fundamental.sectors.registry import _FRAMEWORKS
 
@@ -63,7 +63,7 @@ def test_offline_html_export_bundles_the_tabs_that_need_live_data():
 
 
 def test_pdf_report_service_passes_both_new_sections_to_the_mapper():
-    service = (Path(__file__).resolve().parents[2] / "app/services/equity_pdf_service.py").read_text()
+    service = (Path(__file__).resolve().parents[2] / "app/legacy/services/equity_pdf_service.py").read_text()
     assert "sector_kpis=sector_kpis" in service and "bank_roe=bank_roe" in service
 
 
@@ -128,6 +128,6 @@ def test_misfiled_investor_presentation_is_still_found(monkeypatch):
 
 
 def test_small_rupee_values_keep_their_decimals_in_pdf():
-    from app.reporting.equity_report_mapper import _fmt_kpi
+    from app.legacy.reporting.equity_report_mapper import _fmt_kpi
     assert _fmt_kpi(6.04, "INR") == "Rs 6.04"      # airline yield / CASK, not "Rs 6"
     assert _fmt_kpi(8546.0, "INR") == "Rs 8,546"

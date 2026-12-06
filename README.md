@@ -55,7 +55,7 @@ backend/app/
   agents/         technical agents, the chat agent and the AI Assistant
   llm/            model clients and providers; infrastructure/: database, Redis, storage, middleware
   routes/         HTTP routes grouped by area (analysis, screens, technical, markets, portfolio, platform)
-  portfolio/  prices/  reporting/  jobs/  legacy/ (unreferenced modules awaiting a removal decision)
+  portfolio/  prices/  reporting/  jobs/  legacy/ (3 unreferenced modules awaiting a removal decision)
 backend/tests/    tests grouped like the code
 frontend/src/     app/ (shell), shared/ (used by several pages), pages/<page>/, api/ and types/ by area
 containers/       Docker Compose: Postgres, Redis, MinIO

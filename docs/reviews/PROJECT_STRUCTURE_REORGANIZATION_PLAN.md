@@ -427,7 +427,16 @@ Listed so they are not lost. None of these is part of the phases above, and each
 
 ## 9. Execution record (6 Dec 2026)
 Phases 0–12 were carried out on branch `project-reorganisation`, one commit per phase, each after its checks passed.
-Phase 13 has not started.
+
+**Phase 13, done the same day at your decision (without the week of quarantine):**
+- The 13 quarantined modules and `DeepResearchSection.tsx` were deleted, and the emptied `app/services` package removed.
+- The 3 test-tied modules moved into `app/legacy` (your decision), with their 3 tests updated: `equity_report_mapper`,
+  `context_builder` and `equity_pdf_service`, whose `pdf-renderer` path gains one level. They now start their own
+  quarantine.
+- Checks: C1 shows the same 1,606 tests and results. C2–C5 and C7 are unchanged, apart from the deleted modules.
+  C10 on its own server: 14 pages, no errors.
+- Nothing imports `reportlab` any more. The dependency stays in `pyproject.toml` until you decide to remove it.
+- The branch was then merged into `main` (fast-forward).
 
 | Phase | Commit | Notes |
 |---|---|---|
@@ -473,9 +482,6 @@ Phase 13 has not started.
   (`portfolio/pf.css`, `technical/technical.css`).
 
 **Still open (your decisions):**
-- Merge `project-reorganisation` into `main`.
-- Phase 13, after a week of quarantine.
-- The 3 test-tied legacy candidates.
-- Updating the memory notes that cite old paths.
+- Deleting the 3 modules now in `app/legacy` after their quarantine; removing the `reportlab` dependency.
 - `backend/.env` has one comment that still cites `Important md files/indianapi.md`; it was left alone, because no
   phase edits `.env`.

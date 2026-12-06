@@ -21,7 +21,7 @@ from pathlib import Path
 from app.config import config
 from app.logger import logger
 
-_PDF_RENDERER_DIR = Path(__file__).resolve().parent.parent.parent.parent / "pdf-renderer"
+_PDF_RENDERER_DIR = Path(__file__).resolve().parent.parent.parent.parent.parent / "pdf-renderer"
 
 
 def generate_pdf_report(analysis_id: str, db) -> str:
@@ -86,7 +86,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     stock_row = db.query(Stock).filter_by(id=company_id).first() if company_id else None
     bank_roe = bank_roe_for_stock(db, stock_row) if stock_row is not None else None
 
-    from app.reporting.equity_report_mapper import build_equity_report
+    from app.legacy.reporting.equity_report_mapper import build_equity_report
     report = build_equity_report(db, analysis, extras, pnl, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence,
                                  sector_kpis=sector_kpis, bank_roe=bank_roe)
 
