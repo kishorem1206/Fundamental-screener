@@ -59,3 +59,14 @@ import type { Drawing } from "./drawings/DrawingsPrimitive";
 export const listDrawings = (symbol: string) => req<{ stock_id: string; drawings: Drawing[] }>(`/technical/chart/drawings?symbol=${encodeURIComponent(symbol)}`);
 export const saveDrawing = (d: Drawing) => req<Drawing>("/technical/chart/drawings", { method: "PUT", body: JSON.stringify(d) });
 export const deleteDrawing = (id: string) => req<{ deleted: boolean }>(`/technical/chart/drawings/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+// ── multi-timeframe matrix (Phase 7) ──────────────────────────────────────────────────────────────────────────────
+export interface MtfRow {
+  tf: ChartTf; status: string; candles: number; as_of: number | null; forming: ChartCandle | null; close?: number;
+  ema20?: number | null; ema50?: number | null; sma200?: number | null; above_ema20?: boolean; above_ema50?: boolean; above_sma200?: boolean;
+  trend?: "up" | "down" | "mixed"; momentum?: "up" | "down" | "neutral"; rsi?: number | null; macd_bull?: boolean; macd_hist?: number | null;
+  bb_pct_b?: number | null; supertrend?: "up" | "down" | null; adx?: number | null; di?: string | null; rel_volume?: number | null;
+  volume_confirms?: boolean; candle_dir?: "up" | "down"; breakout?: boolean; breakdown?: boolean; resistance?: number | null; support?: number | null;
+}
+export interface MtfMatrix { stock_id: string; rows: MtfRow[]; agreement: { trend_up: number; trend_down: number; mixed: number; timeframes: number }; rules: string; live: CandlesResponse["live"] }
+export const getMtf = (symbol: string) => req<MtfMatrix>(`/technical/chart/${encodeURIComponent(symbol)}/mtf`);

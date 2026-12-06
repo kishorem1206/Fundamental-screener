@@ -123,6 +123,22 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         db.close()
 
 
+
+@router.get("/chart/{symbol}/mtf")
+def chart_mtf(symbol: str):
+    """Multi-timeframe matrix: trend, momentum, RSI, MACD, Bollinger %B, Supertrend, ADX, volume, breakout and levels
+    for 1M … 5M, on completed candles, computed now from the stored candles (nothing stored)."""
+    from app.glance import resolve
+    from app.technical.chart.mtf_matrix import matrix
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail=f"{symbol} not found")
+        return {"stock_id": stock.id, "live": _live_state(), **matrix(db, stock.id)}
+    finally:
+        db.close()
+
 # ── per-user content: indicator templates ──────────────────────────────────────────────────────────────────────────
 from fastapi import Body, Depends  # noqa: E402
 

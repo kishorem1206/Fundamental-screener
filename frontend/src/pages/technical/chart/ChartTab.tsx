@@ -7,6 +7,7 @@ import { DrawingBar } from "./drawings/DrawingBar";
 import { useDrawings } from "./drawings/useDrawings";
 import type { ChartHandle } from "./engine/ChartView";
 import { IndicatorMenu } from "./indicators/IndicatorMenu";
+import { MtfPanel } from "./MtfPanel";
 import { useIndicatorLayer } from "./indicators/useIndicatorLayer";
 
 const KEY = "chart_indicators_v1";
@@ -18,10 +19,15 @@ export function ChartTab({ symbol, tf, onSymbol, onTf }: { symbol: string; tf: C
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(specs)); }, [specs]);
   const errors = useIndicatorLayer(handle, symbol, tf, specs);
   const dr = useDrawings(handle, symbol, tf);
+  const [mtf, setMtf] = useState(true);
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       <ChartWorkspace symbol={symbol} tf={tf} onSymbol={onSymbol} onTf={onTf} onHandle={setHandle}
-                      toolbarExtra={<IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={INTRADAY_TFS.includes(tf)} />}
+                      toolbarExtra={<>
+                        <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={INTRADAY_TFS.includes(tf)} />
+                        <button className="stage-pill" aria-pressed={mtf} onClick={() => setMtf(!mtf)} title="Multi-timeframe matrix">Timeframes</button>
+                      </>}
+                      sidePanel={mtf ? <MtfPanel symbol={symbol} tf={tf} onTf={onTf} onClose={() => setMtf(false)} /> : undefined}
                       subToolbar={<>
                         <DrawingBar tool={dr.tool} setTool={dr.setTool} selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} count={dr.count} />
                         {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
