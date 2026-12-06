@@ -8,11 +8,11 @@ of them can collide with a fundamental route of the same name (`/health`,
 from fastapi import APIRouter
 
 from app.agents.registry import agent_registry
-from app.routes.technical import admin, bollinger, chat, explain, mtf, opportunities, fundamentals, health, indicators, macd, nifty_index, quotes, rsi_divergence, rsi_momentum, screens, stocks, tv_screener, universes
+from app.routes.technical import admin, bollinger, chart, chat, explain, mtf, opportunities, fundamentals, health, indicators, macd, nifty_index, quotes, rsi_divergence, rsi_momentum, screens, stocks, tv_screener, universes
 
 router = APIRouter(prefix="/api/technical")
 for _module in (health, universes, stocks, indicators, screens, quotes, fundamentals, explain, chat,
-                rsi_momentum, admin, nifty_index, rsi_divergence, macd, tv_screener, bollinger, mtf, opportunities):
+                rsi_momentum, admin, nifty_index, rsi_divergence, macd, tv_screener, bollinger, mtf, opportunities, chart):
     router.include_router(_module.router)
 
 

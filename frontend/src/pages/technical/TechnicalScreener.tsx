@@ -1,17 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MtfPage } from "./components/MtfPage";
 import { MACD_CONFIG, RSI_CONFIG } from "./mtfConfigs";
 import { TVScreenerPage } from "./components/TVScreenerPage";
 import { BollingerPage } from "./components/BollingerPage";
 import { OpportunityDashboard } from "./components/OpportunityDashboard";
+import { ChartTab } from "./chart/ChartTab";
+import { onOpenTechnicalChart } from "./chart/open";
+import type { ChartTf } from "./chart/chartApi";
 import "./technical.css";
 
-type Tab = "dashboard" | "rsi" | "macd" | "bollinger" | "tv";
-const TABS: Tab[] = ["dashboard", "rsi", "macd", "bollinger", "tv"];
-const TAB_LABEL: Record<Tab, string> = { dashboard: "Opportunities", rsi: "RSI", macd: "MACD", bollinger: "Bollinger", tv: "TradingView" };
+type Tab = "dashboard" | "rsi" | "macd" | "bollinger" | "tv" | "chart";
+const TABS: Tab[] = ["dashboard", "rsi", "macd", "bollinger", "tv", "chart"];
+const TAB_LABEL: Record<Tab, string> = { dashboard: "Opportunities", rsi: "RSI", macd: "MACD", bollinger: "Bollinger", tv: "TradingView", chart: "Chart" };
 const TAB_TITLE: Record<Tab, string> = {
   dashboard: "Today's technical shortlists.", rsi: "RSI momentum and divergence, every timeframe.",
   macd: "MACD crosses and momentum, every timeframe.", bollinger: "Bollinger Bands across ten timeframes.", tv: "TradingView's screener, inside the app.",
+  chart: "One stock, every timeframe.",
 };
 const TAB_NOTE: Record<Tab, string> = {
   dashboard: "Every stock scanned automatically into five setups, each ranked its own way, with the reasons behind each name. Stocks worth researching, not buy or sell calls.",
@@ -19,10 +23,14 @@ const TAB_NOTE: Record<Tab, string> = {
   macd: "MACD 12/26/9 signal-line and zero-line crosses and histogram momentum, from monthly to 5-minute. Scored for alignment across timeframes.",
   bollinger: "Squeezes, breakouts, pullbacks and band rides from monthly to 5-minute. Scored for alignment across timeframes.",
   tv: "Filters and columns from TradingView's own screener.",
+  chart: "Candles from NSE (recorded every minute while the market is open) with Yahoo filling older days; each candle shows its source. Prices are adjusted for splits and bonuses only.",
 };
 
 export default function TechnicalScreener() {
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [chartSymbol, setChartSymbol] = useState("RELIANCE");
+  const [chartTf, setChartTf] = useState<ChartTf>("1D");
+  useEffect(() => onOpenTechnicalChart(({ symbol, tf }) => { setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart"); }), []);
   return (
     <div className="technical-root overflow-hidden flex flex-col" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>
       {/* Header: the app's eyebrow, title and pill tabs */}
@@ -47,6 +55,7 @@ export default function TechnicalScreener() {
           : tab === "rsi" ? <MtfPage key="rsi" config={RSI_CONFIG} />
           : tab === "macd" ? <MtfPage key="macd" config={MACD_CONFIG} />
           : tab === "bollinger" ? <BollingerPage />
+          : tab === "chart" ? <ChartTab symbol={chartSymbol} tf={chartTf} onSymbol={setChartSymbol} onTf={setChartTf} />
           : <TVScreenerPage />}
       </div>
     </div>

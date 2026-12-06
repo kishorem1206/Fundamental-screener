@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { MtfChart } from "./MtfChart";
 import type { IndicatorConfig } from "../mtfConfigs";
 import { getMtfChart, getMtfStock, MTF_PART_LABEL, MTF_STATUS_COLOR, TIMEFRAMES, type MtfChartData, type MtfConfluence, type MtfReading, type MtfStock, type Timeframe } from "../mtfApi";
+import { openTechnicalChart } from "../chart/open";
+import type { ChartTf } from "../chart/chartApi";
 
 const num = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(5, 16).replace("T", " ") : t);
@@ -101,7 +103,7 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
             <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· {cfg.title}</span></div>
             <div className="text-xs text-gray-500">{data?.company_name ?? ""}{data ? ` · computed ${when(data.as_of)} IST · ${cfg.settings}` : ""}</div>
           </div>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button>
+          <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
         </div>
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
         {!data && !error && <div className="text-gray-500 text-sm py-8 text-center animate-pulse">Computing all ten timeframes…</div>}

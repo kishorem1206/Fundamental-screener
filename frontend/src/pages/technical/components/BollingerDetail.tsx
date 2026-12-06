@@ -4,6 +4,8 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import { BollingerChart } from "./BollingerChart";
 import { arrow, getBollingerChart, getBollingerStock, PART_LABEL, SIGNAL_LOOK, STATUS_COLOR, TIMEFRAMES, type ChartData, type Confluence, type Refinement, type StockBands, type Timeframe } from "../bollingerApi";
+import { openTechnicalChart } from "../chart/open";
+import type { ChartTf } from "../chart/chartApi";
 
 const BIAS_COLOR = { Bullish: "rgb(var(--tw-green-400))", Bearish: "rgb(var(--tw-red-400))", Mixed: "rgb(var(--tw-amber-400))" };
 const EXT_COLOR = { Low: "rgb(var(--tw-green-400))", Moderate: "rgb(var(--tw-amber-400))", High: "rgb(var(--tw-orange-400))" };
@@ -129,7 +131,7 @@ export function BollingerDetail({ symbol, initialTf, onClose }: { symbol: string
             <div className="font-mono font-bold text-gray-100 text-lg">{symbol}</div>
             <div className="text-xs text-gray-500">{data?.company_name ?? ""}{data ? ` · computed ${when(data.as_of)} IST` : ""}</div>
           </div>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button>
+          <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
         </div>
 
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}

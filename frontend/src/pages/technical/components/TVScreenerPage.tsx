@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getTVFields, getTVMarkets, getTVPresets, scanTV } from "../api";
 import type { TVField, TVFilterNode, TVMarkets, TVPreset, TVScanResult } from "../api";
+import { openTechnicalChart } from "../chart/open";
 
 // A condition row as edited in the UI. `rhsField` compares against another column instead of a number.
 interface Cond { field: string; op: string; value: string; value2: string; rhsField: boolean }
@@ -243,7 +244,7 @@ export function TVScreenerPage() {
                 <tbody className="divide-y divide-gray-800/50">
                   {result.rows.length === 0 && <tr><td colSpan={result.columns.length} className="py-10 text-center text-gray-600">No symbols matched</td></tr>}
                   {result.rows.map((r, i) => (
-                    <tr key={i} className="hover:bg-gray-800/30">
+                    <tr key={i} className="hover:bg-gray-800/30 cursor-pointer" title="Open in the chart" onClick={() => { const s = String(r.name ?? r.ticker ?? "").split(":").pop(); if (s) openTechnicalChart(s); }}>
                       {result.columns.map((c) => {
                         const v = r[c];
                         const neg = typeof v === "number" && v < 0 && /change|perf|growth|chg/i.test(c);

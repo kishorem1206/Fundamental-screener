@@ -12,6 +12,8 @@ import { MACD_CONFIG, RSI_CONFIG } from "../mtfConfigs";
 import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "../opportunitiesApi";
 import TrendlineChart, { type TrendlineStock } from "../../trendlines/TrendlineChart";
 import { api } from "../../../api";
+import { openTechnicalChart } from "../chart/open";
+import type { ChartTf } from "../chart/chartApi";
 
 type ChartKind = "bb" | "rsi" | "macd" | "tl";
 
@@ -142,7 +144,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
             <button className="stage-pill" onClick={() => setDeeper("bb")}>Bollinger view</button>
             <button className="stage-pill" onClick={() => setDeeper("rsi")}>RSI view</button>
             <button className="stage-pill" onClick={() => setDeeper("macd")}>MACD view</button>
-            <button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none ml-2" aria-label="Close">×</button>
+            <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none ml-2" aria-label="Close">×</button></div>
           </div>
         </div>
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}

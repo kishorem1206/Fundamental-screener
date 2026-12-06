@@ -1,0 +1,28 @@
+// The chart workspace's data calls (docs/specs/tradingview/CONTRACTS.md). Prices are the stored close, adjusted for
+// splits and bonuses only; the backend never sends the dividend-adjusted column.
+import { req } from "../../../api/client";
+
+export const CHART_TIMEFRAMES = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H", "1D", "1W", "1M"] as const;
+export type ChartTf = (typeof CHART_TIMEFRAMES)[number];
+export const INTRADAY_TFS: ChartTf[] = ["5M", "10M", "15M", "30M", "45M", "1H", "2H", "4H"];
+
+export interface ChartCandle {
+  t: number; o: number; h: number; l: number; c: number; v: number | null;
+  done: boolean; partial: boolean; src: string;
+}
+
+export interface CandlesResponse {
+  stock_id: string; symbol: string; name: string; tf: ChartTf; adjusted: string;
+  intraday: boolean; fetched_intraday: Record<string, unknown> | null;
+  candles: ChartCandle[]; sources: Record<string, number>; has_more: boolean;
+  corporate_actions: { date: string; type: string; factor: number }[];
+  live: { running: boolean; market_open: boolean; updated_at: string | null };
+}
+
+export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number } = {}) {
+  const p = new URLSearchParams({ tf });
+  if (opts.limit) p.set("limit", String(opts.limit));
+  if (opts.to !== undefined) p.set("to", String(opts.to));
+  if (opts.since !== undefined) p.set("since", String(opts.since));
+  return req<CandlesResponse>(`/technical/chart/${encodeURIComponent(symbol)}/candles?${p.toString()}`);
+}
