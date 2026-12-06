@@ -1,5 +1,5 @@
 """Cash Flow Analysis Engine — read-only, frontend-facing REST surface.
-Compute-on-read, same pattern as `app/routes/balance_sheet_intelligence.py`:
+Compute-on-read, same pattern as `app/routes/analysis/balance_sheet_intelligence.py`:
 calls `compute_cash_flow_intelligence()` fresh per request rather than
 persisting a score table (this package has none — see its `__init__.py`
 docstring).

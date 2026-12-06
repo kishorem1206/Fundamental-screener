@@ -41,7 +41,7 @@ def client(db, monkeypatch):
             return getattr(db, name)
         def close(self):
             pass
-    monkeypatch.setattr("app.routes.company_scores.get_db", lambda: _Session())
+    monkeypatch.setattr("app.routes.screens.company_scores.get_db", lambda: _Session())
     from app.main import app
     return TestClient(app)
 

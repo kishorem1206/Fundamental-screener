@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.convergence import risk_reward, score, settings
-from app.routes.framework import _convergence_view
+from app.routes.screens.framework import _convergence_view
 from app.technical.stages import classify as stages
 
 CFG = settings.defaults()

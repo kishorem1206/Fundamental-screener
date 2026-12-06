@@ -140,7 +140,7 @@ A percentage-based ratio is comparable across indices, but a volatile index such
 
 - `backend/app/markets/structure/`: `rs.py`, `structure.py` (price state, opportunity, market condition), `breadth.py`, `runner.py`, `view.py`, `brief.py`, `history.py`, `settings.py`
 - Migration 0059: `market_universe` (the configurable index list), `market_index_daily` (index, benchmark, timeframe, date, RS values, relative returns, quadrant, price state, opportunity, rank, reasons), `market_breadth_daily` (universe, date, counts), `market_regime_daily`, `market_settings`
-- `backend/app/routes/market.py`: overview, rotation, ranking, breadth, index detail, settings, export
+- `backend/app/routes/markets/market.py`: overview, rotation, ranking, breadth, index detail, settings, export
 - Frontend: `MarketStructurePage`, `RotationChart` (SVG), `BreadthPanel`, `IndexDetail`, and a guide using `GuideBook`
 - `daily.sh`: `app.markets.structure.runner` after the stock screens. History is worked out on request from the stored readings, so it needs no weekly job
 - A full rebuild of 30 indices takes about 15 seconds

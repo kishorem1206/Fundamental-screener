@@ -6,7 +6,7 @@ ROCE" history charts.
 from __future__ import annotations
 
 from app.infrastructure.database.models import Stock
-from app.routes.history_charts import _screener_ratio_series
+from app.routes.analysis.history_charts import _screener_ratio_series
 
 _MANUFACTURING_SYMBOL = "MARUTI"
 

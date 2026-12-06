@@ -80,7 +80,7 @@ def generate_pdf_report(analysis_id: str, db) -> str:
     # Sector-specific operating KPIs (NSE filings) and, for lenders, the ROE/P-B
     # analysis — additive sections; both are None when not applicable.
     from app.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
-    from app.routes.bank_roe import bank_roe_for_stock
+    from app.routes.analysis.bank_roe import bank_roe_for_stock
     from app.infrastructure.database.models import Stock
     sector_kpis = compute_quarterly_sector_kpis(db, company_id, sector_analysis.get("sector_name")) if company_id else None
     stock_row = db.query(Stock).filter_by(id=company_id).first() if company_id else None

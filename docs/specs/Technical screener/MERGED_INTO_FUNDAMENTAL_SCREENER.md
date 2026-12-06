@@ -10,7 +10,7 @@ this table.
 | `backend/app/config.py`, `logger.py` | shared `backend/app/config.py`, `logger.py` |
 | `backend/app/infrastructure/database/` | shared `backend/app/infrastructure/database/` (models appended to `models.py`) |
 | `backend/app/infrastructure/redis/client.py` | `backend/app/infrastructure/redis/technical_client.py` (keeps the `screener:` key prefix) |
-| `backend/app/main.py` | `backend/app/technical/router.py`, included by `backend/app/main.py` |
+| `backend/app/main.py` | `backend/app/routes/technical/router.py`, included by `backend/app/main.py` |
 | `backend/tests/` | `backend/tests/technical/` |
 | `backend/scripts/`, `scripts/` | `backend/scripts/technical/` (seed files in `seeds/`) |
 | `backend/alembic/versions/0001`, `0002` | `backend/alembic/versions/0037_technical_screener_tables.py` |

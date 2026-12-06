@@ -1,5 +1,5 @@
 """Governance/integrity read + trigger endpoints — Architecture v2 Stage 3.
-Sector-agnostic (unlike app/routes/banking_data.py): shareholding pattern is
+Sector-agnostic (unlike app/routes/analysis/banking_data.py): shareholding pattern is
 filed by every listed company, not just banks.
 """
 from __future__ import annotations

@@ -57,7 +57,7 @@ def compute_quarterly_intelligence(
     real toggle to offer" concept `pl_intelligence` already handles for its
     own single-statement companies, flagged via `single_statement_source`.
     `allow_fallback=False` (the frontend's explicit toggle,
-    `app/routes/quarterly_intelligence.py`) disables this — a user who
+    `app/routes/analysis/quarterly_intelligence.py`) disables this — a user who
     deliberately asks for STANDALONE should see "not available" rather than
     a silently-swapped CONSOLIDATED result, same contract
     `pl_intelligence`'s own `allow_fallback` param enforces."""

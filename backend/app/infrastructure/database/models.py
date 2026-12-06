@@ -1147,7 +1147,7 @@ class AnalysisStage(Base):
 ### now carried directly on `Stock` — `stocks` was expanded to the same
 ### ~1610-company universe and became the single source of truth, so the
 ### second copy (and the manual sync scripts that used to keep it aligned)
-### was retired rather than maintained forever. See `app/routes/screening.py`
+### was retired rather than maintained forever. See `app/routes/screens/screening.py`
 ### and `app/sectors/classification_map.py` for the callers that used to
 ### depend on this table; both now read `Stock` directly.
 

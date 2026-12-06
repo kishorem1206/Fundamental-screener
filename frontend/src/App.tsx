@@ -57,7 +57,7 @@ export default function App() {
     // QuickScreener's coverage counter (`totalStocks={allStocks.length}`
     // in the JSX below) — that counter showed "2,624 of 2,000 stocks
     // scored" once every stock actually had a score. Raised to 5000, with
-    // real headroom this time. Backend ceiling: routes/stocks.py's
+    // real headroom this time. Backend ceiling: routes/platform/stocks.py's
     // `list_stocks(limit: ... le=5000)`, raised to match.
     api.getStocks(undefined, 5000).then(({ stocks }) => setAllStocks(stocks)).catch(() => {});
   }, [loadRecent]);

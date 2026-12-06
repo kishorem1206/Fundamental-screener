@@ -19,7 +19,7 @@ from openpyxl.utils import get_column_letter
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import QuickScore, Stock
-from app.routes.company_scores import _row_dict, list_scores
+from app.routes.screens.company_scores import _row_dict, list_scores
 
 router = APIRouter(prefix="/api/quick-scores")
 

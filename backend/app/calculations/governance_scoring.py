@@ -4,7 +4,7 @@ even ran a deterministic event detector for it (`PROMOTER_HOLDING_DECLINE`,
 `PLEDGE_PRESENT`, `PLEDGE_INCREASE` — see `app/ingestion/
 shareholding_client.py::_detect_events()`), but none of it ever touched a
 score; it only ever reached a report/dashboard read-only view
-(`app/routes/governance.py`)).
+(`app/routes/analysis/governance.py`)).
 
 This module reads what that ingestion already wrote — it never scrapes
 NSE itself. `ingest_shareholding()` already runs unconditionally for every

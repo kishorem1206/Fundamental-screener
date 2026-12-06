@@ -1,9 +1,9 @@
-"""The assistant's microphone (app/routes/voice.py). Offline: nothing here calls Groq."""
+"""The assistant's microphone (app/routes/platform/voice.py). Offline: nothing here calls Groq."""
 from fastapi.testclient import TestClient
 
 from app.config import config
 from app.main import app
-from app.routes import voice
+from app.routes.platform import voice
 
 
 def test_silence_gives_nothing_even_though_whisper_invents_words():

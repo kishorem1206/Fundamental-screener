@@ -5,21 +5,26 @@ from fastapi.responses import JSONResponse
 
 from app.config import config
 from app.logger import logger
-from app.routes import admin, auth, health, stocks, fundamental, banking_data, screening, governance, valuation, sectors, sources, analyst_consensus, documents, company_summary, yfinance_extended, segments, market_movers, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, company_scores, quick_scores, ipo_issues, bie, prices, framework, portfolio, portfolio_analytics, nse, macro, canslim, stages, company_kpis, trendlines, voice, market, daily
+from app.routes.platform import admin, auth, health, stocks, sources, voice
+from app.routes.analysis import fundamental, banking_data, governance, valuation, analyst_consensus, documents, company_summary, yfinance_extended, segments, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, bie, company_kpis
+from app.routes.screens import screening, sectors, company_scores, quick_scores, framework, canslim
+from app.routes.markets import market_movers, ipo_issues, prices, nse, macro, market, daily
+from app.routes.portfolio import portfolio, portfolio_analytics
+from app.routes.technical import stages, trendlines
 from app.auth.middleware import AuthMiddleware
 from app.mcp.server import mcp_asgi_app, mcp_server
 from app.infrastructure.database.client import close_database
 from app.infrastructure.redis.client import close_redis
 from app.infrastructure.redis.technical_client import close_redis as close_technical_redis
 from app.infrastructure.middleware.correlation import CorrelationMiddleware
-from app.technical.router import register_agents as register_technical_agents, router as technical_router
+from app.routes.technical.router import register_agents as register_technical_agents, router as technical_router
 from app.technical.shared.errors import AppError
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     register_technical_agents()
-    from app.routes.fundamental import fail_interrupted
+    from app.routes.analysis.fundamental import fail_interrupted
 
     interrupted = fail_interrupted()
     logger.info("Kishore Stock Screener API started", port=config.api_port, env=config.node_env, interrupted_analyses=interrupted)

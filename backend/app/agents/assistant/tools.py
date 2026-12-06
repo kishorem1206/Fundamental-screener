@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.agents.assistant import arg_guard, freshness
 from app.infrastructure.database.models import CanslimScore, FundamentalAnalysis, StageScore, Stock, TrendlineScore
-from app.routes import framework, fundamental
-from app.routes.fundamental import StartAnalysisRequest
+from app.routes.screens import framework
+from app.routes.analysis import fundamental
+from app.routes.analysis.fundamental import StartAnalysisRequest
 from app.markets.structure import view as market_view
 from app.agents.chat_agent import LLMChatAgent
 from app.technical.services.macd_service import macd_service

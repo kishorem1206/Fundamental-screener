@@ -1,5 +1,5 @@
 """Balance Sheet Analysis Engine — read-only, frontend-facing REST surface.
-Compute-on-read, same pattern as `app/routes/pl_intelligence.py`/
+Compute-on-read, same pattern as `app/routes/analysis/pl_intelligence.py`/
 `history_charts.py`: calls `compute_balance_sheet_intelligence()` fresh per
 request rather than persisting a score table (this package has none — see
 its `__init__.py` docstring).

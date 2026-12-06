@@ -11,7 +11,7 @@ analysis: it calls, in-process, every backend function the dashboard's 11
 data-fetching section components call over the network (confirmed by
 reading api.ts + every section component), keyed by the exact request path
 `api.ts`'s `req()` uses — see `frontend/src/api.ts` and
-`app/routes/fundamental.py`'s `download_report`.
+`app/routes/analysis/fundamental.py`'s `download_report`.
 
 The pre-built template lives at
 `app/reporting/templates/export_dashboard_template.html` and must be
@@ -55,27 +55,24 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
     company_info = full_analysis.get("company_info") or {}
     cid = company_info.get("stock_id") or full_analysis["stock_id"]
 
-    from app.routes.premium import get_premium_extras
-    from app.routes.history_charts import get_history_charts
-    from app.routes.company_summary import get_company_summary
-    from app.routes.yfinance_extended import (
-        get_insider_activity, get_company_news, get_earnings_calendar,
-        get_corporate_actions, get_forward_estimates,
-    )
-    from app.routes.segments import get_business_segments
-    from app.routes.brands import get_company_brands
-    from app.routes.analyst_consensus import get_analyst_consensus
-    from app.routes.broker_reports import get_broker_reports
-    from app.routes.concall import get_concall_intelligence
-    from app.routes.pl_intelligence import get_pl_intelligence
-    from app.routes.balance_sheet_intelligence import get_balance_sheet_intelligence
-    from app.routes.cash_flow_intelligence import get_cash_flow_intelligence
-    from app.routes.bank_roe import get_bank_roe
-    from app.routes.quarterly_intelligence import get_quarterly_intelligence
-    from app.routes.governance import get_credit_ratings
+    from app.routes.analysis.premium import get_premium_extras
+    from app.routes.analysis.history_charts import get_history_charts
+    from app.routes.analysis.company_summary import get_company_summary
+    from app.routes.analysis.yfinance_extended import get_insider_activity, get_company_news, get_earnings_calendar, get_corporate_actions, get_forward_estimates
+    from app.routes.analysis.segments import get_business_segments
+    from app.routes.analysis.brands import get_company_brands
+    from app.routes.analysis.analyst_consensus import get_analyst_consensus
+    from app.routes.analysis.broker_reports import get_broker_reports
+    from app.routes.analysis.concall import get_concall_intelligence
+    from app.routes.analysis.pl_intelligence import get_pl_intelligence
+    from app.routes.analysis.balance_sheet_intelligence import get_balance_sheet_intelligence
+    from app.routes.analysis.cash_flow_intelligence import get_cash_flow_intelligence
+    from app.routes.analysis.bank_roe import get_bank_roe
+    from app.routes.analysis.quarterly_intelligence import get_quarterly_intelligence
+    from app.routes.analysis.governance import get_credit_ratings
     from urllib.parse import quote
 
-    from app.routes.bie import research_context
+    from app.routes.analysis.bie import research_context
 
     bundle: dict = {
         f"/premium/{cid}": _safe(get_premium_extras, cid),

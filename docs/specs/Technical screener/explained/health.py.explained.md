@@ -1,6 +1,6 @@
-# backend/app/routes/health.py — Beginner Explanation
+# backend/app/routes/platform/health.py — Beginner Explanation
 
-> **Source file:** `backend/app/routes/health.py`
+> **Source file:** `backend/app/routes/platform/health.py`
 
 ---
 

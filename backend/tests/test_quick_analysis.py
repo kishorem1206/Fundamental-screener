@@ -179,7 +179,7 @@ def test_quick_api_filters_the_quick_table_not_the_full_table(db, monkeypatch):
             return getattr(db, name)
         def close(self):
             pass
-    monkeypatch.setattr("app.routes.company_scores.get_db", lambda: _Session())
+    monkeypatch.setattr("app.routes.screens.company_scores.get_db", lambda: _Session())
     from app.main import app
     client = TestClient(app)
     for sid, growth in (("TEST:QSD", 90.0), ("TEST:QSE", 20.0)):

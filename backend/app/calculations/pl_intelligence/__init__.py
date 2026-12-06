@@ -139,7 +139,7 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
     behavior.
 
     `allow_fallback=False` (the frontend's explicit Consolidated/Standalone
-    toggle, `app/routes/pl_intelligence.py`) disables this — a user who
+    toggle, `app/routes/analysis/pl_intelligence.py`) disables this — a user who
     deliberately asks for STANDALONE should see "not available" rather
     than being silently redirected back to CONSOLIDATED. The PDF path
     (`equity_report_mapper.py`) always leaves this at its `True` default,

@@ -1901,7 +1901,7 @@ def _task_report_generation(ctx: PipelineContext) -> None:
         # A headless-Chromium snapshot of the Editorial Report tab itself
         # (2026-09-21, replacing the Node/PDFKit "equity-pdf-renderer" path
         # here too — see app/reporting/editorial_pdf_service.py's module
-        # docstring for why, and app/routes/fundamental.py's on-demand
+        # docstring for why, and app/routes/analysis/fundamental.py's on-demand
         # generate-report endpoint, which was switched to the same
         # renderer). Both call sites must stay in sync: this one is what
         # actually runs for every new analysis (the API endpoint's own call

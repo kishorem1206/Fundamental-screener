@@ -827,7 +827,7 @@ def _revenue_ebitda_margin_combo(metrics: dict) -> dict | None:
 
 
 def _sales_margins_combo(pnl: dict) -> dict | None:
-    """Same source/formula as `app/routes/history_charts.py`'s
+    """Same source/formula as `app/routes/analysis/history_charts.py`'s
     `sales_and_margins` (kept deliberately in sync — same pnl_engine table,
     same NPM = net_profit/sales computation) — not re-derived independently."""
     table = pnl.get("table") or {}

@@ -91,7 +91,7 @@ def run_one(out: Path, stock_id: str, config: tuple[str, int], *, live_hosts: se
     from app.orchestration import runner
     from app.pipeline import full_analysis_tasks
     from app.pipeline.orchestrator import run_analysis_pipeline
-    from app.routes.fundamental import create_analysis
+    from app.routes.analysis.fundamental import create_analysis
     from app.validation import advisor
 
     subprocess.run([str(BACKEND / "scripts" / "bench_reset.sh"), "reset"], check=True, capture_output=True)

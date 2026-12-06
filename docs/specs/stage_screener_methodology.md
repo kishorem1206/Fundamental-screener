@@ -2,7 +2,7 @@
 
 The Stage Screener classifies every active stock with prices into one of Stan Weinstein's four stages from weekly prices. It is rules only, with no model. It reads no other score and feeds none. `stage_scores.stock_id` is the join key for any later Quality + Stage + Valuation screen.
 
-Code: `backend/app/technical/stages/`, `backend/app/routes/stages.py`, `frontend/src/components/StageScreener.tsx`, `StageDetail.tsx`, `StageChart.tsx`.
+Code: `backend/app/technical/stages/`, `backend/app/routes/technical/stages.py`, `frontend/src/components/StageScreener.tsx`, `StageDetail.tsx`, `StageChart.tsx`.
 
 ## What it reuses
 

@@ -34,7 +34,7 @@ def _compare(name: str, places: dict[str, float | None], *, rel: float | None = 
 
 def _screener_latest(db: Session, company_id: str, sector_name: str | None) -> dict:
     from app.calculations.pnl_engine import compute_pnl_analysis
-    from app.routes.history_charts import _screener_ratio_series
+    from app.routes.analysis.history_charts import _screener_ratio_series
 
     pnl = compute_pnl_analysis(db, company_id)
     t, years = pnl.get("table") or {}, pnl.get("fiscal_years") or []

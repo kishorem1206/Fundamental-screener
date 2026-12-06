@@ -74,7 +74,7 @@ def compute_cash_flow_intelligence(
     `statement_type` is normally left `None` — the function then picks
     whichever of CONSOLIDATED/STANDALONE actually has schedule data (see
     below). Pass an explicit `"CONSOLIDATED"` or `"STANDALONE"` (the
-    frontend's toggle, `app/routes/cash_flow_intelligence.py`) to force
+    frontend's toggle, `app/routes/analysis/cash_flow_intelligence.py`) to force
     exactly that one, with NO fallback to the other.
 
     Exception: when a company has NO consolidated data at all (confirmed

@@ -7,8 +7,8 @@ against the company's most recent COMPLETED analysis), and the 1Y/5Y price
 chart (yfinance — 2026-09-15, chosen over TradingView Desktop, which
 wouldn't stay running long enough for CDP to connect in this environment,
 and Dhan's historical-data API, which needs a fresh broker login). B1
-(brands) has its own existing route (app/routes/brands.py); B2/B3/B5 live
-under app/routes/concall.py since they're concall-specific.
+(brands) has its own existing route (app/routes/analysis/brands.py); B2/B3/B5 live
+under app/routes/analysis/concall.py since they're concall-specific.
 """
 from __future__ import annotations
 

@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.infrastructure.database.models import Stock
 from app.logger import logger
 
-VERSION = 4   # part of the cache key (routes/bie.py): bump whenever the cards' contents change
+VERSION = 4   # part of the cache key (routes/analysis/bie.py): bump whenever the cards' contents change
 
 
 def _f(v, d: int = 2):
@@ -38,7 +38,7 @@ def _f(v, d: int = 2):
 
 
 def _valuation_and_segments(db: Session, stock: Stock) -> dict:
-    from app.routes.bie import _built_at
+    from app.routes.analysis.bie import _built_at
 
     if _built_at(db, stock.id) is None:
         try:   # segments, valuation lenses and the risk register come from the deep report: start one

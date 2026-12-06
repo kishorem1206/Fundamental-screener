@@ -73,7 +73,7 @@ A production-quality single-stock fundamental analysis platform built as a stand
 
 **Files:**
 - `backend/app/infrastructure/database/models.py`
-- `backend/app/routes/stocks.py`
+- `backend/app/routes/platform/stocks.py`
 
 ---
 
@@ -431,7 +431,7 @@ The prompt specifies controlled data access through MCP tools. Agents should nev
 Scoped to **Banks only**, deliberately not generalized to the other 33 sectors yet — proves the pattern on one sector before deciding whether/how to extend it. Plan file used for this work: `~/.claude/plans/fizzy-nibbling-lantern.md` (multiple sub-plans across the session).
 
 ### 23A: Provenance ledger (✅ DONE)
-New `fa_metric_data_points` table (migration `0003`) — an append-only ledger for sector metrics yfinance can't supply. Every row carries `source`, `source_tier`, `reported_or_calculated`, `confidence`, `source_url/document/date`, `calculation_formula`. Conflicting values from different sources are never overwritten; `app/infrastructure/database/metric_store.py::get_authoritative_value()` resolves by lowest tier, tie-broken by most recent retrieval. Manual override + full history API: `app/routes/banking_data.py`.
+New `fa_metric_data_points` table (migration `0003`) — an append-only ledger for sector metrics yfinance can't supply. Every row carries `source`, `source_tier`, `reported_or_calculated`, `confidence`, `source_url/document/date`, `calculation_formula`. Conflicting values from different sources are never overwritten; `app/infrastructure/database/metric_store.py::get_authoritative_value()` resolves by lowest tier, tie-broken by most recent retrieval. Manual override + full history API: `app/routes/analysis/banking_data.py`.
 
 ### 23B: BSE quarterly-filing ingestion (✅ DONE)
 `app/ingestion/bse_client.py` + `banking_ingestion.py`. NSE was Akamai-blocked from this dev environment when this was built (later found reachable again, see 23D) so BSE became the primary automated source. Resolves scrip code → BSE's structured results-snapshot API (CAR%) → locates the actual SEBI-format quarterly results PDF via BSE's announcements feed → **OCRs it** (`pdf_ocr.py`, pypdfium2 + Tesseract — the numbers pages are scanned images, only the cover letter has real text) → LLM-extracts (Groq `gpt-oss-20b`) → derives cost-to-income/credit-cost. Backfills ~5 years of quarterly filings per bank (`backfill_bank_history`), gated to run once per company (30-day Redis TTL) since it's slow.
@@ -470,7 +470,7 @@ User supplied three engine specs (`fundamental_pl_analysis_engine_spec.md`, `bal
 
 **Verification**: 286 backend tests passing (0 regressions), `tsc --noEmit` clean on `frontend/` and `pdf-renderer/`, live end-to-end run for Maruti across every surface — REST API, LLM context builder, a live-browser CDP screenshot of the new tab, and a regenerated PDF with the new section visually confirmed.
 
-**Files**: `backend/app/calculations/{pl_intelligence,balance_sheet_intelligence,cash_flow_intelligence}/`, `backend/app/calculations/score_refinement.py`, `backend/app/calculations/scoring.py` (`recompute_overall`/`classify_overall_rating` extracted), `backend/app/pipeline/orchestrator.py` (stages 96-99), `backend/app/ingestion/screener_client.py` (`ingest_cash_flow_schedules`), `backend/app/interpretation/{master_object,context_builder}.py` + `prompts/sections.py`, `backend/app/routes/cash_flow_intelligence.py`, `backend/app/metrics/registry.py`, `backend/app/screening/rules.yaml`, `frontend/src/components/sections/CashFlowIntelligenceSection.tsx` + `AnalysisDashboard.tsx`/`api.ts`/`types.ts`, `backend/app/reporting/equity_report_mapper.py` + `pdf-renderer/src/{index,types}.ts`, `backend/tests/test_{cfi_*,score_refinement}.py`.
+**Files**: `backend/app/calculations/{pl_intelligence,balance_sheet_intelligence,cash_flow_intelligence}/`, `backend/app/calculations/score_refinement.py`, `backend/app/calculations/scoring.py` (`recompute_overall`/`classify_overall_rating` extracted), `backend/app/pipeline/orchestrator.py` (stages 96-99), `backend/app/ingestion/screener_client.py` (`ingest_cash_flow_schedules`), `backend/app/interpretation/{master_object,context_builder}.py` + `prompts/sections.py`, `backend/app/routes/analysis/cash_flow_intelligence.py`, `backend/app/metrics/registry.py`, `backend/app/screening/rules.yaml`, `frontend/src/components/sections/CashFlowIntelligenceSection.tsx` + `AnalysisDashboard.tsx`/`api.ts`/`types.ts`, `backend/app/reporting/equity_report_mapper.py` + `pdf-renderer/src/{index,types}.ts`, `backend/tests/test_{cfi_*,score_refinement}.py`.
 
 ---
 
@@ -499,7 +499,7 @@ User asked for an HTML download alongside the existing PDF that has "the exact U
 - `frontend/src/main.tsx` — one additive runtime branch: if `window.__EXPORT_ANALYSIS__` is a real object (set only by the backend-injected export file, always `undefined` in the normal app), mounts `AnalysisDashboard` directly with it instead of `<App/>`.
 - `frontend/src/api.ts` — the single point of change making all 11 data-fetching section components (of 15 total tabs) work identically in both builds with zero edits to any of them: `req()` checks a `window.__EXPORT_BUNDLE__` path-keyed lookup first, falling through to the existing `fetch()` when absent.
 - `backend/app/reporting/html_export_service.py` (new) — for a given analysis, calls the 13 backing route functions those 11 sections independently fetch (`premium`, `history-charts`, `company-summary`, 5×`yfinance/*`, `segments`, `brands`, `analyst-consensus`, `broker-reports`, `concall`, plus both `CONSOLIDATED`/`STANDALONE` variants of `pl-intelligence`/`balance-sheet-intelligence`/`cash-flow-intelligence`) directly in-process — no HTTP round-trip against itself — keyed by the exact path string `req()` looks up. Injects that bundle plus the main analysis JSON into the pre-built template (`app/reporting/templates/export_dashboard_template.html`, produced by the new `npm run build:export` script) via two placeholder-token string replacements, `<`-escaped against JSON-in-`<script>` breakage.
-- `backend/app/services/full_analysis_service.py` (new) — extracted `_analysis_to_dict`/the `get_analysis` route's company_info patch logic out of `app/routes/fundamental.py` (and `app/mcp/server.py`, a second consumer found only when the test suite caught the broken import) into one shared `get_full_analysis_dict()`, so the export's top-level payload can never drift from what the live `GET /analyses/{id}` returns.
+- `backend/app/services/full_analysis_service.py` (new) — extracted `_analysis_to_dict`/the `get_analysis` route's company_info patch logic out of `app/routes/analysis/fundamental.py` (and `app/mcp/server.py`, a second consumer found only when the test suite caught the broken import) into one shared `get_full_analysis_dict()`, so the export's top-level payload can never drift from what the live `GET /analyses/{id}` returns.
 - Route: `GET /fundamental/analyses/{id}/report?format=html` (replacing a pre-existing dead branch that assumed a PDF had already been generated) — unlike the PDF, no separate "generate" step: the export is pure DB reads + string templating (~2.4s cold, confirmed live), so the route generates-and-caches to `reports_dir/{id}.html` on first request, then serves the cached file in ~12ms on subsequent ones.
 - UI: a second "Download HTML" link next to "Download PDF" on the dashboard (`AnalysisDashboard.tsx`), always available (no PDF-style ready-gating needed).
 
@@ -507,7 +507,7 @@ User asked for an HTML download alongside the existing PDF that has "the exact U
 
 **Known limitation, not fixed**: `index.html`/`export.html`'s Google Fonts `<link>` tags aren't self-hosted, so the offline file falls back to the CSS's own fallback font stack rather than pixel-identical typography — correct layout and content, just not the exact display font offline. Small, isolated follow-up if it matters (see Next Steps).
 
-**Files**: `frontend/export.html`, `frontend/vite.export.config.ts`, `frontend/src/vite-env.d.ts` (all new); `frontend/src/main.tsx`, `frontend/src/api.ts`, `frontend/src/components/AnalysisDashboard.tsx`, `frontend/package.json` (modified); `backend/app/reporting/html_export_service.py`, `backend/app/services/full_analysis_service.py` (new); `backend/app/routes/fundamental.py`, `backend/app/mcp/server.py` (modified).
+**Files**: `frontend/export.html`, `frontend/vite.export.config.ts`, `frontend/src/vite-env.d.ts` (all new); `frontend/src/main.tsx`, `frontend/src/api.ts`, `frontend/src/components/AnalysisDashboard.tsx`, `frontend/package.json` (modified); `backend/app/reporting/html_export_service.py`, `backend/app/services/full_analysis_service.py` (new); `backend/app/routes/analysis/fundamental.py`, `backend/app/mcp/server.py` (modified).
 
 ---
 
