@@ -4,6 +4,7 @@
 // the selected-drawing bar or from the object tree.
 import { useEffect, useState } from "react";
 import { EMOJI, TOOLS, type Drawing } from "./tools";
+import { BARS_MODES, POSITION_DEFAULTS, SOURCES, positionStats, type BarsMode, type PositionInputs, type Source } from "./forecast";
 import { LEVEL_KINDS, PITCHFORKS, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 import { DEFAULT_COLOR, STAT_LABELS, sectionsFor, statKeys, statsOn, styleX, type End, type LineStyle, type StatKey, type StyleX, type TextAlign } from "./settings";
 
@@ -47,6 +48,11 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   const lineStyle: LineStyle = s.lineStyle ?? (s.dash ? "dashed" : "solid");
   const label = TOOLS[d.kind]?.label ?? d.kind;
   const ownText = TOOLS[d.kind]?.text !== undefined;
+  const isPos = d.kind === "long_position" || d.kind === "short_position";
+  const x = d.style as unknown as Record<string, any>;              // eslint-disable-line @typescript-eslint/no-explicit-any
+  const putX = (patch: Record<string, unknown>) => put(patch as Partial<StyleX>);
+  const num = (lbl: string, v: number, set: (n: number) => void) =>
+    <input type="number" aria-label={lbl} step="any" value={v} style={box} className="px-1 rounded w-24" onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(n); }} />;
   const spec = LEVEL_KINDS.has(d.kind) ? levelSpec(d) : null;
   /** Change the level settings; a drawing from before D5 keeps its look until then, and its typed list moves into the levels. */
   const putSpec = (patch: Partial<LevelSpec>) => spec && setD((x) => ({ ...x, text: null, style: { ...x.style, ...specStyle({ ...spec, ...patch, legacy: false }) } }));
@@ -98,7 +104,43 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
               {d.kind !== "ray" && check("Extend right", d.kind === "extended_line" ? s.extendRight !== false : !!s.extendRight, (v) => put({ extendRight: v }))}
             </div>}
             {sec.has("middle") && check("Middle point", !!s.middlePoint, (v) => put({ middlePoint: v }))}
-            {sec.has("priceLabels") && check("Price labels on the price axis", !!s.priceLabels, (v) => put({ priceLabels: v }))}
+            {sec.has("priceLabels") && check("Price labels on the price axis", s.priceLabels ?? (d.kind === "crossline" || isPos), (v) => put({ priceLabels: v }))}
+            {sec.has("inputs") && <>
+              <p className="eyebrow mt-2">Inputs</p>
+              {d.kind === "regression" && <>
+                {row("Upper deviation", <><input type="checkbox" aria-label="Use upper deviation" checked={x.useUpper !== false} onChange={(e) => putX({ useUpper: e.target.checked })} />
+                  {num("Upper deviation", x.upperDev ?? 2, (v) => putX({ upperDev: v }))}</>)}
+                {row("Lower deviation", <><input type="checkbox" aria-label="Use lower deviation" checked={x.useLower !== false} onChange={(e) => putX({ useLower: e.target.checked })} />
+                  {num("Lower deviation", x.lowerDev ?? -2, (v) => putX({ lowerDev: v }))}</>)}
+                {row("Source", <select aria-label="Source" value={x.source ?? "close"} onChange={(e) => putX({ source: e.target.value })} style={box} className="px-1 rounded">
+                  {SOURCES.map((k) => <option key={k} value={k}>{k}</option>)}</select>)}
+                {check("Pearson's R", x.pearson !== false, (v) => putX({ pearson: v }))}
+              </>}
+              {isPos && (() => {
+                const inp = { ...POSITION_DEFAULTS, ...(x as Partial<PositionInputs>) };
+                const dir = d.kind === "long_position" ? 1 : -1, [en, tg, st] = d.points;
+                const ps = en && tg && st ? positionStats(dir, en, tg.p, st.p, Math.max(tg.t, st.t), [], inp) : null;
+                return <>
+                  {row("Account size", num("Account size", inp.accountSize, (v) => putX({ accountSize: v })))}
+                  {row("Lot size", num("Lot size", inp.lotSize, (v) => putX({ lotSize: v })))}
+                  {row("Risk", <>{num("Risk", inp.risk, (v) => putX({ risk: v }))}
+                    <select aria-label="Risk mode" value={inp.riskMode} onChange={(e) => putX({ riskMode: e.target.value })} style={box} className="px-1 rounded"><option value="%">%</option><option value="amount">Amount</option></select></>)}
+                  {ps && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Quantity {ps.qty} (risk {ps.riskAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })} ÷ {Math.abs(en.p - st.p).toFixed(2)} per share, whole lots).</p>}
+                  {check("Compact stats", !!x.compact, (v) => putX({ compact: v }))}
+                  <p className="text-xs" style={{ color: "var(--text-dim)" }}>Theoretical figures from this drawing only: not your broker P&amp;L or holdings, and never an order.</p>
+                </>;
+              })()}
+              {d.kind === "bars_pattern" && <>
+                {row("Mode", <select aria-label="Bars mode" value={(x.mode as BarsMode) ?? "candles"} onChange={(e) => putX({ mode: e.target.value })} style={box} className="px-1 rounded">
+                  {BARS_MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>)}
+                <div className="flex gap-4">{check("Mirrored", !!x.mirrored, (v) => putX({ mirrored: v }))}{check("Flipped", !!x.flipped, (v) => putX({ flipped: v }))}</div>
+              </>}
+              {d.kind === "ghost_feed" && <>
+                {row("Candle size", num("Candle size", x.candleSize ?? 1, (v) => putX({ candleSize: v })))}
+                {row("Variance", num("Variance", x.variance ?? 1, (v) => putX({ variance: v })))}
+              </>}
+              {d.kind === "position_forecast" && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Success once price reaches the target by its date; failure once the date passes without it.</p>}
+            </>}
             {d.kind === "signpost" && row("Emoji on the anchor", <>
               <input type="checkbox" aria-label="Emoji on the anchor" checked={!!(s as { showEmoji?: boolean }).showEmoji} onChange={(e) => put({ showEmoji: e.target.checked } as Partial<StyleX>)} />
               <select aria-label="Emoji" value={(s as { emoji?: string }).emoji ?? "🙂"} onChange={(e) => put({ emoji: e.target.value } as Partial<StyleX>)} style={box} className="px-1 rounded">

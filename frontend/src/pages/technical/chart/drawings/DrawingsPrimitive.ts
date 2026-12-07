@@ -100,8 +100,9 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const out: PriceLabel[] = [];
     for (const d of this.state.drawings) {
       // price labels: as set; a crossline shows its price by default (TradingView)
-      if (d.style.hidden || !(styleX(d).priceLabels ?? d.kind === "crossline") || !sectionsFor(d.kind).has("priceLabels")) continue;
-      const pts = d.kind === "hline" || d.kind === "horizontal_ray" || d.kind === "crossline" ? d.points.slice(0, 1) : d.points.slice(0, 2);
+      const pos = d.kind === "long_position" || d.kind === "short_position";   // positions: entry, target and stop, on by default (TradingView)
+      if (d.style.hidden || !(styleX(d).priceLabels ?? (d.kind === "crossline" || pos)) || !sectionsFor(d.kind).has("priceLabels")) continue;
+      const pts = d.kind === "hline" || d.kind === "horizontal_ray" || d.kind === "crossline" ? d.points.slice(0, 1) : d.points.slice(0, pos ? 3 : 2);
       for (const p of pts) { const y = m.toY(p.p); if (y !== null) out.push(new PriceLabel(y, p.p.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }), d.style.color)); }
     }
     return out;

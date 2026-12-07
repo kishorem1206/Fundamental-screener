@@ -38,7 +38,7 @@ export function statsOn(d: Drawing): StatKey[] {
 export const styleX = (d: Drawing) => d.style as StyleX;
 
 export type Section = "line" | "color" | "ends" | "extend" | "middle" | "priceLabels" | "background" | "text" | "textBox" | "coordinates" | "visibility"
-  | "stats" | "timeLabel";
+  | "stats" | "timeLabel" | "inputs";
 
 /** Line tools in TradingView's trendline family: ends, extend, middle point, price labels, text along the line. */
 export const LINE_FAMILY = new Set(["trendline", "ray", "info_line", "extended_line", "trend_angle", "arrow"]);
@@ -76,7 +76,10 @@ export function sectionsFor(kind: string): Set<Section> {
   else if (LEVEL_TOOLS.has(kind)) add("line", ...(FILLED_LEVELS.has(kind) ? ["background" as Section] : []));
   else if (PATTERNS.has(kind)) add("line", "textBox", ...(FILLED_PATTERNS.has(kind) ? ["background" as Section] : []));
   else if (MEASURES.has(kind)) add("background", "text");
+  else if (kind === "long_position" || kind === "short_position") add("line", "priceLabels", "inputs");
+  else if (kind === "position_forecast" || kind === "bars_pattern" || kind === "ghost_feed") add("line", "inputs");
   else add("line");                                               // cycles, forecasting, volume-based
+  if (kind === "regression") add("inputs");                       // D7: deviations, source, Pearson's R
   return s;
 }
 

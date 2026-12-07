@@ -6,6 +6,7 @@ import type { Mapper, Pt } from "./geometry";
 import { distToSegment } from "./geometry";
 import { measure } from "./measure";
 import { bgOf, fontOf, lineEnds, rgba as rgbaS, styleX } from "./settings";
+import { copyBars, forecastStatus, positionStats, regressionOf, type BarsMode, type PositionInputs, type Source } from "./forecast";
 import { levelColor, levelLabel, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
@@ -149,18 +150,15 @@ const T: Tool[] = [
       if (q) { line(ctx, q[0], q[1]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], q[1], q[0]], true); ctx.fill(); }
     } },
   { kind: "regression", label: "Regression trend", group: "channels", need: 2,
-    geom: (d, e) => {
-      const g = G(), r = regression(e.candles, d.points[0].t, d.points[1]?.t ?? d.points[0].t); if (!r) return g;
-      for (const k of [-2, 0, 2]) { const a = e.xy({ t: r.start.t, p: r.start.p + k * r.sd }), b = e.xy({ t: r.end.t, p: r.end.p + k * r.sd }); if (a && b) seg(g, a, b); }
-      return g;
-    },
+    geom: (d, e) => { const g = G(); for (const q of regLines(d, e)) seg(g, q.a, q.b); return g; },
     render: (ctx, d, e) => {
       if (!d.points[1]) return;
-      const r = regression(e.candles, d.points[0].t, d.points[1].t);
-      if (r) for (const k of [-2, 0, 2]) {
-        const a = e.xy({ t: r.start.t, p: r.start.p + k * r.sd }), b = e.xy({ t: r.end.t, p: r.end.p + k * r.sd });
-        if (a && b) { ctx.globalAlpha = k === 0 ? 1 : 0.6; line(ctx, a, b); ctx.globalAlpha = 1; }
-      }
+      const qs = regLines(d, e), o = regOpts(d);
+      const up = qs.find((q) => q.k === "upper"), lo = qs.find((q) => q.k === "lower");
+      if (up && lo && o.fill) { ctx.fillStyle = bgOf(d, 0.08); path(ctx, [up.a, up.b, lo.b, lo.a], true); ctx.fill(); }
+      for (const q of qs) { ctx.globalAlpha = q.k === "base" ? 1 : 0.6; line(ctx, q.a, q.b); ctx.globalAlpha = 1; }
+      const r = regressionOf(e.candles, d.points[0].t, d.points[1].t, o.source), at = lo ?? qs[0];
+      if (r && o.pearson && at) { ctx.save(); ctx.font = "11px sans-serif"; ctx.fillStyle = d.style.color; label(ctx, `R ${r.r.toFixed(3)}`, (at.a[0] + at.b[0]) / 2, Math.max(at.a[1], at.b[1]) + 14, "center"); ctx.restore(); }
     } },
   { kind: "flat_channel", label: "Flat top/bottom", group: "channels", need: 3,
     geom: (d, e, P) => {
@@ -577,7 +575,9 @@ const T: Tool[] = [
       ctx.save(); ctx.setLineDash([5, 4]); line(ctx, P[0], P[1]); ctx.restore(); arrowHead(ctx, P[0], P[1]);
       const [a, b] = d.points, dp = b.p - a.p, s = span(e, a.t, b.t);
       ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 4, 0, Math.PI * 2); ctx.fill();
-      tag(ctx, [`${fmt(a.p)} → ${fmt(b.p)}`, `${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${Math.max(s.bars, Math.round(Math.abs(b.t - a.t) / barSeconds(e)))} bars`], P[1][0] + 8, P[1][1] - 20, d.style.color, e.W, e.H);
+      const st = forecastStatus(a, b, e.candles);
+      tag(ctx, [`${fmt(a.p)} → ${fmt(b.p)}`, `${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${Math.max(s.bars, Math.round(Math.abs(b.t - a.t) / barSeconds(e)))} bars`,
+                 st === "success" ? "Success" : st === "failure" ? "Failure" : "Running"], P[1][0] + 8, P[1][1] - 20, st === "success" ? "#22c55e" : st === "failure" ? "#ef4444" : d.style.color, e.W, e.H);
     } },
   // TradingView (D0): two clicks mark the bars to copy; the copy is then moved by its handle (the third point, placed
   // just after the source bars)
@@ -593,7 +593,7 @@ const T: Tool[] = [
     } },
   { kind: "ghost_feed", label: "Ghost feed", group: "forecast", need: -1,
     geom: (_d, _e, P) => poly(G(), P),
-    render: (ctx, d, e, P) => { if (two(P)) drawGhost(ctx, d, feedBars(P, e)); } },
+    render: (ctx, d, e, P) => { if (two(P)) drawGhost(ctx, d, feedBars(P, e, d)); } },
   { kind: "sector", label: "Sector", group: "forecast", need: 3,
     geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) seg(g, P[0], P[2]); return g; },
     render: (ctx, d, _e, P) => {
@@ -808,24 +808,20 @@ function position(kind: string, lbl: string, dir: 1 | -1): Tool {
     geom: (_d, _e, P) => (P.length >= 3 ? box(box(G(), P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]), P[0][0], P[0][1], P[2][0] - P[0][0], P[2][1] - P[0][1]) : G()),
     render: (ctx, d, e, P) => {
       if (P.length < 3) return;
-      const [en, tg, st] = d.points, x1 = Math.max(P[1][0], P[2][0]), w = x1 - P[0][0];
+      const [en, tg, st] = d.points, x1 = Math.max(P[1][0], P[2][0]), w = x1 - P[0][0], o = d.style as Partial<PositionInputs> & { compact?: boolean };
       ctx.fillStyle = "rgba(34,197,94,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[1][1] - P[0][1]);
       ctx.fillStyle = "rgba(239,68,68,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[2][1] - P[0][1]);
       ctx.strokeStyle = "#94a3b8"; line(ctx, P[0], [x1, P[0][1]]);
-      const reward = (tg.p - en.p) * dir, risk = (en.p - st.p) * dir;
+      const ps = positionStats(dir, en, tg.p, st.p, Math.max(tg.t, st.t), e.candles, o), pc = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`;
+      const leg = (name: string, l: typeof ps.target) => (o.compact ? `${name}: ${fmt(l.price)} (${pc(l.pct)})` : `${name}: ${fmt(l.price)} (${pc(l.pct)}) ${l.ticks} ticks, Amount: ${fmt(l.amount)}`);
       ctx.font = "11px sans-serif"; ctx.fillStyle = "#e2e8f0";
-      label(ctx, `Target ${fmt(tg.p)} (${reward >= 0 ? "+" : ""}${(reward / en.p * 100).toFixed(2)}%)`, P[0][0] + 4, P[1][1] + (P[1][1] < P[0][1] ? 13 : -4));
-      label(ctx, `Stop ${fmt(st.p)} (${(-risk / en.p * 100).toFixed(2)}%)`, P[0][0] + 4, P[2][1] + (P[2][1] < P[0][1] ? 13 : -4));
-      // which level the candles after entry reached first
-      let out = "";
-      for (const c of e.candles) {
-        if (c.t <= en.t || c.t > Math.max(tg.t, st.t)) continue;
-        const hitT = dir > 0 ? c.h >= tg.p : c.l <= tg.p, hitS = dir > 0 ? c.l <= st.p : c.h >= st.p;
-        if (hitT && hitS) { out = "target and stop in the same candle"; break; }
-        if (hitT) { out = "target reached first"; break; }
-        if (hitS) { out = "stop reached first"; break; }
-      }
-      label(ctx, `Entry ${fmt(en.p)} · risk/reward 1:${risk > 0 ? (reward / risk).toFixed(2) : "–"}${out ? ` · ${out}` : ""} · drawing only`, P[0][0] + 4, P[0][1] - 4);
+      const cx = P[0][0] + w / 2;
+      label(ctx, leg("Target", ps.target), cx, P[1][1] + (P[1][1] < P[0][1] ? -5 : 13), "center");
+      label(ctx, leg("Stop", ps.stop), cx, P[2][1] + (P[2][1] < P[0][1] ? -5 : 13), "center");
+      const rr = `Risk/reward ratio: ${ps.rr === null ? "–" : ps.rr.toFixed(2)}`;
+      const status = ps.status === "target" ? "Closed P&L (target)" : ps.status === "stop" ? "Closed P&L (stop)" : ps.status === "both" ? "Closed P&L (target and stop in one candle; stop assumed)" : "Open P&L";
+      const mid = o.compact ? [rr] : [`${status}: ${fmt(ps.pnl)}, Qty: ${ps.qty}`, rr, "Theoretical · not an order"];
+      tag(ctx, mid, cx - 70, P[0][1] - 8 - 14 * mid.length, d.style.color, e.W, e.H);
     },
   };
 }
@@ -836,14 +832,15 @@ function ghostBars(d: Drawing, e: Env): Ghost[] {
   const [a, b, c] = d.points, lo = Math.min(a.t, b.t), hi = Math.max(a.t, b.t);
   const src = e.candles.filter((k) => k.t >= lo && k.t <= hi);
   if (!src.length) return [];
-  const step = barSeconds(e), shift = c.p - src[0].o, x0 = e.m.toX(c.t), x1 = e.m.toX(c.t + step);
+  const step = barSeconds(e), x0 = e.m.toX(c.t), x1 = e.m.toX(c.t + step);
   if (x0 === null || x1 === null) return [];
-  const bw = Math.max(1, (x1 - x0) * 0.7);
-  const y = (p: number) => e.m.toY(p + shift) ?? 0;
-  return src.map((k, i) => ({ x: (e.m.toX(c.t + step * i) ?? x0), o: y(k.o), h: y(k.h), l: y(k.l), c: y(k.c), w: bw }));
+  const bw = Math.max(1, (x1 - x0) * 0.7), o = d.style as { mirrored?: boolean; flipped?: boolean };
+  const y = (p: number) => e.m.toY(p) ?? 0;
+  return copyBars(src, c.p, !!o.mirrored, !!o.flipped).map((k, i) => ({ x: (e.m.toX(c.t + step * i) ?? x0), o: y(k.o), h: y(k.h), l: y(k.l), c: y(k.c), w: bw }));
 }
 /** Ghost feed: imagined candles along the path, about one per bar width. */
-function feedBars(P: XY[], e: Env): Ghost[] {
+function feedBars(P: XY[], e: Env, d?: Drawing): Ghost[] {
+  const o = (d?.style ?? {}) as { candleSize?: number; variance?: number }, size = o.candleSize ?? 1, vary = o.variance ?? 1;
   const step = barSeconds(e), t0 = e.m.fromX(P[0][0]), x1 = t0 === null ? null : e.m.toX(t0 + step);
   const bw = x1 !== null ? Math.max(3, x1 - P[0][0]) : 8;
   const out: Ghost[] = [];
@@ -851,9 +848,9 @@ function feedBars(P: XY[], e: Env): Ghost[] {
   for (let i = 1; i < P.length; i++) {
     const n = Math.max(1, Math.round(Math.abs(P[i][0] - P[i - 1][0]) / bw));
     for (let k = 1; k <= n; k++) {
-      const q = lerp(P[i - 1], P[i], k / n), wig = ((k * 7919) % 5 - 2) * 1.5;
+      const q = lerp(P[i - 1], P[i], k / n), wig = ((k * 7919) % 5 - 2) * 1.5 * vary;
       const close = q[1] + wig;
-      out.push({ x: q[0], o: prev, c: close, h: Math.min(prev, close) - 3 - Math.abs(wig), l: Math.max(prev, close) + 3 + Math.abs(wig), w: bw * 0.7 });
+      out.push({ x: q[0], o: prev, c: close, h: Math.min(prev, close) - (3 + Math.abs(wig)) * size, l: Math.max(prev, close) + (3 + Math.abs(wig)) * size, w: bw * 0.7 });
       prev = close;
     }
   }
@@ -861,14 +858,45 @@ function feedBars(P: XY[], e: Env): Ghost[] {
 }
 function drawGhost(ctx: CanvasRenderingContext2D, d: Drawing, bars: Ghost[]) {
   ctx.save(); ctx.globalAlpha = 0.55;
+  const mode = ((d.style as { mode?: BarsMode }).mode ?? "candles") as BarsMode;
+  if (mode.startsWith("line_")) {
+    const pick = (k: Ghost) => (mode === "line_open" ? k.o : mode === "line_high" ? k.h : mode === "line_low" ? k.l : mode === "line_hl2" ? (k.h + k.l) / 2 : k.c);
+    ctx.globalAlpha = 0.8; ctx.strokeStyle = d.style.color; path(ctx, bars.map((k) => [k.x, pick(k)] as XY)); ctx.stroke(); ctx.restore(); return;
+  }
   for (const k of bars) {
+    if (mode !== "candles") {
+      const up = k.c <= k.o; ctx.strokeStyle = up ? "#22c55e" : "#ef4444"; line(ctx, [k.x, k.h], [k.x, k.l]);
+      if (mode === "oc_bars") { line(ctx, [k.x - k.w / 2, k.o], [k.x, k.o]); line(ctx, [k.x, k.c], [k.x + k.w / 2, k.c]); }
+      continue;
+    }
     const up = k.c <= k.o;                                   // pixel y: smaller is higher
     ctx.strokeStyle = up ? "#22c55e" : "#ef4444"; ctx.fillStyle = up ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)";
     line(ctx, [k.x, k.h], [k.x, k.l]);
     ctx.fillRect(k.x - k.w / 2, Math.min(k.o, k.c), k.w, Math.max(1, Math.abs(k.c - k.o)));
   }
   ctx.restore();
-  void d;
+}
+type RegLine = { k: "base" | "upper" | "lower"; a: XY; b: XY };
+const regOpts = (d: Drawing) => {
+  const s = d.style as { upperDev?: number; lowerDev?: number; useUpper?: boolean; useLower?: boolean; source?: Source; pearson?: boolean; extendLeft?: boolean; extendRight?: boolean; fill?: boolean };
+  return { upper: s.upperDev ?? 2, lower: s.lowerDev ?? -2, useUpper: s.useUpper !== false, useLower: s.useLower !== false, source: s.source ?? "close",
+           pearson: s.pearson !== false, extendLeft: !!s.extendLeft, extendRight: !!s.extendRight, fill: s.fill !== false };
+};
+/** The regression trend's lines (D7): base, upper and lower at their deviations, extended when set. */
+function regLines(d: Drawing, e: Env): RegLine[] {
+  if (!d.points[0]) return [];
+  const o = regOpts(d), r = regressionOf(e.candles, d.points[0].t, d.points[1]?.t ?? d.points[0].t, o.source);
+  if (!r) return [];
+  const out: RegLine[] = [];
+  for (const [k, dev, on] of [["upper", o.upper, o.useUpper], ["base", 0, true], ["lower", o.lower, o.useLower]] as [RegLine["k"], number, boolean][]) {
+    if (!on) continue;
+    let a = e.xy({ t: r.start.t, p: r.start.p + dev * r.sd }), b = e.xy({ t: r.end.t, p: r.end.p + dev * r.sd });
+    if (!a || !b) continue;
+    if (o.extendRight) b = extend(a, b, e.W, e.H);
+    if (o.extendLeft) a = extend(b, a, e.W, e.H);
+    out.push({ k, a, b });
+  }
+  return out;
 }
 function vwapLine(d: Drawing, e: Env): XY[] {
   if (!d.points.length) return [];

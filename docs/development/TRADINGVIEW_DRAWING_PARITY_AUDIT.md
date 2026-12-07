@@ -682,3 +682,38 @@ one, background and reverse survive a reload; a pitchfork switches to Schiff). A
 
 **Not in D5:** the Fib spiral keeps its fixed golden spiral, as TradingView has no level list for it. The Gann tools'
 levels, fans and arcs come in D6.
+
+## 17. D7 done (7 Dec 2026)
+**Regression trend (V13):**
+- **Settings:** upper and lower deviations (2 and −2), each on or off; source (close, open, high, low, hl2, hlc3,
+  ohlc4); Pearson's R (on); extend left/right; background between the outer lines.
+- **Maths** (`drawings/forecast.ts` `regressionOf`): checked against NumPy's `polyfit`, `std` and `corrcoef` on a
+  fixed series. The deviation is the population standard deviation of the residuals.
+
+**Long and short positions (V16):**
+- **Inputs:** account size (1,000), lot size (1), risk (25, as % of the account or as an amount), and compact stats.
+- **Figures:**
+  - quantity = risk amount ÷ (entry − stop), rounded down to whole lots;
+  - target and stop each show price, %, ticks (NSE's ₹0.05) and amount;
+  - risk/reward ratio;
+  - P&L: closed at the level the candles after the entry reached first, otherwise open at the last close.
+- **If target and stop fall in the same candle,** the stop is assumed, because the order inside a daily candle isn't
+  known.
+- **Price labels** for entry, target and stop on the price axis, on by default.
+- **The figures are labelled "Theoretical · not an order".** They come from the drawing alone, never from a broker or
+  holdings.
+- **Difference from TradingView kept:** the drawing still stores entry, target and stop as three points rather than
+  tick offsets, so drawings made before D7 stay where they were.
+
+**Forecast:** shows Success once price reaches the target by its date, Failure once the date passes without it, and
+Running until then.
+
+**Bars pattern:**
+- **Modes:** candles (ours, the default), HL bars, OC bars, and lines on close, open, high, low or HL/2.
+- **Mirrored** turns the copy upside down around its first open; **Flipped** reverses the bars' order.
+
+**Ghost feed:** candle size and variance multipliers. The imagined candles are not data.
+
+**Tests:** 6 new unit tests (`d7.test.ts`, 73 in all), and browser case E15 (position inputs and compact persist; the
+quantity shows in the dialog; regression deviation and the R switch persist). All 15 browser cases pass, and the
+geometry snapshot is unchanged.

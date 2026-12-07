@@ -540,6 +540,46 @@ def e14_level_editor(page):
     return "default levels; on/add/background/reverse persist; pitchfork variant switched"
 
 
+@case("E15")
+def e15_positions_and_regression(page):
+    """D7: a long position's account, risk and compact settings survive a reload and its quantity shows in the dialog;
+    a regression trend's deviation and Pearson's R switch persist."""
+    clear(page)
+    d = fresh(page, "long_position", 1, [(0.45, 0.5)])
+    assert len(d["points"]) == 3, d["points"]
+    ex, ey = hook(page, "h.toPage(a[0], a[1])", d["points"][0]["t"], d["points"][0]["p"])
+    page.mouse.dblclick(ex + 2, ey); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Long position settings")
+    assert dlg.count() == 1, "double-click on the entry did not open the settings"
+    dlg.get_by_label("Account size").fill("100000"); dlg.get_by_label("Risk", exact=True).fill("1")
+    qty_text = dlg.get_by_text("Quantity").inner_text()
+    dlg.get_by_label("Compact stats").check()
+    page.screenshot(path=str(OUT / "E15_position_dialog.png"))
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
+    st = current(page, d["id"])["style"]
+    assert st.get("accountSize") == 100000 and st.get("risk") == 1 and st.get("compact") is True, st
+    page.screenshot(path=str(OUT / "E15_position.png"))
+    clear(page)
+    r = fresh(page, "regression", 2, [(0.25, 0.5), (0.6, 0.5)])
+    mid = hook(page, "h.toPage(a[0], a[1])", r["points"][0]["t"], r["points"][0]["p"])
+    segs = page.evaluate("(id) => window.__drawingsTest.geom ? window.__drawingsTest.geom(id) : null", r["id"])
+    x, y = mid_page(page, r)
+    opened = False
+    for dy in (0, -30, 30, -60, 60):
+        page.mouse.dblclick(x, y + dy); settle(page, 350)
+        if page.get_by_role("dialog", name="Regression trend settings").count():
+            opened = True; break
+    assert opened, ("could not open the regression settings", mid, segs)
+    dlg = page.get_by_role("dialog", name="Regression trend settings")
+    dlg.get_by_label("Upper deviation", exact=True).fill("1"); dlg.get_by_label("Pearson's R").uncheck()
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    st = current(page, r["id"])["style"]
+    assert st.get("upperDev") == 1 and st.get("pearson") is False, st
+    page.screenshot(path=str(OUT / "E15_regression.png"))
+    return f"position inputs persist ({qty_text.strip()[:60]}); regression deviation and R switch persist"
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 def main() -> int:
     env = {**os.environ, "PUBLIC_URL": f"http://localhost:{UI}"}
@@ -593,6 +633,7 @@ def main() -> int:
             e12_d3_interactions(page)
             e13_line_parity(page)
             e14_level_editor(page)
+            e15_positions_and_regression(page)
             b.close()
     finally:
         if user is not None:

@@ -120,7 +120,7 @@ test("U15: long and short positions place target and stop from the entry", () =>
   assert.deepEqual(short.map((p) => [p.t, round(p.p, 6)]), [[tAt(50), 100], [tAt(70), 97], [tAt(70), 101.5]]);
   const d = drawingOf("long_position", long), { ctx, texts } = recordingCtx();
   TOOLS.long_position.render(ctx, d, env(), xyOf(d));
-  assert.ok(texts.some((t) => t.includes("risk/reward 1:2.00")), texts.join(" | "));
+  assert.ok(texts.some((t) => t.includes("Risk/reward ratio: 2.00")), texts.join(" | "));
 });
 
 test("U16: anchored VWAP equals Σ(hlc3 × volume) ÷ Σvolume from the anchor", () => {
