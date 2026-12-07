@@ -8,9 +8,12 @@ import { DAY, N, candles, drawingOf, mapper, tAt } from "./fixtures";
 test("U22: candle time ↔ x round-trips exactly; between candles interpolates; beyond the data extrapolates", () => {
   for (const i of [0, 1, 150, N - 1]) { const x = mapper.toX(tAt(i))!; assert.equal(x, i * 10); assert.equal(mapper.fromX(x), tAt(i)); }
   assert.equal(mapper.fromX(-30), tAt(0) - 3 * DAY);
-  // KNOWN-MISMATCH (D3, high): a time between two candles (a 1D drawing seen on 1W, a 5-minute one on 1H, a computed
-  // midpoint or cycle) gets a fractional index, which Lightweight Charts maps to x = 0, the chart's left edge
-  assert.equal(mapper.toX(tAt(10) + DAY / 2), 0);
+  // F1 (fixed 7 Dec 2026): a time between two candles lands between them, not at x = 0 (the library's answer for a
+  // fractional index): a 1D drawing seen on 1W, a 5-minute one on 1H, a computed level
+  assert.equal(mapper.toX(tAt(10) + DAY / 2), 105);
+  assert.equal(mapper.toX(tAt(10) + DAY / 4), 102.5);
+  assert.equal(mapper.toX(tAt(N - 1) + 2.5 * DAY), (N - 1 + 2.5) * 10);   // between future bars
+  assert.equal(mapper.toX(tAt(0) - 1.5 * DAY), -15);                       // between bars before the first candle
   assert.equal(mapper.toX(tAt(N - 1) + 5 * DAY), (N - 1 + 5) * 10);     // future: one bar per day past the last candle
   assert.equal(mapper.toX(tAt(0) - 3 * DAY), -30);                       // before the first candle
   assert.equal(mapper.fromX(-30), tAt(0) - 3 * DAY);

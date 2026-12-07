@@ -261,6 +261,10 @@ def e6_timeframe_change(page):
     shown = hook(page, "h.shown()")
     assert everywhere["id"] in shown and only["id"] not in shown, "1W shows the wrong drawings"
     assert current(page, everywhere["id"])["points"] == everywhere["points"]
+    # F1: its daily dates fall between weekly candles; they must be drawn there, not at the chart's left edge
+    left = hook(page, "h.fromFrac(0, 0)")[0]
+    xs = [hook(page, "h.toPage(a[0], a[1])", q["t"], q["p"])[0] for q in everywhere["points"]]
+    assert all(x > left + 20 for x in xs) and xs[1] > xs[0] + 5, ("on 1W the 1D trendline is drawn at", xs, "left edge", left)
     set_tf(page, "1D")
     shown = hook(page, "h.shown()")
     assert everywhere["id"] in shown and only["id"] in shown, "1D lost a drawing"

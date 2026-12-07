@@ -23,9 +23,18 @@ export function makeMapper(chart: IChartApi, series: ISeriesApi<SeriesType>, tim
     const i = Math.floor(l), f = l - i;
     return times[i] + f * (times[i + 1] - times[i]);
   };
+  // Lightweight Charts gives x = 0 for a non-whole logical index (indexToCoordinate: `if (!isInteger(index)) return 0`),
+  // so a time between two candles (a 1D drawing seen on 1W, a 5-minute one on 1H, a computed level) is placed between
+  // the whole indexes either side (F1, 7 Dec 2026; before this it was drawn at the chart's left edge)
+  const xOf = (l: number): number | null => {
+    const ts = chart.timeScale(), lo = Math.floor(l);
+    if (l === lo) return ts.logicalToCoordinate(l as Logical);
+    const a = ts.logicalToCoordinate(lo as Logical), b = ts.logicalToCoordinate((lo + 1) as Logical);
+    return a === null || b === null ? null : a + (b - a) * (l - lo);
+  };
   return {
     times,
-    toX: (t) => { const l = logicalOf(t); return l === null ? null : chart.timeScale().logicalToCoordinate(l as Logical); },
+    toX: (t) => { const l = logicalOf(t); return l === null ? null : xOf(l); },
     toY: (p) => series.priceToCoordinate(p),
     fromX: (x) => { const l = chart.timeScale().coordinateToLogical(x); return l === null || !n ? null : timeOf(l as number); },
     fromY: (y) => series.coordinateToPrice(y),
