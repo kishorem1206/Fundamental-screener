@@ -92,8 +92,11 @@ def test_forming_candle_is_returned_by_since_on_every_timeframe(db):
     sid = (_stocks(db, 1) or [None])[0]
     if sid is None:
         pytest.skip("no NSE intraday bars in this database")
-    bar = datetime(2026, 12, 7, 10, 0, tzinfo=IST)            # Monday, a session after the stored history
-    now = datetime(2026, 12, 7, 10, 2, tzinfo=IST)
+    # a Monday well after the stored history (a fixed date became "today" once the calendar reached it)
+    last = db.execute(text("select max(bar_start) from intraday_bars where stock_id = :s"), {"s": sid}).scalar().astimezone(IST).date()
+    monday = last + timedelta(days=14 - last.weekday())
+    bar = datetime(monday.year, monday.month, monday.day, 10, 0, tzinfo=IST)
+    now = bar + timedelta(minutes=2)
     db.execute(text("insert into intraday_bars (stock_id, interval, bar_start, open, high, low, close, volume, source, samples, cum_volume, partial, updated_at) "
                     "values (:s, '5m', :t, 100, 101, 99, 100.5, 1000, 'NSE', 2, 5000, false, now())"), {"s": sid, "t": bar})
     db.execute(text("insert into price_bars_daily (stock_id, bar_date, open, high, low, close, adj_close, volume, source) "
@@ -104,6 +107,6 @@ def test_forming_candle_is_returned_by_since_on_every_timeframe(db):
     fifteen = ch.series(db, sid, "15M", now)[-1]
     assert fifteen.start == bar and not fifteen.complete
     hour = ch.series(db, sid, "1H", now)[-1]
-    assert hour.start == datetime(2026, 12, 7, 9, 15, tzinfo=IST) and not hour.complete
+    assert hour.start == bar.replace(hour=9, minute=15) and not hour.complete
     day = ch.series(db, sid, "1D", now)[-1]
     assert day.start == bar.date() and not day.complete and day.source == "NSE (live)"

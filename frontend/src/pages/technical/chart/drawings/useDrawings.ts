@@ -30,6 +30,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const [tool, setTool] = useState<DrawKind | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [clickAt, setClickAt] = useState<{ x: number; y: number; at: number } | null>(null);   // where a drawing was picked
   const stockId = useRef<string>("");
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -166,6 +167,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       }
       if (got) {
         setSelectedId(got.id);
+        setClickAt({ x, y, at: performance.now() });
         if (!locked(got)) { e.preventDefault(); e.stopPropagation(); hold(true); drag = { d: got, handle: null, x, y, orig: got.points.map((q) => ({ ...q })) }; }
       } else {
         setSelectedId(null);
@@ -241,6 +243,19 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
         if (d && !locked(d)) remove1(d);
       }
     };
+    // right-click a drawing: select it and show its toolbar (the browser menu is not shown over a drawing)
+    const ctxMenu = (e: MouseEvent) => {
+      const { x, y } = pos(e);
+      if (!inPane(x, y)) return;
+      const e2 = env(); if (!e2) return;
+      const { all: drawings, tf: tfNow } = ref.current;
+      const got = drawings.filter((d) => !d.style.hidden && (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow))
+        .sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e2, xyOf(d), x, y));
+      if (!got) return;
+      e.preventDefault(); e.stopPropagation();
+      setSelectedId(got.id); setClickAt({ x, y, at: performance.now() });
+    };
+    el.addEventListener("contextmenu", ctxMenu, true);
     el.addEventListener("pointerdown", down, true);
     el.addEventListener("pointermove", move, true);
     el.addEventListener("dblclick", dbl, true);
@@ -248,6 +263,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     window.addEventListener("keydown", key);
     return () => {
       el.removeEventListener("pointerdown", down, true); el.removeEventListener("pointermove", move, true); el.removeEventListener("dblclick", dbl, true);
+      el.removeEventListener("contextmenu", ctxMenu, true);
       window.removeEventListener("pointerup", up, true); window.removeEventListener("keydown", key); hold(false);
     };
   }, [handle?.chart, persist, reload, record]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,5 +318,5 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   };
   return { tool, setTool, selected, update, remove, count: visible.length, note, clearNote: () => setNote(null),
            undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, all: inScope,
-           select: setSelectedId, patchOne, removeAll, removeOne, reorder };
+           select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null };
 }

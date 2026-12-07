@@ -74,19 +74,19 @@ function seriesData(cands: ChartCandle[], type: ChartType, k: ChartColors, s?: C
     const p = palette(k, s);
     return items.map((x) => {      // renko, line break, range: candles
       const base = { time: t(x.t), open: x.o, high: x.h, low: x.l, close: x.c };
-      return x.forming ? { ...base, color: "rgba(0,0,0,0)", borderColor: k.accent, wickColor: k.accent } : { ...base, color: x.up ? p.up : p.down, borderColor: x.up ? p.up : p.down, wickColor: x.up ? p.up : p.down };
+      return { ...base, color: x.up ? p.up : p.down, borderColor: x.up ? p.up : p.down, wickColor: x.up ? p.up : p.down };
     });
   }
   const rows = type === "heikin" ? heikinAshi(cands) : cands;
   if (type === "line" || type === "area" || type === "baseline" || type === "line_markers" || type === "step") return rows.map((c) => ({ time: t(c.t), value: c.c }));
   if (type === "volume_candles" || type === "hlc_area" || type === "columns" || type === "high_low")
-    return rows.map((c, i) => ({ time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v ?? 0, prev: i ? rows[i - 1].c : c.o, faint: !c.done || c.partial }));
+    return rows.map((c, i) => ({ time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v ?? 0, prev: i ? rows[i - 1].c : c.o, faint: !!c.partial && c.done }));
   const p = palette(k, s);
   return rows.map((c) => {
     const up = c.c >= c.o, col = up ? p.up : p.down;
     const base = { time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c };
-    if (!c.done) return { ...base, color: "rgba(0,0,0,0)", borderColor: k.accent, wickColor: k.accent };   // still forming
-    if (c.partial) return { ...base, color: type === "hollow" && up ? "rgba(0,0,0,0)" : alpha(col, 0.45), borderColor: alpha(col, 0.6), wickColor: alpha(col, 0.6) };
+    // the forming (live) candle is coloured like any other, so it reads as live; the legend still says "forming"
+    if (c.partial && c.done) return { ...base, color: type === "hollow" && up ? "rgba(0,0,0,0)" : alpha(col, 0.45), borderColor: alpha(col, 0.6), wickColor: alpha(col, 0.6) };
     if (type === "hollow") return { ...base, color: up ? "rgba(0,0,0,0)" : col, borderColor: col, wickColor: col };
     return base;
   });
@@ -267,7 +267,7 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     if (!chart || !main || !vol) return;
     const range = chart.timeScale().getVisibleRange();
     main.setData(seriesData(candles, type, colors, settings, constructed) as never);
-    vol.setData(isConstructed(type) ? [] : candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, c.done ? 0.45 : 0.2) })));
+    vol.setData(isConstructed(type) ? [] : candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, 0.45) })));
     if (!candles.length) { onReady?.({ chart, main, candles }); return; }
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;

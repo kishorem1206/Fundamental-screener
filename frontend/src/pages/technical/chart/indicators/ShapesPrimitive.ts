@@ -6,7 +6,7 @@ import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import type { Profile, Segment } from "../chartApi";
 import type { Mapper } from "../drawings/geometry";
 
-export interface ShapeSet { color: string; width: number; segments: Segment[]; profiles?: Profile[] }
+export interface ShapeSet { color: string; width: number; segments: Segment[]; profiles?: Profile[]; key?: string }
 interface State { sets: ShapeSet[]; mapper: Mapper | null }
 
 function rgba(c: string, a: number) {
@@ -79,4 +79,19 @@ export class ShapesPrimitive implements ISeriesPrimitive<Time> {
   paneViews() { return this.views; }
   updateAllViews() { /* reads shared state */ }
   update(patch: Partial<State>) { Object.assign(this.state, patch); this.request?.(); }
+  /** The indicator whose drawn piece (a segment) passes within 6 px of (x, y), if any. */
+  hit(x: number, y: number): string | null {
+    const m = this.state.mapper;
+    if (!m) return null;
+    for (const set of this.state.sets) {
+      for (const g of set.segments) {
+        const x0 = m.toX(g.t0), x1 = m.toX(g.t1), y0 = m.toY(g.p0), y1 = m.toY(g.p1);
+        if (x0 === null || x1 === null || y0 === null || y1 === null) continue;
+        const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+        const k = L ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)) : 0;
+        if (Math.hypot(x - (x0 + k * dx), y - (y0 + k * dy)) < 6 && set.key) return set.key;
+      }
+    }
+    return null;
+  }
 }

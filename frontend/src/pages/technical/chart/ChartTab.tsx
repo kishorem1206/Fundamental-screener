@@ -292,7 +292,9 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
           <button className="p-1.5 rounded" style={iconBtn()} onClick={() => send({ type: "screenshot" })} title="Screenshot (⌥S)" aria-label="Screenshot"><Icon.camera /></button>
         </span>
       </div>
-      <div ref={setSubEl} className="flex flex-wrap items-center gap-2 px-3 py-1 shrink-0 empty:hidden" style={{ borderBottom: "1px solid var(--border-subtle)" }} />
+      {/* a fixed-height row for the drawing hint and the selected drawing's settings: it never appears or collapses, so the
+          chart below never jumps while drawing or selecting (a jump moved lines away from where they were clicked) */}
+      <div ref={setSubEl} className="flex flex-nowrap items-center gap-2 px-3 h-9 shrink-0 overflow-x-auto overflow-y-hidden" style={{ borderBottom: "1px solid var(--border-subtle)" }} />
       {/* the stock's screens: the chart, or one of its other pages */}
       <div className="flex items-center gap-1 px-3 py-1 shrink-0 text-sm" role="tablist" aria-label="Stock screens" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
         <span className="mr-2 font-medium">{active.symbol.replace(/^IDX:/, "")}</span>

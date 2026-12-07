@@ -28,7 +28,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
     try { update({ text: await uploadChartImage(f) }); } catch (e) { setErr(e instanceof Error ? e.message : "upload failed"); } finally { setBusy(false); }
   };
   return (
-    <span className="flex flex-wrap items-center gap-2 text-xs px-2 py-1 rounded" style={box} role="group" aria-label="Selected drawing">
+    <span className="flex flex-nowrap whitespace-nowrap items-center gap-2 text-xs px-2 py-0.5 rounded" style={box} role="group" aria-label="Selected drawing">
       <span style={{ color: "var(--text-dim)" }}>{tool?.label ?? selected.kind}</span>
       <input type="color" value={s.color.startsWith("#") && s.color.length === 7 ? s.color : "#f5b942"} onChange={(e) => update({ style: { ...s, color: e.target.value } })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
       <select value={s.width ?? 1.5} onChange={(e) => update({ style: { ...s, width: Number(e.target.value) } })} aria-label="Line width" style={box}>
@@ -47,8 +47,8 @@ export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
         </span>
       )}
       {hasText && selected.kind !== "emoji" && (MULTILINE.has(selected.kind)
-        ? <textarea defaultValue={selected.text ?? ""} key={selected.id} rows={selected.kind === "table" ? 4 : 2} onBlur={(e) => update({ text: e.target.value })} aria-label="Text"
-                    title={selected.kind === "table" ? "One row per line; separate cells with |" : undefined} className="px-1 w-56 font-mono" style={box} />
+        ? <textarea defaultValue={selected.text ?? ""} key={selected.id} rows={1} onBlur={(e) => update({ text: e.target.value })} aria-label="Text"
+                    title={selected.kind === "table" ? "One row per line; separate cells with |" : undefined} className="px-1 w-56 h-7 font-mono resize-none" style={box} />
         : <input defaultValue={selected.text ?? ""} key={selected.id} onBlur={(e) => update({ text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                  aria-label={isLevels ? "Levels" : "Text"} title={isLevels ? "Levels, comma-separated" : undefined} className={`px-1 ${isLevels ? "w-64" : "w-40"}`} style={box} />)}
       {selected.kind === "image" && (

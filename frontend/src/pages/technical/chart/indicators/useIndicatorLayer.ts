@@ -46,6 +46,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
   const [strategies, setStrategies] = useState<IndicatorStrategies>({});
   const shapes = useRef(new ShapesPrimitive());
   const marks = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const owner = useRef(new Map<ISeriesApi<SeriesType>, string>());          // series → the indicator (spec key) drawing it
   // segments and markers (W5) live on the price series
   useEffect(() => {
     if (!handle) return;
@@ -79,6 +80,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
         if (off) return;
         clear();
         const chart = handle.chart, made: ISeriesApi<SeriesType>[] = [];
+        owner.current = new Map();
         let pane = Math.max(2, chart.panes().length);
         for (const spec of visible) {
           const out = r.series[spec.key];
@@ -91,12 +93,12 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
               priceLineVisible: false, lastValueVisible: target !== 0, title: target === 0 ? "" : names.length === 1 ? spec.id.toUpperCase() : `${spec.id.toUpperCase()} ${name}` }, target);
             s.setData(withGaps(handle.candles.map((c) => c.t), out.lines[name]));
             if (i === 0) for (const lv of out.levels) s.createPriceLine({ price: lv, color: alpha(spec.color, 0.35), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
-            made.push(s);
+            made.push(s); owner.current.set(s, spec.key);
           });
           for (const name of Object.keys(out.histogram)) {
             const s = chart.addSeries(HistogramSeries, { ...(target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {}), color: alpha(spec.color, 0.55), priceLineVisible: false, lastValueVisible: false }, target);
             s.setData(out.histogram[name].map((p) => ({ time: p.t as UTCTimestamp, value: p.v, color: alpha(p.v >= 0 ? spec.color : "rgb(239, 68, 68)", 0.55) })));
-            made.push(s);
+            made.push(s); owner.current.set(s, spec.key);
           }
         }
         const panes = chart.panes();
@@ -107,7 +109,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
         for (const spec of visible) {
           const out = r.series[spec.key];
           if (!out) continue;
-          if (out.segments?.length || out.profiles?.length) sets.push({ color: spec.color, width: spec.width ?? 1.5, segments: out.segments ?? [], profiles: out.profiles });
+          if (out.segments?.length || out.profiles?.length) sets.push({ color: spec.color, width: spec.width ?? 1.5, segments: out.segments ?? [], profiles: out.profiles, key: spec.key });
           if (out.strategy) strat[spec.key] = out.strategy;
           for (const m of out.markers ?? []) ms.push({ time: m.t as UTCTimestamp, position: m.pos === "above" ? "aboveBar" : "belowBar", shape: m.dir === "up" ? "arrowUp" : m.dir === "down" ? "arrowDown" : "circle",
                                                        color: m.dir === "up" ? "#22c55e" : m.dir === "down" ? "#ef4444" : spec.color, text: m.text, size: m.dir ? 1 : 0.5 });
@@ -133,5 +135,8 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
     const a = added.current;
     if (a) for (const s of a.series) { try { a.chart.removeSeries(s); } catch { /* ignore */ } }
   }, []);
-  return { errors, values, tables, strategies };
+  /** The indicator under the pointer: its line or histogram series, or one of its drawn pieces. */
+  const indicatorAt = (series: ISeriesApi<SeriesType> | undefined, x: number, y: number): string | null =>
+    (series && owner.current.get(series)) || shapes.current.hit(x, y);
+  return { errors, values, tables, strategies, indicatorAt };
 }
