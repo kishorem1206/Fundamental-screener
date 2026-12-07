@@ -40,7 +40,8 @@ class Recorder:
 
     def _resume(self, db, stock_id: str, start: datetime) -> dict | None:
         """After a restart: the last NSE candle recorded today, so volume can carry on."""
-        r = db.execute(text("select bar_start, cum_volume from intraday_bars where stock_id = :s and interval = '5m' and source = 'NSE' "
+        # any source: a candle Yahoo replaced keeps the running volume NSE recorded with it
+        r = db.execute(text("select bar_start, cum_volume from intraday_bars where stock_id = :s and interval = '5m' and cum_volume is not null "
                             "and bar_start >= :d and bar_start < :t order by bar_start desc limit 1"),
                        {"s": stock_id, "d": start.replace(hour=OPEN.hour, minute=OPEN.minute), "t": start}).first()
         return {"start": r[0].astimezone(IST), "cum_last": r[1]} if r else None
@@ -93,7 +94,7 @@ class Recorder:
                 "values (:s, '5m', :t, :o, :h, :l, :c, :v, 'NSE', :n, :cv, :p, now()) "
                 "on conflict (stock_id, interval, bar_start) do update set open = excluded.open, high = excluded.high, low = excluded.low, "
                 "close = excluded.close, volume = excluded.volume, source = 'NSE', samples = excluded.samples, cum_volume = excluded.cum_volume, "
-                "partial = excluded.partial, updated_at = now()"), rows)
+                "partial = excluded.partial, updated_at = now() where intraday_bars.source <> 'YAHOO'"), rows)   # never over Yahoo's completed candle
             db.commit()
         return len(rows)
 

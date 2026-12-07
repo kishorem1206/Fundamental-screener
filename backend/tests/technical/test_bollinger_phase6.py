@@ -75,5 +75,5 @@ def test_backfill_reads_a_one_symbol_batch(monkeypatch):
     frame = pd.DataFrame({("MARUTI.NS", k): [v] for k, v in {"Open": 1.0, "High": 2.0, "Low": 0.5, "Close": 1.5, "Volume": 10}.items()}, index=idx)
     frame.columns = pd.MultiIndex.from_tuples(frame.columns)
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(download=lambda *a, **k: frame))
-    got = list(backfill._frames(["MARUTI"], "5m"))
+    got = list(backfill.frames(["MARUTI"], "5m"))
     assert len(got) == 1 and got[0][0] == "MARUTI" and float(got[0][1]["Close"].iloc[0]) == 1.5

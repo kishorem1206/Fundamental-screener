@@ -20,6 +20,7 @@ $PY -m app.canslim.runner
 $PY -m app.technical.stages.runner
 $PY -m app.technical.trendlines.runner
 $PY -m app.technical.bollinger.gapfill   # 5-minute days missed while the backend was off, from Yahoo (60 days)
+$PY -m app.technical.bollinger.yahoo_bars   # completed 5-minute candles of the last 5 sessions from Yahoo (real OHLCV)
 $PY -m app.technical.bollinger.scan
 $PY -m app.technical.mtf.scan
 $PY -m app.markets.structure.runner

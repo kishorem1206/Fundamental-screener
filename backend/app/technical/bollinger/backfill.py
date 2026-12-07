@@ -2,7 +2,8 @@
 
 NSE publishes no intraday history, so the past comes from Yahoo: 5-minute candles for its maximum of 60 days and
 60-minute candles for 2 years. Yahoo's NSE candles start at 09:15 like NSE's. Only completed candles inside the
-09:15–15:30 session are stored. A Yahoo candle never replaces an NSE-recorded one (insert … on conflict do nothing).
+09:15–15:30 session are stored. This first fill never replaces a stored candle (insert … on conflict do nothing); since
+7 Dec 2026 completed candles are then replaced by Yahoo's own (yahoo_bars.py, user decision).
 
 Run:  cd backend && .venv/bin/python -m app.technical.bollinger.backfill            # whole intraday universe
       cd backend && .venv/bin/python -m app.technical.bollinger.backfill RELIANCE   # one or more symbols
@@ -22,13 +23,14 @@ PERIODS = {"5m": "60d", "60m": "720d"}   # 730d is refused for some tickers ("mu
 BATCH = 40
 
 
-def _frames(symbols: list[str], interval: str):
+def frames(symbols: list[str], interval: str, period: str | None = None):
+    """(symbol, Yahoo frame) per stock, downloaded in batches of BATCH; `period` defaults to Yahoo's maximum."""
     import yfinance as yf
 
     for i in range(0, len(symbols), BATCH):
         batch = symbols[i:i + BATCH]
         try:
-            data = yf.download([f"{s}.NS" for s in batch], period=PERIODS[interval], interval=interval, group_by="ticker",
+            data = yf.download([f"{s}.NS" for s in batch], period=period or PERIODS[interval], interval=interval, group_by="ticker",
                                threads=True, progress=False, auto_adjust=False)
         except Exception as exc:  # noqa: BLE001 — one failed batch must not stop the rest
             logger.warning("bollinger backfill: yahoo batch failed", interval=interval, first=batch[0], error=str(exc))
@@ -62,7 +64,7 @@ def backfill(db: Session, stock_ids: list[str], intervals=("5m", "60m")) -> dict
     done: dict[str, int] = {}
     for interval in intervals:
         written = 0
-        for sym, df in _frames(symbols, interval):
+        for sym, df in frames(symbols, interval):
             rows = rows_from_frame(f"NSE:{sym}", interval, df)
             if not rows:
                 continue

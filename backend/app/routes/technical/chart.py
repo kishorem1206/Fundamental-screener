@@ -52,7 +52,9 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
             intraday = ch.has_intraday(db, stock.id)
         elif ch.is_intraday(tf) and not stock.is_index:
             from app.technical.bollinger.gapfill import fill_on_open
+            from app.technical.bollinger.yahoo_bars import refresh_on_open
             fetched = fill_on_open(db, stock.id)        # days missed while the backend was off: once a day per stock
+            refresh_on_open(db, stock.id)               # completed 5-minute candles from Yahoo (real OHLCV), once a minute
         full = ch.series(db, stock.id, tf, datetime.now(IST), adj=adj)
         if upto is not None:
             full = ch.as_of(db, stock.id, tf, full, upto, adj)
