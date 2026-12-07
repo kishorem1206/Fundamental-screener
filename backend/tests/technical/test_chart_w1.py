@@ -102,6 +102,11 @@ def test_events_and_signals(db):
     assert sig["bollinger"] and sig["mtf"]
     for ln in sig["trendlines"]:
         assert ln["tf"] in ("1D", "1W") and ln["start"]["t"] <= ln["end"]["t"]
+    tfs = [ln["tf"] for ln in sig["trendlines"]]
+    assert len(tfs) == len(set(tfs))                     # the most recent line only, one per timeframe
+    newest = db.execute(text("select number from trendline_lines where stock_id = 'NSE:RELIANCE' and timeframe = '1D' "
+                             "and (lead or state in ('ACTIVE', 'CANDIDATE')) order by seq desc limit 1")).scalar()
+    assert newest is None or [ln["number"] for ln in sig["trendlines"] if ln["tf"] == "1D"] == [newest]
     assert context.events(db, "IDX:Nifty 50")["dividends"] == []
 
 

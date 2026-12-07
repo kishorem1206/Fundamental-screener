@@ -48,6 +48,11 @@ def _trendlines(db: Session, stock_id: str) -> list[dict]:
     rows = db.execute(text("select timeframe, number, lead, state, kind, start_date, start_price, second_date, second_price, slope, "
                            "ended_on, resistance, distance_pct, quality from trendline_lines where stock_id = :s "
                            "and (lead or state in ('ACTIVE', 'CANDIDATE')) order by timeframe, seq"), {"s": stock_id}).all()
+    # only the most recent line on each timeframe (user, 2026-12-07); older, broken lines stay on the Trendline page
+    latest: dict[str, object] = {}
+    for r in rows:
+        latest[r.timeframe] = r
+    rows = list(latest.values())
     out = []
     now = datetime.now(IST)
     cache: dict[str, list] = {}
