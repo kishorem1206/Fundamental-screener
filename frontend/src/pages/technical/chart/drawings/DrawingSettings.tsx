@@ -4,7 +4,7 @@
 // the selected-drawing bar or from the object tree.
 import { useEffect, useState } from "react";
 import { EMOJI, TOOLS, type Drawing } from "./tools";
-import { DEFAULT_COLOR, sectionsFor, styleX, type End, type LineStyle, type StyleX, type TextAlign } from "./settings";
+import { DEFAULT_COLOR, STAT_LABELS, sectionsFor, statKeys, statsOn, styleX, type End, type LineStyle, type StatKey, type StyleX, type TextAlign } from "./settings";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const tabBtn = (on: boolean) => ({ color: on ? "var(--text-primary)" : "var(--text-dim)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
@@ -16,8 +16,10 @@ const fromInput = (v: string) => Math.round(Date.parse(`${v}:00Z`) / 1000);
 const POINT_NAMES: Record<string, string[]> = { long_position: ["Entry", "Target", "Stop"], short_position: ["Entry", "Target", "Stop"],
   xabcd: ["X", "A", "B", "C", "D"], cypher: ["X", "A", "B", "C", "D"], abcd: ["A", "B", "C", "D"], callout: ["Point", "Label"] };
 
-export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel }: {
-  drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void;
+export interface Screen { toXY: (t: number, p: number) => [number, number] | null; fromXY: (x: number, y: number) => { t: number; p: number } | null }
+
+export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, screen }: {
+  drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void; screen?: Screen;
 }) {
   const sec = sectionsFor(drawing.kind);
   const tabs: Tab[] = ["style", ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
@@ -76,6 +78,18 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel }: {
               <select aria-label="Emoji" value={(s as { emoji?: string }).emoji ?? "🙂"} onChange={(e) => put({ emoji: e.target.value } as Partial<StyleX>)} style={box} className="px-1 rounded">
                 {["🙂", ...EMOJI].map((x) => <option key={x} value={x}>{x}</option>)}</select>
             </>)}
+            {sec.has("stats") && <>
+              <p className="eyebrow mt-2">Stats</p>
+              <div className="grid grid-cols-2 gap-x-3">
+                {STAT_LABELS.filter(([k]) => statKeys(d.kind).includes(k)).map(([k, l]) =>
+                  <span key={k}>{check(l, statsOn(d).includes(k), (v) => put({ stats: { ...Object.fromEntries(statKeys(d.kind).map((x) => [x, statsOn(d).includes(x)])), [k]: v } as Record<StatKey, boolean> }))}</span>)}
+              </div>
+              {row("Stats position", <select aria-label="Stats position" value={s.statsPos ?? "auto"} onChange={(e) => put({ statsPos: e.target.value as StyleX["statsPos"] })} style={box} className="px-1 rounded">
+                <option value="auto">Auto</option><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
+              {check("Always show stats (otherwise only when selected)", s.alwaysStats ?? d.kind === "info_line", (v) => put({ alwaysStats: v }))}
+            </>}
+            {sec.has("timeLabel") && check("Date on the time axis", s.timeLabel !== false, (v) => put({ timeLabel: v }))}
+            {sec.has("timeLabel") && check("Through every pane", s.extendPanes !== false, (v) => put({ extendPanes: v }))}
             {sec.has("background") && row("Background", <>
               <input type="checkbox" aria-label="Background" checked={s.fill !== false} onChange={(e) => put({ fill: e.target.checked })} />
               {color("Background colour", s.bg, (c) => put({ bg: c }), hex(s.color))}
@@ -116,6 +130,17 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel }: {
                 </span>
               </div>
             ))}
+            {d.kind === "trend_angle" && screen && d.points.length >= 2 && (() => {
+              const a = screen.toXY(d.points[0].t, d.points[0].p), b = screen.toXY(d.points[1].t, d.points[1].p);
+              if (!a || !b) return null;
+              const deg = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+              return row("Angle (degrees)", <input type="number" aria-label="Angle" step="0.1" value={Number(deg.toFixed(1))} style={box} className="px-1 rounded w-24"
+                onChange={(e) => {
+                  const v = Number(e.target.value); if (!Number.isFinite(v)) return;
+                  const r = v * Math.PI / 180, q = screen.fromXY(a[0] + len * Math.cos(r), a[1] - len * Math.sin(r));
+                  if (q) setD((x) => ({ ...x, points: [x.points[0], q, ...x.points.slice(2)] }));
+                }} />);
+            })()}
             {d.kind === "freehand" || d.kind === "highlighter" ? <p className="text-xs" style={{ color: "var(--text-dim)" }}>{d.points.length} points along the stroke.</p> : null}
           </>}
 

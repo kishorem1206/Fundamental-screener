@@ -2,7 +2,7 @@
 // drawn. Everything lives in the drawing's `style` JSON (chart_drawings.style); a key that is absent means today's
 // behaviour, so drawings saved before D2 look exactly as they did. Sections follow TradingView's settings dialog
 // (Style, Text, Coordinates, Visibility; docs/development/TRADINGVIEW_DRAWING_PARITY_AUDIT.md, G1, G2, G4–G6, G8).
-import type { Drawing, Style, XY } from "./tools";
+import type { Drawing, Env, Style, XY } from "./tools";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 export type End = "normal" | "arrow";
@@ -19,10 +19,26 @@ export interface StyleX extends Style {
   bg?: string; bgOpacity?: number;  // background colour and opacity, separate from the line
   textColor?: string; bold?: boolean; italic?: boolean; textAlign?: TextAlign;
   textBg?: string; textBorder?: string; wrap?: boolean;
+  /** D4: the stats shown beside a line (TradingView's list), where, and whether only when selected */
+  stats?: Partial<Record<StatKey, boolean>>; statsPos?: "left" | "center" | "right" | "auto"; alwaysStats?: boolean;
+  timeLabel?: boolean;              // a vertical line's (or crossline's) date on the time axis
+  extendPanes?: boolean;            // a vertical line through every pane (default on)
+}
+export type StatKey = "priceRange" | "pct" | "ticks" | "bars" | "dateRange" | "distance" | "angle";
+export const STAT_LABELS: [StatKey, string][] = [["priceRange", "Price range"], ["pct", "Percent change"], ["ticks", "Change in ticks"],
+  ["bars", "Bars range"], ["dateRange", "Date/time range"], ["distance", "Distance (time)"], ["angle", "Angle"]];
+/** Which stats a tool offers (trend angle: TradingView lists the first four), and which are on by default. */
+export function statKeys(kind: string): StatKey[] {
+  return kind === "trend_angle" ? ["priceRange", "pct", "ticks", "bars"] : STAT_LABELS.map(([k]) => k);
+}
+export function statsOn(d: Drawing): StatKey[] {
+  const s = styleX(d), def = d.kind === "info_line";              // the info line shows every stat by default (TradingView)
+  return statKeys(d.kind).filter((k) => s.stats?.[k] ?? def);
 }
 export const styleX = (d: Drawing) => d.style as StyleX;
 
-export type Section = "line" | "color" | "ends" | "extend" | "middle" | "priceLabels" | "background" | "text" | "textBox" | "coordinates" | "visibility";
+export type Section = "line" | "color" | "ends" | "extend" | "middle" | "priceLabels" | "background" | "text" | "textBox" | "coordinates" | "visibility"
+  | "stats" | "timeLabel";
 
 /** Line tools in TradingView's trendline family: ends, extend, middle point, price labels, text along the line. */
 export const LINE_FAMILY = new Set(["trendline", "ray", "info_line", "extended_line", "trend_angle", "arrow"]);
@@ -47,9 +63,9 @@ const MEASURES = new Set(["price_range", "date_range", "measure"]);
 export function sectionsFor(kind: string): Set<Section> {
   const s = new Set<Section>(["coordinates", "visibility"]);
   const add = (...x: Section[]) => x.forEach((v) => s.add(v));
-  if (LINE_FAMILY.has(kind)) add("line", "ends", "extend", "middle", "priceLabels", "text");
+  if (LINE_FAMILY.has(kind)) add("line", "ends", "extend", "middle", "priceLabels", "text", "stats");
   else if (HORIZONTAL.has(kind)) add("line", "priceLabels", "text");
-  else if (VERTICAL.has(kind)) add("line", "text");
+  else if (VERTICAL.has(kind)) add("line", "text", "timeLabel", ...(kind === "crossline" ? ["priceLabels" as Section] : []));
   else if (CHANNELS.has(kind)) add("line", "background", "extend", "text");
   else if (kind === "rect") add("line", "background", "extend", "text");
   else if (FILLED_SHAPES.has(kind)) add("line", "background");
@@ -124,13 +140,14 @@ export function arrowHead(ctx: CanvasRenderingContext2D, from: XY, to: XY, size 
 
 /** What every tool with these sections gets drawn on top of its own rendering: arrow ends, the middle point and the
  *  text along the line or inside the shape. */
-export function decorate(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], W: number, H: number, ownText: boolean) {
+export function decorate(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], e: Env, ownText: boolean) {
+  const W = e.W, H = e.H;
   const s = styleX(d), sec = sectionsFor(d.kind);
   // one-point lines: text runs along the line they draw
   if (P.length === 1 && sec.has("text") && d.text) {
     const [x, y] = P[0];
     const span: [XY, XY] = d.kind === "hline" || d.kind === "crossline" ? [[0, y], [W, y]] : d.kind === "horizontal_ray" ? [[x, y], [W, y]] : [[x, H], [x, 0]];
-    return decorate(ctx, { ...d, kind: "trendline", style: { ...s, middlePoint: false, leftEnd: undefined, rightEnd: undefined } as StyleX }, span, W, H, false);
+    return decorate(ctx, { ...d, kind: "trendline", style: { ...s, middlePoint: false, leftEnd: undefined, rightEnd: undefined, stats: {} } as StyleX }, span, e, false);
   }
   if (P.length < 2) return;
   const [a, b] = LINE_FAMILY.has(d.kind) ? lineEnds(d, P[0], P[1], W, H) : [P[0], P[P.length - 1]];
@@ -143,6 +160,7 @@ export function decorate(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], W: 
     const m: XY = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2];
     ctx.save(); ctx.setLineDash([]); ctx.fillStyle = strokeOf(d); ctx.beginPath(); ctx.arc(m[0], m[1], 3.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
+  if (sec.has("stats") && ((s.alwaysStats ?? d.kind === "info_line") || e.selected === d.id)) drawStats(ctx, d, P, e);
   if (sec.has("text") && !ownText && d.text) {
     ctx.save(); ctx.setLineDash([]);
     ctx.font = fontOf(d, s.size ?? 13); ctx.fillStyle = s.textColor ?? s.color;
@@ -160,6 +178,48 @@ export function decorate(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], W: 
     }
     ctx.restore();
   }
+}
+
+// ── stats (D4) ──────────────────────────────────────────────────────────────────────────────────────────────────
+const NSE_TICK = 0.05;                                            // NSE's price step for almost every listed share
+const dayFmt = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const timeFmt = (t: number) => `${dayFmt(t)} ${new Date(t * 1000).toISOString().slice(11, 16)}`;
+function duration(sec: number): string {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.round((sec % 3600) / 60);
+  return d >= 1 ? `${d} day${d === 1 ? "" : "s"}${h ? ` ${h}h` : ""}` : `${h ? `${h}h ` : ""}${m}m`.trim();
+}
+
+/** The stats lines for a line drawing, from its points and the chart's candles (not from pixels, except the angle,
+ *  which is what the eye sees on screen, as in TradingView). */
+export function statLines(d: Drawing, P: XY[], e: Env): string[] {
+  if (d.points.length < 2 || P.length < 2) return [];
+  const [a, b] = d.points, on = new Set(statsOn(d)), dp = b.p - a.p, sign = dp >= 0 ? "+" : "";
+  const lo = Math.min(a.t, b.t), hi = Math.max(a.t, b.t), bars = e.candles.filter((c) => c.t > lo && c.t <= hi).length;
+  const intraday = e.candles.length > 1 && e.candles[e.candles.length - 1].t - e.candles[e.candles.length - 2].t < 86400;
+  const out: string[] = [];
+  const money = (x: number) => x.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  if (on.has("priceRange") || on.has("pct")) out.push([on.has("priceRange") ? `${sign}${money(dp)}` : "", on.has("pct") ? `(${sign}${(dp / a.p * 100).toFixed(2)}%)` : ""].filter(Boolean).join(" "));
+  if (on.has("ticks")) out.push(`${sign}${Math.round(dp / NSE_TICK).toLocaleString("en-IN")} ticks`);
+  if (on.has("bars")) out.push(`${bars} bar${bars === 1 ? "" : "s"}`);
+  if (on.has("dateRange")) out.push(`${(intraday ? timeFmt : dayFmt)(lo)} → ${(intraday ? timeFmt : dayFmt)(hi)}`);
+  if (on.has("distance")) out.push(duration(hi - lo));
+  if (on.has("angle")) out.push(`${(Math.atan2(-(P[1][1] - P[0][1]), P[1][0] - P[0][0]) * 180 / Math.PI).toFixed(1)}°`);
+  return out;
+}
+
+function drawStats(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], e: Env) {
+  const lines = statLines(d, P, e);
+  if (!lines.length) return;
+  const pos = styleX(d).statsPos ?? "auto";
+  const anchor: XY = pos === "left" ? P[0] : pos === "center" ? [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2] : P[1];
+  ctx.save(); ctx.setLineDash([]); ctx.font = "11px sans-serif";
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12, h = 15 * lines.length + 6;
+  const x = Math.max(0, Math.min(anchor[0] + (pos === "left" ? -w - 8 : 8), e.W - w)), y = Math.max(0, Math.min(anchor[1] + 8, e.H - h));
+  ctx.fillStyle = "rgba(15, 23, 42, 0.88)"; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = styleX(d).color; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  lines.forEach((l, i) => ctx.fillText(l, x + 6, y + 15 + i * 15));
+  ctx.restore();
 }
 
 /** Defaults for a new drawing (TradingView's, D0 V18): most tools blue; a few keep their own. */

@@ -108,9 +108,7 @@ const T: Tool[] = [
     render: (ctx, d, e, P) => {
       if (!two(P)) return;
       line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H));
-      const [a, b] = d.points, dp = b.p - a.p, s = span(e, a.t, b.t);
-      const ang = Math.atan2(-(P[1][1] - P[0][1]), P[1][0] - P[0][0]) * 180 / Math.PI;
-      tag(ctx, [`${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${s.bars} bars, ${s.days}d`, `${ang.toFixed(1)}°`], (P[0][0] + P[1][0]) / 2 + 8, (P[0][1] + P[1][1]) / 2 + 8, d.style.color, e.W, e.H);
+      // its numbers are the shared line stats (settings.ts), every one on and always shown by default (D4)
     } },
   { kind: "extended_line", label: "Extended line", group: "lines", need: 2,
     geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()),

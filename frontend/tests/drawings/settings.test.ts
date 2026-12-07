@@ -61,7 +61,7 @@ test("arrow ends, the middle point and text along the line are drawn on top", ()
   const P = xyOf(drawingOf("trendline"));
   const count = (style: Record<string, unknown>, text: string | null = null) => {
     const { ctx, ops, texts } = recordingCtx();
-    decorate(ctx, withStyle("trendline", style, { text }), P, W, H, false);
+    decorate(ctx, withStyle("trendline", style, { text }), P, env(), false);
     return { fills: ops.filter((o) => o.op === "fill").length, arcs: ops.filter((o) => o.op === "arc").length, texts };
   };
   assert.deepEqual(count({}), { fills: 0, arcs: 0, texts: [] });
@@ -70,7 +70,7 @@ test("arrow ends, the middle point and text along the line are drawn on top", ()
   assert.deepEqual(count({}, "Breakout").texts, ["Breakout"]);
   const { ctx, texts } = recordingCtx();                                                             // a horizontal line's text
   const h = withStyle("hline", {}, { text: "Support", points: [{ t: tAt(50), p: 150 }] });
-  decorate(ctx, h, xyOf(h), W, H, false);
+  decorate(ctx, h, xyOf(h), env(), false);
   assert.deepEqual(texts, ["Support"]);
 });
 

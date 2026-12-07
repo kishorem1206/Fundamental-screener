@@ -9,7 +9,7 @@ import type { ChartHandle } from "../engine/ChartView";
 import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./DrawingsPrimitive";
 import { makeMapper, type Pt } from "./geometry";
 import { TOOLS, type XY } from "./tools";
-import { dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
+import { constrain, dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
 import { DEFAULT_COLOR, KIND_COLORS } from "./settings";
 
 export type PointerMode = "cross" | "dot" | "arrow" | "demo" | "eraser";
@@ -65,6 +65,35 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
   }, [reload]);
 
+  // vertical lines through every pane (D4): the price pane draws its own; the panes below get these overlay lines,
+  // placed by the same time → x and refreshed on every scroll, zoom or resize
+  const [paneLines, setPaneLines] = useState<{ x: number; top: number; height: number; color: string; width: number; dash: string }[]>([]);
+  const visRef = useRef<Drawing[]>([]);
+  useEffect(() => {
+    if (!handle) return;
+    const chart = handle.chart, ts = chart.timeScale();
+    // the overlay lines are placed inside the chart's own element (x = the time scale's coordinate)
+    if (!chart.chartElement().style.position) chart.chartElement().style.position = "relative";
+    const calc = () => {
+      const m = prim.current.state.mapper, panes = chart.panes();
+      if (!m || panes.length < 2) { setPaneLines((cur) => (cur.length ? [] : cur)); return; }
+      const top = panes[0].getHeight() + 1, height = panes.slice(1).reduce((a, p) => a + p.getHeight() + 1, 0) - 1;
+      const out = visRef.current.filter((d) => (d.kind === "vline" || d.kind === "crossline") && !d.style.hidden && (d.style as { extendPanes?: boolean }).extendPanes !== false && d.points[0])
+        .map((d) => {
+          const x = m.toX(d.points[0].t), s = d.style as { lineStyle?: string; dash?: boolean; opacity?: number };
+          const ls = s.lineStyle ?? (s.dash ? "dashed" : "solid");
+          return x === null || x < 0 || x > ts.width() ? null : { x, top, height, color: d.style.color, width: d.style.width ?? 1.5, dash: ls === "solid" ? "solid" : ls };
+        }).filter((v): v is NonNullable<typeof v> => v !== null);
+      setPaneLines((cur) => (JSON.stringify(cur) === JSON.stringify(out) ? cur : out));
+    };
+    const onRange = () => requestAnimationFrame(calc);
+    ts.subscribeVisibleLogicalRangeChange(onRange);
+    const ro = new ResizeObserver(onRange); ro.observe(chart.chartElement());
+    const id = window.setInterval(calc, 500);                    // panes added or removed by indicators
+    calc();
+    return () => { ts.unsubscribeVisibleLogicalRangeChange(onRange); ro.disconnect(); window.clearInterval(id); };
+  }, [handle?.chart]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // attach the renderer to the price series; keep its candle data and mapper current
   useEffect(() => {
     if (!handle) return;
@@ -76,7 +105,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     if (!handle) return;
     prim.current.update({ candles: handle.candles, mapper: makeMapper(handle.chart, handle.main, handle.candles.map((c) => c.t)) });
   }, [handle, handle?.candles]);
-  useEffect(() => { prim.current.update({ drawings: visible, selected: selectedId }); });
+  useEffect(() => { prim.current.update({ drawings: visible, selected: selectedId }); visRef.current = visible; });
 
   // the pointer: cross (crosshair lines), dot, arrow, demonstration, eraser
   useEffect(() => {
@@ -134,7 +163,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (prefsRef.current.mode === "demo") prim.current.update({ ripples: [...prim.current.state.ripples, { x, y, at: performance.now() }] });
       if (t) {
         e.preventDefault(); e.stopPropagation(); hold(true);
-        const p = pt(x, y); if (!p) return;
+        let p = pt(x, y); if (!p) return;
+        if (e.shiftKey && fixed.length >= 1) p = constrain(t, m, fixed[fixed.length - 1], p);   // Shift: 45° / square (D4)
         const def = TOOLS[t];
         const need = def?.need ?? 2;
         if (!draft) draft = { id: uuid(), stock_id: stockId.current, tf_scope: t === "measure" || t === "date_range" || t === "price_range" ? tfNow : "all", kind: t, points: [],
@@ -184,7 +214,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       const { x, y } = pos(e);
       const m = mapper(); if (!m) return;
       if (draft && ref.current.tool) {
-        const p = pt(x, y); if (!p) return;
+        let p = pt(x, y); if (!p) return;
+        if (e.shiftKey && fixed.length >= 1) p = constrain(ref.current.tool, m, fixed[fixed.length - 1], p);
         if ((TOOLS[ref.current.tool]?.need ?? 2) === 0) {
           if (e.buttons !== 1) return;
           const last = draft.points[draft.points.length - 1], lx = m.toX(last.t), ly = m.toY(last.p);
@@ -198,7 +229,10 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       e.preventDefault(); e.stopPropagation();
       const dx = x - drag.x, dy = y - drag.y;
       let snapped: Pt | null = null;
-      if (drag.handle !== null) { snapped = pt(x, y); if (!snapped) return; }
+      if (drag.handle !== null) {
+        snapped = pt(x, y); if (!snapped) return;
+        if (e.shiftKey && drag.orig.length === 2) snapped = constrain(drag.d.kind, m, drag.orig[1 - drag.handle], snapped);
+      }
       const pts = dragPoints(m, drag.d.kind, drag.orig, drag.handle, dx, dy, snapped);
       const moved = { ...drag.d, points: pts };
       setAll((cur) => cur.map((d) => (d.id === moved.id ? moved : d)));
@@ -354,7 +388,12 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
            select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null,
            settingsFor: settingsId ? all.find((d) => d.id === settingsId) ?? null : null,
            openSettings: (id: string | null) => { setSettingsId(id); if (!id) setPreview(null); },
-           preview: setPreview,
+           preview: setPreview, paneLines,
+           /** candle time and price ↔ chart pixels, for the settings dialog (a trend angle typed in degrees) */
+           screen: {
+             toXY: (t: number, p: number) => { const m = prim.current.state.mapper; const x = m?.toX(t), y = m?.toY(p); return x == null || y == null ? null : [x, y] as [number, number]; },
+             fromXY: (x: number, y: number) => { const m = prim.current.state.mapper; const t = m?.fromX(x), p = m?.fromY(y); return t == null || p == null ? null : { t, p }; },
+           },
            /** the dialog's Ok: one change (one undo step), saved */
            applySettings: (d: Drawing) => { const cur = ref.current.all.find((x) => x.id === d.id); setPreview(null); setSettingsId(null); if (cur) save(cur, d); } };
 }

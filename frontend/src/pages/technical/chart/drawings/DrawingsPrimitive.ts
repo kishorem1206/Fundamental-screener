@@ -47,7 +47,7 @@ class Renderer implements IPrimitivePaneRenderer {
         const [f, fr] = [ctx.fill, ctx.fillRect];
         if (noFill) { ctx.fill = () => {}; ctx.fillRect = () => {}; }
         try { tool.render(ctx, d, e, P); } catch { /* a half-placed drawing */ }
-        try { decorate(ctx, d, P, e.W, e.H, tool.text !== undefined); } catch { /* a half-placed drawing */ }   // ends, middle point, text (D2)
+        try { decorate(ctx, d, P, e, tool.text !== undefined); } catch { /* a half-placed drawing */ }   // ends, middle point, text (D2)
         if (noFill) { ctx.fill = f; ctx.fillRect = fr; }
         ctx.restore();
         if (sel) {
@@ -99,9 +99,26 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (!m) return [];
     const out: PriceLabel[] = [];
     for (const d of this.state.drawings) {
-      if (d.style.hidden || !styleX(d).priceLabels || !sectionsFor(d.kind).has("priceLabels")) continue;
-      const pts = d.kind === "hline" || d.kind === "horizontal_ray" ? d.points.slice(0, 1) : d.points.slice(0, 2);
+      // price labels: as set; a crossline shows its price by default (TradingView)
+      if (d.style.hidden || !(styleX(d).priceLabels ?? d.kind === "crossline") || !sectionsFor(d.kind).has("priceLabels")) continue;
+      const pts = d.kind === "hline" || d.kind === "horizontal_ray" || d.kind === "crossline" ? d.points.slice(0, 1) : d.points.slice(0, 2);
       for (const p of pts) { const y = m.toY(p.p); if (y !== null) out.push(new PriceLabel(y, p.p.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }), d.style.color)); }
+    }
+    return out;
+  }
+  /** A vertical line's (and crossline's) date on the time axis, on unless turned off (D4). */
+  timeAxisViews() {
+    const m = this.state.mapper;
+    if (!m) return [];
+    const c = this.state.candles, intraday = c.length > 1 && c[c.length - 1].t - c[c.length - 2].t < 86400;
+    const out: PriceLabel[] = [];
+    for (const d of this.state.drawings) {
+      if (d.style.hidden || (d.kind !== "vline" && d.kind !== "crossline") || styleX(d).timeLabel === false || !d.points[0]) continue;
+      const x = m.toX(d.points[0].t);
+      if (x === null) continue;
+      const iso = new Date(d.points[0].t * 1000).toISOString();
+      const txt = new Date(d.points[0].t * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" }) + (intraday ? ` ${iso.slice(11, 16)}` : "");
+      out.push(new PriceLabel(x, txt, d.style.color));
     }
     return out;
   }

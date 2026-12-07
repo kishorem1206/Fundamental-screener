@@ -58,3 +58,28 @@ export function pickAt(drawings: Drawing[], e: Env, xyOf: (d: Drawing) => XY[], 
 
 /** Drawings the pointer can pick on a timeframe (hidden ones can't be picked). */
 export const pickable = (all: Drawing[], tf: string) => all.filter((d) => !d.style.hidden && onTimeframe(d, tf));
+
+const ANGLE_TOOLS = new Set(["trendline", "ray", "extended_line", "info_line", "trend_angle", "arrow", "arrow_marker"]);
+const SQUARE_TOOLS = new Set(["rect", "ellipse", "fib_circles", "circle"]);
+/** Shift while drawing (TradingView, D4): line tools snap to 45° steps; rectangles, ellipses and Fib circles become
+ *  square (round) on screen. `anchor` is the fixed point, `p` the one under the pointer. */
+export function constrain(kind: string, m: Mapper, anchor: Pt, p: Pt): Pt {
+  const ax = m.toX(anchor.t), ay = m.toY(anchor.p), px = m.toX(p.t), py = m.toY(p.p);
+  if (ax === null || ay === null || px === null || py === null) return p;
+  let x = px, y = py;
+  if (ANGLE_TOOLS.has(kind)) {
+    const len = Math.hypot(px - ax, py - ay), step = Math.PI / 4, ang = Math.round(Math.atan2(py - ay, px - ax) / step) * step;
+    x = ax + len * Math.cos(ang); y = ay + len * Math.sin(ang);
+  } else if (SQUARE_TOOLS.has(kind)) {
+    const side = Math.max(Math.abs(px - ax), Math.abs(py - ay));
+    x = ax + Math.sign(px - ax || 1) * side; y = ay + Math.sign(py - ay || 1) * side;
+  } else return p;
+  // time comes back from x unrounded (between candles is fine: F1) so the angle holds exactly
+  const t = m.fromX(x) === null ? p.t : timeAtX(m, x, anchor.t, ax), pr = m.fromY(y);
+  return { t, p: pr ?? p.p };
+}
+/** The time at pixel x, interpolated (fromX rounds to a candle, which would bend a 45° line). */
+function timeAtX(m: Mapper, x: number, t0: number, x0: number): number {
+  const t1 = m.fromX(x0 + 10) ?? t0, x1 = m.toX(t1) ?? x0 + 10;
+  return x1 === x0 ? t0 : t0 + (t1 - t0) * (x - x0) / (x1 - x0);
+}

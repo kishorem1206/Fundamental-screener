@@ -450,6 +450,55 @@ def e12_d3_interactions(page):
     return "polyline closes on its first point; Esc finishes a path; toolbar closes when a tool is picked"
 
 
+@case("E13")
+def e13_line_parity(page):
+    """D4: stats chosen in the dialog persist; a vertical line runs through the lower panes and follows a scroll;
+    Shift keeps a line level; a typed trend angle is the angle on screen."""
+    clear(page)
+    d = fresh(page, "trendline", 2)
+    x, y = mid_page(page, d)
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Trendline settings")
+    dlg.get_by_label("Price range").check(); dlg.get_by_label("Bars range").check()
+    dlg.get_by_label("Always show stats (otherwise only when selected)").check()
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
+    st = current(page, d["id"])["style"]
+    assert st.get("stats", {}).get("priceRange") and st.get("stats", {}).get("bars") and st.get("alwaysStats") is True, st
+    # vertical line through the lower panes
+    v = fresh(page, "vline", 1, [(0.6, 0.5)])
+    page.wait_for_timeout(700)
+    lines = page.locator("[data-pane-vline]")
+    assert lines.count() >= 1, "no vertical line in the lower panes"
+    x0 = lines.first.bounding_box()["x"]
+    page.screenshot(path=str(OUT / "E13_vline_stats.png"))
+    cx, cy = frac(page, 0.5, 0.5)
+    page.mouse.move(cx, cy); page.mouse.down(); page.mouse.move(cx - 150, cy, steps=6); page.mouse.up(); page.wait_for_timeout(800)
+    bb = lines.first.bounding_box()
+    vx = hook(page, "h.toPage(a[0], a[1])", v["points"][0]["t"], v["points"][0]["p"])[0]   # where the price pane draws it
+    assert x0 - bb["x"] > 20 and abs(bb["x"] + bb["width"] / 2 - vx) < 2.5, ("the pane line didn't follow the scroll", x0, bb, vx)
+    # Shift keeps a nearly level line level
+    before = {q["id"] for q in drawings(page)}
+    press_escape(page); hook(page, "h.setTool('trendline')"); settle(page, 120)
+    ax, ay = frac(page, 0.35, 0.6); page.mouse.click(ax, ay); settle(page, 80)
+    page.keyboard.down("Shift"); bx, by = frac(page, 0.7, 0.62); page.mouse.move(bx, by); page.mouse.click(bx, by); page.keyboard.up("Shift"); settle(page, 300)
+    lv = wait_saved(page, before)[0]
+    assert abs(lv["points"][0]["p"] - lv["points"][1]["p"]) < 1e-6, lv["points"]
+    # trend angle typed in degrees (on a clear chart: the level line above would take the double-click)
+    clear(page)
+    ta = fresh(page, "trend_angle", 2, [(0.3, 0.7), (0.5, 0.5)])
+    tx, ty = mid_page(page, ta)
+    page.mouse.dblclick(tx, ty); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Trend angle settings")
+    dlg.get_by_role("tab", name="coordinates").click(); dlg.get_by_label("Angle").fill("30"); dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    t2 = current(page, ta["id"])
+    a = hook(page, "h.toPage(a[0], a[1])", t2["points"][0]["t"], t2["points"][0]["p"]); b = hook(page, "h.toPage(a[0], a[1])", t2["points"][1]["t"], t2["points"][1]["p"])
+    import math
+    ang = math.degrees(math.atan2(-(b[1] - a[1]), b[0] - a[0]))
+    assert abs(ang - 30) < 0.6, ang
+    return f"stats persist; pane line follows the scroll; Shift level; typed angle {ang:.1f}°"
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 def main() -> int:
     env = {**os.environ, "PUBLIC_URL": f"http://localhost:{UI}"}
@@ -501,6 +550,7 @@ def main() -> int:
             e10_two_hundred_drawings_baseline(page, token)
             e11_settings_dialog(page)
             e12_d3_interactions(page)
+            e13_line_parity(page)
             b.close()
     finally:
         if user is not None:

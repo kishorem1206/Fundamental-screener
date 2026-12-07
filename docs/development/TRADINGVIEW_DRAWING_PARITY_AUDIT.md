@@ -621,3 +621,32 @@ changed for exactly the 7 reshaped tools.
 
 **Left for later phases:** Sector's third point snapping onto the arc (minor), Head and shoulders badges and fill (D9),
 and the list of Elliott wave degrees (open).
+
+## 15. D4 done (7 Dec 2026)
+
+**Stats on lines (G3):**
+- The trendline, ray, extended line, info line, arrow and trend angle can show any of price range, % change, change
+  in ticks (NSE's ₹0.05 step), bars, date/time range, duration and angle. The trend angle offers TradingView's first
+  four.
+- Stats show beside the line, or left, centre or right of it. They appear only while the drawing is selected,
+  unless "always show" is on.
+- The Info line uses the same stats, all on and always shown by default, as TradingView.
+
+**Axis labels:** vertical lines and crosslines put their date on the time axis (on by default; turn off per drawing),
+and a crossline its price on the price axis.
+
+**Vertical lines through every pane:** an overlay below the price pane, placed by the same time-to-x conversion and
+refreshed on scroll, zoom, resize and pane changes. It can be turned off per drawing.
+
+**Trend angle:** can be typed in degrees (Coordinates tab). The first point and the length stay; the second point
+moves.
+
+**Shift while drawing or dragging a point (G10):** line tools snap to 45° steps; rectangles, ellipses, circles and Fib
+circles become square or round on screen.
+
+**Tests:** 5 new unit tests (`d4.test.ts`, 59 in all); U8 now reads the shared stats; browser case E13 (stats persist,
+the pane line sits on the price-pane line after a scroll, Shift keeps a line level, a typed 30° is 30° on screen). All
+13 browser cases pass, and the geometry snapshot is unchanged.
+
+**Interpretation to note:** TradingView's "Distance" stat isn't described on its help pages. Here it is the time
+between the two points, which keeps it distinct from the bars count.

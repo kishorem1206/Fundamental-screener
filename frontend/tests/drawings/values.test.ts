@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { measure } from "../../src/pages/technical/chart/drawings/measure";
+import { decorate } from "../../src/pages/technical/chart/drawings/settings";
 import { TOOLS, profileRows, regression } from "../../src/pages/technical/chart/drawings/tools";
 import { DAY, candles, drawingOf, env, mapper, recordingCtx, round, segmentsOf, tAt, xyOf } from "./fixtures";
 
@@ -51,12 +52,11 @@ test("U7: regression equals closed-form least squares on the closes", () => {
   assert.equal(regression(candles, tAt(10), tAt(10)), null);
 });
 
-test("U8: info line shows change, %, bars, days and angle", () => {
+test("U8: info line shows every stat by default (D4: the shared line stats)", () => {
   const d = drawingOf("info_line", [{ t: tAt(10), p: 100 }, { t: tAt(20), p: 150 }]), { ctx, texts } = recordingCtx();
   TOOLS.info_line.render(ctx, d, env(), xyOf(d));
-  assert.ok(texts.includes("+50.00 (+50.00%)"), texts.join(" | "));
-  assert.ok(texts.includes("10 bars, 10d"), texts.join(" | "));
-  assert.ok(texts.includes("45.0°"), texts.join(" | "));   // 100 px right, 100 px up
+  decorate(ctx, d, xyOf(d), env(), false);
+  for (const t of ["+50.00 (+50.00%)", "+1,000 ticks", "10 bars", "25 Nov 2023 → 5 Dec 2023", "10 days", "45.0°"]) assert.ok(texts.includes(t), `${t} in ${texts.join(" | ")}`);
 });
 
 test("U9: measure over candles 20–40", () => {

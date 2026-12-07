@@ -348,8 +348,13 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
           { label: "Delete drawing", icon: Icon.trash, danger: true, disabled: dr.selected.locked || drawPrefs.lockAll, onClick: () => dr.remove() },
         ]} />
       )}
+      {handle && dr.paneLines.length > 0 && createPortal(
+        <div aria-hidden className="pointer-events-none" data-pane-vlines style={{ position: "absolute", inset: 0, zIndex: 3 }}>
+          {dr.paneLines.map((l, i) => <div key={i} data-pane-vline style={{ position: "absolute", left: l.x - l.width / 2, top: l.top, height: l.height, width: 0,
+                                                                            borderLeft: `${l.width}px ${l.dash} ${l.color}` }} />)}
+        </div>, handle.chart.chartElement())}
       {dr.settingsFor && (
-        <DrawingSettings key={dr.settingsFor.id} drawing={dr.settingsFor} tf={tf} onPreview={dr.preview}
+        <DrawingSettings key={dr.settingsFor.id} drawing={dr.settingsFor} tf={tf} onPreview={dr.preview} screen={dr.screen}
                          onApply={(d) => dr.applySettings(d)} onCancel={() => dr.openSettings(null)} />
       )}
       {editing && specs.find((x) => x.key === editing) && (
