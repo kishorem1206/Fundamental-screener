@@ -240,7 +240,7 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{meta?.name ?? shortSym}</span>
             <span>· {tf} · NSE{meta?.is_index ? " index" : ""}</span>
-            <span style={{ color: status.color }}>● {status.txt}</span>
+            <span style={{ color: status.color }} data-snap="skip">● {status.txt}</span>
             {adj && !index && <span style={{ color: "var(--accent-gold-bright)" }} title="Prices before each ex-date reduced by the dividend (NSE amounts)">ADJ · dividends</span>}
           </div>
           {shown && st.ohlc !== false && (
@@ -250,7 +250,7 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
               <span>L <b style={{ color: valColor }}>{fmt(shown.l)}</b></span><span>C <b style={{ color: valColor }}>{fmt(shown.c)}</b></span>
               {st.change !== false && chg !== null && chgPct !== null && <span style={{ color: valColor }}>{up ? "+" : ""}{fmt(chg)} ({up ? "+" : ""}{chgPct.toFixed(2)}%)</span>}
               {st.volume !== false && <span>Vol <b>{fmtVol(shown.v)}</b></span>}
-              <span title="Where this candle came from" style={{ color: "var(--text-dim)" }}>{shown.src}{!shown.done ? " · forming" : ""}{shown.partial ? " · partial" : ""}</span>
+              <span title="Where this candle came from" style={{ color: "var(--text-dim)" }} data-snap="skip">{shown.src}{!shown.done ? " · forming" : ""}{shown.partial ? " · partial" : ""}</span>
             </div>
           )}
           {built && (

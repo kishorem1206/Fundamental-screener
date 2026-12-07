@@ -283,16 +283,21 @@ def _stoch(b, p):
     hh, ll = rolling(b.h, n, np.max), rolling(b.l, n, np.min)
     raw = 100 * (b.c - ll) / np.where(hh - ll == 0, NaN, hh - ll)
     k = sma(raw, int(p["k_smooth"]))
-    return {"lines": {"k": k, "d": sma(k, int(p["d_length"]))}}
+    return {"lines": {"k": k, "d": sma(k, int(p["d_length"]))}, "levels": _bands(p)}
+
+
+def _bands(p, upper=80, middle=50, lower=20):
+    """The upper, middle and lower bands, whose values are inputs (TradingView: 80 / 50 / 20 for the stochastics)."""
+    return [float(p.get("upper", upper)), float(p.get("middle", middle)), float(p.get("lower", lower))]
 
 
 def _stoch_rsi(b, p):
-    r = _rsi(b, {"length": p["rsi_length"]})["lines"]["rsi"]
+    r = _rsi(b, {"length": p["rsi_length"], "source": p.get("source", "close")})["lines"]["rsi"]
     n = int(p["stoch_length"])
     hh, ll = rolling(r, n, np.max), rolling(r, n, np.min)
     raw = 100 * (r - ll) / np.where(hh - ll == 0, NaN, hh - ll)
     k = sma(raw, int(p["k_smooth"]))
-    return {"lines": {"k": k, "d": sma(k, int(p["d_length"]))}}
+    return {"lines": {"k": k, "d": sma(k, int(p["d_length"]))}, "levels": _bands(p)}
 
 
 def _cci(b, p):
@@ -443,8 +448,10 @@ STUDIES: dict[str, Study] = {s.id: s for s in [
           "Same RSI as the RSI screener (Wilder), with its moving average and bands.", levels=[70, 50, 30]),
     Study("macd", "MACD", "Momentum", "own", {"source": "close", "fast": 12, "slow": 26, "signal": 9, "osc_ma": "EMA", "signal_ma": "EMA"}, _macd,
           "Same MACD as the MACD screener (EMA/EMA on the close).", levels=[0]),
-    Study("stoch", "Stochastic", "Momentum", "own", {"k_length": 14, "k_smooth": 1, "d_length": 3}, _stoch, levels=[80, 20]),
-    Study("stoch_rsi", "Stochastic RSI", "Momentum", "own", {"rsi_length": 14, "stoch_length": 14, "k_smooth": 3, "d_length": 3}, _stoch_rsi, levels=[80, 20]),
+    Study("stoch", "Stochastic", "Momentum", "own", {"k_length": 14, "k_smooth": 1, "d_length": 3, "upper": 80, "middle": 50, "lower": 20}, _stoch,
+          "%K = close within the high-low range of %K Length bars, smoothed; %D = SMA of %K (TradingView's formula).", levels=[80, 50, 20]),
+    Study("stoch_rsi", "Stochastic RSI", "Momentum", "own", {"k_smooth": 3, "d_length": 3, "rsi_length": 14, "stoch_length": 14, "source": "close",
+                                                                          "upper": 80, "middle": 50, "lower": 20}, _stoch_rsi, levels=[80, 50, 20]),
     Study("cci", "CCI", "Momentum", "own", {"length": 20}, _cci, levels=[100, -100]),
     Study("roc", "Rate of change", "Momentum", "own", {"length": 9}, _roc, levels=[0]),
     Study("willr", "Williams %R", "Momentum", "own", {"length": 14}, _willr, levels=[-20, -80]),

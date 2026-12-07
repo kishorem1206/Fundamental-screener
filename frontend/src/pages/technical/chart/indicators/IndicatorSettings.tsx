@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { CatalogItem, IndicatorSpec, ParamValue, SourceRef } from "../chartApi";
-import { STYLES, bandColor, fillColor, histColors, lineColor, styleOf, type SpecStyle } from "./styles";
+import { STYLES, bandColor, fillColor, histColors, lineColor, lookOf, styleOf, type SpecStyle } from "./styles";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const PRICE = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
@@ -23,6 +23,10 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
   onChange: (s: IndicatorSpec) => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<"inputs" | "style" | "visibility">("inputs");
+  // band values are edited on the Style tab beside their colours (as TradingView), not repeated under Inputs
+  const bandParams = new Set((STYLES[spec.id]?.bands ?? []).map((b) => b.param).filter(Boolean) as string[]);
+  // the look: TradingView's entry, or the one generated from what the indicator drew (none until it has been drawn)
+  const look = lookOf(spec), hasLook = !!(Object.keys(look.lines ?? {}).length || Object.keys(look.hist ?? {}).length);
   const set = (k: string, v: ParamValue) => onChange({ ...spec, params: { ...spec.params, [k]: v } });
   const tabBtn = (on: boolean) => ({ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
   const srcValue = (v: ParamValue) => (typeof v === "object" ? `ind:${(v as SourceRef).key ?? ""}` : String(v));
@@ -37,9 +41,9 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
           {(["inputs", "style", "visibility"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className="py-1.5 capitalize" style={tabBtn(tab === t)} onClick={() => setTab(t)}>{t}</button>)}
         </div>
         <div className="px-4 py-3 flex flex-col gap-2 max-h-[50vh] overflow-auto">
-          {tab === "inputs" && (Object.keys(spec.params).length ? Object.entries(spec.params).map(([k, v]) => (
+          {tab === "inputs" && (Object.keys(spec.params).length ? Object.entries(spec.params).filter(([k]) => !bandParams.has(k)).map(([k, v]) => (
             <label key={k} className="flex items-center justify-between gap-3">
-              <span style={{ color: "var(--text-secondary)" }}>{k.replace(/_/g, " ")}</span>
+              <span style={{ color: "var(--text-secondary)" }}>{STYLES[spec.id]?.inputs?.[k] ?? k.replace(/_/g, " ")}</span>
               {k === "source" ? (
                 <select aria-label="source" value={srcValue(v)} style={box} className="px-1 py-0.5 rounded w-44"
                         onChange={(e) => {
@@ -66,8 +70,8 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
             </label>
           )) : <p style={{ color: "var(--text-dim)" }}>This indicator has no inputs.</p>)}
           {tab === "inputs" && item?.note && <p className="text-xs" style={{ color: "var(--text-dim)" }}>{item.note}</p>}
-          {tab === "style" && STYLES[spec.id] && (() => {
-            const def = STYLES[spec.id], st = styleOf(spec);
+          {tab === "style" && hasLook && (() => {
+            const def = look, st = styleOf(spec), firstLine = Object.entries(def.lines ?? {}).find(([, l]) => l.color === spec.color)?.[0];
             const put = (patch: Partial<SpecStyle>) => onChange({ ...spec, style: { ...st, ...patch } } as IndicatorSpec);
             const hidden = st.hidden ?? [];
             const toggle = (name: string, on: boolean) => put({ hidden: on ? hidden.filter((x) => x !== name) : [...hidden, name] });
@@ -92,7 +96,14 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
                 ))}
                 {Object.entries(def.lines ?? {}).map(([name, l]) => row(name, l.label,
                   <input type="color" aria-label={`${l.label} colour`} value={hex(lineColor(spec, name))} className="w-8 h-6 p-0 border-0 bg-transparent"
-                         onChange={(e) => put({ colors: { ...(st.colors ?? {}), [name]: e.target.value } })} />))}
+                         onChange={(e) => (!STYLES[spec.id] && name === firstLine ? onChange({ ...spec, color: e.target.value })   // the indicator's own colour
+                                           : put({ colors: { ...(st.colors ?? {}), [name]: e.target.value } }))} />))}
+                {!STYLES[spec.id] && (
+                  <label className="flex items-center justify-between"><span>Line width</span>
+                    <select aria-label="Line width" value={spec.width ?? 1} onChange={(e) => onChange({ ...spec, width: Number(e.target.value) })} style={box} className="px-1 rounded">
+                      {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
+                    </select>
+                  </label>)}
                 {(def.bands ?? []).map((b, k) => row(`band:${k}`, b.label,
                   <input type="color" aria-label={`${b.label} colour`} value={hex(bandColor(spec, k))} className="w-8 h-6 p-0 border-0 bg-transparent"
                          onChange={(e) => { const bs = [...(st.bands ?? def.bands!.map((x) => x.color))]; bs[k] = e.target.value; put({ bands: bs }); }} />,
@@ -108,7 +119,7 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
               </>
             );
           })()}
-          {tab === "style" && !STYLES[spec.id] && (
+          {tab === "style" && !hasLook && (
             <>
               <label className="flex items-center justify-between"><span>Colour</span><input type="color" aria-label="Colour" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} className="w-8 h-6 p-0 border-0 bg-transparent" /></label>
               <label className="flex items-center justify-between"><span>Line width</span>

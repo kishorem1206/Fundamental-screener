@@ -2,7 +2,8 @@
 // element into a plain "rgb(r, g, b)" string, and re-read when the theme switches.
 import { useEffect, useState } from "react";
 
-function resolve(css: string): string {
+/** A CSS colour (variables allowed) as the plain rgb() string a canvas understands. */
+export function resolve(css: string): string {
   const probe = document.createElement("span");
   probe.style.color = css;
   probe.style.display = "none";

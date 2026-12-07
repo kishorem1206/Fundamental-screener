@@ -10,7 +10,7 @@ import type { ChartHandle } from "../engine/ChartView";
 import { alpha } from "../engine/colors";
 import { BandFillPrimitive } from "./BandFillPrimitive";
 import { ShapesPrimitive, type ShapeSet } from "./ShapesPrimitive";
-import { STYLES, bandColor, fillColor, histColors, lineColor, shown, styleOf } from "./styles";
+import { STYLES, bandColor, fillColor, histColors, lineColor, lookOf, rememberShape, shown, styleOf } from "./styles";
 
 const SHADES = [1, 0.65, 0.4, 0.85, 0.5];
 
@@ -90,6 +90,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
           const target = out.pane === "price" ? 0 : pane++;
           const onPrice = target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {};
           const st = styleOf(spec), labels = st.priceLabels !== false && target !== 0;
+          rememberShape(spec.key, { lines: Object.keys(out.lines), hist: Object.keys(out.histogram), levels: out.levels, own: target !== 0 });
           // histograms first (behind the lines): four colours by sign and direction where the indicator defines them
           for (const name of Object.keys(out.histogram)) {
             if (!shown(spec, name)) continue;
@@ -123,7 +124,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
               (first as ISeriesApi<SeriesType>).createPriceLine({ price: lv, color: bandColor(spec, k) ?? alpha(spec.color, 0.35), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
             });
             // RSI-style fills: the band between the outer levels, and gradients beyond them
-            const fills = STYLES[spec.id]?.fills;
+            const fills = lookOf(spec).fills;
             if (fills && out.levels.length >= 2 && out.lines[names[0]]) {
               const f = (n: string) => (shown(spec, `fill:${n}`) ? fillColor(spec, n) : null);
               const prim = new BandFillPrimitive({ upper: Math.max(...out.levels), lower: Math.min(...out.levels), background: f("background"),

@@ -24,6 +24,8 @@ import { StrategyTester } from "../indicators/StrategyTester";
 import { AIRangePanel } from "../panels/AIRangePanel";
 import { DetailsPanel } from "../screens/FundamentalScreens";
 import { ChartMenu } from "./ChartMenu";
+import { snapshot } from "./snapshot";
+import { useAuth } from "../../../../app/auth";
 import { ItemToolbar } from "./ItemToolbar";
 import { STYLES, lineColor, shown, styleOf } from "../indicators/styles";
 import { CalendarPanel, HotlistsPanel, NewsPanel, NotificationsPanel, WatchlistPanel } from "../panels/MarketPanels";
@@ -68,7 +70,7 @@ function IndicatorRow({ spec, label, values, table, t, onChange, onRemove, onSet
   const valueAt = (m: Map<number, number>) => (t !== null ? m.get(t) : [...m.values()].pop());
   return (
     <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
-      <span style={{ color: spec.visible ? (STYLES[spec.id] ? "var(--text-primary)" : spec.color) : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
+      <span style={{ color: spec.visible ? "var(--text-primary)" : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
       {showValues && spec.visible && styleOf(spec).statusValues !== false && values && Object.entries(values).filter(([n]) => shown(spec, n)).slice(0, 4)
         .map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: lineColor(spec, n) ?? spec.color }}>{fmtV(valueAt(m))}</span>)}
       {showValues && spec.visible && table && <span className="tabular-nums" style={{ color: spec.color }}>{table.slice(0, 8).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>}
@@ -81,22 +83,6 @@ function IndicatorRow({ spec, label, values, table, t, onChange, onRemove, onSet
   );
 }
 
-function screenshot(h: ChartHandle, symbol: string, tf: string) {
-  const shot = h.chart.takeScreenshot(true, false);
-  const c = document.createElement("canvas");
-  c.width = shot.width; c.height = shot.height + 28;
-  const g = c.getContext("2d");
-  if (!g) return;
-  g.fillStyle = getComputedStyle(document.body).backgroundColor || "#0b1220"; g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(shot, 0, 28);
-  const last = h.candles[h.candles.length - 1];
-  g.fillStyle = getComputedStyle(document.body).color || "#e2e8f0"; g.font = "14px sans-serif";
-  g.fillText(`${symbol.replace(/^IDX:/, "")} · ${tf} · NSE${last ? ` · ${when(last.t, tf)} · close ${last.c}` : ""}`, 10, 19);
-  const a = document.createElement("a");
-  a.href = c.toDataURL("image/png");
-  a.download = `${symbol.replace(/[^A-Za-z0-9]+/g, "_")}_${tf}_${new Date().toISOString().slice(0, 10)}.png`;
-  a.click();
-}
 
 interface Props {
   index: number; cell: CellState; active: boolean; grid: number;
@@ -120,6 +106,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
   // hidden by the Hide menu, or not shown on this interval (W5 visibility)
   const shownSpecs = built ? [] : specs.map((s) => (drawPrefs.hideIndicators || !shownOn(s, tf) ? { ...s, visible: false } : s));
+  const author = useAuth().user.name ?? "";
   const { errors, values, tables, strategies, indicatorAt } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj, replayT);
   const [editing, setEditing] = useState<string | null>(null);
   const [alertFor, setAlertFor] = useState<{ initial?: ChartAlert; drawingId?: string } | null>(null);
@@ -168,7 +155,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       else if (c.type === "reset" && handle) {
         handle.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, handle.candles.length - 150), to: handle.candles.length + 5 });
         onChange({ scale: { ...scale, auto: true, lockRatio: false } });
-      } else if (c.type === "screenshot" && handle) screenshot(handle, symbol, tf);
+      } else if (c.type === "screenshot" && handle) snapshot(handle, symbol, tf, author);
     };
     cmd.add(fn);
     return () => { cmd.delete(fn); };
@@ -268,7 +255,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
           </div>
         )}
         {settings.status?.signals !== false && ctx.chips.length > 0 && (
-          <div className="flex flex-wrap gap-1 mt-0.5" aria-label="Screener signals">
+          <div className="flex flex-wrap gap-1 mt-0.5" aria-label="Screener signals" data-snap="skip">
             {ctx.chips.map((c) => <span key={c.text} title={c.title} className="px-1 rounded pointer-events-auto" style={{ color: DIR[c.dir] ?? DIR.neutral, border: `1px solid ${DIR[c.dir] ?? DIR.neutral}` }}>{c.text}</span>)}
           </div>
         )}

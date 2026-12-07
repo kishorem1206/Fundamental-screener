@@ -1,13 +1,15 @@
 // The indicator dialog (W5): search, tabs (Favorites, My scripts, Technicals with Indicators / Strategies / Profiles /
 // Patterns / Options, Fundamentals), a star per indicator for favourites, the indicators on the chart with their
 // settings, and named templates (saved per user). Several of the same indicator are allowed.
+import { TV_COLORS } from "./styles";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { deleteTemplate, getCatalog, listTemplates, saveTemplate, type CatalogItem, type IndicatorSpec, type Template } from "../chartApi";
 import { IndicatorSettings } from "./IndicatorSettings";
 import { ScriptsTab } from "./ScriptsTab";
 
-export const PALETTE = ["#f5b942", "#38bdf8", "#a78bfa", "#f472b6", "#34d399", "#fb923c", "#60a5fa", "#e879f9"];
+// a new indicator's own colour: TradingView's (blue first), so every indicator follows the same colour coding
+export const PALETTE = TV_COLORS;
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const FAV = "chart_indicator_favs_v1";
 type Tab = "favorites" | "scripts" | "technicals" | "fundamentals";
