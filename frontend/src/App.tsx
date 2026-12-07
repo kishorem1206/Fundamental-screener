@@ -19,20 +19,32 @@ import CombinedScore from "./pages/combined-score/CombinedScore";
 import PortfolioApp from "./pages/portfolio/PortfolioApp";
 import AdminPage from "./pages/admin/AdminPage";
 import { setUsageSection, startUsage } from "./app/usage";
+import { readParam, writeParams } from "./app/urlState";
 import TechnicalScreener from "./pages/technical/TechnicalScreener";
 import AnalysisProgress from "./pages/full-analysis/AnalysisProgress";
 import AnalysisDashboard from "./pages/full-analysis/AnalysisDashboard";
 
 type Phase = "explore" | "progress" | "result";
 
+const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "technical", "assistant", "portfolio", "market", "macro", "daily", "assumptions", "admin"];
+// the page in the address bar (a reload opens it again); Zerodha's login sends people back to /?section=portfolio
+const initialSection = (): Section => { const s = readParam("section") as Section | null; return s && SECTIONS.includes(s) ? s : "explore"; };
+// the sub-page parameters that belong to one section, cleared when the user moves to another
+const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"] };
+
 export default function App() {
-  const [analysisId, setAnalysisId] = useState<string | null>(null);
+  // an analysis open at the reload opens again (its progress first, if it is still running)
+  const [analysisId, setAnalysisId] = useState<string | null>(() => readParam("analysis"));
   const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
   const [recentAnalyses, setRecentAnalyses] = useState<FullAnalysis[]>([]);
   const [allStocks, setAllStocks] = useState<Stock[]>([]);
   const [startError, setStartError] = useState("");
-  // Zerodha's login sends people back to /?section=portfolio
-  const [section, setSection] = useState<Section>(() => (new URLSearchParams(window.location.search).get("section") === "portfolio" ? "portfolio" : "explore"));
+  const [section, setSection] = useState<Section>(initialSection);
+  useEffect(() => {
+    const stale = Object.entries(SECTION_PARAMS).filter(([k]) => k !== section).flatMap(([, v]) => v);
+    writeParams({ section, ...Object.fromEntries(stale.map((k) => [k, null])) });
+  }, [section]);
+  useEffect(() => { writeParams({ analysis: analysisId }); }, [analysisId]);
 
   const phase: Phase = analysis ? "result" : analysisId ? "progress" : "explore";
 

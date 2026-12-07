@@ -7,6 +7,7 @@ import { OpportunityDashboard } from "./components/OpportunityDashboard";
 import { ChartTab } from "./chart/ChartTab";
 import { onOpenTechnicalChart } from "./chart/open";
 import type { ChartTf } from "./chart/chartApi";
+import { readParam, writeParams } from "../../app/urlState";
 import "./technical.css";
 
 type Tab = "dashboard" | "rsi" | "macd" | "bollinger" | "tv" | "chart";
@@ -27,9 +28,11 @@ const TAB_NOTE: Record<Tab, string> = {
 };
 
 export default function TechnicalScreener({ initialChart }: { initialChart?: string } = {}) {
-  const [tab, setTab] = useState<Tab>(initialChart ? "chart" : "dashboard");
-  const [chartSymbol, setChartSymbol] = useState(initialChart ?? "RELIANCE");
-  const [chartTf, setChartTf] = useState<ChartTf>("1D");
+  // tab, stock and timeframe live in the address bar, so a reload comes back to the same view
+  const [tab, setTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "dashboard"));
+  const [chartSymbol, setChartSymbol] = useState(() => initialChart ?? readParam("symbol") ?? "RELIANCE");
+  const [chartTf, setChartTf] = useState<ChartTf>(() => (readParam("tf") as ChartTf | null) ?? "1D");
+  useEffect(() => { writeParams(tab === "chart" ? { tab, symbol: chartSymbol, tf: chartTf } : { tab, symbol: null, tf: null }); }, [tab, chartSymbol, chartTf]);
   useEffect(() => onOpenTechnicalChart(({ symbol, tf }) => { setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart"); }), []);
   return (
     <div className="technical-root overflow-hidden flex flex-col" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>

@@ -16,7 +16,10 @@ function brokerReturn(): { ok: boolean; text: string } | null {
   if (!outcome) return null;
   const ok = outcome.endsWith("_ok"), who = outcome.startsWith("indmoney") ? "INDmoney" : "Kite";
   const text = params.get("message") || (ok ? `Connected ${who} and imported.` : `${who} sign-in did not complete.`);
-  window.history.replaceState(null, "", window.location.pathname);
+  // only the broker's own parameters go; ?section=portfolio stays so a reload comes back here
+  params.delete("broker"); params.delete("message");
+  const rest = params.toString();
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
   return { ok, text };
 }
 
