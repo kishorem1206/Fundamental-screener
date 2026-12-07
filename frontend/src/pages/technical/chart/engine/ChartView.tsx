@@ -272,6 +272,11 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 150), to: candles.length + 5 });
+      // a new stock or timeframe always fits its own prices: a stretched or dragged price axis from the previous one
+      // would otherwise keep showing the old price range
+      for (const side of ["left", "right"] as const) { try { chart.priceScale(side, 0).applyOptions({ autoScale: true }); } catch { /* no such scale */ } }
+      ratioRef.current = null;
+      if (!scale.auto || scale.lockRatio) scaleCb.current?.({ auto: true, lockRatio: false });
     } else if (range) chart.timeScale().setVisibleRange(range);
     onReady?.({ chart, main, candles });
     // eslint-disable-next-line react-hooks/exhaustive-deps

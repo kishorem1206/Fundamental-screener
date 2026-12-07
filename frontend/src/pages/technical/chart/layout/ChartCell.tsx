@@ -23,7 +23,9 @@ import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
 import { AIRangePanel } from "../panels/AIRangePanel";
 import { DetailsPanel } from "../screens/FundamentalScreens";
+import { ChartMenu } from "./ChartMenu";
 import { ItemToolbar } from "./ItemToolbar";
+import { STYLES, lineColor, shown, styleOf } from "../indicators/styles";
 import { CalendarPanel, HotlistsPanel, NewsPanel, NotificationsPanel, WatchlistPanel } from "../panels/MarketPanels";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
@@ -59,12 +61,16 @@ function IndicatorRow({ spec, label, values, table, t, onChange, onRemove, onSet
   spec: IndicatorSpec; label: string; values?: Record<string, Map<number, number>>; table?: [string, string][]; t: number | null;
   onChange: (s: IndicatorSpec) => void; onRemove: () => void; onSettings: () => void; showValues: boolean; locked?: boolean; labelOf: (id: string) => string;
 }) {
-  const params = spec.id === "script" ? "" : Object.values(spec.params).map((v) => (typeof v === "object" ? `on ${labelOf((v as SourceRef).study)}` : String(v))).join(", ");
+  // the legend shows the inputs that say what is drawn (as TradingView: "RSI 14 close", "MACD close 12 26 9")
+  const LEGEND_SKIP = ["upper", "middle", "lower", "ma_type", "ma_length", "osc_ma", "signal_ma", "code", "name", "pane"];
+  const params = spec.id === "script" ? "" : Object.entries(spec.params).filter(([k]) => !STYLES[spec.id] || !LEGEND_SKIP.includes(k))
+    .map(([, v]) => (typeof v === "object" ? `on ${labelOf((v as SourceRef).study)}` : String(v))).join(STYLES[spec.id] ? " " : ", ");
   const valueAt = (m: Map<number, number>) => (t !== null ? m.get(t) : [...m.values()].pop());
   return (
     <div className="flex flex-wrap items-center gap-1 pointer-events-auto group" aria-label={`Indicator ${label}`}>
-      <span style={{ color: spec.visible ? spec.color : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
-      {showValues && spec.visible && values && Object.entries(values).slice(0, 4).map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: spec.color }}>{fmtV(valueAt(m))}</span>)}
+      <span style={{ color: spec.visible ? (STYLES[spec.id] ? "var(--text-primary)" : spec.color) : "var(--text-dim)" }}>{label}{params ? ` ${params}` : ""}</span>
+      {showValues && spec.visible && styleOf(spec).statusValues !== false && values && Object.entries(values).filter(([n]) => shown(spec, n)).slice(0, 4)
+        .map(([n, m]) => <span key={n} className="tabular-nums" style={{ color: lineColor(spec, n) ?? spec.color }}>{fmtV(valueAt(m))}</span>)}
       {showValues && spec.visible && table && <span className="tabular-nums" style={{ color: spec.color }}>{table.slice(0, 8).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>}
       {!locked && <span className="flex gap-0.5 opacity-60 group-hover:opacity-100">
         <button aria-label={spec.visible ? `Hide ${label}` : `Show ${label}`} title={spec.visible ? "Hide" : "Show"} onClick={() => onChange({ ...spec, visible: !spec.visible })} className="scale-75">{spec.visible ? <Icon.eye /> : <Icon.eyeOff />}</button>
@@ -101,10 +107,11 @@ interface Props {
   bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
   onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
   onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void; onScreen?: (s: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
@@ -119,6 +126,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   // an indicator picked on the chart (click or right-click on its line or drawn levels): its toolbar
   const [picked, setPicked] = useState<{ key: string; x: number; y: number } | null>(null);
   const [drawBarOpen, setDrawBarOpen] = useState(true);
+  const [chartMenu, setChartMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
+  const [alertPrice, setAlertPrice] = useState<number | null>(null);
   const [alertsN, setAlertsN] = useState(0);
   const replaying = replayT !== null;              // W8: every chart in the layout follows the replay
   const catalog = useCatalog();
@@ -186,7 +195,11 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       const rect = el.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
       if (x > handle.chart.timeScale().width()) return;      // the price axis has its own menu
       const key = pickRefs.current.indicatorAt(hovered, x, y);
-      if (key) { e.preventDefault(); setPicked({ key, x, y }); dr.select(null); }
+      e.preventDefault();
+      if (key) { setPicked({ key, x, y }); dr.select(null); setChartMenu(null); return; }
+      // empty chart: the chart menu, with the price under the pointer
+      const price = y < (handle.chart.panes()[0]?.getHeight() ?? 0) ? handle.main.coordinateToPrice(y) : null;
+      setPicked(null); setChartMenu({ x, y, price: price === null ? null : Math.round(Number(price) * 100) / 100 });
     };
     handle.chart.subscribeCrosshairMove(move);
     handle.chart.subscribeClick(click);
@@ -316,6 +329,14 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                       nav={active ? nav : null} legendExtra={legendExtra} typeOpts={cell.typeOpts} onTypeOpts={(o) => onChange({ typeOpts: o })}
                       onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
       {controls}{sub}{sidePanel}
+      {active && chartMenu && (
+        <ChartMenu anchor={handle?.chart.chartElement() ?? null} at={chartMenu} symbol={symbol} drawings={dr.count} indicators={specs.length}
+                   onClose={() => setChartMenu(null)}
+                   onReset={() => { if (handle) { handle.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, handle.candles.length - 150), to: handle.candles.length + 5 }); onChange({ scale: { ...scale, auto: true, lockRatio: false } }); } }}
+                   onAlert={(p) => { setAlertPrice(p); setAlertFor({}); }} onObjects={() => setSide("objects")} onData={() => setSide("data")}
+                   onRemoveDrawings={() => dr.removeAll(drawPrefs.removeLocked)} onRemoveIndicators={() => { if (!drawPrefs.lockIndicators) setSpecs([]); }}
+                   onSettings={() => onOpenSettings?.()} />
+      )}
       {active && picked && specs.find((x) => x.key === picked.key) && (() => {
         const sp = specs.find((x) => x.key === picked.key)!;
         const locked = drawPrefs.lockIndicators;
@@ -339,8 +360,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                            others={specs.filter((x) => x.key !== editing)} labelOf={labelOf}
                            onChange={(n) => setSpecs(specs.map((x) => (x.key === n.key ? n : x)))} onClose={() => setEditing(null)} />
       )}
-      {alertFor && <AlertDialog symbol={symbol} tf={tf} specs={shownSpecs.filter((x) => x.visible)} drawings={dr.all} labelOf={labelOf} lastClose={handle?.candles[handle.candles.length - 1]?.c}
-                                initial={alertFor.initial} drawingId={alertFor.drawingId} onClose={() => setAlertFor(null)} onSaved={() => { setAlertsN((n) => n + 1); setSide("alerts"); }} />}
+      {alertFor && <AlertDialog symbol={symbol} tf={tf} specs={shownSpecs.filter((x) => x.visible)} drawings={dr.all} labelOf={labelOf} lastClose={alertPrice ?? handle?.candles[handle.candles.length - 1]?.c}
+                                initial={alertFor.initial} drawingId={alertFor.drawingId} onClose={() => { setAlertFor(null); setAlertPrice(null); }} onSaved={() => { setAlertsN((n) => n + 1); setSide("alerts"); }} />}
       {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}
                                      onOverlays={(o) => onChange({ overlays: o })} onClose={() => setCompareOpen(false)} />}
     </div>

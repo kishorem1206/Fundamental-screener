@@ -241,22 +241,41 @@ def _adx(b, p):
 
 # ── momentum ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def _rsi(b, p):
+    """The RSI screener's RSI (Wilder) on the chosen source, its moving average (TradingView's "RSI-based MA") and the
+    three bands, whose values are inputs."""
     from app.technical.mtf.rsi import rsi_series
-    vals = rsi_series([float(x) for x in b.c], int(p["length"]))
-    return {"lines": {"rsi": np.array([NaN if v is None else v for v in vals])}}
+    src = source(b, p.get("source", "close"))
+    vals = rsi_series([float(x) for x in src], int(p["length"]))
+    r = np.array([NaN if v is None else v for v in vals])
+    n = int(p.get("ma_length", 14))
+    kind = str(p.get("ma_type", "SMA")).upper()
+    ma = ema(r, n) if kind == "EMA" else rma(r, n) if kind in ("RMA", "SMMA") else wma(r, n) if kind == "WMA" else sma(r, n)
+    lines = {"rsi": r}
+    if kind != "NONE":
+        lines["rsi_ma"] = ma
+    return {"lines": lines, "levels": [float(p.get("upper", 70)), float(p.get("middle", 50)), float(p.get("lower", 30))]}
 
 
 def _macd(b, p):
-    from app.technical.indicators.plugin import OHLCVBar
-    from app.technical.macd.engine import _build_aligned_series
-    bars = [OHLCVBar(str(int(t)), o, h, lo, c, 0.0 if math.isnan(v) else v) for t, o, h, lo, c, v in zip(b.t, b.o, b.h, b.l, b.c, b.v)]
-    got = _build_aligned_series(bars, "Close", int(p["fast"]), int(p["slow"]), int(p["signal"]), "EMA", "EMA")
-    m = np.full(len(b.c), NaN); s = m.copy(); h = m.copy()
-    if got is not None:
-        _, _, mv, sv, hv = got
-        k = len(mv)
-        m[len(b.c) - k:], s[len(b.c) - k:], h[len(b.c) - k:] = mv, sv, hv
-    return {"lines": {"macd": m, "signal": s}, "histogram": {"hist": h}}
+    """EMA/EMA on the close: the MACD screener's own series. Another source or SMA for either average: computed here
+    the same way (fast − slow, then the signal on that, histogram = MACD − signal)."""
+    osc, sig, src = str(p.get("osc_ma", "EMA")).upper(), str(p.get("signal_ma", "EMA")).upper(), p.get("source", "close")
+    if osc == "EMA" and sig == "EMA" and src == "close":
+        from app.technical.indicators.plugin import OHLCVBar
+        from app.technical.macd.engine import _build_aligned_series
+        bars = [OHLCVBar(str(int(t)), o, h, lo, c, 0.0 if math.isnan(v) else v) for t, o, h, lo, c, v in zip(b.t, b.o, b.h, b.l, b.c, b.v)]
+        got = _build_aligned_series(bars, "Close", int(p["fast"]), int(p["slow"]), int(p["signal"]), "EMA", "EMA")
+        m = np.full(len(b.c), NaN); s_ = m.copy(); h = m.copy()
+        if got is not None:
+            _, _, mv, sv, hv = got
+            k = len(mv)
+            m[len(b.c) - k:], s_[len(b.c) - k:], h[len(b.c) - k:] = mv, sv, hv
+        return {"lines": {"macd": m, "signal": s_}, "histogram": {"hist": h}, "levels": [0.0]}
+    x = source(b, src)
+    avg = lambda arr, n, kind: sma(arr, n) if kind == "SMA" else ema(arr, n)
+    m = avg(x, int(p["fast"]), osc) - avg(x, int(p["slow"]), osc)
+    s_ = avg(m, int(p["signal"]), sig)
+    return {"lines": {"macd": m, "signal": s_}, "histogram": {"hist": m - s_}, "levels": [0.0]}
 
 
 def _stoch(b, p):
@@ -420,8 +439,10 @@ STUDIES: dict[str, Study] = {s.id: s for s in [
     Study("psar", "Parabolic SAR", "Trend", "price", {"step": 0.02, "max": 0.2}, _psar),
     Study("adx", "ADX / DMI", "Trend", "own", {"length": 14}, _adx, levels=[20, 25]),
     Study("ma_cross", "Moving average cross", "Trend", "price", {"fast": 20, "slow": 50}, _ma_cross),
-    Study("rsi", "RSI", "Momentum", "own", {"length": 14}, _rsi, "Same RSI as the RSI screener (Wilder).", levels=[70, 60, 50, 30]),
-    Study("macd", "MACD", "Momentum", "own", {"fast": 12, "slow": 26, "signal": 9}, _macd, "Same MACD as the MACD screener."),
+    Study("rsi", "RSI", "Momentum", "own", {"length": 14, "source": "close", "ma_type": "SMA", "ma_length": 14, "upper": 70, "middle": 50, "lower": 30}, _rsi,
+          "Same RSI as the RSI screener (Wilder), with its moving average and bands.", levels=[70, 50, 30]),
+    Study("macd", "MACD", "Momentum", "own", {"source": "close", "fast": 12, "slow": 26, "signal": 9, "osc_ma": "EMA", "signal_ma": "EMA"}, _macd,
+          "Same MACD as the MACD screener (EMA/EMA on the close).", levels=[0]),
     Study("stoch", "Stochastic", "Momentum", "own", {"k_length": 14, "k_smooth": 1, "d_length": 3}, _stoch, levels=[80, 20]),
     Study("stoch_rsi", "Stochastic RSI", "Momentum", "own", {"rsi_length": 14, "stoch_length": 14, "k_smooth": 3, "d_length": 3}, _stoch_rsi, levels=[80, 20]),
     Study("cci", "CCI", "Momentum", "own", {"length": 20}, _cci, levels=[100, -100]),

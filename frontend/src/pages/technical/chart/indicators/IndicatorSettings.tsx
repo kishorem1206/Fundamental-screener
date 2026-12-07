@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { CatalogItem, IndicatorSpec, ParamValue, SourceRef } from "../chartApi";
+import { STYLES, bandColor, fillColor, histColors, lineColor, styleOf, type SpecStyle } from "./styles";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const PRICE = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
@@ -10,6 +11,7 @@ const CHOICES: Record<string, string[]> = {
   type: ["traditional", "fibonacci", "woodie", "classic", "dm", "camarilla"],
   period: ["auto", "D", "W", "M", "Q", "Y"], anchor: ["auto", "D", "W", "M", "Q", "Y"], smoothing: ["sma", "rma"],
   pane: ["own", "price"], direction: ["both", "long", "short"],
+  osc_ma: ["EMA", "SMA"], signal_ma: ["EMA", "SMA"], ma_type: ["SMA", "EMA", "RMA", "WMA", "None"],
 };
 export const UNITS: { id: string; label: string }[] = [{ id: "m", label: "Minutes" }, { id: "H", label: "Hours" }, { id: "D", label: "Days" }, { id: "W", label: "Weeks" }, { id: "M", label: "Months" }];
 /** The interval unit of a timeframe: 15m → m, 4H → H, 1D → D, 1W → W, 3M → M. */
@@ -64,7 +66,49 @@ export function IndicatorSettings({ spec, item, others, labelOf, onChange, onClo
             </label>
           )) : <p style={{ color: "var(--text-dim)" }}>This indicator has no inputs.</p>)}
           {tab === "inputs" && item?.note && <p className="text-xs" style={{ color: "var(--text-dim)" }}>{item.note}</p>}
-          {tab === "style" && (
+          {tab === "style" && STYLES[spec.id] && (() => {
+            const def = STYLES[spec.id], st = styleOf(spec);
+            const put = (patch: Partial<SpecStyle>) => onChange({ ...spec, style: { ...st, ...patch } } as IndicatorSpec);
+            const hidden = st.hidden ?? [];
+            const toggle = (name: string, on: boolean) => put({ hidden: on ? hidden.filter((x) => x !== name) : [...hidden, name] });
+            const hex = (c: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#787b86");
+            const row = (name: string, label: string, swatch: React.ReactNode, extra?: React.ReactNode) => (
+              <div key={name} className="flex items-center gap-3">
+                <label className="flex items-center gap-2 flex-1"><input type="checkbox" checked={!hidden.includes(name)} onChange={(e) => toggle(name, e.target.checked)} />{label}</label>
+                {swatch}{extra}
+              </div>
+            );
+            return (
+              <>
+                {Object.entries(def.hist ?? {}).map(([name, h]) => (
+                  <div key={name}>
+                    {row(name, h.label, null)}
+                    {(histColors(spec, name) ?? h.colors).map((c, k) => (
+                      <label key={k} className="flex items-center justify-between pl-7 py-0.5"><span style={{ color: "var(--text-secondary)" }}>Color {k}</span>
+                        <input type="color" aria-label={`${h.label} colour ${k}`} value={hex(c)} className="w-8 h-6 p-0 border-0 bg-transparent"
+                               onChange={(e) => { const cs = [...(histColors(spec, name) ?? h.colors)]; cs[k] = e.target.value; put({ hist: { ...(st.hist ?? {}), [name]: cs } }); }} /></label>
+                    ))}
+                  </div>
+                ))}
+                {Object.entries(def.lines ?? {}).map(([name, l]) => row(name, l.label,
+                  <input type="color" aria-label={`${l.label} colour`} value={hex(lineColor(spec, name))} className="w-8 h-6 p-0 border-0 bg-transparent"
+                         onChange={(e) => put({ colors: { ...(st.colors ?? {}), [name]: e.target.value } })} />))}
+                {(def.bands ?? []).map((b, k) => row(`band:${k}`, b.label,
+                  <input type="color" aria-label={`${b.label} colour`} value={hex(bandColor(spec, k))} className="w-8 h-6 p-0 border-0 bg-transparent"
+                         onChange={(e) => { const bs = [...(st.bands ?? def.bands!.map((x) => x.color))]; bs[k] = e.target.value; put({ bands: bs }); }} />,
+                  b.param ? <input aria-label={`${b.label} value`} type="number" defaultValue={String(spec.params[b.param] ?? "")} key={`${spec.key}-${b.param}`} className="w-16 px-1 rounded" style={box}
+                                   onBlur={(e) => set(b.param!, Number(e.target.value))} /> : null))}
+                {Object.entries(def.fills ?? {}).map(([name, f]) => row(`fill:${name}`, f.label,
+                  <input type="color" aria-label={`${f.label} colour`} value={hex(fillColor(spec, name))} className="w-8 h-6 p-0 border-0 bg-transparent"
+                         onChange={(e) => put({ fills: { ...(st.fills ?? {}), [name]: name === "background" ? `${e.target.value}1a` : e.target.value } })} />))}
+                <p className="eyebrow mt-2">Output values</p>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={st.priceLabels !== false} onChange={(e) => put({ priceLabels: e.target.checked })} />Labels on price scale</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={st.statusValues !== false} onChange={(e) => put({ statusValues: e.target.checked })} />Values in status line</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={spec.visible} onChange={(e) => onChange({ ...spec, visible: e.target.checked })} />Visible</label>
+              </>
+            );
+          })()}
+          {tab === "style" && !STYLES[spec.id] && (
             <>
               <label className="flex items-center justify-between"><span>Colour</span><input type="color" aria-label="Colour" value={spec.color} onChange={(e) => onChange({ ...spec, color: e.target.value })} className="w-8 h-6 p-0 border-0 bg-transparent" /></label>
               <label className="flex items-center justify-between"><span>Line width</span>

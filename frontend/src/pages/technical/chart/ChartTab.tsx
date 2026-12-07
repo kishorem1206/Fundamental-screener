@@ -329,7 +329,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
                        replayT={replayT} onCandles={onCandles} picking={picking} onPick={onPick}
                        bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
                        onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}
-                       drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} />
+                       drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} onOpenSettings={() => setShowSettings(true)} />
           ))}
         </div>
         <div ref={setSideEl} className="flex min-h-0 flex-col [&>aside]:min-h-0 [&>aside]:flex-1" />

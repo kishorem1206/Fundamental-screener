@@ -8,7 +8,9 @@ import { getIndicators, type ChartTf, type IndicatorSpec, type StrategyResult } 
 import { makeMapper } from "../drawings/geometry";
 import type { ChartHandle } from "../engine/ChartView";
 import { alpha } from "../engine/colors";
+import { BandFillPrimitive } from "./BandFillPrimitive";
 import { ShapesPrimitive, type ShapeSet } from "./ShapesPrimitive";
+import { STYLES, bandColor, fillColor, histColors, lineColor, shown, styleOf } from "./styles";
 
 const SHADES = [1, 0.65, 0.4, 0.85, 0.5];
 
@@ -60,7 +62,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
   const lastT = handle?.candles[count - 1]?.t ?? 0;
   const lastC = handle?.candles[count - 1]?.c ?? 0;
   const visible = specs.filter((s) => s.visible);
-  const specKey = JSON.stringify(visible.map((s) => [s.key, s.id, s.params, s.color, s.width]));
+  const specKey = JSON.stringify(visible.map((s) => [s.key, s.id, s.params, s.color, s.width, styleOf(s)]));
 
   useEffect(() => {
     const clear = () => {
@@ -86,19 +88,48 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
           const out = r.series[spec.key];
           if (!out) continue;
           const target = out.pane === "price" ? 0 : pane++;
+          const onPrice = target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {};
+          const st = styleOf(spec), labels = st.priceLabels !== false && target !== 0;
+          // histograms first (behind the lines): four colours by sign and direction where the indicator defines them
+          for (const name of Object.keys(out.histogram)) {
+            if (!shown(spec, name)) continue;
+            const hc = histColors(spec, name);
+            const s = chart.addSeries(HistogramSeries, { ...onPrice, color: alpha(spec.color, 0.55), priceLineVisible: false, lastValueVisible: false }, target);
+            const pts = out.histogram[name];
+            s.setData(pts.map((p, k) => {
+              const prev = k ? pts[k - 1].v : p.v;
+              const c = hc ? hc[p.v >= 0 ? (p.v >= prev ? 0 : 1) : (p.v >= prev ? 2 : 3)] : alpha(p.v >= 0 ? spec.color : "rgb(239, 68, 68)", 0.55);
+              return { time: p.t as UTCTimestamp, value: p.v, color: c };
+            }));
+            made.push(s); owner.current.set(s, spec.key);
+          }
           const names = Object.keys(out.lines);
+          let first: ISeriesApi<SeriesType> | null = null;
           names.forEach((name, i) => {
-            const w = (spec.width ?? 2) as 1 | 2 | 3 | 4;
-            const s = chart.addSeries(LineSeries, { ...(target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {}), color: alpha(spec.color, SHADES[i % SHADES.length]), lineWidth: i === 0 ? w : 1,
-              priceLineVisible: false, lastValueVisible: target !== 0, title: target === 0 ? "" : names.length === 1 ? spec.id.toUpperCase() : `${spec.id.toUpperCase()} ${name}` }, target);
+            if (!shown(spec, name)) return;
+            const styled = lineColor(spec, name);
+            const w = (styled ? (i === 0 ? spec.width ?? 1 : 1) : i === 0 ? spec.width ?? 2 : 1) as 1 | 2 | 3 | 4;
+            const label = STYLES[spec.id]?.lines?.[name]?.label;
+            const s = chart.addSeries(LineSeries, { ...onPrice, color: styled ?? alpha(spec.color, SHADES[i % SHADES.length]), lineWidth: w,
+              priceLineVisible: false, lastValueVisible: labels, title: target === 0 ? "" : label ?? (names.length === 1 ? spec.id.toUpperCase() : `${spec.id.toUpperCase()} ${name}`) }, target);
             s.setData(withGaps(handle.candles.map((c) => c.t), out.lines[name]));
-            if (i === 0) for (const lv of out.levels) s.createPriceLine({ price: lv, color: alpha(spec.color, 0.35), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
+            if (!first) first = s;
             made.push(s); owner.current.set(s, spec.key);
           });
-          for (const name of Object.keys(out.histogram)) {
-            const s = chart.addSeries(HistogramSeries, { ...(target === 0 ? { priceScaleId: handle.main.options().priceScaleId } : {}), color: alpha(spec.color, 0.55), priceLineVisible: false, lastValueVisible: false }, target);
-            s.setData(out.histogram[name].map((p) => ({ time: p.t as UTCTimestamp, value: p.v, color: alpha(p.v >= 0 ? spec.color : "rgb(239, 68, 68)", 0.55) })));
-            made.push(s); owner.current.set(s, spec.key);
+          // bands (guide levels) on the first line; their colours where the indicator defines them
+          if (first) {
+            out.levels.forEach((lv, k) => {
+              if (!shown(spec, `band:${k}`)) return;
+              (first as ISeriesApi<SeriesType>).createPriceLine({ price: lv, color: bandColor(spec, k) ?? alpha(spec.color, 0.35), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
+            });
+            // RSI-style fills: the band between the outer levels, and gradients beyond them
+            const fills = STYLES[spec.id]?.fills;
+            if (fills && out.levels.length >= 2 && out.lines[names[0]]) {
+              const f = (n: string) => (shown(spec, `fill:${n}`) ? fillColor(spec, n) : null);
+              const prim = new BandFillPrimitive({ upper: Math.max(...out.levels), lower: Math.min(...out.levels), background: f("background"),
+                                                   overbought: f("overbought"), oversold: f("oversold"), points: out.lines[names[0]] });
+              (first as ISeriesApi<SeriesType>).attachPrimitive(prim);
+            }
           }
         }
         const panes = chart.panes();
