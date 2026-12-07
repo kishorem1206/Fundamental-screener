@@ -55,8 +55,9 @@ export interface CandlesResponse {
 
 const inflight = new Map<string, Promise<CandlesResponse>>();
 /** Charts showing the same symbol and timeframe (a 2- or 4-chart layout) share one request while it is in flight. */
-export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number; adj?: boolean } = {}) {
+export function getCandles(symbol: string, tf: ChartTf, opts: { limit?: number; to?: number; since?: number; adj?: boolean; upto?: number } = {}) {
   const p = new URLSearchParams({ tf });
+  if (opts.upto !== undefined) p.set("upto", String(opts.upto));
   if (opts.adj) p.set("adj", "true");
   if (opts.limit) p.set("limit", String(opts.limit));
   if (opts.to !== undefined) p.set("to", String(opts.to));
@@ -99,9 +100,10 @@ export const getCatalog = () => req<{ indicators: CatalogItem[] }>("/technical/c
 
 /** `to`: just after the last candle shown, so the values line up with the chart's candles and, in replay, nothing
  *  after the replay point is read. */
-export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number, to?: number, adj?: boolean) {
+export function getIndicators(symbol: string, tf: ChartTf, specs: IndicatorSpec[], limit: number, to?: number, adj?: boolean, upto?: number | null) {
   const p = new URLSearchParams({ tf, limit: String(Math.min(5000, Math.max(1, limit))), specs: JSON.stringify(specs.map((s) => ({ key: s.key, id: s.id, params: s.params }))) });
-  if (to !== undefined) p.set("to", String(to));
+  if (upto !== undefined && upto !== null) p.set("upto", String(upto));       // replay (W8): as of that moment
+  else if (to !== undefined) p.set("to", String(to));
   if (adj) p.set("adj", "true");
   return req<{ series: Record<string, SeriesOut>; errors: Record<string, string> }>(`/technical/chart/${encodeURIComponent(symbol)}/indicators?${p.toString()}`);
 }

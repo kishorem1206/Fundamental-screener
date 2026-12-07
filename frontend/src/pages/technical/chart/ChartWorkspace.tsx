@@ -183,7 +183,30 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
   const builtItems = useMemo(() => (made && made.type === type ? (replayT === null ? made.items : made.items.filter((x) => x.t <= replayT)) : []), [made, type, replayT]);
 
   useEffect(() => { onCandles?.(cands); }, [cands, onCandles]);
-  const timeCands = useMemo(() => (replayT === null ? cands : cands.filter((c) => c.t <= replayT)), [cands, replayT]);
+  // replay: the candles up to the replay moment, the last one as the server builds it from 5-minute candles up to then
+  // (a daily candle mid-session), so no candle shows what happened after the replay moment (W8)
+  const [forming, setForming] = useState<ChartCandle | null>(null);
+  useEffect(() => {
+    setForming(null);
+    if (replayT === null || built) return;
+    let off = false;
+    const timer = window.setTimeout(() => {
+      getCandles(symbol, tf, { limit: 2, upto: replayT, adj }).then((r) => { if (!off) setForming(r.candles[r.candles.length - 1] ?? null); }).catch(() => {});
+    }, 60);
+    return () => { off = true; window.clearTimeout(timer); };
+  }, [replayT, symbol, tf, adj, built]);
+  // follow the replay: keep the replay candle in view as it steps (as a chart does in real time)
+  useEffect(() => {
+    if (replayT === null) return;
+    const id = window.setTimeout(() => { try { handleRef.current?.chart.timeScale().scrollToRealTime(); } catch { /* chart rebuilding */ } }, 80);
+    return () => window.clearTimeout(id);
+  }, [replayT]);
+  const timeCands = useMemo(() => {
+    if (replayT === null) return cands;
+    const cut = cands.filter((c) => c.t <= replayT);
+    const k = cut.length - 1;
+    return k >= 0 && forming && forming.t === cut[k].t ? [...cut.slice(0, k), forming] : cut;
+  }, [cands, replayT, forming]);
   const shownCands = useMemo(() => (built ? asCandles(type, builtItems) : timeCands), [built, type, builtItems, timeCands]);
   const last = shownCands[shownCands.length - 1] ?? null;
   const shown = hover ?? last;

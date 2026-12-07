@@ -38,7 +38,7 @@ export type IndicatorValues = Record<string, Record<string, Map<number, number>>
 export type IndicatorTables = Record<string, [string, string][]>;                     // spec key → rows for the legend
 export type IndicatorStrategies = Record<string, StrategyResult>;                     // W6: spec key → backtest
 
-export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf: ChartTf, specs: IndicatorSpec[], adj = false) {
+export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf: ChartTf, specs: IndicatorSpec[], adj = false, upto: number | null = null) {
   const added = useRef<{ chart: IChartApi; series: ISeriesApi<SeriesType>[] } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [values, setValues] = useState<IndicatorValues>({});
@@ -75,7 +75,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
     if (!handle || !count || !visible.length) { clear(); clearShapes(); setErrors({}); setValues({}); setTables({}); setStrategies({}); return; }
     let off = false;
     const timer = window.setTimeout(() => {
-      getIndicators(symbol, tf, visible, count, lastT + 1, adj).then((r) => {
+      getIndicators(symbol, tf, visible, count, lastT + 1, adj, upto).then((r) => {
         if (off) return;
         clear();
         const chart = handle.chart, made: ISeriesApi<SeriesType>[] = [];
@@ -127,7 +127,7 @@ export function useIndicatorLayer(handle: ChartHandle | null, symbol: string, tf
     }, 150);
     return () => { off = true; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle?.chart, handle?.main, symbol, tf, specKey, count, lastT, lastC, adj]);
+  }, [handle?.chart, handle?.main, symbol, tf, specKey, count, lastT, lastC, adj, upto]);
 
   useEffect(() => () => {
     const a = added.current;

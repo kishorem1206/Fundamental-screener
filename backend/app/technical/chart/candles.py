@@ -272,3 +272,27 @@ def corporate_actions(db: Session, stock_id: str) -> list[dict]:
                            "and action_type in ('SPLIT', 'BONUS') and adjustment_factor is not null order by ex_date"),
                       {"s": stock_id}).all()
     return [{"date": r.ex_date.isoformat(), "type": r.action_type, "factor": float(r.adjustment_factor)} for r in rows]
+
+
+
+# ── replay "as of" a moment (W8) ──────────────────────────────────────────────────────────────────────────────────────
+def as_of(db: Session, stock_id: str, tf: str, full: list, upto: int, adj: bool = False) -> list:
+    """The candles a replay at `upto` may see: those starting at or before it, with the last one rebuilt from the
+    5-minute candles up to `upto` when it runs past it (a daily candle while stepping by 5 minutes). `upto` is the
+    start of the latest step candle, shown complete, in the chart's epoch (IST wall clock as UTC seconds); a daily
+    candle's start is midnight, so stepping by days never rebuilds it. Without
+    5-minute history for that period (older than Yahoo's 60 days) the candle stays whole: then step by the chart's own
+    candles, which never runs past."""
+    from dataclasses import replace
+    cut = [c for c in full if epoch(c.start) <= upto]
+    if not cut or (is_intraday(tf) and parse_tf(tf) == ("min", 5)):
+        return cut
+    last = cut[-1]
+    t0 = epoch(last.start)
+    fives = [c for c in series(db, stock_id, "5m", datetime.now(IST), adj=adj) if t0 <= epoch(c.start) <= upto]
+    if not fives:
+        return cut
+    vols = [c.volume for c in fives if c.volume is not None]
+    cut[-1] = replace(last, open=fives[0].open, high=max(c.high for c in fives), low=min(c.low for c in fives), close=fives[-1].close,
+                      volume=sum(vols) if vols else None, complete=False)
+    return cut

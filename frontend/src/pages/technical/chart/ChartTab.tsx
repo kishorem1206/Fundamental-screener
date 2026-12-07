@@ -5,7 +5,7 @@
 // templates and drawings are saved per user. The active chart follows the Technical Screener's "open in chart" links.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_SCALE, getChartSettings, isIndex, isIntraday, normalizeTf, saveChartSettings, tfLabel, type CellState, type ChartCandle,
-  type ChartSettings, type ChartTf, type IndicatorSpec, type LayoutState, type ScaleState } from "./chartApi";
+  type ChartSettings, type ChartTf, type IndicatorSpec, type LayoutState, type ScaleState, getCandles } from "./chartApi";
 import type { Nav } from "./ChartWorkspace";
 import { CHART_TYPES } from "./engine/transforms";
 import { ChartCell, type Cmd, type CmdBus, type CrosshairBus, type Side } from "./layout/ChartCell";
@@ -144,34 +144,51 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     setLayout({ ...l, sync: { ...l.sync, [k]: v }, charts });
   };
 
-  // ── replay of the active chart: step through its loaded candles; nothing after the replay point is drawn or read ──
+  // ── replay (W8): every chart in the layout follows one replay moment. Steps go by the active chart's candles, or by a
+  // finer interval (e.g. a daily chart stepped every 5 minutes); the forming candle and the indicators are then built
+  // by the server only from data up to that moment. Nothing after it is drawn or read.
   const [replayT, setReplayT] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [picking, setPicking] = useState(false);
+  const [stepTf, setStepTf] = useState<string>("chart");
+  const [stepTimes, setStepTimes] = useState<number[] | null>(null);
   const [cands, setCands] = useState<ChartCandle[]>([]);
   const onCandles = useCallback((c: ChartCandle[]) => setCands(c), []);
-  const idx = useMemo(() => (replayT === null ? -1 : cands.findIndex((c) => c.t === replayT)), [cands, replayT]);
+  useEffect(() => {
+    setStepTimes(null);
+    if (stepTf === "chart") return;
+    getCandles(active.symbol, stepTf, { limit: 5000 }).then((r) => setStepTimes(r.candles.map((c) => c.t))).catch(() => setStepTimes(null));
+  }, [stepTf, active.symbol]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const times = useMemo(() => (stepTimes && stepTimes.length ? stepTimes : cands.map((c) => c.t)), [stepTimes, cands]);
+  const idx = useMemo(() => {
+    if (replayT === null) return -1;
+    let k = -1;
+    for (let j = times.length - 1; j >= 0; j--) if (times[j] <= replayT) { k = j; break; }
+    return k;
+  }, [times, replayT]);
   const step = useCallback((n: number) => setReplayT((t) => {
-    if (t === null || !cands.length) return t;
-    let k = cands.findIndex((c) => c.t >= t);
-    if (k < 0) k = cands.length - 1;
-    return cands[Math.max(0, Math.min(cands.length - 1, k + n))].t;
-  }), [cands]);
+    if (t === null || !times.length) return t;
+    let k = -1;
+    for (let j = times.length - 1; j >= 0; j--) if (times[j] <= t) { k = j; break; }
+    return times[Math.max(0, Math.min(times.length - 1, k + n))];
+  }), [times]);
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => step(1), 1000 / speed);
     return () => window.clearInterval(timer);
   }, [playing, speed, step]);
-  useEffect(() => { if (playing && idx === cands.length - 1) setPlaying(false); }, [playing, idx, cands.length]);
+  useEffect(() => { if (playing && idx === times.length - 1) setPlaying(false); }, [playing, idx, times.length]);
   useEffect(() => { setPlaying(false); setPicking(false); setReplayT(null); }, [layout.active]);
   const onPick = useCallback((t: number) => { setReplayT(t); setPicking(false); }, []);
   const replay = {
-    on: replayT !== null, playing, speed, picking,
-    at: replayT !== null ? `${fmtAt(replayT, active.tf)} · ${cands.length - 1 - idx} candles ahead` : null,
-    atEnd: idx >= cands.length - 1, atStart: idx <= 0,
-    start: () => { if (cands.length > 1) setReplayT(cands[Math.max(0, cands.length - 101)].t); },   // 100 candles back; Pick start to choose
+    on: replayT !== null, playing, speed, picking, stepTf, setStepTf,
+    at: replayT !== null ? `${fmtAt(replayT, stepTf === "chart" || !stepTimes ? active.tf : stepTf)} · ${times.length - 1 - idx} steps ahead` : null,
+    atEnd: idx >= times.length - 1, atStart: idx <= 0,
+    stepNote: stepTf !== "chart" && stepTimes !== null && stepTimes.length ? `5-minute history starts ${fmtAt(stepTimes[0], "1D")}` : null,
+    start: () => { if (times.length > 1) setReplayT(times[Math.max(0, times.length - 101)]); },   // 100 steps back; Pick start to choose
     stop: () => { setReplayT(null); setPlaying(false); setPicking(false); },
+    realtime: () => { setPlaying(false); setReplayT(null); send({ type: "reset" }); },
     step: (n: number) => { setPlaying(false); step(n); },
     toggle: () => setPlaying((p) => !p),
     setSpeed, pick: () => setPicking((p) => !p),

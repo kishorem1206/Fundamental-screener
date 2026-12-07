@@ -45,6 +45,7 @@ function LayoutsMenu({ layout, onLoad }: { layout: LayoutState; onLoad: (l: Layo
 export interface ReplayControls {
   on: boolean; playing: boolean; speed: number; picking: boolean; at: string | null; atEnd: boolean; atStart: boolean;
   start: () => void; stop: () => void; step: (n: number) => void; toggle: () => void; setSpeed: (n: number) => void; pick: () => void;
+  stepTf: string; setStepTf: (s: string) => void; realtime: () => void; stepNote: string | null;
 }
 
 export function LayoutBar({ layout, setGrid, setSync, onLoad, replay }: {
@@ -72,9 +73,13 @@ export function LayoutBar({ layout, setGrid, setSync, onLoad, replay }: {
           <button className="stage-pill" onClick={replay.toggle} disabled={replay.atEnd} aria-label={replay.playing ? "Pause" : "Play"}>{replay.playing ? "❚❚" : "▶"}</button>
           <button className="stage-pill" onClick={() => replay.step(1)} disabled={replay.atEnd} aria-label="Forward one candle">▶▏</button>
           <select value={replay.speed} onChange={(e) => replay.setSpeed(Number(e.target.value))} aria-label="Replay speed" className="px-1 py-1 rounded" style={box}>
-            {[1, 2, 5, 10].map((n) => <option key={n} value={n}>{n}/s</option>)}
+            {[0.1, 0.25, 0.5, 1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}×</option>)}
           </select>
-          <span style={{ color: "var(--accent-gold-bright)" }}>{replay.picking ? "Click a candle…" : replay.at ?? ""}</span>
+          <select value={replay.stepTf} onChange={(e) => replay.setStepTf(e.target.value)} aria-label="Replay step" title="Step by the chart's candles, or by a finer interval (the forming candle is built from data up to each step)" className="px-1 py-1 rounded" style={box}>
+            {[["chart", "Step: chart candles"], ["5m", "Step: 5m"], ["15m", "Step: 15m"], ["1H", "Step: 1H"], ["1D", "Step: 1D"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <span style={{ color: "var(--accent-gold-bright)" }} title={replay.stepNote ?? undefined}>{replay.picking ? "Click a candle…" : replay.at ?? ""}</span>
+          <button className="stage-pill" onClick={replay.realtime} title="Back to the latest candles">Real time</button>
           <button className="stage-pill" onClick={replay.stop}>Exit replay</button>
         </div>
       )}

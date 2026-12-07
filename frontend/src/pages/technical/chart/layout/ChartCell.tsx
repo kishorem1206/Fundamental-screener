@@ -108,11 +108,11 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const built = isConstructed(cell.type);       // W2: price-built types draw no indicators, comparisons or markers
   // hidden by the Hide menu, or not shown on this interval (W5 visibility)
   const shownSpecs = built ? [] : specs.map((s) => (drawPrefs.hideIndicators || !shownOn(s, tf) ? { ...s, visible: false } : s));
-  const { errors, values, tables, strategies } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
+  const { errors, values, tables, strategies } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj, replayT);
   const [editing, setEditing] = useState<string | null>(null);
   const [alertFor, setAlertFor] = useState<{ initial?: ChartAlert; drawingId?: string } | null>(null);
   const [alertsN, setAlertsN] = useState(0);
-  const replaying = active && replayT !== null;
+  const replaying = replayT !== null;              // W8: every chart in the layout follows the replay
   const catalog = useCatalog();
   // "snap to indicators": the price-pane indicator values on the candle under the pointer
   const priceLines = (t: number) => specs.filter((s) => s.visible && catalog.find((c) => c.id === s.id)?.pane === "price")
@@ -255,7 +255,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
          style={grid > 1 ? { outline: active ? "2px solid rgba(var(--accent-gold-rgb),0.6)" : "1px solid var(--border-subtle)", outlineOffset: -1 } : undefined}>
       <ChartWorkspace compact={grid > 1} symbol={symbol} tf={tf} onHandle={setHandle} type={cell.type} adj={adj} scale={scale} settings={settings}
                       onScaleChange={(p: Partial<ScaleState>) => onChange({ scale: { ...scale, ...p } })} onScaleMenu={onScaleMenu}
-                      replayT={active ? replayT : null} onCandles={active ? onCandles : undefined}
+                      replayT={replayT} onCandles={active ? onCandles : undefined}
                       nav={active ? nav : null} legendExtra={legendExtra} typeOpts={cell.typeOpts} onTypeOpts={(o) => onChange({ typeOpts: o })}
                       onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
       {controls}{sub}{sidePanel}

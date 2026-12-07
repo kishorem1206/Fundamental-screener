@@ -25,7 +25,8 @@ def _live_state() -> dict:
 
 @router.get("/chart/{symbol:path}/candles")
 def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le=5000), to: int | None = None,
-                  since: int | None = None, adj: bool = False):
+                  since: int | None = None, adj: bool = False, upto: int | None = None):
+    """`upto` (replay, W8): only what a replay at that moment may see; the last candle rebuilt from 5-minute candles."""
     from app.technical.chart.sector import resolve
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
@@ -52,7 +53,10 @@ def chart_candles(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, le
         elif ch.is_intraday(tf) and not stock.is_index:
             from app.technical.bollinger.gapfill import fill_on_open
             fetched = fill_on_open(db, stock.id)        # days missed while the backend was off: once a day per stock
-        cands, more = ch.window(ch.series(db, stock.id, tf, datetime.now(IST), adj=adj), limit, to, since)
+        full = ch.series(db, stock.id, tf, datetime.now(IST), adj=adj)
+        if upto is not None:
+            full = ch.as_of(db, stock.id, tf, full, upto, adj)
+        cands, more = ch.window(full, limit, to, since)
         sources: dict[str, int] = {}
         for c in cands:
             sources[c.source] = sources.get(c.source, 0) + 1
@@ -79,7 +83,7 @@ def _strategy_window(s: dict | None, first, last) -> dict | None:
 
 @router.get("/chart/{symbol:path}/indicators")
 def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int = Query(1500, ge=1, le=5000),
-                     to: int | None = None, since: int | None = None, adj: bool = False):
+                     to: int | None = None, since: int | None = None, adj: bool = False, upto: int | None = None):
     """Each requested indicator computed on request over the timeframe's whole stored history (so its warm-up is
     right), then cut to the same window as /candles. `specs`: [{"key", "id", "params"}]. Nothing is stored."""
     import json
@@ -105,7 +109,9 @@ def chart_indicators(symbol: str, tf: str = "1D", specs: str = "[]", limit: int 
         if stock is None:
             raise HTTPException(status_code=404, detail=f"{symbol} not found")
         full = ch.series(db, stock.id, tf, datetime.now(IST), adj=adj)
-        if to is not None:            # replay: later candles are never read (Ichimoku's lagging line, confirmations)
+        if upto is not None:          # replay (W8): as of that moment, the last candle rebuilt from 5-minute candles
+            full = ch.as_of(db, stock.id, tf, full, upto, adj)
+        elif to is not None:          # replay: later candles are never read (Ichimoku's lagging line, confirmations)
             full = [c for c in full if ch.epoch(c.start) < to]
         shown, _ = ch.window(full, limit, to, since)
         first = ch.epoch(shown[0].start) if shown else None
