@@ -484,3 +484,8 @@ STUDIES.update({s.id: s for s in w6_studies()})
 from app.technical.chart.fundamentals import studies as _fund_studies  # noqa: E402
 
 STUDIES.update({s.id: s for s in _fund_studies()})
+
+# Options and futures history from NSE's daily F&O files (read on demand)
+from app.technical.chart.fo_history import studies as _fo_studies  # noqa: E402
+
+STUDIES.update({s.id: s for s in _fo_studies()})

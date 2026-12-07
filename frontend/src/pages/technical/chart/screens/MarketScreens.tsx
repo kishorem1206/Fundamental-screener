@@ -2,6 +2,7 @@
 // (official NSE lists, read live), and Community (the user's private notes; nothing is published).
 import { useEffect, useState } from "react";
 import { deleteNote, getScreenX, listNotes, saveNote, type Note, type OptionChain, type Vol } from "../chartApi";
+import { ContractHistory, FoHistory, Participants } from "./FoHistory";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
@@ -15,48 +16,71 @@ function useX<T>(screen: string, symbol: string, expiry?: string) {
 }
 
 export function OptionsScreen({ symbol }: { symbol: string }) {
+  const [tab, setTab] = useState<"chain" | "history" | "participants">("chain");
+  return (
+    <div className="p-4 overflow-auto" aria-label="Options screen">
+      <div className="flex gap-1 mb-3" role="tablist" aria-label="Options views">
+        {([["chain", "Chain"], ["history", "History"], ["participants", "FII / DII positions"]] as const).map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={tab === k} className="stage-pill px-2" style={{ color: tab === k ? "var(--accent-gold-bright)" : undefined }} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === "chain" && <ChainView symbol={symbol} />}
+      {tab === "history" && <FoHistory symbol={symbol} />}
+      {tab === "participants" && <Participants />}
+    </div>
+  );
+}
+
+function ChainView({ symbol }: { symbol: string }) {
   const [expiry, setExpiry] = useState<string | undefined>(undefined);
   const [span, setSpan] = useState(12);
+  const [showGreeks, setShowGreeks] = useState(false);
+  const [pick, setPick] = useState<{ strike: number; type: "CE" | "PE" } | null>(null);
   const { data, err } = useX<OptionChain>("options", symbol, expiry);
-  if (err) return <p className="p-4" aria-label="Options screen" style={{ color: "var(--accent-red)" }}>{err}</p>;
-  if (!data) return <p className="p-4" aria-label="Options screen" style={{ color: "var(--text-dim)" }}>Reading NSE's option chain…</p>;
-  if (data.error) return <p className="p-4" aria-label="Options screen" style={{ color: "var(--text-dim)" }}>{data.error}</p>;
+  if (err) return <p style={{ color: "var(--accent-red)" }}>{err}</p>;
+  if (!data) return <p style={{ color: "var(--text-dim)" }}>Reading NSE's option chain…</p>;
+  if (data.error) return <p style={{ color: "var(--text-dim)" }}>{data.error}</p>;
   const k = data.rows.findIndex((r) => r.strike === data.atm);
   const rows = data.rows.slice(Math.max(0, k - span), k + span + 1);
   const maxOi = Math.max(1, ...rows.flatMap((r) => [r.ce?.oi ?? 0, r.pe?.oi ?? 0]));
-  const leg = (l: typeof rows[0]["ce"], side: "ce" | "pe", itm: boolean) => {
-    const cells = [num(l?.oi, 0), num(l?.chg_oi, 0), num(l?.volume, 0), num(l?.iv), num(l?.ltp)];
+  const leg = (l: typeof rows[0]["ce"], side: "ce" | "pe", itm: boolean, strike: number) => {
+    const g = l?.greeks;
+    const cells: (string | JSX.Element)[] = [
+      <button key="oi" className="hover:underline" title="This contract's last 60 days" onClick={() => setPick({ strike, type: side === "ce" ? "CE" : "PE" })}>{num(l?.oi, 0)}</button>,
+      num(l?.chg_oi, 0), num(l?.volume, 0), num(l?.iv), ...(showGreeks ? [g ? g.delta.toFixed(2) : "—", g ? g.theta.toFixed(2) : "—", g ? g.vega.toFixed(2) : "—"] : []), num(l?.ltp)];
     const ordered = side === "ce" ? cells : [...cells].reverse();
     return ordered.map((c, i) => <td key={i} className="px-1.5 text-right tabular-nums" style={{ background: itm ? "rgba(var(--accent-gold-rgb),0.07)" : undefined }}>{c}</td>);
   };
+  const heads = ["OI", "Chg OI", "Volume", "IV", ...(showGreeks ? ["Delta", "Theta", "Vega"] : []), "LTP"];
   return (
-    <div className="p-4 overflow-auto" aria-label="Options screen">
+    <div aria-label="Option chain view">
       <div className="flex flex-wrap items-center gap-3 mb-3 text-sm">
         <select aria-label="Expiry" value={data.expiry} onChange={(e) => setExpiry(e.target.value)} className="px-1 py-0.5 rounded" style={box}>{data.expiries.map((x) => <option key={x}>{x}</option>)}</select>
         <span>Spot <b>{num(data.spot)}</b></span><span>PCR (OI) <b>{data.pcr ?? "—"}</b></span><span>Max pain <b>{num(data.max_pain)}</b></span>
         <span>Call OI {num(data.call_oi, 0)} · Put OI {num(data.put_oi, 0)}</span>
         <label className="flex items-center gap-1">Strikes ±<select aria-label="Strikes around ATM" value={span} onChange={(e) => setSpan(Number(e.target.value))} className="px-1 rounded" style={box}>{[6, 12, 20, 40].map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={showGreeks} onChange={(e) => setShowGreeks(e.target.checked)} />Greeks</label>
         <span className="text-xs" style={{ color: "var(--text-dim)" }}>As of {data.timestamp} · {data.source}</span>
       </div>
+      {pick && <ContractHistory symbol={symbol} expiry={data.expiry} strike={pick.strike} type={pick.type} onClose={() => setPick(null)} />}
       <table className="text-xs" aria-label="Option chain">
         <thead>
-          <tr style={{ color: "var(--text-dim)" }}><th colSpan={5} className="text-center">Calls</th><th /><th /><th colSpan={5} className="text-center">Puts</th></tr>
-          <tr style={{ color: "var(--text-dim)" }}>{["OI", "Chg OI", "Volume", "IV", "LTP"].map((h) => <th key={h} className="px-1.5 text-right">{h}</th>)}<th className="px-2">Strike</th><th className="px-1">Distance</th>
-            {["LTP", "IV", "Volume", "Chg OI", "OI"].map((h) => <th key={h} className="px-1.5 text-right">{h}</th>)}</tr>
+          <tr style={{ color: "var(--text-dim)" }}><th colSpan={heads.length} className="text-center">Calls</th><th /><th /><th colSpan={heads.length} className="text-center">Puts</th></tr>
+          <tr style={{ color: "var(--text-dim)" }}>{heads.map((h) => <th key={h} className="px-1.5 text-right">{h}</th>)}<th className="px-2">Strike</th><th className="px-1">Distance</th>
+            {[...heads].reverse().map((h) => <th key={h} className="px-1.5 text-right">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.strike} style={{ ...row, outline: r.strike === data.atm ? "1px solid var(--accent-gold-bright)" : undefined }}>
-              {leg(r.ce, "ce", r.strike < data.spot)}
+              {leg(r.ce, "ce", r.strike < data.spot, r.strike)}
               <td className="px-2 text-center font-medium tabular-nums">{num(r.strike)}
                 <div className="flex h-1 gap-px mt-0.5"><span style={{ width: `${((r.ce?.oi ?? 0) / maxOi) * 50}%`, background: "#ef4444", marginLeft: "auto" }} /><span style={{ width: `${((r.pe?.oi ?? 0) / maxOi) * 50}%`, background: "#22c55e" }} /></div></td>
               <td className="px-1 text-right tabular-nums" style={{ color: "var(--text-dim)" }}>{((r.strike / data.spot - 1) * 100).toFixed(1)}%</td>
-              {leg(r.pe, "pe", r.strike > data.spot)}
+              {leg(r.pe, "pe", r.strike > data.spot, r.strike)}
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs" style={{ color: "var(--text-dim)" }}>{data.lot_note} Shaded rows are in the money. Read only: the app never places orders.</p>
+      <p className="mt-2 text-xs" style={{ color: "var(--text-dim)" }}>{data.lot_note} Shaded rows are in the money. Click an OI figure for that contract's history. Greeks: {data.model}. Read only: the app never places orders.</p>
     </div>
   );
 }

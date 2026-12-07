@@ -924,6 +924,60 @@ def delete_chart_note(note_id: int, user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+# ── F&O history from NSE's daily files, read on demand ─────────────────────────────────────────────────────────────
+@router.get("/chart/fo/summary")
+def chart_fo_summary(symbol: str, days: int = Query(60, ge=5, le=250)):
+    from app.ingestion.nse_fo_files import FoUnavailable
+    from app.technical.chart import fo_history
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        try:
+            return fo_history.summary(db, stock, days)
+        except (ValueError, FoUnavailable) as exc:
+            return {"error": str(exc)}
+    finally:
+        db.close()
+
+
+@router.get("/chart/fo/contract")
+def chart_fo_contract(symbol: str, expiry: str, strike: float | None = None, type: str | None = None, days: int = Query(60, ge=5, le=250)):
+    from datetime import date as _date
+
+    from app.ingestion.nse_fo_files import FoUnavailable
+    from app.technical.chart import fo_history
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        try:
+            exp = datetime.strptime(expiry, "%d-%b-%Y").date() if "-" in expiry and not expiry[:4].isdigit() else _date.fromisoformat(expiry)
+            return fo_history.contract(db, stock, exp, strike, type if type in ("CE", "PE") else None, days)
+        except (ValueError, FoUnavailable) as exc:
+            return {"error": str(exc)}
+    finally:
+        db.close()
+
+
+@router.get("/chart/fo/participants")
+def chart_fo_participants(days: int = Query(30, ge=5, le=250)):
+    from app.ingestion.nse_fo_files import FoUnavailable
+    from app.technical.chart import fo_history
+    db = get_db()
+    try:
+        try:
+            return fo_history.participants(db, days)
+        except FoUnavailable as exc:
+            return {"error": str(exc)}
+    finally:
+        db.close()
+
+
 @router.delete("/chart/drawings/{drawing_id}")
 def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
     from app.technical.chart import store

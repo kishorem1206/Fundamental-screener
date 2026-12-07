@@ -172,8 +172,9 @@ def filings(db: Session, stock) -> dict:
 # ── W12: options, bonds, ETFs, community ─────────────────────────────────────────────────────────────────────────────
 def options(stock, expiry: str | None = None) -> dict:
     from app.ingestion.nse_live_pages import NseUnavailable, option_chain
+    from app.technical.chart.fo_history import chain_greeks
     try:
-        return option_chain(stock, expiry)
+        return chain_greeks(option_chain(stock, expiry))
     except NseUnavailable as exc:
         return {"error": f"{exc}. The option chain is read from NSE when the page opens; try again in a minute."}
     except ValueError as exc:

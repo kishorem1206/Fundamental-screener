@@ -306,9 +306,10 @@ export const getScreen = <T,>(screen: string, symbol: string) => req<T>(`/techni
 
 
 // ── W12: options, bonds, ETFs, community ────────────────────────────────────────────────────────────────────────────
-export interface OptLeg { oi: number; chg_oi: number; volume: number; iv: number | null; ltp: number | null; chg: number; bid: number | null; ask: number | null }
+export interface Greeks { delta: number; gamma: number; theta: number; vega: number }
+export interface OptLeg { oi: number; chg_oi: number; volume: number; iv: number | null; ltp: number | null; chg: number; bid: number | null; ask: number | null; greeks?: Greeks | null }
 export interface OptionChain { error?: string; symbol: string; expiry: string; expiries: string[]; timestamp: string; spot: number; atm: number; pcr: number | null;
-  max_pain: number | null; call_oi: number; put_oi: number; rows: { strike: number; ce: OptLeg | null; pe: OptLeg | null }[]; source: string; lot_note: string }
+  max_pain: number | null; call_oi: number; put_oi: number; rows: { strike: number; ce: OptLeg | null; pe: OptLeg | null }[]; source: string; lot_note: string; model?: string }
 export interface Vol { error?: string; expiry: string; expiries: string[]; spot: number; smile: { strike: number; ce_iv: number | null; pe_iv: number | null }[]; atm_iv: { ce: number | null; pe: number | null }; hv: Record<string, number>; source: string }
 export const getScreenX = <T,>(screen: string, symbol: string, expiry?: string) =>
   req<T>(`/technical/chart/screen/${screen}?symbol=${encodeURIComponent(symbol)}${expiry ? `&expiry=${encodeURIComponent(expiry)}` : ""}`);
@@ -316,3 +317,15 @@ export interface Note { id: number; title: string; body: string; kind: string; u
 export const listNotes = (symbol: string) => req<{ notes: Note[]; chart_ideas: { id: string; text: string | null; at: number | null }[]; note: string }>(`/technical/chart/notes?symbol=${encodeURIComponent(symbol)}`);
 export const saveNote = (n: { id?: number; symbol: string; title: string; body: string; kind: string }) => req<{ id: number }>("/technical/chart/notes", { method: "PUT", body: JSON.stringify(n) });
 export const deleteNote = (id: number) => req<{ deleted: boolean }>(`/technical/chart/notes/${id}`, { method: "DELETE" });
+
+
+// ── F&O history from NSE's daily files (read on demand) ──────────────────────────────────────────────────────────
+export interface FoDay { date: string; underlying: number | null; call_oi: number; put_oi: number; pcr: number | null; near_expiry: string | null; near_pcr: number | null;
+  max_pain: number | null; fut_oi: number; fut_close: number | null; basis_pct: number | null; option_volume: number; atm_iv: number | null }
+export interface FoSummary { error?: string; symbol: string; days: FoDay[]; source: string; model: string; note: string }
+export interface FoContract { error?: string; symbol: string; expiry: string; strike: number | null; type: string; days: { date: string; close: number; settle: number; oi: number; chg_oi: number; volume: number; underlying: number | null }[] }
+export interface FoParticipants { error?: string; days: ({ date: string } & Record<string, Record<string, number> | string>)[]; source: string; note: string }
+export const getFoSummary = (symbol: string, days = 60) => req<FoSummary>(`/technical/chart/fo/summary?symbol=${encodeURIComponent(symbol)}&days=${days}`);
+export const getFoContract = (symbol: string, expiry: string, strike: number | null, type: string, days = 60) =>
+  req<FoContract>(`/technical/chart/fo/contract?symbol=${encodeURIComponent(symbol)}&expiry=${encodeURIComponent(expiry)}${strike !== null ? `&strike=${strike}&type=${type}` : ""}&days=${days}`);
+export const getFoParticipants = (days = 30) => req<FoParticipants>(`/technical/chart/fo/participants?days=${days}`);
