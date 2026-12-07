@@ -17,7 +17,7 @@ export interface DrawState { drawings: Drawing[]; selected: string | null; draft
 export function envFor(s: DrawState, W: number, H: number, redraw: () => void): Env | null {
   const m = s.mapper;
   if (!m) return null;
-  return { m, W, H, candles: s.candles, images: IMAGES, redraw,
+  return { m, W, H, candles: s.candles, images: IMAGES, redraw, selected: s.selected,
            xy: (p) => { const x = m.toX(p.t), y = m.toY(p.p); return x === null || y === null ? null : [x, y]; } };
 }
 const IMAGES = new Map<string, HTMLImageElement>();

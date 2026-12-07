@@ -32,10 +32,8 @@ test("U3: every tool renders with all its points, without throwing, and draws so
   }
 });
 
-// KNOWN-MISMATCH (D3): these throw while still being placed (their ratio labels read points not yet placed). The
-// chart swallows the error (DrawingsPrimitive wraps render in try/catch), so the preview is just incomplete. The list
-// may only shrink.
-const THROWS_WHILE_PLACED = ["abcd:2", "abcd:3", "three_drives:2", "three_drives:3", "three_drives:4", "three_drives:5"];
+// F2 (fixed in D3): no tool throws while being placed (ABCD and Three drives used to, reading points not yet placed)
+const THROWS_WHILE_PLACED: string[] = [];
 
 test("U3: every tool renders while being placed (each partial point count) and with empty text", () => {
   const threw: string[] = [];

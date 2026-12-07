@@ -33,12 +33,11 @@ test("U6: levels typed in the text box: numbers kept, junk ignored, empty means 
   assert.equal(zone("0, 0.5,x,1.618").drawn, 3);
   // a new drawing's text holds the default list: 0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89 (all within the view)
   assert.equal(zone(TOOLS.fib_time_zone.text!).drawn, 11);
-  // KNOWN-MISMATCH (D3): an emptied box (and the null the server then stores) reads as the single level 0, since
-  // Number("") is 0, so clearing the levels leaves one line instead of restoring the defaults
-  assert.equal(zone("").drawn, 1);
-  assert.equal(zone(null as unknown as string).drawn, 1);
-  // KNOWN-MISMATCH (D3): the hit-test geometry ignores typed levels and always uses the 11 defaults
-  assert.equal(zone("0, 0.5,x,1.618").hit, 11);
+  // F5 (fixed in D3): an emptied box (and the null the server then stores) means the defaults again
+  assert.equal(zone("").drawn, 11);
+  assert.equal(zone(null as unknown as string).drawn, 11);
+  // F4 (fixed in D3): hit-testing follows the typed levels
+  assert.equal(zone("0, 0.5,x,1.618").hit, 3);
 });
 
 test("U7: regression equals closed-form least squares on the closes", () => {
@@ -77,13 +76,16 @@ test("U10: parallel channel: the second line is the first shifted by the third p
   near(mapper.fromY(y1)!, 100 + off); near(mapper.fromY(y2)!, 140 + off);
 });
 
-test("U11: pitchfork origins (pinned; Inside is KNOWN-MISMATCH (D3): TradingView starts it at mid(A, B))", () => {
+test("U11: pitchfork origins, as TradingView draws them (D0 V1, V2)", () => {
   const pts = [{ t: tAt(10), p: 100 }, { t: tAt(30), p: 200 }, { t: tAt(50), p: 150 }];
   const origin = (k: string) => { const d = drawingOf(k, pts); const s = TOOLS[k].geom(d, env(), xyOf(d)).segs[0]; return [round(s[0]), round(mapper.fromY(s[1])!)]; };
   assert.deepEqual(origin("pitchfork"), [100, 100]);                    // A
   assert.deepEqual(origin("schiff_pitchfork"), [100, 150]);             // A's time, half A–B in price (matches TradingView)
   assert.deepEqual(origin("modified_schiff_pitchfork"), [200, 150]);    // mid(A, B) (matches TradingView)
-  assert.deepEqual(origin("inside_pitchfork"), [300, 125]);             // mid(A, C) today; TradingView: mid(A, B)
+  assert.deepEqual(origin("inside_pitchfork"), [400, 175]);             // the median starts at mid(B, C) (D3)
+  // and runs parallel to mid(A, B) → C: here (200, 150) → (500, 150), so the median is level at 175
+  const d = drawingOf("inside_pitchfork", pts), s = TOOLS.inside_pitchfork.geom(d, env(), xyOf(d)).segs[0];
+  assert.ok(Math.abs(s[1] - s[3]) < 1e-9, "the inside median runs parallel to mid(A, B) → C");
 });
 
 test("U12: Gann fan: 1x1 runs through the second point; 2x1 and 1x2 double and halve its slope", () => {
@@ -95,13 +97,13 @@ test("U12: Gann fan: 1x1 runs through the second point; 2x1 and 1x2 double and h
   for (const k of [1 / 8, 1 / 4, 1 / 3, 1 / 2, 1, 2, 3, 4, 8]) assert.ok(slopes.some((s) => Math.abs(s - base * k) < 1e-9), `no ray at ${k}×`);
 });
 
-test("U13: harmonic ratio labels (XABCD matches TradingView; Cypher's C is KNOWN-MISMATCH (D3))", () => {
+test("U13: harmonic ratio labels as TradingView prints them (XABCD; Cypher fixed in D3)", () => {
   const pts = [100, 160, 130, 175, 135].map((p, i) => ({ t: tAt(10 + 10 * i), p }));
   const labels = (k: string) => { const d = drawingOf(k, pts), { ctx, texts } = recordingCtx(); TOOLS[k].render(ctx, d, env(), xyOf(d)); return texts; };
   const x = labels("xabcd");
   for (const v of ["0.500", "1.500", "0.889", "0.417"]) assert.ok(x.includes(v), `XABCD ${v} in ${x}`);   // AB/XA, BC/AB, CD/BC, AD/XA
   const c = labels("cypher");
-  for (const v of ["0.500", "0.250 XA", "0.533 XC"]) assert.ok(c.includes(v), `Cypher ${v} in ${c}`);   // TradingView: C = XC/XA = 1.250
+  for (const v of ["0.500", "1.250", "0.889", "0.533"]) assert.ok(c.includes(v), `Cypher ${v} in ${c}`);   // AB/XA, XC/XA, CD/BC, CD/XC
 });
 
 test("U14: cyclic lines repeat at the first interval, starting at the first point", () => {
@@ -150,8 +152,11 @@ test("U18: bars pattern copies one candle per source candle, the first opening a
   assert.equal(DAY, 86400);
 });
 
-test("U19: polyline closes itself once it has 3 points (KNOWN-MISMATCH (D3): TradingView closes only on the first point)", () => {
-  const d = drawingOf("polyline"), P = xyOf(d), segs = TOOLS.polyline.geom(d, env(), P).segs;
-  const last = segs[segs.length - 1];
-  assert.deepEqual([last[2], last[3]], P[0]);
+test("U19: a polyline is closed only when finished on its first point (older ones, without the flag, stay closed)", () => {
+  const legacy = drawingOf("polyline"), P = xyOf(legacy);
+  const lastOf = (d: typeof legacy) => { const g = TOOLS.polyline.geom(d, env(), P).segs; return g[g.length - 1]; };
+  assert.deepEqual([lastOf(legacy)[2], lastOf(legacy)[3]], P[0]);
+  const open = { ...legacy, style: { ...legacy.style, closed: false } };
+  assert.deepEqual([lastOf(open)[2], lastOf(open)[3]], P[P.length - 1]);
+  assert.deepEqual([lastOf({ ...legacy, style: { ...legacy.style, closed: true } })[2], lastOf({ ...legacy, style: { ...legacy.style, closed: true } })[3]], P[0]);
 });

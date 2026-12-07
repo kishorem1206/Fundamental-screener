@@ -10,7 +10,9 @@ import { bgOf, fontOf, lineEnds, styleX } from "./settings";
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
 export interface Drawing { id: string; stock_id: string; tf_scope: string; kind: string; points: Pt[]; style: Style; text?: string | null; locked: boolean; version: number }
 export type XY = [number, number];
-export interface Env { m: Mapper; W: number; H: number; candles: ChartCandle[]; xy: (p: Pt) => XY | null; images: Map<string, HTMLImageElement>; redraw: () => void }
+export interface Env { m: Mapper; W: number; H: number; candles: ChartCandle[]; xy: (p: Pt) => XY | null; images: Map<string, HTMLImageElement>; redraw: () => void;
+  /** the selected drawing's id (a pin shows its note only when selected, D3) */
+  selected?: string | null }
 export interface Geom { segs: [number, number, number, number][]; boxes: [number, number, number, number][]; circles: [number, number, number][] }
 export interface Tool {
   kind: string; label: string; group: string; key?: string;
@@ -172,11 +174,15 @@ const T: Tool[] = [
       const y = d.points[2] ? e.m.toY(d.points[2].p) : null;
       if (y !== null) { line(ctx, [P[0][0], y], [P[1][0], y]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], [P[1][0], y], [P[0][0], y]], true); ctx.fill(); }
     } },
-  { kind: "disjoint_channel", label: "Disjoint channel", group: "channels", need: 4,
-    geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 4) seg(g, P[2], P[3]); return g; },
+  // TradingView's disjoint channel (D0 V4): 3 points; the second line starts at the first point's time, at the third
+  // point's price, with the mirror-image slope of the first (a symmetric wedge). Drawings saved with 4 free points
+  // (before D3) keep their two independent lines.
+  { kind: "disjoint_channel", label: "Disjoint channel", group: "channels", need: 3,
+    geom: (_d, _e, P) => { const g = G(); const q = disjoint(P); if (two(P)) seg(g, P[0], P[1]); if (q) seg(g, q[0], q[1]); return g; },
     render: (ctx, d, _e, P) => {
       if (two(P)) line(ctx, P[0], P[1]);
-      if (P.length >= 4) { line(ctx, P[2], P[3]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], P[3], P[2]], true); ctx.fill(); }
+      const q = disjoint(P);
+      if (q) { line(ctx, q[0], q[1]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], q[1], q[0]], true); ctx.fill(); }
     } },
 
   // Measurers
@@ -273,9 +279,11 @@ const T: Tool[] = [
   { kind: "ellipse", label: "Ellipse", group: "shapes", need: 2,
     geom: (_d, _e, P) => (two(P) ? poly(G(), ellipsePts(P), true) : G()),
     render: (ctx, d, _e, P) => { if (!two(P)) return; path(ctx, ellipsePts(P), true); ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); ctx.stroke(); } },
+  // TradingView (help page): a polyline closes when the last click lands on its first point; a double-click, Enter or
+  // Esc finishes it open. `style.closed` records which; polylines saved before D3 (no flag) were always closed.
   { kind: "polyline", label: "Polyline", group: "shapes", need: -1,
-    geom: (_d, _e, P) => poly(G(), P, true),
-    render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); } ctx.stroke(); } },
+    geom: (d, _e, P) => poly(G(), P, closedPoly(d)),
+    render: (ctx, d, _e, P) => { const c = closedPoly(d) && P.length > 2; path(ctx, P, c); if (c) { ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); } ctx.stroke(); } },
   { kind: "triangle", label: "Triangle", group: "shapes", need: 3,
     geom: (_d, _e, P) => poly(G(), P, true),
     render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = bgOf(d, 0.12); ctx.fill(); } ctx.stroke(); } },
@@ -315,14 +323,16 @@ const T: Tool[] = [
   { kind: "note", label: "Note", group: "text", need: 1, text: "Note",
     geom: (_d, _e, P) => box(G(), P[0][0], P[0][1] - 60, 180, 60),
     render: (ctx, d, _e, P) => { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); line(ctx, P[0], [P[0][0] + 14, P[0][1] - 14]); bubble(ctx, d.text || "Note", P[0][0] + 14, P[0][1] - 14, d.style.color, false); } },
-  { kind: "price_note", label: "Price note", group: "text", need: 1, text: "",
-    geom: (_d, _e, P) => box(G(), P[0][0], P[0][1] - 40, 160, 40),
-    render: (ctx, d, _e, P) => { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); line(ctx, P[0], [P[0][0] + 14, P[0][1] - 14]); bubble(ctx, `${fmt(d.points[0].p)}${d.text ? `\n${d.text}` : ""}`, P[0][0] + 14, P[0][1] - 14, d.style.color, false); } },
+  // TradingView (help page): two clicks, the price to note and where its label sits; notes saved with one point
+  // (before D3) keep the label just above and right of the point
+  { kind: "price_note", label: "Price note", group: "text", need: 2, text: "",
+    geom: (_d, _e, P) => { const at = noteAt(P); return box(seg(G(), P[0], at), at[0], at[1] - 40, 160, 40); },
+    render: (ctx, d, _e, P) => { const at = noteAt(P); ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); line(ctx, P[0], at); bubble(ctx, `${fmt(d.points[0].p)}${d.text ? `\n${d.text}` : ""}`, at[0], at[1], d.style.color, false); } },
   { kind: "pin", label: "Pin", group: "text", need: 1, text: "",
     geom: (_d, _e, P) => box(G(), P[0][0] - 8, P[0][1] - 26, 16, 26),
-    render: (ctx, d, _e, P) => {
+    render: (ctx, d, e, P) => {
       const [x, y] = P[0]; ctx.beginPath(); ctx.arc(x, y - 18, 7, 0, 7); ctx.fill(); line(ctx, [x, y - 11], [x, y]);
-      if (d.text) bubble(ctx, d.text, x + 10, y - 22, d.style.color, false);
+      if (d.text && e.selected === d.id) bubble(ctx, d.text, x + 10, y - 22, d.style.color, false);   // shown when picked (TradingView)
     } },
   { kind: "table", label: "Table", group: "text", need: 1, text: "Level | Price\nEntry | \nStop | ",
     geom: (d, _e, P) => { const r = (d.text || "").split("\n"); return box(G(), P[0][0], P[0][1], 90 * Math.max(...r.map((x) => x.split("|").length)), 20 * r.length); },
@@ -345,9 +355,16 @@ const T: Tool[] = [
       path(ctx, [[x, y], [x + 8, y - 10], [x + 8 + w, y - 10], [x + 8 + w, y + 10], [x + 8, y + 10]], true); ctx.fill();
       ctx.fillStyle = "#0b1220"; label(ctx, txt, x + 14, y + 4);
     } },
-  { kind: "signpost", label: "Signpost", group: "text", need: 1, text: "Signpost",
-    geom: (_d, _e, P) => box(seg(G(), P[0], [P[0][0], P[0][1] - 40]), P[0][0], P[0][1] - 64, 140, 24),
-    render: (ctx, d, _e, P) => { const [x, y] = P[0]; line(ctx, [x, y], [x, y - 40]); bubble(ctx, d.text || "Signpost", x - 10, y - 40, d.style.color); } },
+  // TradingView (help page): two clicks, the anchor and the label's distance, straight up or down from it; an emoji
+  // can sit on the anchor. Signposts saved with one point (before D3) stand 40 px above it.
+  { kind: "signpost", label: "Signpost", group: "text", need: 2, text: "Signpost",
+    geom: (_d, _e, P) => { const ly = P[1] ? P[1][1] : P[0][1] - 40; return box(seg(G(), P[0], [P[0][0], ly]), P[0][0] - 10, ly - (ly <= P[0][1] ? 24 : 0), 140, 24); },
+    render: (ctx, d, _e, P) => {
+      const [x, y] = P[0], ly = P[1] ? P[1][1] : y - 40, up = ly <= y, s = d.style as { showEmoji?: boolean; emoji?: string };
+      line(ctx, [x, y], [x, ly]);
+      bubble(ctx, d.text || "Signpost", x - 10, up ? ly : ly + 24, d.style.color);
+      if (s.showEmoji) { ctx.font = "16px sans-serif"; label(ctx, s.emoji || "🙂", x, y + 6, "center"); }
+    } },
   { kind: "flag_mark", label: "Flag mark", group: "text", need: 1,
     geom: (_d, _e, P) => box(G(), P[0][0], P[0][1] - 26, 20, 26),
     render: (ctx, _d, _e, P) => { const [x, y] = P[0]; line(ctx, [x, y], [x, y - 26]); path(ctx, [[x, y - 26], [x + 18, y - 21], [x, y - 15]], true); ctx.fill(); } },
@@ -416,7 +433,9 @@ const T: Tool[] = [
       const f = fork(kind, P, e)!;
       ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[1], f.bEnd, f.cEnd, P[2]], true); ctx.fill();
       line(ctx, f.m0, f.mEnd); line(ctx, P[1], f.bEnd); line(ctx, P[2], f.cEnd);
-      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]); if (f.m0 !== P[0]) line(ctx, P[0], f.m0); ctx.restore();
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]);
+      if (f.handle) { line(ctx, P[0], P[1]); line(ctx, f.handle[0], f.handle[1]); } else if (f.m0 !== P[0]) line(ctx, P[0], f.m0);
+      ctx.restore();
     },
   })),
 
@@ -436,7 +455,7 @@ const T: Tool[] = [
       }
     } },
   { kind: "fib_time_zone", label: "Fib time zone", group: "fib", need: 2, text: "0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89",
-    geom: (d, e, P) => { const g = G(); for (const x of timeXs(d, e, d.points[0]?.t, (d.points[1]?.t ?? 0) - (d.points[0]?.t ?? 0), [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89])) seg(g, [x, 0], [x, e.H]); return P.length ? g : g; },
+    geom: (d, e, P) => { const g = G(); for (const x of timeXs(d, e, d.points[0]?.t, (d.points[1]?.t ?? 0) - (d.points[0]?.t ?? 0), levels(d, [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]))) seg(g, [x, 0], [x, e.H]); return P.length ? g : g; },
     render: (ctx, d, e) => {
       if (d.points.length < 2) return;
       const ks = levels(d, [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]), xs = timeXs(d, e, d.points[0].t, d.points[1].t - d.points[0].t, ks);
@@ -457,13 +476,18 @@ const T: Tool[] = [
       const ks = levels(d, [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.618, 4.236]);
       timeXs(d, e, d.points[2].t, d.points[1].t - d.points[0].t, ks).forEach((x, i) => { line(ctx, [x, 0], [x, e.H]); label(ctx, `${ks[i]}`, x + 3, 12); });
     } },
-  { kind: "fib_circles", label: "Fib circles", group: "fib", need: 2, text: "0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618",
-    geom: (d, _e, P) => { const g = G(); if (two(P)) { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); for (const f of levels(d, [1])) g.circles.push([P[0][0], P[0][1], r * f]); } return g; },
+  // TradingView's Fib circles (D0 V6): centred on the midpoint of the two points; level 1 is the ellipse inscribed in
+  // the box the two points span (circles in time and price, so ellipses on screen); 11 levels by default
+  { kind: "fib_circles", label: "Fib circles", group: "fib", need: 2, text: "0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236, 4.618",
+    geom: (d, _e, P) => (two(P) ? poly(G(), ellipseAt(fibCircle(P), 1), true) : G()),
     render: (ctx, d, _e, P) => {
       if (!two(P)) return;
-      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      const c = fibCircle(P);
       ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); ctx.restore();
-      for (const f of levels(d, [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618])) { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], r * f, 0, Math.PI * 2); ctx.stroke(); label(ctx, `${f}`, P[0][0] + r * f + 3, P[0][1] - 3); }
+      for (const f of levels(d, [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236, 4.618])) {
+        ctx.beginPath(); ctx.ellipse(c.x, c.y, Math.max(0.5, c.rx * f), Math.max(0.5, c.ry * f), 0, 0, Math.PI * 2); ctx.stroke();
+        label(ctx, `${f}`, c.x, c.y + c.ry * f + 12, "center");
+      }
     } },
   { kind: "fib_spiral", label: "Fib spiral", group: "fib", need: 2,
     geom: (_d, _e, P) => (two(P) ? poly(G(), spiral(P)) : G()),
@@ -519,23 +543,26 @@ const T: Tool[] = [
   pattern("head_shoulders", "Head and shoulders", ["", "Left shoulder", "", "Head", "", "Right shoulder", ""], () => [], [], false, true),
 
   // Elliott waves
-  pattern("elliott_impulse", "Elliott impulse wave (12345)", ["0", "(1)", "(2)", "(3)", "(4)", "(5)"], () => [], [], false, false, "elliott"),
-  pattern("elliott_correction", "Elliott correction wave (ABC)", ["0", "(A)", "(B)", "(C)"], () => [], [], false, false, "elliott"),
-  pattern("elliott_triangle", "Elliott triangle wave (ABCDE)", ["0", "(A)", "(B)", "(C)", "(D)", "(E)"], () => [], [], false, false, "elliott"),
-  pattern("elliott_double_combo", "Elliott double combo wave (WXY)", ["0", "(W)", "(X)", "(Y)"], () => [], [], false, false, "elliott"),
-  pattern("elliott_triple_combo", "Elliott triple combo wave (WXYXZ)", ["0", "(W)", "(X)", "(Y)", "(X)", "(Z)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_impulse", "Elliott impulse wave (12345)", ["", "(1)", "(2)", "(3)", "(4)", "(5)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_correction", "Elliott correction wave (ABC)", ["", "(A)", "(B)", "(C)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_triangle", "Elliott triangle wave (ABCDE)", ["", "(A)", "(B)", "(C)", "(D)", "(E)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_double_combo", "Elliott double combo wave (WXY)", ["", "(W)", "(X)", "(Y)"], () => [], [], false, false, "elliott"),
+  pattern("elliott_triple_combo", "Elliott triple combo wave (WXYXZ)", ["", "(W)", "(X)", "(Y)", "(X)", "(Z)"], () => [], [], false, false, "elliott"),
 
   // Cycles
   { kind: "cyclic_lines", label: "Cyclic lines", group: "cycles", need: 2,
     geom: (d, e) => { const g = G(); for (const x of cycleXs(d, e)) seg(g, [x, 0], [x, e.H]); return g; },
     render: (ctx, d, e) => { for (const x of cycleXs(d, e)) line(ctx, [x, 0], [x, e.H]); } },
+  // TradingView's time cycles (D0 V10): semicircles as wide as the interval, sitting on the first point's price,
+  // repeated in both directions across the chart, filled
   { kind: "time_cycles", label: "Time cycles", group: "cycles", need: 2,
-    geom: (d, e, P) => { const g = G(); if (two(P)) { const xs = cycleXs(d, e), r = Math.abs(P[1][0] - P[0][0]) / 2; xs.forEach((x, i) => i && g.circles.push([x - r, P[0][1], r])); } return g; },
+    geom: (d, e, P) => { const g = G(); if (two(P)) { const xs = cycleXs(d, e, true), r = Math.abs(P[1][0] - P[0][0]) / 2; xs.forEach((x, i) => i && g.circles.push([x - r, P[0][1], r])); } return g; },
     render: (ctx, d, e, P) => {
       if (!two(P)) return;
-      const xs = cycleXs(d, e), r = Math.abs(P[1][0] - P[0][0]) / 2;
-      ctx.fillStyle = bgOf(d, 0.06);
-      xs.forEach((x, i) => { if (!i) return; ctx.beginPath(); ctx.ellipse(x - r, P[0][1], r, r * 0.8, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      const xs = cycleXs(d, e, true), r = Math.abs(P[1][0] - P[0][0]) / 2;
+      ctx.fillStyle = bgOf(d, 0.25);
+      ctx.beginPath(); ctx.moveTo(0, P[0][1]); ctx.lineTo(e.W, P[0][1]); ctx.stroke();
+      xs.forEach((x, i) => { if (!i) return; ctx.beginPath(); ctx.arc(x - r, P[0][1], r, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke(); });
     } },
   { kind: "sine_line", label: "Sine line", group: "cycles", need: 2,
     geom: (_d, e, P) => (two(P) ? poly(G(), sine(P, e.W)) : G()),
@@ -553,7 +580,13 @@ const T: Tool[] = [
       ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 4, 0, Math.PI * 2); ctx.fill();
       tag(ctx, [`${fmt(a.p)} → ${fmt(b.p)}`, `${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${Math.max(s.bars, Math.round(Math.abs(b.t - a.t) / barSeconds(e)))} bars`], P[1][0] + 8, P[1][1] - 20, d.style.color, e.W, e.H);
     } },
-  { kind: "bars_pattern", label: "Bars pattern", group: "forecast", need: 3,
+  // TradingView (D0): two clicks mark the bars to copy; the copy is then moved by its handle (the third point, placed
+  // just after the source bars)
+  { kind: "bars_pattern", label: "Bars pattern", group: "forecast", need: 2,
+    build: (pts, e) => {
+      const [a, b] = pts, lo = Math.min(a.t, b.t), hi = Math.max(a.t, b.t), first = e.candles.find((k) => k.t >= lo);
+      return [a, b, { t: hi + barSeconds(e) * 2, p: first ? first.o : a.p }];
+    },
     geom: (d, e, P) => { const g = G(); const b = ghostBars(d, e); if (b.length) { const xs = b.map((k) => k.x), ys = b.flatMap((k) => [k.h, k.l]); box(g, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); } else if (two(P)) seg(g, P[0], P[1]); return g; },
     render: (ctx, d, e, P) => {
       if (two(P)) { ctx.save(); ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.5; line(ctx, [P[0][0], 0], [P[0][0], e.H]); line(ctx, [P[1][0], 0], [P[1][0], e.H]); ctx.restore(); }
@@ -594,6 +627,14 @@ const T: Tool[] = [
     } },
 ];
 
+function disjoint(P: XY[]): [XY, XY] | null {
+  if (P.length >= 4) return [P[2], P[3]];                          // a drawing saved before D3
+  if (P.length < 3) return null;
+  const start: XY = [P[0][0], P[2][1]];
+  return [start, [P[1][0], start[1] - (P[1][1] - P[0][1])]];
+}
+const noteAt = (P: XY[]): XY => (P[1] ? P[1] : [P[0][0] + 14, P[0][1] - 14]);
+const closedPoly = (d: Drawing) => (d.style as { closed?: boolean }).closed !== false;
 function parallel(d: Drawing, e: Env): [XY, XY] | null {
   const [a, b, c] = d.points;
   const at = b.t === a.t ? a.p : a.p + ((c.t - a.t) / (b.t - a.t)) * (b.p - a.p);
@@ -615,8 +656,15 @@ function ellipsePts(P: XY[]): XY[] {
 // ── W4 helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Levels from the drawing's text (comma-separated numbers) or the tool's defaults. */
 function levels(d: Drawing, def: number[]): number[] {
-  const got = (d.text ?? "").split(/[,\s]+/).map(Number).filter((x) => Number.isFinite(x) && x >= -10 && x <= 100);
+  // blanks are skipped (Number("") is 0): an emptied box falls back to the defaults (F5)
+  const got = (d.text ?? "").split(/[,\s]+/).filter((x) => x.trim() !== "").map(Number).filter((x) => Number.isFinite(x) && x >= -10 && x <= 100);
   return got.length ? got : def;
+}
+function fibCircle(P: XY[]) {
+  return { x: (P[0][0] + P[1][0]) / 2, y: (P[0][1] + P[1][1]) / 2, rx: Math.abs(P[1][0] - P[0][0]) / 2 || 1, ry: Math.abs(P[1][1] - P[0][1]) / 2 || 1 };
+}
+function ellipseAt(c: { x: number; y: number; rx: number; ry: number }, f: number, n = 48): XY[] {
+  return Array.from({ length: n }, (_, i) => [c.x + c.rx * f * Math.cos(i / n * Math.PI * 2), c.y + c.ry * f * Math.sin(i / n * Math.PI * 2)] as XY);
 }
 function lerp(a: XY, b: XY, f: number): XY { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 /** Typical seconds per candle on this chart. */
@@ -629,10 +677,16 @@ function barSeconds(e: { candles: ChartCandle[] }): number {
 function fork(kind: string, P: XY[], e: Env) {
   if (P.length < 3) return null;
   const [a, b, c] = P, mid = lerp(b, c, 0.5);
-  const m0: XY = kind === "schiff_pitchfork" ? [a[0], (a[1] + b[1]) / 2] : kind === "modified_schiff_pitchfork" ? lerp(a, b, 0.5) : kind === "inside_pitchfork" ? lerp(a, c, 0.5) : a;
+  if (kind === "inside_pitchfork") {
+    // TradingView (D0 V2): the median starts at the middle of B–C and runs parallel to mid(A, B) → C, as do the tines
+    const o = lerp(a, b, 0.5), dx = c[0] - o[0], dy = c[1] - o[1];
+    return { m0: mid, mEnd: extend(mid, [mid[0] + dx, mid[1] + dy], e.W, e.H), bEnd: extend(b, [b[0] + dx, b[1] + dy], e.W, e.H),
+             cEnd: extend(c, [c[0] + dx, c[1] + dy], e.W, e.H), handle: [o, c] as [XY, XY] };
+  }
+  const m0: XY = kind === "schiff_pitchfork" ? [a[0], (a[1] + b[1]) / 2] : kind === "modified_schiff_pitchfork" ? lerp(a, b, 0.5) : a;
   const dx = mid[0] - m0[0], dy = mid[1] - m0[1];
   const mEnd = extend(m0, mid, e.W, e.H);
-  return { m0, mEnd, bEnd: extend(b, [b[0] + dx, b[1] + dy], e.W, e.H), cEnd: extend(c, [c[0] + dx, c[1] + dy], e.W, e.H) };
+  return { m0, mEnd, bEnd: extend(b, [b[0] + dx, b[1] + dy], e.W, e.H), cEnd: extend(c, [c[0] + dx, c[1] + dy], e.W, e.H), handle: null as [XY, XY] | null };
 }
 /** x of each level's time: start + step × level (beyond the candles too). */
 function timeXs(_d: Drawing, e: Env, start: number | undefined, step: number, ks: number[]): number[] {
@@ -680,6 +734,7 @@ function gannRays(P: XY[]): [string, XY][] {
 }
 /** |leg c-d| / |leg a-b| as a ratio of price moves, to 3 decimals. */
 function r(p: Pt[], c: number, d: number, a: number, b: number): string {
+  if (!p[a] || !p[b] || !p[c] || !p[d]) return "";            // still being placed (F2)
   const den = Math.abs(p[b].p - p[a].p);
   return den ? (Math.abs(p[d].p - p[c].p) / den).toFixed(3) : "–";
 }
@@ -690,11 +745,13 @@ function harmonicRatios(p: Pt[]): [number, number, string][] {
   if (p.length >= 5) { out.push([2, 4, r(p, 3, 4, 2, 3)]); out.push([0, 4, r(p, 1, 4, 0, 1)]); }
   return out;
 }
+/** TradingView's Cypher labels (D0 V17): on X–B AB/XA; on A–C XC/XA (C as an extension of XA); on B–D CD/BC;
+ *  on X–D CD/XC. */
 function cypherRatios(p: Pt[]): [number, number, string][] {
   const out: [number, number, string][] = [];
   if (p.length >= 3) out.push([0, 2, r(p, 1, 2, 0, 1)]);
-  if (p.length >= 4) out.push([1, 3, `${r(p, 1, 3, 0, 1)} XA`]);
-  if (p.length >= 5) out.push([2, 4, `${r(p, 3, 4, 0, 3)} XC`]);
+  if (p.length >= 4) out.push([1, 3, r(p, 0, 3, 0, 1)]);
+  if (p.length >= 5) { out.push([2, 4, r(p, 3, 4, 2, 3)]); out.push([0, 4, r(p, 3, 4, 0, 3)]); }
   return out;
 }
 /** A multi-point pattern: legs, point names, ratio labels on dashed links, optional filled triangles. */
@@ -709,7 +766,7 @@ function pattern(kind: string, lbl: string, names: string[], ratios: (p: Pt[]) =
       for (const f of fills) if (f.every((i) => P[i])) { path(ctx, f.map((i) => P[i]), true); ctx.fill(); }
       path(ctx, P); ctx.stroke();
       ctx.save(); ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.7; ctx.font = "11px sans-serif"; ctx.fillStyle = d.style.color;
-      for (const [i, j, txt] of ratios(d.points)) if (P[i] && P[j]) { line(ctx, P[i], P[j]); const m = lerp(P[i], P[j], 0.5); label(ctx, txt, m[0], m[1] - 3, "center"); }
+      for (const [i, j, txt] of ratios(d.points)) if (P[i] && P[j] && txt) { line(ctx, P[i], P[j]); const m = lerp(P[i], P[j], 0.5); label(ctx, txt, m[0], m[1] - 3, "center"); }
       if (converge && P.length >= 4) { line(ctx, P[0], extend(P[0], P[2], e.W, e.H)); line(ctx, P[1], extend(P[1], P[3], e.W, e.H)); }
       if (neckline && P.length >= 5) line(ctx, extend(P[4], P[2], e.W, e.H), extend(P[2], P[4], e.W, e.H));
       ctx.restore();
@@ -722,13 +779,16 @@ function pattern(kind: string, lbl: string, names: string[], ratios: (p: Pt[]) =
     },
   };
 }
-/** Cycle lines from the first point every (second − first), across the visible pane. */
-function cycleXs(d: Drawing, e: Env): number[] {
+/** Cycle lines from the first point every (second − first), across the visible pane (and backwards too, for the
+ *  time cycles, as TradingView draws them). */
+function cycleXs(d: Drawing, e: Env, both = false): number[] {
   if (d.points.length < 2) return [];
   const t0 = d.points[0].t, step = Math.abs(d.points[1].t - t0);
   if (!step) return [];
   const out: number[] = [];
-  for (let k = 0; k < 400; k++) { const x = e.m.toX(t0 + step * k); if (x === null) break; if (x > e.W + 5) break; if (x >= -5) out.push(x); }
+  let k0 = 0;
+  if (both) { const x0 = e.m.toX(t0), x1 = e.m.toX(t0 + step); if (x0 !== null && x1 !== null && x1 > x0) k0 = -Math.ceil((x0 + 5) / (x1 - x0)) - 1; }
+  for (let k = k0; k < 400; k++) { const x = e.m.toX(t0 + step * k); if (x === null) continue; if (x > e.W + 5) break; if (x >= -5 - (both ? e.W : 0)) out.push(x); }
   return out;
 }
 function sine(P: XY[], W: number): XY[] {

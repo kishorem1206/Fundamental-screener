@@ -139,7 +139,7 @@ def e1_place_every_tool(page):
         try:
             new = wait_saved(page, before)
             d = new[0]
-            want = 3 if kind in ("long_position", "short_position") else (None if need in (0, -1) else need)
+            want = 3 if kind in ("long_position", "short_position", "bars_pattern") else (None if need in (0, -1) else need)
             if len(new) != 1 or d["kind"] != kind or (want is not None and len(d["points"]) != want) or (want is None and len(d["points"]) < 2):
                 problems.append(f"{kind}: {len(new)} new, kind {d['kind']}, {len(d['points'])} points")
             placed[kind] = d["id"]
@@ -414,6 +414,42 @@ def e11_settings_dialog(page):
     return "double-click opens; Ok saves and survives reload; Cancel discards; coordinates typed"
 
 
+@case("E12")
+def e12_d3_interactions(page):
+    """D3: a polyline closes on its first point and finishes open otherwise; Esc finishes a path; picking a tool while
+    a drawing is selected doesn't let its toolbar take the new clicks (F6)."""
+    clear(page)
+    before = {d["id"] for d in drawings(page)}
+    press_escape(page); hook(page, "h.setTool('polyline')"); settle(page, 120)
+    for fx, fy in [(0.30, 0.55), (0.42, 0.35), (0.55, 0.50)]:
+        x, y = frac(page, fx, fy); page.mouse.click(x, y); settle(page, 80)
+    x, y = frac(page, 0.30, 0.55); page.mouse.click(x, y); settle(page, 300)
+    closed = wait_saved(page, before)[0]
+    assert closed["style"].get("closed") is True and len(closed["points"]) == 3, closed
+    before = {d["id"] for d in drawings(page)}
+    press_escape(page); hook(page, "h.setTool('path')"); settle(page, 120)
+    for fx, fy in [(0.62, 0.30), (0.70, 0.45), (0.78, 0.25)]:
+        x, y = frac(page, fx, fy); page.mouse.click(x, y); settle(page, 80)
+    page.keyboard.press("Escape"); settle(page, 300)
+    path = wait_saved(page, before)[0]
+    assert path["kind"] == "path" and len(path["points"]) == 3, path
+    # F6: select the polyline (its toolbar opens), then draw a trendline whose clicks land where that toolbar sits
+    pts = closed["points"]
+    sx, sy = hook(page, "h.toPage(a[0], a[1])", pts[0]["t"], pts[0]["p"])
+    page.mouse.click(sx + 1, sy); settle(page, 300)
+    tb = page.get_by_role("toolbar", name="Polyline toolbar")
+    box = tb.bounding_box() if tb.count() else None
+    before = {d["id"] for d in drawings(page)}
+    hook(page, "h.setTool('trendline')"); settle(page, 200)                # no Esc first: the toolbar must close itself
+    assert page.get_by_role("toolbar", name="Polyline toolbar").count() == 0, "the toolbar stayed open after picking a tool"
+    tx, ty = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2) if box else frac(page, 0.5, 0.5)
+    page.mouse.click(tx, ty); settle(page, 80)
+    x, y = frac(page, 0.9, 0.3); page.mouse.click(x, y); settle(page, 300)
+    t = wait_saved(page, before)[0]
+    assert t["kind"] == "trendline" and len(t["points"]) == 2
+    return "polyline closes on its first point; Esc finishes a path; toolbar closes when a tool is picked"
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 def main() -> int:
     env = {**os.environ, "PUBLIC_URL": f"http://localhost:{UI}"}
@@ -464,6 +500,7 @@ def main() -> int:
             e9_replay_hides_later_drawings(page)
             e10_two_hundred_drawings_baseline(page, token)
             e11_settings_dialog(page)
+            e12_d3_interactions(page)
             b.close()
     finally:
         if user is not None:

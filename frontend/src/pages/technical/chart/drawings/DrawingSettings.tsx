@@ -3,7 +3,7 @@
 // (one undo step); Cancel puts the drawing back. Opened by double-clicking a drawing, from its floating toolbar, from
 // the selected-drawing bar or from the object tree.
 import { useEffect, useState } from "react";
-import { TOOLS, type Drawing } from "./tools";
+import { EMOJI, TOOLS, type Drawing } from "./tools";
 import { DEFAULT_COLOR, sectionsFor, styleX, type End, type LineStyle, type StyleX, type TextAlign } from "./settings";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
@@ -71,6 +71,11 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel }: {
             </div>}
             {sec.has("middle") && check("Middle point", !!s.middlePoint, (v) => put({ middlePoint: v }))}
             {sec.has("priceLabels") && check("Price labels on the price axis", !!s.priceLabels, (v) => put({ priceLabels: v }))}
+            {d.kind === "signpost" && row("Emoji on the anchor", <>
+              <input type="checkbox" aria-label="Emoji on the anchor" checked={!!(s as { showEmoji?: boolean }).showEmoji} onChange={(e) => put({ showEmoji: e.target.checked } as Partial<StyleX>)} />
+              <select aria-label="Emoji" value={(s as { emoji?: string }).emoji ?? "🙂"} onChange={(e) => put({ emoji: e.target.value } as Partial<StyleX>)} style={box} className="px-1 rounded">
+                {["🙂", ...EMOJI].map((x) => <option key={x} value={x}>{x}</option>)}</select>
+            </>)}
             {sec.has("background") && row("Background", <>
               <input type="checkbox" aria-label="Background" checked={s.fill !== false} onChange={(e) => put({ fill: e.target.checked })} />
               {color("Background colour", s.bg, (c) => put({ bg: c }), hex(s.color))}

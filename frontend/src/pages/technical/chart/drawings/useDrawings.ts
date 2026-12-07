@@ -140,6 +140,11 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
         if (!draft) draft = { id: uuid(), stock_id: stockId.current, tf_scope: t === "measure" || t === "date_range" || t === "price_range" ? tfNow : "all", kind: t, points: [],
                               style: { color: def?.color ?? (t === "measure" ? "#22c55e" : KIND_COLORS[t] ?? DEFAULT_COLOR), width: def?.width ?? 1.5 }, text: def?.text ?? null, locked: false, version: 0 };
         if (need === 0) { fixed = [p]; draft.points = [p]; prim.current.update({ draft }); return; }
+        // a polyline closes when the click lands on its first point (TradingView); the shape is then finished
+        if (t === "polyline" && fixed.length >= 3) {
+          const fx = m.toX(fixed[0].t), fy = m.toY(fixed[0].p);
+          if (fx !== null && fy !== null && Math.hypot(fx - x, fy - y) < 9) return finish({ ...draft, points: [...fixed], style: { ...draft.style, closed: true } as Drawing["style"] });
+        }
         fixed.push(p);
         if (need > 0 && fixed.length >= need) return finish({ ...draft, points: fixed });
         draft.points = [...fixed, p];
@@ -213,8 +218,13 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       drag = null;
     };
 
-    // open-ended tools (path, polyline) finish on a double-click or Enter
-    const done = () => { if (draft && ref.current.tool && (TOOLS[ref.current.tool]?.need ?? 2) === -1 && fixed.length >= 2) finish({ ...draft, points: [...fixed] }); };
+    // open-ended tools (path, polyline, ghost feed) finish on a double-click, Enter or Esc; a polyline finished this way
+    // stays open (it closes only on its first point)
+    const done = () => {
+      if (!(draft && ref.current.tool && (TOOLS[ref.current.tool]?.need ?? 2) === -1 && fixed.length >= 2)) return false;
+      finish({ ...draft, points: [...fixed], style: draft.kind === "polyline" ? ({ ...draft.style, closed: false } as Drawing["style"]) : draft.style });
+      return true;
+    };
     const dbl = (e: MouseEvent) => {
       if (draft) { e.preventDefault(); e.stopPropagation(); done(); return; }
       // a double-click on a drawing opens its settings (as TradingView)
@@ -228,7 +238,10 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
       if (e.key === "Enter") done();
-      if (e.key === "Escape") { draft = null; fixed = []; prim.current.update({ draft: null }); setTool(null); setSelectedId(null); hold(false); }
+      if (e.key === "Escape") {
+        if (done()) return;                                // Esc finishes a path or polyline (TradingView), not discards it
+        draft = null; fixed = []; prim.current.update({ draft: null }); setTool(null); setSelectedId(null); hold(false);
+      }
       if ((e.key === "Delete" || e.key === "Backspace") && ref.current.selectedId) {
         const d = ref.current.all.find((x) => x.id === ref.current.selectedId);
         if (d && !locked(d)) remove1(d);

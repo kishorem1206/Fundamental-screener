@@ -195,6 +195,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return () => { handle.chart.unsubscribeCrosshairMove(move); handle.chart.unsubscribeClick(click); el.removeEventListener("contextmenu", ctxMenu); };
   }, [handle]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (dr.clickAt) setDrawBarOpen(true); }, [dr.clickAt]);
+  // picking a drawing tool closes the selected drawing's floating toolbar, which would take the new drawing's clicks (F6)
+  useEffect(() => { if (dr.tool) setDrawBarOpen(false); }, [dr.tool]);
   useEffect(() => {
     if (!picked) return;
     const key = (e: KeyboardEvent) => {

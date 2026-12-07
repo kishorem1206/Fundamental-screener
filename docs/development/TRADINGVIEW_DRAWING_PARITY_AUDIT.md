@@ -589,3 +589,35 @@ pass.
 - the level editors (D5);
 - per-tool settings such as regression inputs and position inputs (D6–D9);
 - interval ranges (D11).
+
+## 14. D3 done (7 Dec 2026)
+
+**Fixed to match TradingView** (D0 record; geometry checked in screenshots against TradingView's demo):
+- Inside pitchfork: the median starts at mid(B, C) and runs parallel to mid(A, B) → C, as do the tines.
+- Disjoint channel: 3 points; the second line starts at point 1's time, at point 3's price, with the mirrored slope.
+  Drawings saved with 4 points keep their two lines.
+- Fib circles: centred on the midpoint; level 1 is the ellipse inscribed in the two points' box; 11 default levels.
+- Time cycles: semicircles as wide as the interval, on point 1's price, repeated in both directions.
+- Cypher: the four ratios TradingView prints (AB/XA, XC/XA, CD/BC, CD/XC).
+- Bars pattern: 2 clicks; the copy is placed after the source bars and moved by its handle.
+- Elliott waves: no label on the starting point.
+- Polyline: closes only when clicked on its first point; double-click, Enter or Esc finish it open. Older polylines stay
+  closed.
+- Path, polyline and ghost feed: Esc finishes them instead of discarding them.
+- Price note: 2 clicks (the price, then the label's place). Signpost: 2 clicks (the anchor, then the label up or down),
+  with an optional emoji on the anchor. One-point drawings saved earlier look as before.
+- Pin: the note shows only while the pin is selected.
+
+**Small bugs from D1:**
+- F2: ABCD and Three drives no longer throw while being placed.
+- F3: no change; TradingView also picks a rectangle by its border only (checked in the demo).
+- F4: Fib time zone's hit-testing follows the typed levels.
+- F5: an emptied levels box restores the defaults.
+- F6: picking a drawing tool closes the selected drawing's floating toolbar.
+
+**Tests:** 54 unit tests (8 new in `d3.test.ts`; the KNOWN-MISMATCH pins flipped to TradingView's behaviour) and browser
+case E12 (polyline closing, Esc finishing a path, the toolbar closing). All 12 browser cases pass. The geometry snapshot
+changed for exactly the 7 reshaped tools.
+
+**Left for later phases:** Sector's third point snapping onto the arc (minor), Head and shoulders badges and fill (D9),
+and the list of Elliott wave degrees (open).
