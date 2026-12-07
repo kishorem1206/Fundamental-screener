@@ -17,7 +17,7 @@ const SUBS: { id: Sub; label: string }[] = [
 ];
 const LATER: Partial<Record<Sub | Tab, string>> = {
   options: "",
-  fundamentals: "Statements, statistics and forecasts as indicators arrive with phase W13.",
+
 };
 
 function loadFavs(): string[] { try { return JSON.parse(localStorage.getItem(FAV) ?? "[]"); } catch { return []; } }
@@ -51,7 +51,8 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: 
   const match = (c: CatalogItem) => !q || `${c.label} ${c.id} ${c.group}`.toLowerCase().includes(q.toLowerCase());
   const list = q ? catalog.filter((c) => match(c) && c.id !== "script")                                 // search runs across every tab
     : tab === "favorites" ? catalog.filter((c) => favs.includes(c.id))
-    : tab === "technicals" ? catalog.filter((c) => (c.tab ?? "indicators") === sub) : [];
+    : tab === "technicals" ? catalog.filter((c) => (c.tab ?? "indicators") === sub)
+    : tab === "fundamentals" ? catalog.filter((c) => c.tab === "fundamentals") : [];
   const groups = useMemo(() => {
     const g = new Map<string, CatalogItem[]>();
     for (const c of list) g.set(c.group, [...(g.get(c.group) ?? []), c]);

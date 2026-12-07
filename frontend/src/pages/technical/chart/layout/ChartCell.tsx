@@ -21,6 +21,7 @@ import type { ChartAlert } from "../chartApi";
 import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
 import { AIRangePanel } from "../panels/AIRangePanel";
+import { DetailsPanel } from "../screens/FundamentalScreens";
 import { CalendarPanel, HotlistsPanel, NewsPanel, NotificationsPanel, WatchlistPanel } from "../panels/MarketPanels";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
@@ -97,11 +98,11 @@ interface Props {
   replayT: number | null; onCandles: (c: ChartCandle[]) => void; picking: boolean; onPick: (t: number) => void;
   bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
   onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
-  onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void;
+  onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void; onScreen?: (s: string) => void;
 }
 
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
@@ -248,6 +249,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "hotlists" ? <HotlistsPanel onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "calendar" ? <CalendarPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "details" ? <DetailsPanel symbol={symbol} onOpen={(x) => onScreen?.(x)} onClose={() => setSide(null)} />
     : side === "ai" ? <AIRangePanel symbol={symbol} tf={tf} handle={handle} selected={dr.selected} onClose={() => setSide(null)} />
     : side === "news" ? <NewsPanel symbol={symbol} onClose={() => setSide(null)} />
     : side === "notifications" ? <NotificationsPanel onClose={() => setSide(null)} />

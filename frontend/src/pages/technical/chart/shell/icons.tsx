@@ -66,4 +66,5 @@ export const Icon = {
   news: () => <S><rect {...P} x="3" y="4" width="14" height="12" rx="1" /><path {...P} d="M6 7h8M6 10h8M6 13h5" /></S>,
   bell: () => <S><path {...P} d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13Z" /><path {...P} d="M8.5 17.5a1.6 1.6 0 0 0 3 0" /></S>,
   ai: () => <S><path {...P} d="M10 2l1.6 4.4L16 8l-4.4 1.6L10 14l-1.6-4.4L4 8l4.4-1.6Z" /><path {...P} d="M15 13l.8 2.2L18 16l-2.2.8L15 19l-.8-2.2L12 16l2.2-.8Z" /></S>,
+  details: () => <S><circle {...P} cx="10" cy="10" r="7.5" /><path {...P} d="M10 9v5M10 6.2v.1" /></S>,
 };

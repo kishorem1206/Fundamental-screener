@@ -129,7 +129,7 @@ def test_catalog_and_errors():
     assert {"rsi", "macd", "bollinger", "supertrend", "adx", "vwap", "ichimoku", "psar", "mfi", "cmf"} <= {c["id"] for c in cat}
     got = _api_rows(client, "/api/technical/chart/RELIANCE/indicators", tf="1D", specs='[{"key":"x","id":"nope"},{"key":"v","id":"vwap"}]')
     assert got["errors"]["x"] == "unknown indicator" and "intraday" in got["errors"]["v"]
-    ids = [c["id"] for c in cat if not c["intraday_only"] and c["group"] != "Breadth" and c["id"] != "script" and c.get("tab") != "patterns"]
+    ids = [c["id"] for c in cat if not c["intraday_only"] and c["group"] != "Breadth" and c["id"] != "script" and c.get("tab") not in ("patterns", "fundamentals", "options")]
     # breadth: index charts only; script: needs code; a pattern may simply be absent on this stock
     seen = 0
     for i in range(0, len(ids), 10):

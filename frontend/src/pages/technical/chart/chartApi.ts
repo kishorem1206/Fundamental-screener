@@ -79,7 +79,7 @@ export const LIVE_POLL_MS = 60_000;
 
 // ── indicators (Phase 5) ───────────────────────────────────────────────────────────────────────────────────────────
 export interface CatalogItem { id: string; label: string; group: string; pane: "price" | "own"; inputs: Record<string, number | string>; note: string; levels: number[]; intraday_only: boolean; daily_only: boolean;
-  tab?: "indicators" | "strategies" | "profiles" | "patterns" }
+  tab?: "indicators" | "strategies" | "profiles" | "patterns" | "options" | "fundamentals" | "scripts" }
 /** A `source` input may name another indicator on the chart (W5: "apply to another indicator"). */
 export interface SourceRef { study: string; params: Record<string, unknown>; line?: string; key?: string }
 export type ParamValue = number | string | SourceRef;

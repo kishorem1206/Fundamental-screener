@@ -858,6 +858,9 @@ def chart_screen(screen: str, symbol: str, expiry: str | None = None):
             return screens.etfs_for(db, stock)
         if screen == "bonds":
             return screens.bonds_for(db, stock)
+        if screen in ("financials", "forecast", "details"):
+            from app.technical.chart import fundamentals
+            return getattr(fundamentals, screen)(db, stock)
         raise HTTPException(status_code=404, detail="no such screen")
     finally:
         db.close()

@@ -4,9 +4,10 @@ import type { ScaleState } from "../chartApi";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 
-export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "ai" | "help";
+export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "ai" | "details" | "help";
 const SIDES: { id: SideId; label: string; icon: () => JSX.Element }[] = [
   { id: "watchlist", label: "Watchlist", icon: Icon.watchlist },
+  { id: "details", label: "Details: price, key stats, earnings, performance", icon: Icon.details },
   { id: "hotlists", label: "Hotlists: gainers, losers, most active, 52-week highs and lows", icon: Icon.hot },
   { id: "mtf", label: "Timeframes (multi-timeframe matrix)", icon: Icon.timeframes },
   { id: "sector", label: "Sector, index and peers", icon: Icon.sector },

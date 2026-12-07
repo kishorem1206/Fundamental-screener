@@ -17,11 +17,13 @@ import { Icon } from "./shell/icons";
 import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
 import { FilingsScreen, NewsScreen, SeasonalsScreen, TechnicalsScreen } from "./screens/StockScreens";
 import { BondsScreen, CommunityScreen, EtfsScreen, OptionsScreen, VolatilityScreen } from "./screens/MarketScreens";
+import { FinancialsScreen, ForecastScreen } from "./screens/FundamentalScreens";
 
 /** The stock's screens beside its chart (W11; W12 and W13 add more). */
 export const SCREENS: { id: string; label: string }[] = [
   { id: "chart", label: "Chart" }, { id: "technicals", label: "Technicals" }, { id: "seasonals", label: "Seasonals" }, { id: "news", label: "News" }, { id: "filings", label: "Filings" },
   { id: "options", label: "Options" }, { id: "volatility", label: "Volatility" }, { id: "bonds", label: "Bonds" }, { id: "etfs", label: "ETFs" }, { id: "community", label: "Community" },
+  { id: "financials", label: "Financials" }, { id: "forecast", label: "Forecast" },
 ];
 import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { ChartTypeMenu, IntervalMenu, ScaleMenu } from "./shell/Menus";
@@ -246,9 +248,9 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     ...RAIL_TOOLS.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: `Drawing · ${t.group}`, keys: t.key, run: () => setTool(t.id) })),
     ...["5m", "15m", "30m", "1H", "4H", "1D", "1W", "1M", "3M", "12M"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
     ...CHART_TYPES.map((c) => ({ id: `type:${c.id}`, label: c.label, group: "Chart type", run: () => changeActive({ type: c.id }) })),
-    ...(["watchlist", "hotlists", "mtf", "sector", "patterns", "objects", "data", "tester", "alerts", "calendar", "news", "notifications", "ai", "help"] as SideId[]).map((s) => ({ id: `side:${s}`,
+    ...(["watchlist", "hotlists", "mtf", "sector", "patterns", "objects", "data", "tester", "alerts", "calendar", "news", "notifications", "ai", "details", "help"] as SideId[]).map((s) => ({ id: `side:${s}`,
       label: { watchlist: "Watchlist", hotlists: "Hotlists", mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", data: "Data window", tester: "Strategy tester",
-               alerts: "Alerts manager", calendar: "Calendar", news: "News", notifications: "Notifications", ai: "AI range", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
+               alerts: "Alerts manager", calendar: "Calendar", news: "News", notifications: "Notifications", ai: "AI range", details: "Details", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
     ...RANGES.map((r) => ({ id: `range:${r.id}`, label: `Show ${r.label}`, group: "Range", run: () => goRange(r) })),
     { id: "a:undo", label: "Undo", group: "Action", keys: "⌘Z", run: undo }, { id: "a:redo", label: "Redo", group: "Action", keys: "⌘⇧Z", run: redo },
     { id: "a:shot", label: "Screenshot", group: "Action", keys: "⌥S", run: () => send({ type: "screenshot" }) },
@@ -309,6 +311,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
           {screen === "bonds" && <BondsScreen symbol={active.symbol} />}
           {screen === "etfs" && <EtfsScreen symbol={active.symbol} />}
           {screen === "community" && <CommunityScreen symbol={active.symbol} />}
+          {screen === "financials" && <FinancialsScreen symbol={active.symbol} />}
+          {screen === "forecast" && <ForecastScreen symbol={active.symbol} />}
         </div>
       )}
       {/* rail · charts · side panel · icon strip (kept mounted while another screen shows) */}
@@ -323,7 +327,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
                        replayT={replayT} onCandles={onCandles} picking={picking} onPick={onPick}
                        bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
                        onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}
-                       drawPrefs={drawPrefs} onDrawCount={setDrawCount} />
+                       drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} />
           ))}
         </div>
         <div ref={setSideEl} className="flex min-h-0 flex-col [&>aside]:min-h-0 [&>aside]:flex-1" />

@@ -479,3 +479,8 @@ STUDIES.update({s.id: s for s in MORE})
 from app.technical.chart.studies_w6 import w6_studies  # noqa: E402
 
 STUDIES.update({s.id: s for s in w6_studies()})
+
+# W13: fundamentals as chart indicators and the price target
+from app.technical.chart.fundamentals import studies as _fund_studies  # noqa: E402
+
+STUDIES.update({s.id: s for s in _fund_studies()})
