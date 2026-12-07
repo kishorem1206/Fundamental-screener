@@ -1,0 +1,189 @@
+// The right-hand market panels (W9): watchlists, hotlists, the results calendar, news and notifications. Read from
+// what the app already stores (NSE's daily file and today's live rows, the results calendar, company and market news,
+// alert events); only the watchlists themselves are saved (per user).
+import { useEffect, useMemo, useState } from "react";
+import { alertEvents, deleteWatchlist, getCalendar, getHotlists, getNews, getQuotes, listWatchlists, markAlertsSeen, saveWatchlist,
+  type AlertEvent, type HotItem, type Hotlists, type NewsItem, type Quote, type Watchlist } from "../chartApi";
+import { SymbolSearch } from "../shell/SymbolSearch";
+
+const row = { borderTop: "1px solid var(--border-subtle)" } as const;
+const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
+const FLAGS = ["", "red", "orange", "yellow", "green", "blue", "purple"];
+const FLAG_COLOR: Record<string, string> = { red: "#ef4444", orange: "#fb923c", yellow: "#facc15", green: "#22c55e", blue: "#38bdf8", purple: "#a78bfa" };
+const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
+const tone = (v: number | null | undefined) => (v === null || v === undefined ? "var(--text-dim)" : v >= 0 ? "#22c55e" : "#ef4444");
+
+function Panel({ title, label, onClose, children }: { title: string; label: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label={label}>
+      <div className="flex items-center justify-between mb-2"><p className="eyebrow">{title}</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+      {children}
+    </aside>
+  );
+}
+
+export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; onOpen: (s: string) => void; onClose: () => void }) {
+  const [lists, setLists] = useState<Watchlist[]>([]);
+  const [cur, setCur] = useState<number | null>(null);
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const [sort, setSort] = useState<{ k: "symbol" | "last" | "chg" | "chg_pct" | null; dir: 1 | -1 }>({ k: null, dir: 1 });
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => listWatchlists().then((r) => {
+    setLists(r.watchlists);
+    setCur((c) => (c && r.watchlists.some((w) => w.id === c) ? c : r.watchlists[0]?.id ?? null));
+  }).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const list = lists.find((w) => w.id === cur) ?? null;
+  const syms = useMemo(() => list?.items.map((x) => x.symbol) ?? [], [list]);
+  useEffect(() => {
+    if (!syms.length) { setQuotes({}); return; }
+    const get = () => getQuotes(syms).then((r) => setQuotes(r.quotes)).catch(() => {});
+    get();
+    const t = window.setInterval(get, 60000);                 // the live feed writes today's row every minute
+    return () => window.clearInterval(t);
+  }, [syms]);
+  const save = (w: Partial<Watchlist> & { name: string; items: Watchlist["items"] }) =>
+    saveWatchlist({ id: w.id, name: w.name, items: w.items }).then((n) => { setErr(null); setCur(n.id); load(); }).catch((e: Error) => setErr(e.message));
+  const create = () => { const name = window.prompt("Name of the new watchlist", `List ${lists.length + 1}`); if (name) save({ name, items: [] }); };
+  const rename = () => { if (!list) return; const name = window.prompt("Rename the watchlist", list.name); if (name) save({ ...list, name }); };
+  const add = (s: string) => { if (list && !list.items.some((x) => x.symbol === s)) save({ ...list, items: [...list.items, { symbol: s, flag: "" }] }); };
+  const key = (s: string) => (s.startsWith("IDX:") ? s : s.replace(/^NSE:/, ""));
+  const rows = useMemo(() => {
+    const xs = list?.items.map((x) => ({ ...x, q: quotes[key(x.symbol)] })) ?? [];
+    if (!sort.k) return xs;
+    const k = sort.k;
+    return [...xs].sort((a, b) => (k === "symbol" ? a.symbol.localeCompare(b.symbol) : ((a.q?.[k] ?? -1e18) as number) - ((b.q?.[k] ?? -1e18) as number)) * sort.dir);
+  }, [list, quotes, sort]);
+  const th = (k: typeof sort.k, label: string, right = false) => (
+    <th className={`cursor-pointer ${right ? "text-right" : "text-left"}`} onClick={() => setSort((s) => ({ k, dir: s.k === k ? (-s.dir as 1 | -1) : 1 }))}>{label}{sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>
+  );
+  return (
+    <Panel title="Watchlist" label="Watchlist" onClose={onClose}>
+      <div className="flex gap-1 items-center mb-2">
+        <select aria-label="Watchlist" value={cur ?? ""} onChange={(e) => setCur(Number(e.target.value))} className="flex-1 px-1 py-0.5 rounded" style={box}>
+          {!lists.length && <option value="">No lists yet</option>}
+          {lists.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.items.length})</option>)}
+        </select>
+        <button className="stage-pill px-2" onClick={create} title="New watchlist">New</button>
+        {list && <button className="stage-pill px-2" onClick={rename}>Rename</button>}
+        {list && <button className="stage-pill px-2" style={{ color: "var(--accent-red)" }} onClick={() => { if (window.confirm(`Delete “${list.name}”?`)) deleteWatchlist(list.id).then(load); }}>Delete</button>}
+      </div>
+      {list && (
+        <div className="flex gap-1 mb-2">
+          <SymbolSearch value="" onPick={add} placeholder="Add a symbol" className="flex-1" />
+          <button className="stage-pill px-2" onClick={() => add(symbol)} title="Add the chart's symbol">+ {symbol.replace(/^IDX:/, "")}</button>
+        </div>
+      )}
+      {err && <p style={{ color: "var(--accent-red)" }}>{err}</p>}
+      {list && (
+        <table className="w-full" aria-label="Watchlist rows">
+          <thead><tr style={{ color: "var(--text-dim)" }}><th />{th("symbol", "Symbol")}{th("last", "Last", true)}{th("chg", "Chg", true)}{th("chg_pct", "Chg%", true)}<th /></tr></thead>
+          <tbody>
+            {rows.map((x) => (
+              <tr key={x.symbol} style={{ ...row, background: x.symbol === symbol ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+                <td><button aria-label={`Flag ${x.symbol}`} title="Flag colour" onClick={() => save({ ...list, items: list.items.map((y) => (y.symbol === x.symbol ? { ...y, flag: FLAGS[(FLAGS.indexOf(y.flag) + 1) % FLAGS.length] } : y)) })}
+                            className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: FLAG_COLOR[x.flag] ?? "transparent", border: "1px solid var(--border-subtle)" }} /></td>
+                <td><button className="py-0.5 text-left" onClick={() => onOpen(x.symbol)}>{x.symbol.replace(/^IDX:/, "")}</button></td>
+                <td className="text-right tabular-nums">{x.q ? x.q.last.toLocaleString("en-IN") : "—"}</td>
+                <td className="text-right tabular-nums" style={{ color: tone(x.q?.chg) }}>{x.q?.chg ?? "—"}</td>
+                <td className="text-right tabular-nums" style={{ color: tone(x.q?.chg_pct) }}>{pct(x.q?.chg_pct)}</td>
+                <td className="text-right"><button aria-label={`Remove ${x.symbol}`} style={{ color: "var(--text-dim)" }} onClick={() => save({ ...list, items: list.items.filter((y) => y.symbol !== x.symbol) })}>✕</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mt-2" style={{ color: "var(--text-dim)" }}>Prices from NSE's daily file and, while NSE is open, the live feed (refreshed every minute). The Stage page keeps its own list.</p>
+    </Panel>
+  );
+}
+
+export function HotlistsPanel({ onOpen, onClose }: { onOpen: (s: string) => void; onClose: () => void }) {
+  const [h, setH] = useState<Hotlists | null>(null);
+  const [tab, setTab] = useState<"gainers" | "losers" | "active" | "highs" | "lows">("gainers");
+  useEffect(() => { getHotlists().then(setH).catch(() => {}); }, []);
+  const items: HotItem[] = h ? h[tab] ?? [] : [];
+  const T = { gainers: "Gainers", losers: "Losers", active: "Most active", highs: "52-week highs", lows: "52-week lows" } as const;
+  return (
+    <Panel title={`Hotlists${h?.date ? ` · ${h.date}` : ""}`} label="Hotlists" onClose={onClose}>
+      <div className="flex flex-wrap gap-1 mb-2" role="tablist">
+        {(Object.keys(T) as (keyof typeof T)[]).map((k) => <button key={k} role="tab" aria-selected={tab === k} className="stage-pill px-2" style={{ color: tab === k ? "var(--accent-gold-bright)" : undefined }} onClick={() => setTab(k)}>{T[k]}</button>)}
+      </div>
+      <table className="w-full"><tbody>
+        {items.map((x) => (
+          <tr key={x.symbol} style={row}>
+            <td><button className="py-0.5" onClick={() => onOpen(x.symbol)}>{x.symbol}</button></td>
+            <td className="text-right tabular-nums">{x.last.toLocaleString("en-IN")}</td>
+            <td className="text-right tabular-nums" style={{ color: tone(x.chg_pct) }}>{pct(x.chg_pct)}</td>
+            <td className="text-right tabular-nums" style={{ color: "var(--text-dim)" }}>₹{x.value_cr.toLocaleString("en-IN")} Cr</td>
+          </tr>
+        ))}
+      </tbody></table>
+      {h && !items.length && <p style={{ color: "var(--text-dim)" }}>None on this day.</p>}
+      {h?.note && <p className="mt-2" style={{ color: "var(--text-dim)" }}>{h.note}</p>}
+    </Panel>
+  );
+}
+
+export function CalendarPanel({ symbol, onOpen, onClose }: { symbol: string; onOpen: (s: string) => void; onClose: () => void }) {
+  const [c, setC] = useState<Awaited<ReturnType<typeof getCalendar>> | null>(null);
+  useEffect(() => { getCalendar(symbol).then(setC).catch(() => {}); }, [symbol]);
+  const byDay = useMemo(() => {
+    const m = new Map<string, typeof c extends null ? never : NonNullable<typeof c>["results"]>();
+    for (const r of c?.results ?? []) m.set(r.date, [...(m.get(r.date) ?? []), r]);
+    return [...m.entries()];
+  }, [c]);
+  return (
+    <Panel title="Calendar" label="Calendar" onClose={onClose}>
+      <p className="mb-2">{symbol.replace(/^IDX:/, "")}: {c?.next_for_symbol ? `next results ${c.next_for_symbol.date} (${c.next_for_symbol.purpose})` : "no results date announced"}</p>
+      <p className="eyebrow mb-1">Results, next two weeks</p>
+      {byDay.map(([d, rs]) => (
+        <div key={d} className="mb-1.5">
+          <p style={{ color: d === c?.today ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>{d}{d === c?.today ? " · today" : ""} · {rs.length}</p>
+          <p className="flex flex-wrap gap-x-2">{rs.slice(0, 60).map((r) => <button key={r.symbol} onClick={() => onOpen(r.symbol)} title={r.purpose}>{r.symbol}</button>)}</p>
+        </div>
+      ))}
+      {c && !byDay.length && <p style={{ color: "var(--text-dim)" }}>No results dates in the next two weeks.</p>}
+      {c && <p className="mt-2" style={{ color: "var(--text-dim)" }}>Economic calendar: {c.economic_note}</p>}
+    </Panel>
+  );
+}
+
+function NewsList({ items }: { items: NewsItem[] }) {
+  return <>{items.map((n, i) => (
+    <div key={i} className="py-1" style={row}>
+      <p style={{ color: "var(--text-dim)" }}>{n.published_at?.slice(0, 16).replace("T", " ")} · {n.source}</p>
+      {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener" className="hover:underline">{n.headline}</a> : <p>{n.headline}</p>}
+    </div>
+  ))}</>;
+}
+
+export function NewsPanel({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+  const [n, setN] = useState<{ company: NewsItem[]; market: NewsItem[] } | null>(null);
+  useEffect(() => { getNews(symbol).then(setN).catch(() => {}); }, [symbol]);
+  return (
+    <Panel title="News" label="News" onClose={onClose}>
+      <p className="eyebrow mb-1">{symbol.replace(/^IDX:/, "")}</p>
+      {n && !n.company.length && <p style={{ color: "var(--text-dim)" }}>No stored news for this stock.</p>}
+      <NewsList items={n?.company ?? []} />
+      <p className="eyebrow mt-3 mb-1">Market</p>
+      <NewsList items={n?.market ?? []} />
+    </Panel>
+  );
+}
+
+export function NotificationsPanel({ onClose }: { onClose: () => void }) {
+  const [ev, setEv] = useState<AlertEvent[]>([]);
+  useEffect(() => { alertEvents(0).then((r) => setEv(r.events)).catch(() => {}); markAlertsSeen().catch(() => {}); }, []);
+  return (
+    <Panel title="Notifications" label="Notifications" onClose={onClose}>
+      {!ev.length && <p style={{ color: "var(--text-dim)" }}>No alerts have fired yet.</p>}
+      {ev.map((e) => (
+        <div key={e.id} className="py-1" style={row}>
+          <p style={{ color: "var(--text-dim)" }}>{e.fired_at.slice(0, 16).replace("T", " ")} UTC{e.seen ? "" : " · new"}</p>
+          <p>{e.text}</p>
+        </div>
+      ))}
+    </Panel>
+  );
+}

@@ -20,6 +20,7 @@ import { AlertsPanel } from "../alerts/AlertsPanel";
 import type { ChartAlert } from "../chartApi";
 import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
+import { CalendarPanel, HotlistsPanel, NewsPanel, NotificationsPanel, WatchlistPanel } from "../panels/MarketPanels";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
 import { useIndicatorLayer } from "../indicators/useIndicatorLayer";
@@ -243,6 +244,11 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
+    : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "hotlists" ? <HotlistsPanel onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "calendar" ? <CalendarPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "news" ? <NewsPanel symbol={symbol} onClose={() => setSide(null)} />
+    : side === "notifications" ? <NotificationsPanel onClose={() => setSide(null)} />
     : side === "alerts" ? <AlertsPanel refresh={alertsN} onEdit={(a) => setAlertFor({ initial: a })} onOpen={(sym) => onChange({ symbol: sym })} onClose={() => setSide(null)} />
     : side === "tester" ? <StrategyTester specs={shownSpecs} results={strategies} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "data" ? <DataWindow handle={handle} specs={shownSpecs} values={values} tables={tables} labelOf={labelOf} onClose={() => setSide(null)} />

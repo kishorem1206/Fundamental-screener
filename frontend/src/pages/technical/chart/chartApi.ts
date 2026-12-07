@@ -268,3 +268,20 @@ export const checkAlertsNow = () => req<{ fired: number }>("/technical/chart/ale
 export const parseAlert = (text: string) => req<{ condition?: AlertCondition; frequency?: AlertFrequency; tf?: string | null; explain?: string; question?: string; error?: string; provider?: string }>(
   "/technical/chart/alerts/parse", { method: "POST", body: JSON.stringify({ text }) });
 export const testAlertEmail = () => req<{ result: string }>("/technical/chart/alerts/test-email", { method: "POST" });
+
+
+// ── watchlists and market panels (W9) ────────────────────────────────────────────────────────────────────────────
+export interface WatchItem { symbol: string; flag: string }
+export interface Watchlist { id: number; name: string; items: WatchItem[]; updated_at: string }
+export interface Quote { date: string; last: number; chg: number | null; chg_pct: number | null; volume: number | null }
+export interface HotItem { symbol: string; last: number; chg_pct: number; value_cr: number; high52: boolean; low52: boolean }
+export interface Hotlists { date: string | null; note?: string; gainers: HotItem[]; losers: HotItem[]; active: HotItem[]; highs: HotItem[]; lows: HotItem[] }
+export interface NewsItem { headline: string; summary: string | null; url: string | null; published_at: string | null; source: string | null; symbols?: string[] }
+export const listWatchlists = () => req<{ watchlists: Watchlist[] }>("/technical/chart/watchlists");
+export const saveWatchlist = (w: { id?: number; name: string; items: WatchItem[] }) => req<Watchlist>("/technical/chart/watchlists", { method: "PUT", body: JSON.stringify(w) });
+export const deleteWatchlist = (id: number) => req<{ deleted: boolean }>(`/technical/chart/watchlists/${id}`, { method: "DELETE" });
+export const getQuotes = (symbols: string[]) => req<{ quotes: Record<string, Quote> }>(`/technical/chart/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
+export const getHotlists = () => req<Hotlists>("/technical/chart/hotlists");
+export const getCalendar = (symbol?: string) => req<{ today: string; next_for_symbol: { date: string; purpose: string } | null; results: { symbol: string; date: string; purpose: string; eps_estimate: number | null; status: string }[]; economic_note: string }>(
+  `/technical/chart/calendar${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
+export const getNews = (symbol?: string) => req<{ company: NewsItem[]; market: NewsItem[] }>(`/technical/chart/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);

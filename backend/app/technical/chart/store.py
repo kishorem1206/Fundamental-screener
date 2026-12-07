@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout, ChartScript, ChartUserSettings
+from app.infrastructure.database.models import ChartDrawing, ChartIndicatorTemplate, ChartLayout, ChartScript, ChartUserSettings, ChartWatchlist
 
 MAX_NAME = 80
 
@@ -299,6 +299,50 @@ def save_script(db: Session, user_id: int, name: str, code: str, pane: str) -> d
 def delete_script(db: Session, user_id: int, name: str) -> bool:
     row = db.execute(select(ChartScript).where(ChartScript.user_id == user_id, ChartScript.name == name)).scalar_one_or_none()
     if row is None:
+        return False
+    db.delete(row)
+    return True
+
+
+# ── watchlists (W9) ─────────────────────────────────────────────────────────────────────────────────────────────────
+FLAGS = {"", "red", "orange", "yellow", "green", "blue", "purple"}
+MAX_ITEMS = 500
+
+
+def list_watchlists(db: Session, user_id: int) -> list[dict]:
+    rows = db.execute(select(ChartWatchlist).where(ChartWatchlist.user_id == user_id).order_by(ChartWatchlist.id)).scalars()
+    return [{"id": r.id, "name": r.name, "items": r.items, "updated_at": r.updated_at.isoformat()} for r in rows]
+
+
+def save_watchlist(db: Session, user_id: int, name: str, items: list, wid: int | None = None) -> dict:
+    name = (name or "").strip()[:MAX_NAME]
+    if not name or not isinstance(items, list) or len(items) > MAX_ITEMS:
+        raise ValueError(f"a watchlist needs a name and at most {MAX_ITEMS} symbols")
+    clean, seen = [], set()
+    for x in items:
+        sym = str((x or {}).get("symbol") or "").strip().upper() if isinstance(x, dict) else str(x).strip().upper()
+        if sym.startswith("IDX:"):
+            sym = "IDX:" + str(x.get("symbol") if isinstance(x, dict) else x)[4:].strip()
+        flag = str(x.get("flag") or "") if isinstance(x, dict) else ""
+        if not sym or sym in seen or flag not in FLAGS:
+            continue
+        seen.add(sym)
+        clean.append({"symbol": sym, "flag": flag})
+    row = db.get(ChartWatchlist, wid) if wid else None
+    if row is not None and row.user_id != user_id:
+        raise ValueError("not your watchlist")
+    if row is None:
+        row = ChartWatchlist(user_id=user_id, name=name, items=clean, updated_at=_now())
+        db.add(row)
+    else:
+        row.name, row.items, row.updated_at = name, clean, _now()
+    db.flush()
+    return {"id": row.id, "name": row.name, "items": row.items, "updated_at": row.updated_at.isoformat()}
+
+
+def delete_watchlist(db: Session, user_id: int, wid: int) -> bool:
+    row = db.get(ChartWatchlist, wid)
+    if row is None or row.user_id != user_id:
         return False
     db.delete(row)
     return True

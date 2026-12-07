@@ -4,21 +4,26 @@ import type { ScaleState } from "../chartApi";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 
-export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "help";
+export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "help";
 const SIDES: { id: SideId; label: string; icon: () => JSX.Element }[] = [
+  { id: "watchlist", label: "Watchlist", icon: Icon.watchlist },
+  { id: "hotlists", label: "Hotlists: gainers, losers, most active, 52-week highs and lows", icon: Icon.hot },
   { id: "mtf", label: "Timeframes (multi-timeframe matrix)", icon: Icon.timeframes },
   { id: "sector", label: "Sector, index and peers", icon: Icon.sector },
   { id: "patterns", label: "Candlestick and chart patterns", icon: Icon.patterns },
   { id: "objects", label: "Object tree: drawings and indicators", icon: Icon.tree },
   { id: "data", label: "Data window: every value under the crosshair", icon: Icon.dataWindow },
   { id: "alerts", label: "Alerts manager and log", icon: Icon.alert },
+  { id: "calendar", label: "Calendar: results dates", icon: Icon.calendar },
+  { id: "news", label: "News", icon: Icon.news },
+  { id: "notifications", label: "Notifications", icon: Icon.bell },
   { id: "tester", label: "Strategy tester: past results of a strategy on this chart", icon: Icon.tester },
   { id: "help", label: "Keyboard shortcuts and help", icon: Icon.help },
 ];
 
 export function RightStrip({ side, setSide }: { side: SideId | null; setSide: (s: SideId | null) => void }) {
   return (
-    <nav role="toolbar" aria-label="Panels" className="flex flex-col items-center gap-1 py-2 px-1 shrink-0" style={{ borderLeft: "1px solid var(--border-subtle)" }}>
+    <nav role="toolbar" aria-label="Panels" className="flex flex-col items-center gap-1 py-2 px-1 shrink-0 overflow-y-auto" style={{ borderLeft: "1px solid var(--border-subtle)" }}>
       {SIDES.map((s) => (
         <button key={s.id} title={s.label} aria-label={s.label} aria-pressed={side === s.id} onClick={() => setSide(side === s.id ? null : s.id)}
                 className="p-1.5 rounded" style={{ color: side === s.id ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: side === s.id ? "rgba(var(--accent-gold-rgb),0.15)" : undefined }}>

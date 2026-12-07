@@ -61,4 +61,8 @@ export const Icon = {
   volume: () => <S><path {...P} d="M3 4h6M3 8h10M3 12h7M3 16h4" /><path {...P} d="M3 2v16" /></S>,
   dataWindow: () => <S><rect {...P} x="3" y="3" width="14" height="14" rx="1.5" /><path {...P} d="M3 7h14M7 7v10M9.5 10h5M9.5 13h5" /></S>,
   tester: () => <S><path {...P} d="M3 17h14M5 14l3-4 3 2 4-6" /><circle {...P} cx="15" cy="6" r="1.3" /></S>,
+  watchlist: () => <S><path {...P} d="M4 5h12M4 10h12M4 15h8" /><circle {...P} cx="16" cy="15" r="1.4" /></S>,
+  hot: () => <S><path {...P} d="M10 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2-1-4 0-6Z" /></S>,
+  news: () => <S><rect {...P} x="3" y="4" width="14" height="12" rx="1" /><path {...P} d="M6 7h8M6 10h8M6 13h5" /></S>,
+  bell: () => <S><path {...P} d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13Z" /><path {...P} d="M8.5 17.5a1.6 1.6 0 0 0 3 0" /></S>,
 };

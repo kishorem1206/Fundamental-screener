@@ -715,6 +715,87 @@ def chart_alert_test_email(user: CurrentUser = Depends(current_user)):
     return {"result": alerts.send_email("Chart alerts: test email", "This test email confirms the app can send your chart alerts.")}
 
 
+# ── watchlists and panels (W9) ─────────────────────────────────────────────────────────────────────────────────────
+@router.get("/chart/watchlists")
+def list_chart_watchlists(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        return {"watchlists": store.list_watchlists(db, user.id)}
+    finally:
+        db.close()
+
+
+@router.put("/chart/watchlists")
+def save_chart_watchlist(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_watchlist(db, user.id, str(body.get("name") or ""), body.get("items") or [], body.get("id"))
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 — a duplicate name
+        db.rollback()
+        raise HTTPException(status_code=400, detail="a watchlist with that name exists" if "uq_chart_watchlists" in str(exc) else str(exc)[:200])
+    finally:
+        db.close()
+
+
+@router.delete("/chart/watchlists/{wid}")
+def delete_chart_watchlist(wid: int, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        gone = store.delete_watchlist(db, user.id, wid)
+        db.commit()
+        return {"deleted": gone}
+    finally:
+        db.close()
+
+
+@router.get("/chart/quotes")
+def chart_quotes(symbols: str):
+    from app.technical.chart.panels import quotes
+    db = get_db()
+    try:
+        return {"quotes": quotes(db, [s.strip() for s in symbols.split(",") if s.strip()][:500])}
+    finally:
+        db.close()
+
+
+@router.get("/chart/hotlists")
+def chart_hotlists(limit: int = Query(20, ge=1, le=100)):
+    from app.technical.chart.panels import hotlists
+    db = get_db()
+    try:
+        return hotlists(db, limit)
+    finally:
+        db.close()
+
+
+@router.get("/chart/calendar")
+def chart_calendar(days: int = Query(14, ge=1, le=60), symbol: str | None = None):
+    from app.technical.chart.panels import calendar
+    db = get_db()
+    try:
+        return calendar(db, days, symbol)
+    finally:
+        db.close()
+
+
+@router.get("/chart/news")
+def chart_news(symbol: str | None = None, limit: int = Query(40, ge=1, le=200)):
+    from app.technical.chart.panels import news
+    db = get_db()
+    try:
+        return news(db, symbol, limit)
+    finally:
+        db.close()
+
+
 @router.delete("/chart/drawings/{drawing_id}")
 def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
     from app.technical.chart import store

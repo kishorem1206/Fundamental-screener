@@ -2842,6 +2842,19 @@ class ChartAlertEvent(Base):
     seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+class ChartWatchlist(Base):
+    """A named list of symbols one user keeps beside the chart (W9): [{symbol, flag}] in their order."""
+
+    __tablename__ = "chart_watchlists"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_chart_watchlists_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    items: Mapped[list] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ChartUserSettings(Base):
     """One user's chart settings (W1): colours, status line, scales, canvas, events, shortcuts. User content only."""
 
