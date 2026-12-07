@@ -549,12 +549,12 @@ Elliott wave degrees and the Magic cursor.
 
 | # | Finding | Severity | Where pinned |
 |---|---|---|---|
-| F1 | **Points between candles are drawn at the chart's left edge.** Lightweight Charts returns x = 0 for a non-whole logical index, and `makeMapper.toX` passes fractional indexes for any time that isn't a candle of the chart being viewed. Affected: a drawing made on 1D and viewed on 1W or 1M, a 5-minute drawing on 1H, and computed times (Trend-based Fib time levels, cycles, midpoints). New clicks are unaffected (they round to a candle). Fix: interpolate between the whole indexes either side | **High** | U22, geometry snapshot (`trend_fib_time`) |
+| F1 | **FIXED 7 Dec 2026 (`6eb26ca`).** **Points between candles were drawn at the chart's left edge.** Lightweight Charts returns x = 0 for a non-whole logical index, and `makeMapper.toX` passes fractional indexes for any time that isn't a candle of the chart being viewed. Affected: a drawing made on 1D and viewed on 1W or 1M, a 5-minute drawing on 1H, and computed times (Trend-based Fib time levels, cycles, midpoints). New clicks are unaffected (they round to a candle). Fix: interpolate between the whole indexes either side | **High** | U22, geometry snapshot (`trend_fib_time`) |
 | F2 | ABCD (2–3 points placed) and Three drives (2–5 points) throw while being placed. The chart swallows the error, so the preview is just incomplete | Low | U3 |
 | F3 | A rectangle can be picked only on its outline, not inside its fill | Low (verify in TradingView) | U21 |
 | F4 | Fib time zone's hit-testing ignores typed levels and always uses the 11 defaults | Low | U6 |
 | F5 | Clearing a Fib levels box (and the null the server then stores) reads as the single level 0, instead of restoring the defaults | Medium | U6, B5 |
 | F6 | A selected drawing's floating toolbar stays open when another drawing tool is chosen, and takes the clicks meant for the new drawing | Low | E3 (the test presses Esc first) |
 
-**Recommendation:** F1 should be the first fix in D3. It's small and isolated (`geometry.ts`), but it misplaces every
+**F1 was fixed on 7 Dec 2026 (`6eb26ca`), ahead of D2, with your approval.** Before that, the recommendation read: F1 should be the first fix in D3. It's small and isolated (`geometry.ts`), but it misplaces every
 existing drawing on another timeframe.
