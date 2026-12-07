@@ -4,7 +4,7 @@ import type { ScaleState } from "../chartApi";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 
-export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "help";
+export type SideId = "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "ai" | "help";
 const SIDES: { id: SideId; label: string; icon: () => JSX.Element }[] = [
   { id: "watchlist", label: "Watchlist", icon: Icon.watchlist },
   { id: "hotlists", label: "Hotlists: gainers, losers, most active, 52-week highs and lows", icon: Icon.hot },
@@ -14,6 +14,7 @@ const SIDES: { id: SideId; label: string; icon: () => JSX.Element }[] = [
   { id: "objects", label: "Object tree: drawings and indicators", icon: Icon.tree },
   { id: "data", label: "Data window: every value under the crosshair", icon: Icon.dataWindow },
   { id: "alerts", label: "Alerts manager and log", icon: Icon.alert },
+  { id: "ai", label: "AI range: facts for a date range, written up by a free model", icon: Icon.ai },
   { id: "calendar", label: "Calendar: results dates", icon: Icon.calendar },
   { id: "news", label: "News", icon: Icon.news },
   { id: "notifications", label: "Notifications", icon: Icon.bell },

@@ -796,6 +796,41 @@ def chart_news(symbol: str | None = None, limit: int = Query(40, ge=1, le=200)):
         db.close()
 
 
+# ── AI range (W10): facts computed by the app, words from a free model ──────────────────────────────────────────────
+@router.get("/chart/range/facts")
+def chart_range_facts(symbol: str, tf: str, t0: int, t1: int):
+    from app.technical.chart.ai_range import facts
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        try:
+            return {"facts": facts(db, stock, tf, t0, t1)}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.post("/chart/range/explain")
+def chart_range_explain(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart.ai_range import explain
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, str(body.get("symbol") or ""))
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        try:
+            return explain(db, stock, str(body.get("tf") or "1D"), int(body["t0"]), int(body["t1"]), str(body.get("mode") or "explain"), str(body.get("question") or ""))
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
 @router.delete("/chart/drawings/{drawing_id}")
 def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
     from app.technical.chart import store

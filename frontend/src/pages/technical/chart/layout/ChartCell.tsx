@@ -20,6 +20,7 @@ import { AlertsPanel } from "../alerts/AlertsPanel";
 import type { ChartAlert } from "../chartApi";
 import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
+import { AIRangePanel } from "../panels/AIRangePanel";
 import { CalendarPanel, HotlistsPanel, NewsPanel, NotificationsPanel, WatchlistPanel } from "../panels/MarketPanels";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
 import { IndicatorSettings, shownOn } from "../indicators/IndicatorSettings";
@@ -247,6 +248,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "hotlists" ? <HotlistsPanel onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "calendar" ? <CalendarPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "ai" ? <AIRangePanel symbol={symbol} tf={tf} handle={handle} selected={dr.selected} onClose={() => setSide(null)} />
     : side === "news" ? <NewsPanel symbol={symbol} onClose={() => setSide(null)} />
     : side === "notifications" ? <NotificationsPanel onClose={() => setSide(null)} />
     : side === "alerts" ? <AlertsPanel refresh={alertsN} onEdit={(a) => setAlertFor({ initial: a })} onOpen={(sym) => onChange({ symbol: sym })} onClose={() => setSide(null)} />

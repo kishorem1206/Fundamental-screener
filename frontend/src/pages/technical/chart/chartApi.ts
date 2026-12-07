@@ -285,3 +285,12 @@ export const getHotlists = () => req<Hotlists>("/technical/chart/hotlists");
 export const getCalendar = (symbol?: string) => req<{ today: string; next_for_symbol: { date: string; purpose: string } | null; results: { symbol: string; date: string; purpose: string; eps_estimate: number | null; status: string }[]; economic_note: string }>(
   `/technical/chart/calendar${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
 export const getNews = (symbol?: string) => req<{ company: NewsItem[]; market: NewsItem[] }>(`/technical/chart/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
+
+
+// ── AI range (W10) ────────────────────────────────────────────────────────────────────────────────────────────────
+export interface RangeFact { id: string; text: string; source: string; kind: string }
+export interface RangeAnswer { facts: RangeFact[]; answer: string; provider: string | null; problems: string[]; note: string }
+export const getRangeFacts = (symbol: string, tf: string, t0: number, t1: number) =>
+  req<{ facts: RangeFact[] }>(`/technical/chart/range/facts?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&t0=${t0}&t1=${t1}`);
+export const explainRange = (b: { symbol: string; tf: string; t0: number; t1: number; mode: string; question?: string }) =>
+  req<RangeAnswer>("/technical/chart/range/explain", { method: "POST", body: JSON.stringify(b) });
