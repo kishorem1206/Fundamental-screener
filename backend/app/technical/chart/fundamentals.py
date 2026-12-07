@@ -4,8 +4,9 @@ Financials and Forecast pages, the details panel, and a price-target indicator.
 Values come from the app's metric ledger (Screener statements, consolidated first, then standalone, as everywhere in
 the app: metric_store.get_authoritative_value), estimates (forward_estimates, estimate_snapshots, results_calendar) and
 analyst consensus (third-party, always shown with its source). On the chart a period's value starts after it could
-have been known: 45 days after a quarter ends, 60 days after a year ends (the legal filing deadlines), so a past candle
-never shows a figure published later. Nothing is stored."""
+have been known: the day after its results were published (NSE results filing or board-meeting date) where the app
+has that date, otherwise the day after the legal deadline (45 days after a quarter, 60 after the March quarter and the
+year), so a past candle never shows a figure published later. Nothing is stored."""
 from __future__ import annotations
 
 import math
@@ -69,16 +70,38 @@ def history(db: Session, stock_id: str, key: str) -> list[tuple[date, float, str
     return sorted(out)
 
 
-def known_from(period_end: date, quarterly: bool) -> date:
-    return period_end + timedelta(days=45 if quarterly else 60)
+def deadline(period_end: date) -> date:
+    """SEBI LODR Regulation 33: results within 45 days of a quarter's end, but the March quarter (filed with the year's
+    audited results) within 60 days. Annual statements are dated 31 March, so they also get 60."""
+    return period_end + timedelta(days=60 if period_end.month == 3 else 45)
+
+
+def published_dates(db: Session, stock_id: str) -> dict[date, date]:
+    """Period end → the first day its figures were public: the earliest of the NSE results filing (XBRL) and the
+    results-calendar board meeting. Only some periods have either; the rest use the legal deadline."""
+    got: dict[date, date] = {}
+    for pe, pub in db.execute(text("select period_end, min(published_at) from documents where company_id = :c and document_type = 'RESULTS_XBRL' "
+                                   "and published_at is not null and period_end is not null group by 1"), {"c": stock_id}):
+        got[pe] = pub.astimezone(timezone(timedelta(hours=5, minutes=30))).date()
+    for q, bd in db.execute(text("select quarter, min(board_date) from results_calendar where stock_id = :c and quarter is not null group by 1"), {"c": stock_id}):
+        pe = q if isinstance(q, date) else _p(str(q))
+        if pe and bd and (pe not in got or bd < got[pe]):
+            got[pe] = bd
+    return got
+
+
+def known_from(period_end: date, published: dict[date, date] | None = None) -> date:
+    """The first trading day a candle may show this period's figure: the day after it was published (results often
+    come after the close), or, when the app has no publication date, the day after the legal deadline."""
+    actual = (published or {}).get(period_end)
+    return (actual if actual is not None else deadline(period_end)) + timedelta(days=1)
 
 
 def step_series(db: Session, stock_id: str, key: str, times: np.ndarray) -> np.ndarray:
     """A value per candle: the latest period whose figure was public by that candle's date."""
     h = history(db, stock_id, key)
-    quarterly = key.startswith("qtr_") or any(d.month in (6, 9, 12) for d, _, _ in h if not key.startswith("pnl_") and not key.startswith("cf_"))
-    pub = [(known_from(d, key.startswith("qtr_") or (quarterly and d.month != 3)), v) for d, v, _ in h]
-    pub.sort()
+    pubd = published_dates(db, stock_id)
+    pub = sorted((known_from(d, pubd), v) for d, v, _ in h)
     out = np.full(len(times), math.nan)
     j, last = 0, math.nan
     for i, t in enumerate(times):
@@ -124,7 +147,7 @@ def _price_target(b, p):
 def studies() -> list:
     from app.technical.chart.studies import Study
     out = [Study(f"fund_{k}", f"{lbl} ({unit})", g, "own", {}, _fund_fn(k),
-                 "Screener statements (consolidated, else standalone). Each value starts 45 days after a quarter or 60 after a year ends.", daily_only=True, tab="fundamentals")
+                 "Screener statements (consolidated, else standalone). Each value starts the day after its results were published, or after the legal deadline when that date is unknown.", daily_only=True, tab="fundamentals")
            for g, rows in GROUPS.items() for k, lbl, unit in rows]
     out.append(Study("price_target", "Price target (analyst consensus)", "Forecasts", "price", {"candles": 120}, _price_target,
                      "Third-party analyst consensus with its source and date; not a forecast by the app.", tab="fundamentals"))

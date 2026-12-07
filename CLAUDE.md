@@ -17,8 +17,9 @@ Rollback steps: `docs/development/rollback-runbook.md`.
   or git tags without it.
 - **Before every live Claude API call** (pilot, gate, smoke test, benchmark), ask the user, giving the calls,
   models, expected input/output tokens and expected cost. A phase approval does not cover the spend in it.
-- `LLM_PRIMARY=claude` in production since 2026-12-06 (user); every migrated site keeps its old path in groq
-  mode, the rollback (local Llama, Ollama and Gemini stay). Tests pin groq (`tests/conftest.py`).
+- `LLM_PRIMARY=groq` in production since 2026-12-07 (user: "remove claude from llm primary"); it was `claude` from
+  2026-12-06. Every migrated site keeps both paths, so switching back is the one `.env` line (local Llama, Ollama and
+  Gemini stay). Tests pin groq (`tests/conftest.py`).
 - Never export the backend's `ANTHROPIC_API_KEY` in a shell: Claude Code runs on the user's claude.ai login
   and would switch to API billing.
 - NSE first for anything NSE publishes; Screener for statements; ROCE from Screener only; credit ratings
