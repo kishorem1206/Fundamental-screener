@@ -9,6 +9,7 @@ import type { ChartHandle } from "../engine/ChartView";
 import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./DrawingsPrimitive";
 import { makeMapper, type Pt } from "./geometry";
 import { TOOLS, type XY } from "./tools";
+import { newLevelStyle } from "./levels";
 import { constrain, dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
 import { DEFAULT_COLOR, KIND_COLORS } from "./settings";
 
@@ -141,6 +142,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       prim.current.update({ draft: null });
       const def = TOOLS[d.kind];
       if (def?.build) d = { ...d, points: def.build(d.points, { candles: prim.current.state.candles }) };
+      const lv = newLevelStyle(d.kind);   // D5: level tools start with TradingView's level sets, editable in settings
+      if (lv) d = { ...d, text: null, style: { ...d.style, ...lv } };
       if (d.kind === "zoom") {          // Zoom in: the box becomes the visible time range (nothing is saved)
         const [a, b] = [Math.min(d.points[0].t, d.points[1].t), Math.max(d.points[0].t, d.points[1].t)];
         hold(false); setTool(null);

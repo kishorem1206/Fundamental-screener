@@ -499,6 +499,47 @@ def e13_line_parity(page):
     return f"stats persist; pane line follows the scroll; Shift level; typed angle {ang:.1f}°"
 
 
+@case("E14")
+def e14_level_editor(page):
+    """D5: a new Fib retracement starts with TradingView's levels; a level turned on, one added, background and
+    reverse set in the Levels tab survive a reload; a pitchfork's style switches variant."""
+    clear(page)
+    d = fresh(page, "fib_retracement", 2, [(0.3, 0.7), (0.6, 0.3)])
+    lv = d["style"].get("levels") or []
+    assert len(lv) == 24 and [x["v"] for x in lv if x["on"]] == [0, 0.382, 0.5, 0.618, 1], [x["v"] for x in lv if x["on"]]
+    assert d.get("text") in (None, ""), d.get("text")
+    x, y = mid_page(page, d)
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Fib retracement settings")
+    assert dlg.count() == 1, "double-click did not open the settings"
+    dlg.get_by_role("tab", name="levels").click()
+    dlg.get_by_label("Level 2 on").check()                                  # 0.236
+    dlg.get_by_role("button", name="+ Add level").click()
+    dlg.get_by_label("Level 25 value").fill("5.5")
+    dlg.get_by_label("Level background", exact=True).check()
+    dlg.get_by_label("Reverse", exact=True).check()
+    page.screenshot(path=str(OUT / "E14_levels_tab.png"))
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    page.screenshot(path=str(OUT / "E14_applied.png"))
+    page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
+    st = current(page, d["id"])["style"]
+    on = [x["v"] for x in st["levels"] if x["on"]]
+    assert 0.236 in on and 5.5 in on and st.get("fill") is True and st.get("reverse") is True, (on, st.get("fill"), st.get("reverse"))
+    # pitchfork variant
+    clear(page)
+    pf = fresh(page, "pitchfork", 3, [(0.3, 0.6), (0.45, 0.35), (0.55, 0.65)])
+    assert [x["v"] for x in pf["style"]["levels"] if x["on"]] == [0.5, 1], pf["style"]["levels"]
+    page.screenshot(path=str(OUT / "E14_pitchfork.png"))
+    px, py = hook(page, "h.toPage(a[0], a[1])", pf["points"][0]["t"], pf["points"][0]["p"])
+    page.mouse.dblclick(px, py); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Pitchfork settings")
+    assert dlg.count() == 1, "double-click on the pitchfork did not open the settings"
+    dlg.get_by_role("tab", name="levels").click(); dlg.get_by_label("Pitchfork style").select_option("schiff_pitchfork")
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    assert current(page, pf["id"])["kind"] == "schiff_pitchfork", current(page, pf["id"])["kind"]
+    return "default levels; on/add/background/reverse persist; pitchfork variant switched"
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 def main() -> int:
     env = {**os.environ, "PUBLIC_URL": f"http://localhost:{UI}"}
@@ -551,6 +592,7 @@ def main() -> int:
             e11_settings_dialog(page)
             e12_d3_interactions(page)
             e13_line_parity(page)
+            e14_level_editor(page)
             b.close()
     finally:
         if user is not None:

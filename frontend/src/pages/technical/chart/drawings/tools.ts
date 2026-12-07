@@ -5,7 +5,8 @@ import type { ChartCandle } from "../chartApi";
 import type { Mapper, Pt } from "./geometry";
 import { distToSegment } from "./geometry";
 import { measure } from "./measure";
-import { bgOf, fontOf, lineEnds, styleX } from "./settings";
+import { bgOf, fontOf, lineEnds, rgba as rgbaS, styleX } from "./settings";
+import { levelColor, levelLabel, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
 export interface Drawing { id: string; stock_id: string; tf_scope: string; kind: string; points: Pt[]; style: Style; text?: string | null; locked: boolean; version: number }
@@ -920,6 +921,204 @@ function profileBox(e: Env, t0: number, t1: number, x0: number, w: number): Geom
   if (!pr) return g;
   const top = e.m.toY(pr.pl + pr.step * pr.vol.length), bot = e.m.toY(pr.pl);
   return top === null || bot === null ? g : box(g, x0, top, Math.max(10, Math.min(w, 220) * 0.9), bot - top);
+}
+
+// ── D5: level tools with their own level sets ─────────────────────────────────────────────────────────────────────
+// A drawing with `style.levels` (every one made since D5) draws through these; one made before keeps the code above.
+type LG = { geom: Tool["geom"]; render: Tool["render"] };
+const onLevels = (spec: LevelSpec) => spec.levels.filter((l) => l.on);
+function levelText(ctx: CanvasRenderingContext2D, spec: LevelSpec, txt: string, x0: number, x1: number, y: number, color: string) {
+  if (!txt) return;
+  ctx.save(); ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = "11px sans-serif";
+  const at = spec.labelsAt;
+  label(ctx, txt, at === "left" ? x0 + 4 : at === "right" ? x1 - 4 : (x0 + x1) / 2, y - 3, at === "left" ? "left" : at === "right" ? "right" : "center");
+  ctx.restore();
+}
+/** Horizontal price levels between x0 and x1 (or the pane's edges when extended), with fills between neighbours. */
+function priceLevels(ctx: CanvasRenderingContext2D, d: Drawing, e: Env, spec: LevelSpec, x0: number, x1: number, priceOf: (v: number) => number) {
+  const xa = spec.extendLeft ? 0 : x0, xb = spec.extendRight ? e.W : x1;
+  const ls = onLevels(spec).map((l) => ({ l, price: priceOf(l.v), y: e.m.toY(priceOf(l.v)) })).filter((q) => q.y !== null) as { l: Level; price: number; y: number }[];
+  ls.sort((a, b) => a.y - b.y);
+  if (spec.fill) ls.forEach((q, i) => { if (!i) return; ctx.fillStyle = rgbaS(levelColor(d, spec, q.l), spec.fillOpacity); ctx.fillRect(xa, ls[i - 1].y, xb - xa, q.y - ls[i - 1].y); });
+  for (const q of ls) {
+    const c = levelColor(d, spec, q.l);
+    ctx.save(); ctx.strokeStyle = c; line(ctx, [xa, q.y], [xb, q.y]); ctx.restore();
+    levelText(ctx, spec, levelLabel(spec, q.l.v, q.price), xa, xb, q.y, c);
+  }
+}
+function priceLevelGeom(d: Drawing, e: Env, spec: LevelSpec, x0: number, x1: number, priceOf: (v: number) => number): Geom {
+  const g = G(), xa = spec.extendLeft ? 0 : x0, xb = spec.extendRight ? e.W : x1;
+  for (const l of onLevels(spec)) { const y = e.m.toY(priceOf(l.v)); if (y !== null) seg(g, [xa, y], [xb, y]); }
+  return g;
+}
+const retrPrice = (d: Drawing, spec: LevelSpec) => { const a = d.points[0].p, b = d.points[1].p; return (v: number) => (spec.reverse ? a + (b - a) * v : b + (a - b) * v); };
+const extPrice = (d: Drawing, spec: LevelSpec) => { const m = d.points[1].p - d.points[0].p, c = d.points[2].p; return (v: number) => (spec.reverse ? c - m * v : c + m * v); };
+/** Vertical time levels (time zones): bands between neighbours, labels at the bottom. */
+function timeLevels(ctx: CanvasRenderingContext2D, d: Drawing, e: Env, spec: LevelSpec, start: number, step: number, labelY: number) {
+  const xs = onLevels(spec).map((l) => ({ l, x: e.m.toX(start + step * l.v) })).filter((q) => q.x !== null) as { l: Level; x: number }[];
+  xs.sort((a, b) => a.x - b.x);
+  if (spec.fill) xs.forEach((q, i) => { if (!i) return; ctx.fillStyle = rgbaS(levelColor(d, spec, q.l), spec.fillOpacity); ctx.fillRect(xs[i - 1].x, 0, q.x - xs[i - 1].x, e.H); });
+  for (const q of xs) { const c = levelColor(d, spec, q.l); ctx.save(); ctx.strokeStyle = c; line(ctx, [q.x, 0], [q.x, e.H]); ctx.restore(); if (spec.showLevels) levelText(ctx, { ...spec, labelsAt: "left" }, levelLabel({ ...spec, showPrices: false }, q.l.v), q.x, q.x, labelY, c); }
+}
+function timeGeom(d: Drawing, e: Env, spec: LevelSpec, start: number, step: number): Geom {
+  const g = G(); for (const l of onLevels(spec)) { const x = e.m.toX(start + step * l.v); if (x !== null) seg(g, [x, 0], [x, e.H]); } return g;
+}
+/** Rings (circles, arcs, wedge): annulus fills between neighbours, labels below each. */
+function rings(ctx: CanvasRenderingContext2D, d: Drawing, spec: LevelSpec, cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, labels: (l: Level, r: number) => XY | null) {
+  const ls = onLevels(spec).slice().sort((a, b) => a.v - b.v);
+  if (spec.fill) ls.forEach((l, i) => {
+    const inner = i ? ls[i - 1].v : 0;
+    ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(0.5, rx * l.v), Math.max(0.5, ry * l.v), 0, a0, a1);
+    if (inner > 0) ctx.ellipse(cx, cy, Math.max(0.5, rx * inner), Math.max(0.5, ry * inner), 0, a1, a0, true); else ctx.lineTo(cx, cy);
+    ctx.closePath(); ctx.fillStyle = rgbaS(levelColor(d, spec, l), spec.fillOpacity); ctx.fill();
+  });
+  for (const l of ls) {
+    const c = levelColor(d, spec, l);
+    ctx.save(); ctx.strokeStyle = c; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(0.5, rx * l.v), Math.max(0.5, ry * l.v), 0, a0, a1); ctx.stroke(); ctx.restore();
+    const at = labels(l, rx * l.v); if (at && spec.showLevels) { ctx.save(); ctx.fillStyle = c; ctx.font = "11px sans-serif"; label(ctx, levelLabel({ ...spec, showPrices: false }, l.v), at[0], at[1], "center"); ctx.restore(); }
+  }
+}
+/** Rays from an origin through points (fans), fills between neighbours. */
+function rays(ctx: CanvasRenderingContext2D, d: Drawing, e: Env, spec: LevelSpec, o: XY, through: { l: Level; q: XY }[], labelText = true) {
+  const ends = through.map(({ l, q }) => ({ l, q, end: extend(o, q, e.W, e.H) }));
+  if (spec.fill) {
+    const sorted = ends.slice().sort((a, b) => Math.atan2(a.q[1] - o[1], a.q[0] - o[0]) - Math.atan2(b.q[1] - o[1], b.q[0] - o[0]));
+    sorted.forEach((r, i) => { if (!i) return; ctx.fillStyle = rgbaS(levelColor(d, spec, r.l), spec.fillOpacity); path(ctx, [o, sorted[i - 1].end, r.end], true); ctx.fill(); });
+  }
+  for (const r of ends) {
+    const c = levelColor(d, spec, r.l); ctx.save(); ctx.strokeStyle = c; line(ctx, o, r.end); ctx.restore();
+    if (labelText && spec.showLevels) { ctx.save(); ctx.fillStyle = c; ctx.font = "11px sans-serif"; label(ctx, levelLabel({ ...spec, showPrices: false }, r.l.v), r.q[0] + 4, r.q[1] - 3); ctx.restore(); }
+  }
+}
+const forkLines = (kind: string, P: XY[], e: Env, spec: LevelSpec) => {
+  const f = fork(kind, P, e)!, [, b, c] = P, mid = lerp(b, c, 0.5), dx = f.mEnd[0] - f.m0[0], dy = f.mEnd[1] - f.m0[1];
+  const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  // each level k: lines through mid ± k × (tine offset), parallel to the median, from the B–C line outwards
+  const out: { l: Level; side: number; a: XY; b: XY }[] = [];
+  for (const l of onLevels(spec)) for (const side of [-1, 1]) {
+    const toward = side > 0 ? b : c, start: XY = [mid[0] + (toward[0] - mid[0]) * l.v, mid[1] + (toward[1] - mid[1]) * l.v];
+    const back: XY = spec.extendLeft ? extend([start[0] + ux, start[1] + uy], start, e.W, e.H) : start;
+    out.push({ l, side, a: back, b: extend(start, [start[0] + ux, start[1] + uy], e.W, e.H) });
+  }
+  return { f, out };
+};
+const LEVEL_TOOLS: Record<string, LG> = {
+  fib_retracement: {
+    geom: (d, e, P) => (two(P) ? priceLevelGeom(d, e, levelSpec(d), Math.min(P[0][0], P[1][0]), Math.max(P[0][0], P[1][0]), retrPrice(d, levelSpec(d))) : G()),
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return; const spec = levelSpec(d);
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); ctx.restore();
+      priceLevels(ctx, d, e, spec, Math.min(P[0][0], P[1][0]), Math.max(P[0][0], P[1][0]), retrPrice(d, spec));
+    } },
+  fib_extension: {
+    geom: (d, e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) { seg(g, P[1], P[2]); const sp = levelSpec(d), w = Math.abs(P[1][0] - P[0][0]); g.segs.push(...priceLevelGeom(d, e, sp, P[2][0], P[2][0] + w, extPrice(d, sp)).segs); } return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return; ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); if (P.length >= 3) line(ctx, P[1], P[2]); ctx.restore();
+      if (P.length < 3) return; const spec = levelSpec(d), w = Math.abs(P[1][0] - P[0][0]);
+      priceLevels(ctx, d, e, spec, P[2][0], P[2][0] + Math.max(w, 40), extPrice(d, spec));
+    } },
+  fib_channel: {
+    geom: (d, e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); for (const q of channelLevels(d, e)) seg(g, q.a, q.b); return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return; const spec = levelSpec(d), qs = channelLevels(d, e);
+      if (spec.fill) qs.forEach((q, i) => { if (!i) return; ctx.fillStyle = rgbaS(levelColor(d, spec, q.l), spec.fillOpacity); path(ctx, [qs[i - 1].a, qs[i - 1].b, q.b, q.a], true); ctx.fill(); });
+      for (const q of qs) { const c = levelColor(d, spec, q.l); ctx.save(); ctx.strokeStyle = c; line(ctx, q.a, q.b); ctx.restore(); levelText(ctx, spec, levelLabel(spec, q.l.v, q.price), q.a[0], q.b[0], q.a[1] + (q.b[1] - q.a[1]) * (spec.labelsAt === "right" ? 1 : spec.labelsAt === "center" ? 0.5 : 0), c); }
+    } },
+  fib_time_zone: {
+    geom: (d, e) => (d.points.length < 2 ? G() : timeGeom(d, e, levelSpec(d), d.points[0].t, d.points[1].t - d.points[0].t)),
+    render: (ctx, d, e) => { if (d.points.length >= 2) timeLevels(ctx, d, e, levelSpec(d), d.points[0].t, d.points[1].t - d.points[0].t, e.H - 3); } },
+  trend_fib_time: {
+    geom: (d, e, P) => { const g = poly(G(), P); if (d.points.length >= 3) g.segs.push(...timeGeom(d, e, levelSpec(d), d.points[2].t, d.points[1].t - d.points[0].t).segs); return g; },
+    render: (ctx, d, e, P) => { ctx.save(); ctx.setLineDash([4, 3]); path(ctx, P); ctx.stroke(); ctx.restore(); if (d.points.length >= 3) timeLevels(ctx, d, e, levelSpec(d), d.points[2].t, d.points[1].t - d.points[0].t, 14); } },
+  fib_circles: {
+    geom: (d, _e, P) => (two(P) ? poly(G(), ellipseAt(fibCircle(P), 1), true) : G()),
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return; const c = fibCircle(P);
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], P[1]); ctx.restore();
+      rings(ctx, d, levelSpec(d), c.x, c.y, c.rx, c.ry, 0, Math.PI * 2, (l) => [c.x, c.y + c.ry * l.v + 12]);
+    } },
+  fib_speed_arcs: {
+    geom: (d, _e, P) => { const g = G(); if (two(P)) { seg(g, P[0], P[1]); g.circles.push([P[0][0], P[0][1], Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1])]); } return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return; line(ctx, P[0], P[1]);
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), up = P[1][1] < P[0][1], full = !!(d.style as { fullCircles?: boolean }).fullCircles;
+      const [a0, a1] = full ? [0, Math.PI * 2] : up ? [Math.PI, Math.PI * 2] : [0, Math.PI];
+      rings(ctx, d, levelSpec(d), P[0][0], P[0][1], r, r, a0, a1, (_l, rr) => [P[0][0], P[0][1] + (up ? -rr - 3 : rr + 12)]);
+    } },
+  fib_wedge: {
+    geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 3) seg(g, P[0], P[2]); return g; },
+    render: (ctx, d, _e, P) => {
+      if (!two(P)) return; line(ctx, P[0], P[1]); if (P.length < 3) return; line(ctx, P[0], P[2]);
+      const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      const a1 = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]), a2 = Math.atan2(P[2][1] - P[0][1], P[2][0] - P[0][0]);
+      const mid = (Math.min(a1, a2) + Math.max(a1, a2)) / 2;
+      rings(ctx, d, levelSpec(d), P[0][0], P[0][1], r, r, Math.min(a1, a2), Math.max(a1, a2), (_l, rr) => [P[0][0] + rr * Math.cos(mid), P[0][1] + rr * Math.sin(mid)]);
+    } },
+  fib_speed_fan: {
+    geom: (d, e, P) => { const g = G(); if (two(P)) for (const r of speedFanRays(d, P)) seg(g, P[0], extend(P[0], r.q, e.W, e.H)); return g; },
+    render: (ctx, d, e, P) => {
+      if (!two(P)) return; const spec = levelSpec(d);
+      if ((d.style as { grid?: boolean }).grid !== false) { ctx.save(); ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.45; ctx.strokeRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]); ctx.restore(); }
+      rays(ctx, d, e, spec, P[0], speedFanRays(d, P));
+    } },
+  pitchfan: {
+    geom: (d, e, P) => { const g = G(); if (P.length >= 3) for (const r of pitchfanRays(d, P)) seg(g, P[0], extend(P[0], r.q, e.W, e.H)); else if (two(P)) seg(g, P[0], P[1]); return g; },
+    render: (ctx, d, e, P) => {
+      if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]); ctx.restore();
+      const mid = lerp(P[1], P[2], 0.5); line(ctx, P[0], extend(P[0], mid, e.W, e.H));
+      rays(ctx, d, e, levelSpec(d), P[0], pitchfanRays(d, P));
+    } },
+  ...Object.fromEntries((["pitchfork", "schiff_pitchfork", "modified_schiff_pitchfork", "inside_pitchfork"] as const).map((kind) => [kind, {
+    geom: (d, e, P) => {
+      if (P.length < 3) return two(P) ? seg(G(), P[0], P[1]) : G();
+      const { f, out } = forkLines(kind, P, e, levelSpec(d)), g = seg(G(), f.m0, f.mEnd);
+      for (const q of out) seg(g, q.a, q.b);
+      return poly(g, [P[0], P[1], P[2]]);
+    },
+    render: (ctx, d, e, P) => {
+      if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
+      const spec = levelSpec(d), { f, out } = forkLines(kind, P, e, spec);
+      if (spec.fill) for (const side of [-1, 1]) {
+        const ls = out.filter((q) => q.side === side).sort((a, b) => a.l.v - b.l.v);
+        let prevA: XY = lerp(P[1], P[2], 0.5), prevB: XY = f.mEnd;      // from the median, starting on the B–C line
+        for (const q of ls) { ctx.fillStyle = rgbaS(levelColor(d, spec, q.l), spec.fillOpacity); path(ctx, [prevA, prevB, q.b, q.a], true); ctx.fill(); prevA = q.a; prevB = q.b; }
+      }
+      ctx.save(); if (!spec.oneColor) ctx.strokeStyle = "#F23645"; line(ctx, f.m0, f.mEnd); ctx.restore();   // TradingView's median is red
+      for (const q of out) { ctx.save(); ctx.strokeStyle = levelColor(d, spec, q.l); line(ctx, q.a, q.b); ctx.restore(); }
+      ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]);
+      if (f.handle) { line(ctx, P[0], P[1]); line(ctx, f.handle[0], f.handle[1]); } else if (f.m0 !== P[0]) line(ctx, P[0], f.m0);
+      ctx.restore();
+    },
+  } as LG])),
+};
+function channelLevels(d: Drawing, e: Env) {
+  if (d.points.length < 3) return [];
+  const spec = levelSpec(d), [a, b, c] = d.points, at = b.t === a.t ? a.p : a.p + ((c.t - a.t) / (b.t - a.t)) * (b.p - a.p), off = c.p - at;
+  const out: { l: Level; a: XY; b: XY; price: number }[] = [];
+  for (const l of onLevels(spec)) {
+    const q0 = e.xy({ t: a.t, p: a.p + off * l.v }), q1 = e.xy({ t: b.t, p: b.p + off * l.v });
+    if (!q0 || !q1) continue;
+    out.push({ l, a: spec.extendLeft ? extend(q1, q0, e.W, e.H) : q0, b: spec.extendRight ? extend(q0, q1, e.W, e.H) : q1, price: a.p + off * l.v });
+  }
+  return out.sort((x, y) => x.l.v - y.l.v);
+}
+function speedFanRays(d: Drawing, P: XY[]): { l: Level; q: XY }[] {
+  const [a, b] = P, spec = levelSpec(d), time = timeLevelsOf(d) ?? spec.levels;
+  return [...onLevels(spec).map((l) => ({ l, q: [b[0], a[1] + (b[1] - a[1]) * l.v] as XY })),
+          ...time.filter((l) => l.on).map((l) => ({ l, q: [a[0] + (b[0] - a[0]) * l.v, b[1]] as XY }))].filter((r) => r.q[0] !== a[0] || r.q[1] !== a[1]);
+}
+function pitchfanRays(d: Drawing, P: XY[]): { l: Level; q: XY }[] {
+  const mid = lerp(P[1], P[2], 0.5), out: { l: Level; q: XY }[] = [];
+  for (const l of onLevels(levelSpec(d))) for (const to of [P[1], P[2]]) out.push({ l, q: [mid[0] + (to[0] - mid[0]) * l.v, mid[1] + (to[1] - mid[1]) * l.v] });
+  return out;
+}
+for (const t of T) {
+  const nl = LEVEL_TOOLS[t.kind];
+  if (!nl) continue;
+  const old = { geom: t.geom, render: t.render };
+  t.geom = (d, e, P) => (levelSpec(d).legacy ? old.geom(d, e, P) : nl.geom(d, e, P));
+  t.render = (ctx, d, e, P) => (levelSpec(d).legacy ? old.render(ctx, d, e, P) : nl.render(ctx, d, e, P));
 }
 
 export const TOOLS: Record<string, Tool> = Object.fromEntries(T.map((t) => [t.kind, t]));

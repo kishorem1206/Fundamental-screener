@@ -4,11 +4,16 @@
 // the selected-drawing bar or from the object tree.
 import { useEffect, useState } from "react";
 import { EMOJI, TOOLS, type Drawing } from "./tools";
+import { LEVEL_KINDS, PITCHFORKS, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 import { DEFAULT_COLOR, STAT_LABELS, sectionsFor, statKeys, statsOn, styleX, type End, type LineStyle, type StatKey, type StyleX, type TextAlign } from "./settings";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const tabBtn = (on: boolean) => ({ color: on ? "var(--text-primary)" : "var(--text-dim)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
-type Tab = "style" | "text" | "coordinates" | "visibility";
+type Tab = "style" | "levels" | "text" | "coordinates" | "visibility";
+const FORK_NAMES: Record<string, string> = { pitchfork: "Original", schiff_pitchfork: "Schiff", modified_schiff_pitchfork: "Modified Schiff", inside_pitchfork: "Inside" };
+/** The level settings as stored (D5): writing them turns a drawing made before D5 into an editable one. */
+const specStyle = (sp: LevelSpec) => ({ levels: sp.levels, oneColor: sp.oneColor, fill: sp.fill, bgOpacity: sp.fillOpacity, extendLeft: sp.extendLeft,
+  extendRight: sp.extendRight, reverse: sp.reverse, showPrices: sp.showPrices, showLevels: sp.showLevels, asPercent: sp.asPercent, labelsAt: sp.labelsAt });
 const hex = (c: string | undefined, fb = DEFAULT_COLOR) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : fb);
 /** Candle times are the IST wall clock written as UTC epoch seconds, so the UTC reading is the IST time. */
 const toInput = (t: number) => new Date(t * 1000).toISOString().slice(0, 16);
@@ -22,7 +27,7 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void; screen?: Screen;
 }) {
   const sec = sectionsFor(drawing.kind);
-  const tabs: Tab[] = ["style", ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
+  const tabs: Tab[] = ["style", ...(LEVEL_KINDS.has(drawing.kind) ? ["levels" as Tab] : []), ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
   const [tab, setTab] = useState<Tab>("style");
   const [d, setD] = useState<Drawing>(drawing);
   const s = styleX(d);
@@ -42,7 +47,28 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   const lineStyle: LineStyle = s.lineStyle ?? (s.dash ? "dashed" : "solid");
   const label = TOOLS[d.kind]?.label ?? d.kind;
   const ownText = TOOLS[d.kind]?.text !== undefined;
-
+  const spec = LEVEL_KINDS.has(d.kind) ? levelSpec(d) : null;
+  /** Change the level settings; a drawing from before D5 keeps its look until then, and its typed list moves into the levels. */
+  const putSpec = (patch: Partial<LevelSpec>) => spec && setD((x) => ({ ...x, text: null, style: { ...x.style, ...specStyle({ ...spec, ...patch, legacy: false }) } }));
+  const putLevel = (key: "levels" | "timeLevels", i: number, patch: Partial<Level> | null) => {
+    const cur = key === "levels" ? spec!.levels : (timeLevelsOf(d) ?? spec!.levels);
+    const next = patch === null ? cur.filter((_, j) => j !== i) : cur.map((l, j) => (j === i ? { ...l, ...patch } : l));
+    if (key === "levels") putSpec({ levels: next });
+    else setD((x) => ({ ...x, text: null, style: { ...x.style, ...specStyle({ ...spec!, legacy: false }), timeLevels: next } as StyleX }));
+  };
+  const levelRows = (key: "levels" | "timeLevels", list: Level[]) => (
+    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+      {list.map((l, i) => (
+        <span key={i} className="flex items-center gap-1">
+          <input type="checkbox" aria-label={`Level ${i + 1} on`} checked={l.on} onChange={(e) => putLevel(key, i, { on: e.target.checked })} />
+          <input type="number" aria-label={`Level ${i + 1} value`} step="any" value={l.v} style={box} className="px-1 rounded w-16"
+                 onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) putLevel(key, i, { v }); }} />
+          {!spec!.oneColor && color(`Level ${i + 1} colour`, l.color, (c) => putLevel(key, i, { color: c }), hex(s.color))}
+          <button aria-label={`Remove level ${i + 1}`} onClick={() => putLevel(key, i, null)} style={{ color: "var(--text-dim)" }}>✕</button>
+        </span>
+      ))}
+    </div>
+  );
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onPointerDown={(e) => { if (e.target === e.currentTarget) { onPreview(null); onCancel(); } }}>
       <div role="dialog" aria-label={`${label} settings`} className="w-[26rem] rounded-lg shadow-2xl text-sm" style={box}>
@@ -90,11 +116,45 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
             </>}
             {sec.has("timeLabel") && check("Date on the time axis", s.timeLabel !== false, (v) => put({ timeLabel: v }))}
             {sec.has("timeLabel") && check("Through every pane", s.extendPanes !== false, (v) => put({ extendPanes: v }))}
-            {sec.has("background") && row("Background", <>
+            {sec.has("background") && !(spec && !spec.legacy) && row("Background", <>
               <input type="checkbox" aria-label="Background" checked={s.fill !== false} onChange={(e) => put({ fill: e.target.checked })} />
               {color("Background colour", s.bg, (c) => put({ bg: c }), hex(s.color))}
               {pct("Background opacity", s.bgOpacity ?? 0.12, (n) => put({ bgOpacity: n }))}
             </>)}
+          </>}
+
+          {tab === "levels" && spec && <>
+            {spec.legacy && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Drawn before level sets: any change here gives it its own editable levels.</p>}
+            {PITCHFORKS.includes(d.kind) && row("Style", <select aria-label="Pitchfork style" value={d.kind} onChange={(e) => setD((x) => ({ ...x, kind: e.target.value as Drawing["kind"] }))} style={box} className="px-1 rounded">
+              {PITCHFORKS.map((k) => <option key={k} value={k}>{FORK_NAMES[k]}</option>)}</select>)}
+            {d.kind === "fib_speed_fan" && <p className="eyebrow mt-1">Price levels</p>}
+            {levelRows("levels", spec.levels)}
+            <button className="stage-pill self-start mt-1" onClick={() => putSpec({ levels: [...spec.levels, { v: (spec.levels.at(-1)?.v ?? 0) + 1, on: true, color: hex(s.color) }] })}>+ Add level</button>
+            {d.kind === "fib_speed_fan" && <>
+              <p className="eyebrow mt-2">Time levels</p>
+              {levelRows("timeLevels", timeLevelsOf(d) ?? spec.levels)}
+              <button className="stage-pill self-start mt-1" onClick={() => { const t = timeLevelsOf(d) ?? spec.levels; setD((x) => ({ ...x, text: null, style: { ...x.style, ...specStyle({ ...spec, legacy: false }), timeLevels: [...t, { v: (t.at(-1)?.v ?? 0) + 0.25, on: true }] } as StyleX })); }}>+ Add time level</button>
+            </>}
+            <div className="mt-2" />
+            {check("Use one colour (the line colour)", spec.oneColor, (v) => putSpec({ oneColor: v }))}
+            {row("Background", <>
+              <input type="checkbox" aria-label="Level background" checked={spec.fill} onChange={(e) => putSpec({ fill: e.target.checked })} />
+              {pct("Level background opacity", spec.fillOpacity, (n) => putSpec({ fillOpacity: n }))}
+            </>)}
+            {!["fib_circles", "fib_speed_arcs", "fib_wedge", "fib_spiral", "fib_time_zone", "trend_fib_time", "fib_speed_fan", "pitchfan"].includes(d.kind) && <div className="flex gap-4">
+              {check(PITCHFORKS.includes(d.kind) ? "Extend back" : "Extend left", spec.extendLeft, (v) => putSpec({ extendLeft: v }))}
+              {!PITCHFORKS.includes(d.kind) && check("Extend right", spec.extendRight, (v) => putSpec({ extendRight: v }))}
+            </div>}
+            {(d.kind === "fib_retracement" || d.kind === "fib_extension") && check("Reverse", spec.reverse, (v) => putSpec({ reverse: v }))}
+            {d.kind === "fib_speed_arcs" && check("Full circles", !!(s as { fullCircles?: boolean }).fullCircles, (v) => put({ fullCircles: v } as Partial<StyleX>))}
+            {d.kind === "fib_speed_fan" && check("Grid", (s as { grid?: boolean }).grid !== false, (v) => put({ grid: v } as Partial<StyleX>))}
+            <div className="flex gap-4">
+              {check("Levels", spec.showLevels, (v) => putSpec({ showLevels: v }))}
+              {["fib_retracement", "fib_extension", "fib_channel"].includes(d.kind) && check("Prices", spec.showPrices, (v) => putSpec({ showPrices: v }))}
+              {check("Levels as %", spec.asPercent, (v) => putSpec({ asPercent: v }))}
+            </div>
+            {["fib_retracement", "fib_extension", "fib_channel"].includes(d.kind) && row("Labels", <select aria-label="Label position" value={spec.labelsAt} onChange={(e) => putSpec({ labelsAt: e.target.value as LevelSpec["labelsAt"] })} style={box} className="px-1 rounded">
+              <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
           </>}
 
           {tab === "text" && <>

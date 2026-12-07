@@ -650,3 +650,35 @@ the pane line sits on the price-pane line after a scroll, Shift keeps a line lev
 
 **Interpretation to note:** TradingView's "Distance" stat isn't described on its help pages. Here it is the time
 between the two points, which keeps it distinct from the bars count.
+
+## 16. D5 done (7 Dec 2026)
+**Level sets (G7, V3, V7)** for the 11 level tools: Fib retracement, trend-based extension, channel, time zone, speed
+fan, trend-based time, circles, speed arcs and wedge; the 4 pitchforks; and Pitchfan.
+- **Storage:** each level's value, on/off and colour live in the drawing's settings (`style.levels`; the speed fan
+  also has `style.timeLevels`). Code: `drawings/levels.ts`.
+- **New drawings start with TradingView's defaults:**
+  - **Retracement:** 24 levels, with 0, 0.382, 0.5, 0.618 and 1 on.
+  - **Extension:** 0 to 1 on.
+  - **Channel:** 0 to 4.236 on.
+  - **Trend-based time:** 0.5 off.
+  - **Circles and arcs:** 11 levels.
+  - **Pitchforks and Pitchfan:** 9 sets, with 0.5 and 1 on, a red median and the background on.
+- **The Levels tab** in the settings dialog:
+  - turn each level on or off, type its value, pick its colour, remove it, or add one;
+  - use one colour;
+  - background between levels, with opacity;
+  - extend left/right (a pitchfork's "extend back");
+  - reverse (retracement and extension);
+  - show levels, prices, levels as %; label position;
+  - a pitchfork's variant (Original, Schiff, Modified Schiff, Inside);
+  - the speed fan's separate price and time lists; full circles (arcs) and the grid (speed fan).
+- **The selected-drawing bar** no longer shows the comma-separated levels box for these drawings.
+- **Drawings made before D5** read as a legacy set: the levels typed then, or the old built-in list, in one colour with
+  the old extend and label look. They draw exactly as before, and the geometry snapshot is unchanged. The first change
+  in the Levels tab gives such a drawing its own editable levels.
+
+**Tests:** 8 new unit tests (`d5.test.ts`, 67 in all) and browser case E14 (default levels; turning one on, adding
+one, background and reverse survive a reload; a pitchfork switches to Schiff). All 14 browser cases pass.
+
+**Not in D5:** the Fib spiral keeps its fixed golden spiral, as TradingView has no level list for it. The Gann tools'
+levels, fans and arcs come in D6.

@@ -21,7 +21,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder, onAlert, onS
   const file = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const hasText = tool?.text !== undefined && selected.kind !== "image";
+  const hasText = tool?.text !== undefined && selected.kind !== "image" && !(selected.style as { levels?: unknown }).levels;   // D5: levels are edited in settings
   const isLevels = !!tool?.text && /^[\d.,\s-]+$/.test(tool.text);
   const upload = async (f: File | undefined) => {
     if (!f) return;
