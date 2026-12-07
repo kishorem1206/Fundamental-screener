@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:export": "vite build --config vite.export.config.ts && cp dist-export/export.html ../backend/app/reporting/templates/export_dashboard_template.html",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:drawings": "node scripts/test-drawings.mjs"
   },
   "dependencies": {
     "lightweight-charts": "5.3.0",

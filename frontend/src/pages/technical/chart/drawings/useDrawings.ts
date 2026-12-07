@@ -4,11 +4,12 @@
 // from another tab reloads the list).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
-import { deleteDrawing, listDrawings, normalizeTf, saveDrawing, type ChartTf } from "../chartApi";
+import { deleteDrawing, listDrawings, saveDrawing, type ChartTf } from "../chartApi";
 import type { ChartHandle } from "../engine/ChartView";
 import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./DrawingsPrimitive";
 import { makeMapper, type Pt } from "./geometry";
-import { TOOLS, hitTool, type XY } from "./tools";
+import { TOOLS, type XY } from "./tools";
+import { dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
 
 export type PointerMode = "cross" | "dot" | "arrow" | "demo" | "eraser";
 export interface DrawPrefs { mode: PointerMode; magnet: "off" | "weak" | "strong"; snapIndicators: boolean; stay: boolean; lockAll: boolean;
@@ -53,8 +54,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
 
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
   // hideAll: price-built chart types (W2), where a drawing's time position has no meaning; prefs.hideDrawings: Hide menu
-  const inScope = all.filter((d) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
-  const visible = hideAll || prefs.hideDrawings ? [] : prefs.hidePositions ? inScope.filter((d) => !POSITION_KINDS.includes(d.kind)) : inScope;
+  const inScope = scopeOf(all, tf, cutoff);
+  const visible = visibleDrawings(inScope, { hideAll, hideDrawings: prefs.hideDrawings, hidePositions: prefs.hidePositions }, POSITION_KINDS);
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
@@ -100,19 +101,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     const xyOf = (d: Drawing): XY[] => { const e = env(); return e ? d.points.map(e.xy).filter((p): p is XY => p !== null) : []; };
     /** The candle time and price under the pointer, snapped by the magnet: weak within 14 px, strong always; to
      *  open/high/low/close of the candle there, or to an indicator line when that is on. */
-    const pt = (x: number, y: number): Pt | null => {
-      const m = mapper(); if (!m) return null;
-      const t0 = m.fromX(x), p0 = m.fromY(y);
-      if (t0 === null || p0 === null) return null;
-      const t = m.snap(t0);
-      const pr = prefsRef.current;
-      if (pr.magnet === "off") return { t, p: p0 };
-      const c = prim.current.state.candles.find((k) => k.t === t);
-      const levels = [...(c ? [c.o, c.h, c.l, c.c] : []), ...(pr.snapIndicators ? linesRef.current(t) : [])];
-      let best: number | null = null, bestD = Infinity;
-      for (const v of levels) { const vy = m.toY(v); if (vy === null) continue; const dd = Math.abs(vy - y); if (dd < bestD) { bestD = dd; best = v; } }
-      return best !== null && (pr.magnet === "strong" || bestD <= 14) ? { t, p: best } : { t, p: p0 };
-    };
+    const pt = (x: number, y: number): Pt | null => snapPoint(mapper(), x, y, prefsRef.current, prim.current.state.candles, linesRef.current);
     const hold = (on: boolean) => chart.applyOptions({ handleScroll: !on, handleScale: !on });
     const finish = (d: Drawing) => {
       draft = null; fixed = [];
@@ -153,9 +142,9 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
         prim.current.update({ draft });
         return;
       }
-      const vis = drawings.filter((d) => !d.style.hidden && (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow));
+      const vis = pickable(drawings, tfNow);
       const e2 = env(); if (!e2) return;
-      const got = [...vis].sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e2, xyOf(d), x, y));
+      const got = pickAt(vis, e2, xyOf, x, y);
       if (prefsRef.current.mode === "eraser") {
         if (got && !locked(got)) { e.preventDefault(); e.stopPropagation(); remove1(got); }
         return;
@@ -199,19 +188,9 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (!drag) return;
       e.preventDefault(); e.stopPropagation();
       const dx = x - drag.x, dy = y - drag.y;
-      const k = drag.d.kind;
-      const keepT = k === "hline" || k === "horizontal_ray", keepP = k === "vline";
-      let pts: Pt[];
-      if (drag.handle !== null) {
-        const p = pt(x, y); if (!p) return;
-        pts = drag.orig.map((q, i) => (i === drag!.handle ? (keepT && k === "hline" ? { t: q.t, p: p.p } : keepP ? { t: p.t, p: q.p } : p) : q));
-      } else {
-        pts = drag.orig.map((q) => {
-          const qx = m.toX(q.t), qy = m.toY(q.p);
-          const t = qx === null ? q.t : (m.fromX(qx + dx) ?? q.t), p = qy === null ? q.p : (m.fromY(qy + dy) ?? q.p);
-          return { t: k === "hline" ? q.t : t, p: keepP ? q.p : p };
-        });
-      }
+      let snapped: Pt | null = null;
+      if (drag.handle !== null) { snapped = pt(x, y); if (!snapped) return; }
+      const pts = dragPoints(m, drag.d.kind, drag.orig, drag.handle, dx, dy, snapped);
       const moved = { ...drag.d, points: pts };
       setAll((cur) => cur.map((d) => (d.id === moved.id ? moved : d)));
     };
@@ -249,8 +228,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       if (!inPane(x, y)) return;
       const e2 = env(); if (!e2) return;
       const { all: drawings, tf: tfNow } = ref.current;
-      const got = drawings.filter((d) => !d.style.hidden && (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tfNow))
-        .sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e2, xyOf(d), x, y));
+      const got = pickAt(pickable(drawings, tfNow), e2, xyOf, x, y);
       if (!got) return;
       e.preventDefault(); e.stopPropagation();
       setSelectedId(got.id); setClickAt({ x, y, at: performance.now() });
@@ -294,6 +272,36 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const undo = () => { const op = past.current.pop(); if (!op) return; future.current.push(op); apply(op.before, op.after); setHistN((n) => n + 1); };
   const redo = () => { const op = future.current.pop(); if (!op) return; past.current.push(op); apply(op.after, op.before); setHistN((n) => n + 1); };
   void histN;
+
+  // Browser tests only (D1): an `e2e` build exposes where things are on screen. In every other build the condition is
+  // the constant false and the bundler drops this block (checked by searching the production bundle for the name).
+  useEffect(() => {
+    if (import.meta.env.MODE !== "e2e" || !handle) return;
+    const chart = handle.chart, el = chart.chartElement();
+    const paneH = () => chart.panes()[0]?.getHeight() ?? 0;
+    (window as unknown as Record<string, unknown>).__drawingsTest = {
+      symbol, tf,
+      drawings: () => ref.current.all,
+      shown: () => prim.current.state.drawings.map((d) => d.id),
+      selected: () => ref.current.selectedId,
+      candles: () => prim.current.state.candles,
+      setTool: (k: string | null) => setTool(k),
+      /** page coordinates of a candle time and price */
+      toPage: (t: number, p: number) => {
+        const m = prim.current.state.mapper, r = el.getBoundingClientRect();
+        const x = m?.toX(t), y = m?.toY(p);
+        return x == null || y == null ? null : [r.left + x, r.top + y];
+      },
+      /** page coordinates of a fraction of the price pane (0..1 across, 0..1 down) */
+      fromFrac: (fx: number, fy: number) => { const r = el.getBoundingClientRect(); return [r.left + fx * chart.timeScale().width(), r.top + fy * paneH()]; },
+      fromPage: (px: number, py: number) => {
+        const m = prim.current.state.mapper, r = el.getBoundingClientRect();
+        const t = m?.fromX(px - r.left), p = m?.fromY(py - r.top);
+        return t == null || p == null ? null : { t, p };
+      },
+      visibleTimes: () => { const v = chart.timeScale().getVisibleRange(); return v ? [v.from, v.to] : null; },
+    };
+  });
 
   // object tree and the Remove / Lock / Hide menus
   const patchOne = (id: string, patch: Partial<Drawing> | ((d: Drawing) => Partial<Drawing>)) => {

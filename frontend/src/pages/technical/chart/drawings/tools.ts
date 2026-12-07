@@ -804,7 +804,7 @@ function vwapLine(d: Drawing, e: Env): XY[] {
   return out;
 }
 /** Volume by price between two times: 24 rows, point of control and the 70% value area. */
-function profileRows(e: Env, t0: number, t1: number) {
+export function profileRows(e: Env, t0: number, t1: number) {
   const lo = Math.min(t0, t1), hi = Math.max(t0, t1);
   const cs = e.candles.filter((c) => c.t >= lo && c.t <= hi && (c.v ?? 0) > 0);
   if (!cs.length) return null;

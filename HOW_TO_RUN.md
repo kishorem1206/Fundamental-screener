@@ -84,7 +84,7 @@ Should show `fa_analyses` and `fa_analysis_stages`.
 
 ```bash
 cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
-uv run uvicorn app.main:app --port 3002 --reload
+uv run uvicorn app.main:app --port 3002 --reload --timeout-graceful-shutdown 5
 ```
 
 Check it's running:
@@ -284,7 +284,7 @@ Make sure you're in the `backend/` directory when running uvicorn.
 - Check backend logs for the error message
 
 ### Frontend shows "API error" on sectors
-- Backend is not running. Start it: `uv run uvicorn app.main:app --port 3002 --reload`
+- Backend is not running. Start it: `uv run uvicorn app.main:app --port 3002 --reload --timeout-graceful-shutdown 5` (the timeout stops a reload hanging on an open connection)
 - Or Vite proxy is misconfigured. Check `vite.config.ts` — proxy should point to `http://localhost:3002`
 
 ---
@@ -301,6 +301,20 @@ cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
 `score_refinement.py` in depth. The ORIGINAL calculation engine (`engine.py`/
 `pnl_engine.py`/`scoring.py`'s pre-existing functions) still has no dedicated test
 coverage — see Phase 20 in docs/reviews/IMPLEMENTATION_PLAN.md.
+
+### Chart drawing tools (D1 safety net)
+
+```bash
+cd frontend && npm run test:drawings              # unit tests: geometry, values, hit-testing, magnet, drag (under a second)
+cd frontend && UPDATE_SNAPSHOTS=1 npm run test:drawings   # accept a geometry change on purpose; review the diff
+cd backend && uv run pytest tests/technical/test_chart_drawings_d1.py tests/technical/test_chart_store.py tests/technical/test_chart_w3.py -q
+cd backend && scripts/e2e_drawings.sh             # browser tests E1–E10 on the bench (own servers on 3012 and 5184)
+cd backend && scripts/e2e_drawings.sh E3 E4       # some cases
+```
+
+The browser tests start their own bench backend (port 3012, network guard on) and dev server (port 5184, `e2e`
+mode), sign in as `e2e-drawings@example.invalid` on the bench, and remove that user's drawings afterwards. The
+everyday servers (5174 and 3002) are not touched. Plan and cases: `docs/development/DRAWING_D0_D1_PLAN.md`.
 
 ---
 
@@ -349,7 +363,7 @@ docker compose up -d
 
 # Terminal 2 — Backend
 cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
-uv run uvicorn app.main:app --port 3002 --reload
+uv run uvicorn app.main:app --port 3002 --reload --timeout-graceful-shutdown 5
 
 # Terminal 3 — Frontend
 cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/frontend"
