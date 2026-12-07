@@ -2855,6 +2855,21 @@ class ChartWatchlist(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ChartNote(Base):
+    """A private note or idea one user keeps on a stock ("Community", W12). Never shared or published."""
+
+    __tablename__ = "chart_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False, default="note")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ChartUserSettings(Base):
     """One user's chart settings (W1): colours, status line, scales, canvas, events, shortcuts. User content only."""
 

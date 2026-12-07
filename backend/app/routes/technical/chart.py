@@ -833,7 +833,7 @@ def chart_range_explain(body: dict = Body(...), user: CurrentUser = Depends(curr
 
 # ── stock screens (W11) ────────────────────────────────────────────────────────────────────────────────────────────
 @router.get("/chart/screen/{screen}")
-def chart_screen(screen: str, symbol: str):
+def chart_screen(screen: str, symbol: str, expiry: str | None = None):
     from app.technical.chart import screens
     from app.technical.chart.panels import news
     from app.technical.chart.sector import resolve
@@ -850,7 +850,73 @@ def chart_screen(screen: str, symbol: str):
             return screens.filings(db, stock)
         if screen == "news":
             return news(db, stock.id, 200)
+        if screen == "options":
+            return screens.options(stock, expiry)
+        if screen == "volatility":
+            return screens.volatility(db, stock, expiry)
+        if screen == "etfs":
+            return screens.etfs_for(db, stock)
+        if screen == "bonds":
+            return screens.bonds_for(db, stock)
         raise HTTPException(status_code=404, detail="no such screen")
+    finally:
+        db.close()
+
+
+# ── community: private notes (W12) ─────────────────────────────────────────────────────────────────────────────────
+@router.get("/chart/notes")
+def list_chart_notes(symbol: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import screens
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        return screens.notes(db, user.id, stock)
+    finally:
+        db.close()
+
+
+@router.put("/chart/notes")
+def save_chart_note(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from datetime import timezone as _tz
+
+    from app.infrastructure.database.models import ChartNote
+    from app.technical.chart.sector import resolve
+    title, text_ = str(body.get("title") or "").strip()[:120], str(body.get("body") or "").strip()[:5000]
+    if not title and not text_:
+        raise HTTPException(status_code=400, detail="a note needs a title or some text")
+    db = get_db()
+    try:
+        stock = resolve(db, str(body.get("symbol") or ""))
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        now = datetime.now(_tz.utc)
+        n = db.get(ChartNote, int(body["id"])) if body.get("id") else None
+        if n is not None and n.user_id != user.id:
+            raise HTTPException(status_code=404, detail="no such note")
+        if n is None:
+            n = ChartNote(user_id=user.id, stock_id=stock.id, created_at=now, title="", body="")
+            db.add(n)
+        n.title, n.body, n.kind, n.updated_at = title or text_[:60], text_, "idea" if body.get("kind") == "idea" else "note", now
+        db.commit()
+        return {"id": n.id}
+    finally:
+        db.close()
+
+
+@router.delete("/chart/notes/{note_id}")
+def delete_chart_note(note_id: int, user: CurrentUser = Depends(current_user)):
+    from app.infrastructure.database.models import ChartNote
+    db = get_db()
+    try:
+        n = db.get(ChartNote, note_id)
+        if n is None or n.user_id != user.id:
+            return {"deleted": False}
+        db.delete(n)
+        db.commit()
+        return {"deleted": True}
     finally:
         db.close()
 

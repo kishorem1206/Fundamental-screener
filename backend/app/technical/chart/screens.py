@@ -167,3 +167,88 @@ def filings(db: Session, stock) -> dict:
                       "period": _fq(period) if period and kind != "annual" else (f"FY{(period.year + (1 if period.month >= 4 else 0)) % 100:02d}" if period else None),
                       "url": url})
     return {"items": items, "note": "Filings the app has read from NSE and company sources; links open the original."}
+
+
+# ── W12: options, bonds, ETFs, community ─────────────────────────────────────────────────────────────────────────────
+def options(stock, expiry: str | None = None) -> dict:
+    from app.ingestion.nse_live_pages import NseUnavailable, option_chain
+    try:
+        return option_chain(stock, expiry)
+    except NseUnavailable as exc:
+        return {"error": f"{exc}. The option chain is read from NSE when the page opens; try again in a minute."}
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
+def volatility(db: Session, stock, expiry: str | None = None) -> dict:
+    """The implied-volatility smile of one expiry (calls and puts by strike), the at-the-money IV, and the stock's
+    historical volatility (20 and 60 days, annualised as TradingView does) for comparison."""
+    from app.technical.bollinger.sessions import IST
+    from app.technical.chart import candles as ch
+    oc = options(stock, expiry)
+    if "error" in oc:
+        return oc
+    rows = [{"strike": r["strike"], "ce_iv": (r["ce"] or {}).get("iv"), "pe_iv": (r["pe"] or {}).get("iv")} for r in oc["rows"]]
+    atm = next((r for r in rows if r["strike"] == oc["atm"]), None)
+    closes = np.array([c.close for c in ch.series(db, stock.id, "1D", datetime.now(IST))[-80:]], float)
+    rets = np.diff(np.log(closes))
+    hv = {n: round(float(np.std(rets[-n:]) * math.sqrt(365) * 100), 2) for n in (20, 60) if len(rets) >= n}
+    return {"expiry": oc["expiry"], "expiries": oc["expiries"], "spot": oc["spot"], "smile": rows,
+            "atm_iv": {"ce": atm and atm["ce_iv"], "pe": atm and atm["pe_iv"]}, "hv": hv, "source": oc["source"]}
+
+
+def _norm(s: str) -> str:
+    return " ".join("".join(ch.lower() if ch.isalnum() else " " for ch in s).replace(" index", " ").replace(" tri", " ").split())
+
+
+def etfs_for(db: Session, stock) -> dict:
+    """NSE-listed ETFs that track an index this stock is a current member of (an index ETF holds its index's
+    members). AMFI's monthly portfolios would give exact holdings, but there is no single free official file of them."""
+    from app.ingestion.nse_live_pages import NseUnavailable, etfs
+    if not stock.id.startswith("NSE:"):
+        return {"items": [], "note": "For stocks only."}
+    idx = [r[0] for r in db.execute(text("select n.index_name from index_constituents m join nifty_indices n on n.id = m.index_id "
+                                         "where m.stock_id = :s and m.effective_to is null"), {"s": stock.id})]
+    try:
+        rows = etfs()
+    except NseUnavailable as exc:
+        return {"error": str(exc), "indices": idx}
+    want = {_norm(i): i for i in idx}
+    out = []
+    for e in rows:
+        a = _norm(e.get("assets") or "")
+        hit = want.get(a)
+        if hit:
+            out.append({"symbol": e.get("symbol"), "tracks": hit, "assets": e.get("assets"), "last": e.get("ltP"), "nav": e.get("nav"),
+                        "chg_pct": e.get("per"), "one_year_pct": e.get("perChange365d"), "value": e.get("trdVal")})
+    return {"indices": idx, "items": sorted(out, key=lambda x: x["tracks"]), "source": "NSE ETF list (read now, not stored); index membership from the app's NSE index files",
+            "note": "These ETFs track an index that includes this stock, so they hold it in that index's weight. Exact holdings of other funds are not available from a free official source."}
+
+
+def bonds_for(db: Session, stock) -> dict:
+    """The company's bonds traded on NSE's cash market, matched by the ISIN issuer code (its first seven characters
+    are the same as the share's). Credit ratings are not shown here (they appear only in the Editorial Report)."""
+    from app.ingestion.nse_live_pages import NseUnavailable, bonds
+    isin = db.execute(text("select isin from stocks where id = :s"), {"s": stock.id}).scalar()
+    if not isin:
+        return {"items": [], "note": "No ISIN on file for this symbol."}
+    try:
+        rows = bonds()
+    except NseUnavailable as exc:
+        return {"error": str(exc)}
+    issuer = isin[:7]
+    items = [{"symbol": b.get("symbol"), "series": b.get("series"), "isin": b.get("isin"), "coupon": b.get("coupr"), "maturity": b.get("maturity_date"),
+              "face_value": b.get("face_value"), "last": b.get("ltP"), "chg_pct": b.get("per"), "volume": b.get("qty"), "value": b.get("trdVal")}
+             for b in rows if str(b.get("isin") or "").startswith(issuer) and b.get("isin") != isin]
+    return {"issuer_code": issuer, "items": items, "source": "NSE bonds traded on the cash market (read now, not stored)",
+            "note": "Only bonds that trade on NSE's cash market; privately placed and unlisted debt is not here."}
+
+
+def notes(db: Session, user_id: int, stock) -> dict:
+    from app.infrastructure.database.models import ChartDrawing, ChartNote
+    from sqlalchemy import select
+    ns = db.execute(select(ChartNote).where(ChartNote.user_id == user_id, ChartNote.stock_id == stock.id).order_by(ChartNote.updated_at.desc())).scalars()
+    ideas = db.execute(select(ChartDrawing).where(ChartDrawing.user_id == user_id, ChartDrawing.stock_id == stock.id, ChartDrawing.kind == "idea")).scalars()
+    return {"notes": [{"id": n.id, "title": n.title, "body": n.body, "kind": n.kind, "updated_at": n.updated_at.isoformat()} for n in ns],
+            "chart_ideas": [{"id": d.id, "text": d.text, "at": d.points[0]["t"] if d.points else None} for d in ideas],
+            "note": "Private to you. The app has no public community; nothing here is shared or published."}

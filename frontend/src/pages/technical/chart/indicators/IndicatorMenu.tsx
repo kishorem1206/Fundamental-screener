@@ -16,7 +16,7 @@ const SUBS: { id: Sub; label: string }[] = [
   { id: "indicators", label: "Indicators" }, { id: "strategies", label: "Strategies" }, { id: "profiles", label: "Profiles" }, { id: "patterns", label: "Patterns" }, { id: "options", label: "Options" },
 ];
 const LATER: Partial<Record<Sub | Tab, string>> = {
-  options: "Option indicators need NSE's option chain, which the Options screen (phase W12) reads.",
+  options: "",
   fundamentals: "Statements, statistics and forecasts as indicators arrive with phase W13.",
 };
 

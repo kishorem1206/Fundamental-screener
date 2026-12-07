@@ -16,10 +16,12 @@ import { QuickSearch, SettingsDialog, type Command } from "./shell/Dialogs";
 import { Icon } from "./shell/icons";
 import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
 import { FilingsScreen, NewsScreen, SeasonalsScreen, TechnicalsScreen } from "./screens/StockScreens";
+import { BondsScreen, CommunityScreen, EtfsScreen, OptionsScreen, VolatilityScreen } from "./screens/MarketScreens";
 
 /** The stock's screens beside its chart (W11; W12 and W13 add more). */
 export const SCREENS: { id: string; label: string }[] = [
   { id: "chart", label: "Chart" }, { id: "technicals", label: "Technicals" }, { id: "seasonals", label: "Seasonals" }, { id: "news", label: "News" }, { id: "filings", label: "Filings" },
+  { id: "options", label: "Options" }, { id: "volatility", label: "Volatility" }, { id: "bonds", label: "Bonds" }, { id: "etfs", label: "ETFs" }, { id: "community", label: "Community" },
 ];
 import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { ChartTypeMenu, IntervalMenu, ScaleMenu } from "./shell/Menus";
@@ -302,6 +304,11 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
           {screen === "seasonals" && <SeasonalsScreen symbol={active.symbol} />}
           {screen === "news" && <NewsScreen symbol={active.symbol} />}
           {screen === "filings" && <FilingsScreen symbol={active.symbol} />}
+          {screen === "options" && <OptionsScreen symbol={active.symbol} />}
+          {screen === "volatility" && <VolatilityScreen symbol={active.symbol} />}
+          {screen === "bonds" && <BondsScreen symbol={active.symbol} />}
+          {screen === "etfs" && <EtfsScreen symbol={active.symbol} />}
+          {screen === "community" && <CommunityScreen symbol={active.symbol} />}
         </div>
       )}
       {/* rail · charts · side panel · icon strip (kept mounted while another screen shows) */}

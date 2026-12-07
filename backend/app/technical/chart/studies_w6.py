@@ -688,4 +688,32 @@ SCRIPT = Study("script", "My script", "My scripts", "own", {"code": "", "pane": 
 
 
 def w6_studies() -> list[Study]:
-    return PROFILES + _pattern_studies() + STRATEGIES + [SCRIPT]
+    return PROFILES + _pattern_studies() + STRATEGIES + [SCRIPT, OPTIONS_OI]
+
+
+# ── W12: option open interest on the chart ───────────────────────────────────────────────────────────────────────────
+def _options_oi(b, p):
+    """Today's option chain from NSE (read now, not stored): the strikes with the most call and put open interest and
+    the max-pain strike, as levels across the last candles. NSE keeps no free history of open interest, so this shows
+    the current chain only, not OI over time."""
+    from app.technical.chart.screens import options
+    stock = (b.ctx or {}).get("stock")
+    if stock is None:
+        raise ValueError("needs the chart's symbol")
+    oc = options(stock, None)
+    if "error" in oc:
+        raise ValueError(oc["error"])
+    n = len(b.t)
+    i0 = max(0, n - int(p["candles"]))
+    seg = lambda price, label, dash=False: {"t0": int(b.t[i0]), "p0": float(price), "t1": int(b.t[-1]), "p1": float(price), "text": label, "dash": dash}
+    k = int(p["levels"])
+    calls = sorted([r for r in oc["rows"] if r["ce"]], key=lambda r: -r["ce"]["oi"])[:k]
+    puts = sorted([r for r in oc["rows"] if r["pe"]], key=lambda r: -r["pe"]["oi"])[:k]
+    segs = [seg(r["strike"], f"call OI {r['ce']['oi']:,} @ {r['strike']:g}") for r in calls] + [seg(r["strike"], f"put OI {r['pe']['oi']:,} @ {r['strike']:g}") for r in puts]
+    if oc.get("max_pain"):
+        segs.append(seg(oc["max_pain"], f"max pain {oc['max_pain']:g}", True))
+    return {"segments": segs, "table": [["Expiry", oc["expiry"]], ["PCR (OI)", str(oc["pcr"])], ["Max pain", f"{oc['max_pain']:g}" if oc.get("max_pain") else "—"]]}
+
+
+OPTIONS_OI = Study("options_oi", "Open interest by strike (today's chain)", "Options", "price", {"levels": 3, "candles": 60}, _options_oi,
+                   "From NSE's option chain, read when drawn and never stored: no history of open interest is available.", daily_only=False, tab="options")

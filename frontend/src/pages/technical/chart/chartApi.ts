@@ -303,3 +303,16 @@ export interface TechTf { as_of: number; close: number; mas: RatingRow[]; oscill
 export interface SeasonYear { year: number; return: number; partial: boolean; months: (number | null)[]; path: [number, number][] }
 export interface Filing { type: string; kind: string; category: string; title: string; date: string | null; period: string | null; url: string | null }
 export const getScreen = <T,>(screen: string, symbol: string) => req<T>(`/technical/chart/screen/${screen}?symbol=${encodeURIComponent(symbol)}`);
+
+
+// ── W12: options, bonds, ETFs, community ────────────────────────────────────────────────────────────────────────────
+export interface OptLeg { oi: number; chg_oi: number; volume: number; iv: number | null; ltp: number | null; chg: number; bid: number | null; ask: number | null }
+export interface OptionChain { error?: string; symbol: string; expiry: string; expiries: string[]; timestamp: string; spot: number; atm: number; pcr: number | null;
+  max_pain: number | null; call_oi: number; put_oi: number; rows: { strike: number; ce: OptLeg | null; pe: OptLeg | null }[]; source: string; lot_note: string }
+export interface Vol { error?: string; expiry: string; expiries: string[]; spot: number; smile: { strike: number; ce_iv: number | null; pe_iv: number | null }[]; atm_iv: { ce: number | null; pe: number | null }; hv: Record<string, number>; source: string }
+export const getScreenX = <T,>(screen: string, symbol: string, expiry?: string) =>
+  req<T>(`/technical/chart/screen/${screen}?symbol=${encodeURIComponent(symbol)}${expiry ? `&expiry=${encodeURIComponent(expiry)}` : ""}`);
+export interface Note { id: number; title: string; body: string; kind: string; updated_at: string }
+export const listNotes = (symbol: string) => req<{ notes: Note[]; chart_ideas: { id: string; text: string | null; at: number | null }[]; note: string }>(`/technical/chart/notes?symbol=${encodeURIComponent(symbol)}`);
+export const saveNote = (n: { id?: number; symbol: string; title: string; body: string; kind: string }) => req<{ id: number }>("/technical/chart/notes", { method: "PUT", body: JSON.stringify(n) });
+export const deleteNote = (id: number) => req<{ deleted: boolean }>(`/technical/chart/notes/${id}`, { method: "DELETE" });
