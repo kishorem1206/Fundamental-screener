@@ -80,13 +80,13 @@ function seriesData(cands: ChartCandle[], type: ChartType, k: ChartColors, s?: C
   const rows = type === "heikin" ? heikinAshi(cands) : cands;
   if (type === "line" || type === "area" || type === "baseline" || type === "line_markers" || type === "step") return rows.map((c) => ({ time: t(c.t), value: c.c }));
   if (type === "volume_candles" || type === "hlc_area" || type === "columns" || type === "high_low")
-    return rows.map((c, i) => ({ time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v ?? 0, prev: i ? rows[i - 1].c : c.o, faint: !!c.partial && c.done }));
+    return rows.map((c, i) => ({ time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v ?? 0, prev: i ? rows[i - 1].c : c.o, faint: false }));
   const p = palette(k, s);
   return rows.map((c) => {
     const up = c.c >= c.o, col = up ? p.up : p.down;
     const base = { time: t(c.t), open: c.o, high: c.h, low: c.l, close: c.c };
     // the forming (live) candle is coloured like any other, so it reads as live; the legend still says "forming"
-    if (c.partial && c.done) return { ...base, color: type === "hollow" && up ? "rgba(0,0,0,0)" : alpha(col, 0.45), borderColor: alpha(col, 0.6), wickColor: alpha(col, 0.6) };
+    // every candle in full colour (user, 2026-12-07): a partial one is named in the legend instead of faded
     if (type === "hollow") return { ...base, color: up ? "rgba(0,0,0,0)" : col, borderColor: col, wickColor: col };
     return base;
   });

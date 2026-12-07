@@ -195,10 +195,19 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
     }, 60);
     return () => { off = true; window.clearTimeout(timer); };
   }, [replayT, symbol, tf, adj, built]);
-  // follow the replay: keep the replay candle in view as it steps (as a chart does in real time)
+  // follow the replay: keep the replay candle in view as it steps, unless the user has moved the chart away
   useEffect(() => {
     if (replayT === null) return;
-    const id = window.setTimeout(() => { try { handleRef.current?.chart.timeScale().scrollToRealTime(); } catch { /* chart rebuilding */ } }, 80);
+    // follow only while the latest candle is in view (as TradingView): once the user drags back in time, the chart stays
+    // where they put it and the replay carries on off-screen
+    const id = window.setTimeout(() => {
+      try {
+        const h = handleRef.current;
+        if (!h) return;
+        const r = h.chart.timeScale().getVisibleLogicalRange(), n = h.candles.length;
+        if (r && r.to >= n - 2 && r.from <= n - 2) h.chart.timeScale().scrollToRealTime();
+      } catch { /* chart rebuilding */ }
+    }, 80);
     return () => window.clearTimeout(id);
   }, [replayT]);
   const timeCands = useMemo(() => {
