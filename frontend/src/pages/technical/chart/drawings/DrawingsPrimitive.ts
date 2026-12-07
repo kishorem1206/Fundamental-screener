@@ -1,10 +1,11 @@
 // Renders the user's drawings on the price pane (a Lightweight Charts series primitive), through the tool registry
 // (tools.ts). Geometry comes from candle time and price through the Mapper; nothing is stored as pixels.
-import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, SeriesAttachedParameter, Time } from "lightweight-charts";
+import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISeriesPrimitiveAxisView, SeriesAttachedParameter, Time } from "lightweight-charts";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import type { ChartCandle } from "../chartApi";
 import type { Mapper } from "./geometry";
 import { TOOLS, type Drawing, type Env, type XY } from "./tools";
+import { dashOf, decorate, sectionsFor, strokeOf, styleX } from "./settings";
 
 export { FIB_EXT, FIB_RET, regression } from "./tools";
 export type { Drawing } from "./tools";
@@ -38,13 +39,15 @@ class Renderer implements IPrimitivePaneRenderer {
         const P = raw.filter((p): p is XY => p !== null);
         const sel = d.id === this.s.selected || d === this.s.draft;
         ctx.save();
-        ctx.strokeStyle = d.style.color; ctx.fillStyle = d.style.color; ctx.lineWidth = d.style.width ?? tool.width ?? 1.5; ctx.font = `${d.style.size ?? 11}px sans-serif`;
-        if (d.style.dash) ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = strokeOf(d); ctx.fillStyle = d.style.color; ctx.lineWidth = d.style.width ?? tool.width ?? 1.5; ctx.font = `${d.style.size ?? 11}px sans-serif`;
+        ctx.setLineDash(dashOf(d));                                  // solid, dashed or dotted (D2; the old `dash` flag reads as dashed)
+        if (styleX(d).lineStyle === "dotted") ctx.lineCap = "round";
         // "Fill" off: shapes keep their outline only (the tools fill areas with fill / fillRect)
         const noFill = d.style.fill === false;
         const [f, fr] = [ctx.fill, ctx.fillRect];
         if (noFill) { ctx.fill = () => {}; ctx.fillRect = () => {}; }
         try { tool.render(ctx, d, e, P); } catch { /* a half-placed drawing */ }
+        try { decorate(ctx, d, P, e.W, e.H, tool.text !== undefined); } catch { /* a half-placed drawing */ }   // ends, middle point, text (D2)
         if (noFill) { ctx.fill = f; ctx.fillRect = fr; }
         ctx.restore();
         if (sel) {
@@ -67,6 +70,17 @@ class Renderer implements IPrimitivePaneRenderer {
   }
 }
 
+/** The points' prices on the price axis, for drawings with "price labels" on (D2). */
+class PriceLabel implements ISeriesPrimitiveAxisView {
+  constructor(private y: number, private price: string, private color: string) {}
+  coordinate() { return this.y; }
+  text() { return this.price; }
+  textColor() { return "#ffffff"; }
+  backColor() { return this.color; }
+  visible() { return true; }
+  tickVisible() { return true; }
+}
+
 class View implements IPrimitivePaneView {
   constructor(private s: DrawState, private redraw: () => void) {}
   zOrder() { return "top" as const; }
@@ -80,6 +94,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   attached(p: SeriesAttachedParameter<Time>) { this.request = p.requestUpdate; }
   detached() { this.request = null; }
   paneViews() { return this.views; }
+  priceAxisViews() {
+    const m = this.state.mapper;
+    if (!m) return [];
+    const out: PriceLabel[] = [];
+    for (const d of this.state.drawings) {
+      if (d.style.hidden || !styleX(d).priceLabels || !sectionsFor(d.kind).has("priceLabels")) continue;
+      const pts = d.kind === "hline" || d.kind === "horizontal_ray" ? d.points.slice(0, 1) : d.points.slice(0, 2);
+      for (const p of pts) { const y = m.toY(p.p); if (y !== null) out.push(new PriceLabel(y, p.p.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }), d.style.color)); }
+    }
+    return out;
+  }
   updateAllViews() { /* the view reads the shared state */ }
   update(patch: Partial<DrawState>) { Object.assign(this.state, patch); this.request?.(); }
 }

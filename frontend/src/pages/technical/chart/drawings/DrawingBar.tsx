@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { uploadChartImage, type ChartTf } from "../chartApi";
 import type { Drawing } from "./DrawingsPrimitive";
 import { EMOJI, TOOLS } from "./tools";
+import type { LineStyle, StyleX } from "./settings";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const MULTILINE = new Set(["note", "table", "callout", "comment", "idea", "signpost", "pin"]);
@@ -12,8 +13,8 @@ const FILLABLE = new Set(["rect", "rotated_rect", "circle", "ellipse", "triangle
 
 const ALERTABLE = new Set(["hline", "horizontal_ray", "trendline", "ray", "extended_line", "info_line", "trend_angle", "channel", "flat_channel", "disjoint_channel", "rect", "price_range"]);
 
-export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
-  selected: Drawing; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; reorder: (dir: 1 | -1) => void; onAlert?: () => void;
+export function DrawingBar({ selected, update, remove, tf, reorder, onAlert, onSettings }: {
+  selected: Drawing; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; reorder: (dir: 1 | -1) => void; onAlert?: () => void; onSettings?: () => void;
 }) {
   const s = selected.style;
   const tool = TOOLS[selected.kind];
@@ -30,11 +31,14 @@ export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
   return (
     <span className="flex flex-nowrap whitespace-nowrap items-center gap-2 text-xs px-2 py-0.5 rounded" style={box} role="group" aria-label="Selected drawing">
       <span style={{ color: "var(--text-dim)" }}>{tool?.label ?? selected.kind}</span>
-      <input type="color" value={s.color.startsWith("#") && s.color.length === 7 ? s.color : "#f5b942"} onChange={(e) => update({ style: { ...s, color: e.target.value } })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
+      <input type="color" value={s.color.startsWith("#") && s.color.length === 7 ? s.color : "#2962ff"} onChange={(e) => update({ style: { ...s, color: e.target.value } })} aria-label="Colour" className="w-5 h-5 p-0 border-0 bg-transparent" />
       <select value={s.width ?? 1.5} onChange={(e) => update({ style: { ...s, width: Number(e.target.value) } })} aria-label="Line width" style={box}>
         {[1, 1.5, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
       </select>
-      <label className="flex items-center gap-1"><input type="checkbox" checked={!!s.dash} onChange={(e) => update({ style: { ...s, dash: e.target.checked } })} />Dashed</label>
+      <select aria-label="Line style" value={(s as StyleX).lineStyle ?? (s.dash ? "dashed" : "solid")} style={box}
+              onChange={(e) => update({ style: { ...s, dash: undefined, lineStyle: e.target.value as LineStyle } as StyleX })}>
+        <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option>
+      </select>
       {FILLABLE.has(selected.kind) && <label className="flex items-center gap-1"><input type="checkbox" checked={s.fill !== false} onChange={(e) => update({ style: { ...s, fill: e.target.checked } })} />Fill</label>}
       {SIZED.has(selected.kind) && (
         <select value={s.size ?? 12} onChange={(e) => update({ style: { ...s, size: Number(e.target.value) } })} aria-label="Font size" style={box}>
@@ -66,6 +70,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
       <label className="flex items-center gap-1"><input type="checkbox" checked={selected.locked} onChange={(e) => update({ locked: e.target.checked })} />Lock</label>
       <button onClick={() => update({ style: { ...s, hidden: true } })} title="Hide (show again from the object tree)">Hide</button>
       {onAlert && ALERTABLE.has(selected.kind) && <button onClick={onAlert} title="Alert when the price crosses this drawing">Alert</button>}
+      {onSettings && <button onClick={onSettings} title="All settings (or double-click the drawing)">Settings…</button>}
       <button onClick={remove} disabled={selected.locked} style={{ color: "var(--accent-red)" }}>Delete</button>
     </span>
   );

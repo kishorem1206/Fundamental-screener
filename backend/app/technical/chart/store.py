@@ -2,6 +2,8 @@
 made is stored; never market values."""
 from __future__ import annotations
 
+import json
+
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -65,6 +67,7 @@ KINDS = {
 }
 MAX_POINTS = 500
 MAX_TEXT = 2000           # W3: a table drawing holds its cells as text
+MAX_STYLE_BYTES = 16_000  # D2: a drawing's settings (style JSON) stay small; levels and visibility fit well within this
 
 
 class VersionConflict(Exception):
@@ -89,6 +92,9 @@ def save_drawing(db: Session, user_id: int, d: dict) -> dict:
     if kind not in KINDS or not did or not isinstance(pts, list) or not (1 <= len(pts) <= MAX_POINTS) or \
             not all(isinstance(x, dict) and isinstance(x.get("t"), (int, float)) and isinstance(x.get("p"), (int, float)) for x in pts):
         raise ValueError("a drawing needs an id, a known kind and points [{t, p}]")
+    style = d.get("style") or {}
+    if not isinstance(style, dict) or len(json.dumps(style)) > MAX_STYLE_BYTES:
+        raise ValueError(f"a drawing's style is an object of at most {MAX_STYLE_BYTES} bytes")
     row = db.get(ChartDrawing, did)
     if row is not None and row.user_id != user_id:
         raise ValueError("not your drawing")
@@ -100,7 +106,7 @@ def save_drawing(db: Session, user_id: int, d: dict) -> dict:
             raise VersionConflict(_drawing(row))
         row.version += 1
     row.tf_scope = str(d.get("tf_scope") or "all")
-    row.kind, row.points, row.style = kind, [{"t": float(x["t"]), "p": float(x["p"])} for x in pts], d.get("style") or {}
+    row.kind, row.points, row.style = kind, [{"t": float(x["t"]), "p": float(x["p"])} for x in pts], style
     row.text = (d.get("text") or None) and str(d["text"])[:MAX_TEXT]
     row.locked, row.updated_at = bool(d.get("locked")), _now()
     db.flush()

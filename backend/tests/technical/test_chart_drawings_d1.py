@@ -47,3 +47,14 @@ def test_b6_b7_another_user_cannot_touch_it_and_deleting_twice_is_harmless(db):
     assert store.delete_drawing(db, a, "d-d1-own")
     assert not store.delete_drawing(db, a, "d-d1-own")
     assert all(x["id"] != "d-d1-own" for x in store.list_drawings(db, a, "NSE:RELIANCE"))
+
+
+def test_d2_style_must_be_an_object_and_small(db):
+    """D2: the settings dialog writes into `style`; it stays an object of at most 16 KB."""
+    a, _ = _two_users(db)
+    ok = {"color": "#2962ff", "lineStyle": "dotted", "opacity": 0.5, "extendRight": True, "bg": "#9c27b0", "bgOpacity": 0.2,
+          "textColor": "#ffffff", "bold": True, "italic": False, "textAlign": "left", "priceLabels": True, "middlePoint": True}
+    assert store.save_drawing(db, a, _d(id="d-d2-ok", style=ok))["style"] == ok
+    for bad in (["not", "an", "object"], "red", {"blob": "x" * (store.MAX_STYLE_BYTES + 10)}):
+        with pytest.raises(ValueError):
+            store.save_drawing(db, a, _d(id="d-d2-bad", style=bad))

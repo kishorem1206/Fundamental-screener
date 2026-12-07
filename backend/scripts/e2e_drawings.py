@@ -365,6 +365,55 @@ def e10_two_hundred_drawings_baseline(page, token_cookie):
     return f"200 drawings: median frame {round(busy, 1)} ms while panning (baseline, not a gate)"
 
 
+@case("E11")
+def e11_settings_dialog(page):
+    """D2: double-click opens the settings; Ok saves (and survives a reload); Cancel discards; coordinates can be typed."""
+    clear(page)
+    d = fresh(page, "trendline", 2)
+    assert d["style"]["color"].lower() == "#2962ff", f"new drawing colour {d['style']['color']}"
+    x, y = mid_page(page, d)
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Trendline settings")
+    assert dlg.count() == 1, "double-click did not open the settings"
+    dlg.get_by_label("Line style").select_option("dotted")
+    dlg.get_by_label("Extend right").check()
+    dlg.get_by_label("Middle point").check()
+    dlg.get_by_label("Price labels on the price axis").check()
+    dlg.get_by_label("Right end").select_option("arrow")
+    page.screenshot(path=str(OUT / "E11_dialog_style.png"))
+    dlg.get_by_role("tab", name="text").click(); dlg.get_by_label("Text", exact=True).fill("Breakout")
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    page.screenshot(path=str(OUT / "E11_applied.png"))
+    page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
+    after = current(page, d["id"])
+    st = after["style"]
+    assert st.get("lineStyle") == "dotted" and st.get("extendRight") is True and st.get("middlePoint") is True, st
+    text = page.evaluate("(id) => window.__drawingsTest.drawings().find(d => d.id === id).text", d["id"])
+    assert text == "Breakout", text
+    # Cancel puts it back
+    x, y = mid_page(page, after)
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Trendline settings")
+    dlg.get_by_label("Line style").select_option("dashed"); dlg.get_by_role("button", name="Cancel").click(); settle(page, 600)
+    assert current(page, d["id"])["style"].get("lineStyle") == "dotted", "Cancel did not discard"
+    # coordinates: type a new price for point 1
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Trendline settings")
+    dlg.get_by_role("tab", name="coordinates").click()
+    want = round(after["points"][0]["p"] + 25.5, 2)
+    dlg.get_by_label("Point 1 price").fill(str(want)); dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    got = current(page, d["id"])["points"][0]["p"]
+    assert abs(got - want) < 1e-6, (got, want)
+    # the floating toolbar's Settings opens it too
+    page.mouse.click(x, y + 0.0); settle(page, 300)
+    tb = page.get_by_role("toolbar", name="Trendline toolbar")
+    if tb.count():
+        tb.get_by_role("button", name="Settings").click(); settle(page, 300)
+        assert page.get_by_role("dialog", name="Trendline settings").count() == 1, "toolbar Settings did not open the dialog"
+        page.keyboard.press("Escape"); settle(page, 300)
+    return "double-click opens; Ok saves and survives reload; Cancel discards; coordinates typed"
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 def main() -> int:
     env = {**os.environ, "PUBLIC_URL": f"http://localhost:{UI}"}
@@ -414,6 +463,7 @@ def main() -> int:
             e8_strong_magnet_snaps_to_the_high(page)
             e9_replay_hides_later_drawings(page)
             e10_two_hundred_drawings_baseline(page, token)
+            e11_settings_dialog(page)
             b.close()
     finally:
         if user is not None:

@@ -558,3 +558,34 @@ Elliott wave degrees and the Magic cursor.
 
 **F1 was fixed on 7 Dec 2026 (`6eb26ca`), ahead of D2, with your approval.** Before that, the recommendation read: F1 should be the first fix in D3. It's small and isolated (`geometry.ts`), but it misplaces every
 existing drawing on another timeframe.
+
+## 13. D2 done (7 Dec 2026)
+
+**The settings dialog is in place (G1).** It has Style, Text, Coordinates and Visibility tabs and shows only what each
+tool has (`drawings/settings.ts` `sectionsFor`). It opens by double-clicking a drawing, from its floating toolbar, from
+the selected-drawing bar or from the object tree. Changes preview on the chart, Ok saves them as one change (one undo
+step), and Cancel or Esc restores the drawing.
+
+**Shared settings now available:**
+- line opacity, and solid, dashed or dotted (G2);
+- arrow ends, middle point, and price labels on the price axis (G2);
+- text along a line or inside a rectangle, channel or measure: colour, size, bold, italic, alignment (G4);
+- the Text tool's background, border and wrapping;
+- a background colour and opacity separate from the line, on all 15 filled tools (G5);
+- extend left and right for the line family, channels and rectangles (G6);
+- typed coordinates for every point (G8);
+- the timeframe scope and hidden flag (interval ranges stay for D11).
+
+**Defaults and storage:**
+- New drawings start in TradingView's colours: blue, a purple rectangle, a cyan polyline and so on (D0 V18).
+- Existing drawings are untouched; an absent key means the old look, and the geometry snapshot didn't change.
+- The backend refuses a style that isn't an object or is larger than 16 KB.
+
+**Tests:** 7 new unit tests (`settings.test.ts`, 46 in all), one backend case, and browser case E11. All 11 browser cases
+pass.
+
+**Not in D2 (later phases):**
+- the stats on lines and trend angle typed as an angle (D4);
+- the level editors (D5);
+- per-tool settings such as regression inputs and position inputs (D6–D9);
+- interval ranges (D11).

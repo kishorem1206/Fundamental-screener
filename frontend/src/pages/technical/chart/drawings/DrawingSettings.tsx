@@ -1,0 +1,131 @@
+// A drawing's settings dialog (D2), as TradingView's: Style, Text, Coordinates and Visibility tabs, showing only what the
+// tool has (settings.ts sectionsFor). Changes show on the chart as they are made and are saved on Ok as one change
+// (one undo step); Cancel puts the drawing back. Opened by double-clicking a drawing, from its floating toolbar, from
+// the selected-drawing bar or from the object tree.
+import { useEffect, useState } from "react";
+import { TOOLS, type Drawing } from "./tools";
+import { DEFAULT_COLOR, sectionsFor, styleX, type End, type LineStyle, type StyleX, type TextAlign } from "./settings";
+
+const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
+const tabBtn = (on: boolean) => ({ color: on ? "var(--text-primary)" : "var(--text-dim)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
+type Tab = "style" | "text" | "coordinates" | "visibility";
+const hex = (c: string | undefined, fb = DEFAULT_COLOR) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : fb);
+/** Candle times are the IST wall clock written as UTC epoch seconds, so the UTC reading is the IST time. */
+const toInput = (t: number) => new Date(t * 1000).toISOString().slice(0, 16);
+const fromInput = (v: string) => Math.round(Date.parse(`${v}:00Z`) / 1000);
+const POINT_NAMES: Record<string, string[]> = { long_position: ["Entry", "Target", "Stop"], short_position: ["Entry", "Target", "Stop"],
+  xabcd: ["X", "A", "B", "C", "D"], cypher: ["X", "A", "B", "C", "D"], abcd: ["A", "B", "C", "D"], callout: ["Point", "Label"] };
+
+export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel }: {
+  drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void;
+}) {
+  const sec = sectionsFor(drawing.kind);
+  const tabs: Tab[] = ["style", ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
+  const [tab, setTab] = useState<Tab>("style");
+  const [d, setD] = useState<Drawing>(drawing);
+  const s = styleX(d);
+  useEffect(() => { onPreview(d); }, [d]);                    // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onPreview(null); onCancel(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const put = (patch: Partial<StyleX>) => setD((x) => ({ ...x, style: { ...x.style, ...patch } }));
+  const row = (label: string, control: React.ReactNode) => (
+    <label className="flex items-center justify-between gap-3 py-0.5"><span style={{ color: "var(--text-secondary)" }}>{label}</span><span className="flex items-center gap-2">{control}</span></label>
+  );
+  const check = (label: string, on: boolean, set: (v: boolean) => void) => (
+    <label className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>
+  );
+  const color = (label: string, v: string | undefined, set: (c: string) => void, fb?: string) =>
+    <input type="color" aria-label={label} value={hex(v, fb)} onChange={(e) => set(e.target.value)} className="w-8 h-6 p-0 border-0 bg-transparent" />;
+  const pct = (label: string, v: number, set: (n: number) => void) =>
+    <input type="range" aria-label={label} min={0} max={100} value={Math.round(v * 100)} onChange={(e) => set(Number(e.target.value) / 100)} className="w-24" />;
+  const lineStyle: LineStyle = s.lineStyle ?? (s.dash ? "dashed" : "solid");
+  const label = TOOLS[d.kind]?.label ?? d.kind;
+  const ownText = TOOLS[d.kind]?.text !== undefined;
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onPointerDown={(e) => { if (e.target === e.currentTarget) { onPreview(null); onCancel(); } }}>
+      <div role="dialog" aria-label={`${label} settings`} className="w-[26rem] rounded-lg shadow-2xl text-sm" style={box}>
+        <div className="flex items-center justify-between px-4 pt-3">
+          <p className="font-medium">{label}</p>
+          <button onClick={() => { onPreview(null); onCancel(); }} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button>
+        </div>
+        <div className="flex gap-4 px-4 mt-2" role="tablist" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+          {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} className="py-1.5 capitalize" style={tabBtn(tab === t)} onClick={() => setTab(t)}>{t}</button>)}
+        </div>
+        <div className="px-4 py-3 flex flex-col gap-1 max-h-[55vh] overflow-auto">
+          {tab === "style" && <>
+            {(sec.has("line") || sec.has("color")) && row(sec.has("line") ? "Line" : "Colour", <>
+              {color("Line colour", s.color, (c) => put({ color: c }))}
+              {pct("Line opacity", s.opacity ?? 1, (n) => put({ opacity: n }))}
+              {sec.has("line") && <select aria-label="Line width" value={s.width ?? 1.5} onChange={(e) => put({ width: Number(e.target.value) })} style={box} className="px-1 rounded">
+                {[1, 1.5, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}</select>}
+              {sec.has("line") && <select aria-label="Line style" value={lineStyle} onChange={(e) => put({ lineStyle: e.target.value as LineStyle, dash: undefined })} style={box} className="px-1 rounded">
+                <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select>}
+            </>)}
+            {sec.has("ends") && row("Ends", <>
+              <select aria-label="Left end" value={s.leftEnd ?? "normal"} onChange={(e) => put({ leftEnd: e.target.value as End })} style={box} className="px-1 rounded"><option value="normal">Left: normal</option><option value="arrow">Left: arrow</option></select>
+              <select aria-label="Right end" value={s.rightEnd ?? (d.kind === "arrow" || d.kind === "path" ? "arrow" : "normal")} onChange={(e) => put({ rightEnd: e.target.value as End })} style={box} className="px-1 rounded"><option value="normal">Right: normal</option><option value="arrow">Right: arrow</option></select>
+            </>)}
+            {sec.has("extend") && <div className="flex gap-4">
+              {check("Extend left", d.kind === "extended_line" ? s.extendLeft !== false : !!s.extendLeft, (v) => put({ extendLeft: v }))}
+              {d.kind !== "ray" && check("Extend right", d.kind === "extended_line" ? s.extendRight !== false : !!s.extendRight, (v) => put({ extendRight: v }))}
+            </div>}
+            {sec.has("middle") && check("Middle point", !!s.middlePoint, (v) => put({ middlePoint: v }))}
+            {sec.has("priceLabels") && check("Price labels on the price axis", !!s.priceLabels, (v) => put({ priceLabels: v }))}
+            {sec.has("background") && row("Background", <>
+              <input type="checkbox" aria-label="Background" checked={s.fill !== false} onChange={(e) => put({ fill: e.target.checked })} />
+              {color("Background colour", s.bg, (c) => put({ bg: c }), hex(s.color))}
+              {pct("Background opacity", s.bgOpacity ?? 0.12, (n) => put({ bgOpacity: n }))}
+            </>)}
+          </>}
+
+          {tab === "text" && <>
+            {!(ownText && TOOLS[d.kind]?.text && /^[\d.,\s-]+$/.test(TOOLS[d.kind]!.text!)) &&
+              <textarea aria-label="Text" value={d.text ?? ""} rows={3} onChange={(e) => setD((x) => ({ ...x, text: e.target.value }))} className="px-2 py-1 rounded w-full" style={box} />}
+            {row("Text", <>
+              {color("Text colour", s.textColor ?? s.color, (c) => put({ textColor: c }))}
+              <select aria-label="Font size" value={s.size ?? 13} onChange={(e) => put({ size: Number(e.target.value) })} style={box} className="px-1 rounded">
+                {[10, 11, 12, 13, 14, 16, 20, 24, 28, 32].map((z) => <option key={z} value={z}>{z}</option>)}</select>
+              <label className="flex items-center gap-1"><input type="checkbox" aria-label="Bold" checked={!!s.bold} onChange={(e) => put({ bold: e.target.checked })} /><b>B</b></label>
+              <label className="flex items-center gap-1"><input type="checkbox" aria-label="Italic" checked={!!s.italic} onChange={(e) => put({ italic: e.target.checked })} /><i>I</i></label>
+            </>)}
+            {sec.has("text") && row("Alignment", <select aria-label="Text alignment" value={s.textAlign ?? "center"} onChange={(e) => put({ textAlign: e.target.value as TextAlign })} style={box} className="px-1 rounded">
+              <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
+            {d.kind === "text" && <>
+              {row("Background", <><input type="checkbox" aria-label="Text background" checked={!!s.textBg} onChange={(e) => put({ textBg: e.target.checked ? "rgba(41, 98, 255, 0.25)" : undefined })} />
+                {s.textBg && color("Text background colour", s.textBg, (c) => put({ textBg: c }), "#2962ff")}</>)}
+              {row("Border", <><input type="checkbox" aria-label="Text border" checked={!!s.textBorder} onChange={(e) => put({ textBorder: e.target.checked ? "#707070" : undefined })} />
+                {s.textBorder && color("Text border colour", s.textBorder, (c) => put({ textBorder: c }), "#707070")}</>)}
+              {check("Wrap text", !!s.wrap, (v) => put({ wrap: v }))}
+            </>}
+          </>}
+
+          {tab === "coordinates" && <>
+            {d.points.map((p, i) => (
+              <div key={i} className="flex items-center justify-between gap-2 py-0.5">
+                <span style={{ color: "var(--text-secondary)" }}>{(POINT_NAMES[d.kind] ?? [])[i] ?? `Point ${i + 1}`}</span>
+                <span className="flex items-center gap-2">
+                  <input type="datetime-local" aria-label={`Point ${i + 1} time`} value={toInput(p.t)} style={box} className="px-1 rounded"
+                         onChange={(e) => { const t = fromInput(e.target.value); if (Number.isFinite(t)) setD((x) => ({ ...x, points: x.points.map((q, j) => (j === i ? { ...q, t } : q)) })); }} />
+                  <input type="number" aria-label={`Point ${i + 1} price`} value={Number(p.p.toFixed(4))} step="any" style={box} className="px-1 rounded w-28"
+                         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setD((x) => ({ ...x, points: x.points.map((q, j) => (j === i ? { ...q, p: v } : q)) })); }} />
+                </span>
+              </div>
+            ))}
+            {d.kind === "freehand" || d.kind === "highlighter" ? <p className="text-xs" style={{ color: "var(--text-dim)" }}>{d.points.length} points along the stroke.</p> : null}
+          </>}
+
+          {tab === "visibility" && <>
+            <label className="flex items-center gap-2 py-0.5"><input type="radio" name="scope" checked={d.tf_scope === "all"} onChange={() => setD((x) => ({ ...x, tf_scope: "all" }))} />All timeframes</label>
+            <label className="flex items-center gap-2 py-0.5"><input type="radio" name="scope" checked={d.tf_scope !== "all"} onChange={() => setD((x) => ({ ...x, tf_scope: x.tf_scope === "all" ? tf : x.tf_scope }))} />Only {d.tf_scope === "all" ? tf : d.tf_scope}</label>
+            {check("Hidden (show again from the object tree)", !!s.hidden, (v) => put({ hidden: v }))}
+            <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>Ranges of intervals (for example 1H to 4H) come with phase D11.</p>
+          </>}
+        </div>
+        <div className="flex justify-end gap-2 px-4 pb-3">
+          <button className="stage-pill" onClick={() => { onPreview(null); onCancel(); }}>Cancel</button>
+          <button className="stage-pill" aria-pressed onClick={() => onApply(d)}>Ok</button>
+        </div>
+      </div>
+    </div>
+  );
+}

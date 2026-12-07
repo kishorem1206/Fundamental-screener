@@ -8,11 +8,11 @@ import { TOOLS } from "./tools";
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
-export function ObjectTree({ drawings, selected, select, patch, reorder, remove, lockAll, specs, labelOf, onSpecs, onClose }: {
+export function ObjectTree({ drawings, selected, select, patch, reorder, remove, lockAll, specs, labelOf, onSpecs, onClose, onSettings }: {
   drawings: Drawing[]; selected: string | null; select: (id: string | null) => void;
   patch: (id: string, p: Partial<Drawing> | ((d: Drawing) => Partial<Drawing>)) => void; reorder: (id: string, dir: 1 | -1) => void;
   remove: (id: string) => void; lockAll: boolean;
-  specs: IndicatorSpec[]; labelOf: (id: string) => string; onSpecs?: (s: IndicatorSpec[]) => void; onClose: () => void;
+  specs: IndicatorSpec[]; labelOf: (id: string) => string; onSpecs?: (s: IndicatorSpec[]) => void; onClose: () => void; onSettings?: (id: string) => void;
 }) {
   const ordered = [...drawings].sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0));
   return (
@@ -31,6 +31,7 @@ export function ObjectTree({ drawings, selected, select, patch, reorder, remove,
                 {TOOLS[d.kind]?.label ?? d.kind}{d.text && d.kind !== "image" ? ` · ${d.text.split("\n")[0].slice(0, 24)}` : ""}
                 <span style={{ color: "var(--text-dim)" }}> · {d.points.length ? day(d.points[0].t) : ""}{d.tf_scope !== "all" ? ` · ${d.tf_scope}` : ""}</span>
               </button>
+              {onSettings && <button aria-label="Settings" title="Settings" className="scale-75" onClick={() => onSettings(d.id)}><Icon.settings /></button>}
               <button aria-label={hidden ? "Show" : "Hide"} title={hidden ? "Show" : "Hide"} className="scale-75" onClick={() => patch(d.id, (x) => ({ style: { ...x.style, hidden: !hidden } }))}>{hidden ? <Icon.eyeOff /> : <Icon.eye />}</button>
               <button aria-label={d.locked ? "Unlock" : "Lock"} title={d.locked ? "Unlock" : "Lock"} className="scale-75" onClick={() => patch(d.id, { locked: !d.locked })}>{d.locked ? <Icon.lock /> : <Icon.unlock />}</button>
               <button aria-label="Bring forward" title="Bring to front" onClick={() => reorder(d.id, 1)}>▲</button>

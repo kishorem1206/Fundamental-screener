@@ -10,6 +10,7 @@ import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type Catalog
 import { useChartContext } from "../context/useChartContext";
 import { isConstructed } from "../engine/transforms";
 import { DrawingBar } from "../drawings/DrawingBar";
+import { DrawingSettings } from "../drawings/DrawingSettings";
 import type { DrawKind } from "../drawings/DrawingsPrimitive";
 import { ObjectTree } from "../drawings/ObjectTree";
 import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
@@ -279,6 +280,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       {dr.tool === "zoom" ? "Drag over the candles to zoom in" : need === 0 ? "Press and drag to draw" : need === -1 ? "Click each point · double-click or Enter to finish" : `Click ${need ?? 2} point${need === 1 ? "" : "s"}`} · Esc cancels{drawPrefs.stay ? " · stays in drawing mode" : ""}
     </span>}
     {dr.selected && <DrawingBar selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} reorder={(d) => dr.reorder(dr.selected!.id, d)}
+                                onSettings={() => dr.openSettings(dr.selected!.id)}
                                 onAlert={() => setAlertFor({ drawingId: dr.selected!.id })} />}
     {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
   </>, subEl) : null;
@@ -291,6 +293,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                                            all={pat.data?.candlestick ?? []} candles={pat.candles} charts={pat.charts} note={pat.data?.note ?? ""}
                                            error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
+                                       onSettings={(id) => dr.openSettings(id)}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
     : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
@@ -336,11 +339,16 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       {active && dr.selected && dr.clickAt && drawBarOpen && (
         <ItemToolbar anchor={handle?.chart.chartElement() ?? null} x={dr.clickAt.x} y={dr.clickAt.y} title={TOOLS[dr.selected.kind]?.label ?? dr.selected.kind}
                      onClose={() => setDrawBarOpen(false)} actions={[
+          { label: "Settings", icon: Icon.settings, onClick: () => { dr.openSettings(dr.selected!.id); setDrawBarOpen(false); } },
           { label: dr.selected.locked ? "Unlock" : "Lock", icon: dr.selected.locked ? Icon.lock : Icon.unlock, onClick: () => dr.update({ locked: !dr.selected!.locked }) },
           { label: "Hide (show again from the object tree)", icon: Icon.eyeOff, onClick: () => dr.update({ style: { ...dr.selected!.style, hidden: true } }) },
           { label: "Create alert on this drawing", icon: Icon.alert, onClick: () => setAlertFor({ drawingId: dr.selected!.id }) },
           { label: "Delete drawing", icon: Icon.trash, danger: true, disabled: dr.selected.locked || drawPrefs.lockAll, onClick: () => dr.remove() },
         ]} />
+      )}
+      {dr.settingsFor && (
+        <DrawingSettings key={dr.settingsFor.id} drawing={dr.settingsFor} tf={tf} onPreview={dr.preview}
+                         onApply={(d) => dr.applySettings(d)} onCancel={() => dr.openSettings(null)} />
       )}
       {editing && specs.find((x) => x.key === editing) && (
         <IndicatorSettings spec={specs.find((x) => x.key === editing)!} item={catalog.find((c) => c.id === specs.find((x) => x.key === editing)!.id)}

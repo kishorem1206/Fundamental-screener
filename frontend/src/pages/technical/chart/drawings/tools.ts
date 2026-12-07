@@ -5,6 +5,7 @@ import type { ChartCandle } from "../chartApi";
 import type { Mapper, Pt } from "./geometry";
 import { distToSegment } from "./geometry";
 import { measure } from "./measure";
+import { bgOf, fontOf, lineEnds, styleX } from "./settings";
 
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
 export interface Drawing { id: string; stock_id: string; tf_scope: string; kind: string; points: Pt[]; style: Style; text?: string | null; locked: boolean; version: number }
@@ -94,27 +95,29 @@ const two = (P: XY[]) => P.length >= 2;
 // ── the tools ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const T: Tool[] = [
   // Lines
+  // the line family's ends come from its extend settings (lineEnds: none for a trendline, right for a ray, both for an
+  // extended line, unless the user changed them in the settings, D2)
   { kind: "trendline", label: "Trendline", group: "lines", key: "⌥T", need: 2,
-    geom: (_d, _e, P) => (two(P) ? seg(G(), P[0], P[1]) : G()), render: (ctx, _d, _e, P) => { if (two(P)) line(ctx, P[0], P[1]); } },
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()), render: (ctx, d, e, P) => { if (two(P)) line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H)); } },
   { kind: "ray", label: "Ray", group: "lines", need: 2,
-    geom: (_d, e, P) => (two(P) ? seg(G(), P[0], extend(P[0], P[1], e.W, e.H)) : G()), render: (ctx, _d, e, P) => { if (two(P)) line(ctx, P[0], extend(P[0], P[1], e.W, e.H)); } },
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()), render: (ctx, d, e, P) => { if (two(P)) line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H)); } },
   { kind: "info_line", label: "Info line", group: "lines", need: 2,
-    geom: (_d, _e, P) => (two(P) ? seg(G(), P[0], P[1]) : G()),
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()),
     render: (ctx, d, e, P) => {
       if (!two(P)) return;
-      line(ctx, P[0], P[1]);
+      line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H));
       const [a, b] = d.points, dp = b.p - a.p, s = span(e, a.t, b.t);
       const ang = Math.atan2(-(P[1][1] - P[0][1]), P[1][0] - P[0][0]) * 180 / Math.PI;
       tag(ctx, [`${dp >= 0 ? "+" : ""}${fmt(dp)} (${dp >= 0 ? "+" : ""}${(dp / a.p * 100).toFixed(2)}%)`, `${s.bars} bars, ${s.days}d`, `${ang.toFixed(1)}°`], (P[0][0] + P[1][0]) / 2 + 8, (P[0][1] + P[1][1]) / 2 + 8, d.style.color, e.W, e.H);
     } },
   { kind: "extended_line", label: "Extended line", group: "lines", need: 2,
-    geom: (_d, e, P) => (two(P) ? seg(G(), extend(P[1], P[0], e.W, e.H), extend(P[0], P[1], e.W, e.H)) : G()),
-    render: (ctx, _d, e, P) => { if (two(P)) line(ctx, extend(P[1], P[0], e.W, e.H), extend(P[0], P[1], e.W, e.H)); } },
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()),
+    render: (ctx, d, e, P) => { if (two(P)) line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H)); } },
   { kind: "trend_angle", label: "Trend angle", group: "lines", need: 2,
-    geom: (_d, _e, P) => (two(P) ? seg(G(), P[0], P[1]) : G()),
-    render: (ctx, _d, _e, P) => {
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()),
+    render: (ctx, d, e, P) => {
       if (!two(P)) return;
-      line(ctx, P[0], P[1]);
+      line(ctx, ...lineEnds(d, P[0], P[1], e.W, e.H));
       const len = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), ang = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]);
       ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[0], [P[0][0] + len * 0.6, P[0][1]]); ctx.restore();
       ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 30, Math.min(0, ang), Math.max(0, ang)); ctx.stroke();
@@ -142,7 +145,7 @@ const T: Tool[] = [
     render: (ctx, d, e, P) => {
       if (!two(P)) return; line(ctx, P[0], P[1]);
       const q = d.points[2] ? parallel(d, e) : null;
-      if (q) { line(ctx, q[0], q[1]); ctx.fillStyle = rgba(d.style.color, 0.08); path(ctx, [P[0], P[1], q[1], q[0]], true); ctx.fill(); }
+      if (q) { line(ctx, q[0], q[1]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], q[1], q[0]], true); ctx.fill(); }
     } },
   { kind: "regression", label: "Regression trend", group: "channels", need: 2,
     geom: (d, e) => {
@@ -167,13 +170,13 @@ const T: Tool[] = [
     render: (ctx, d, e, P) => {
       if (!two(P)) return; line(ctx, P[0], P[1]);
       const y = d.points[2] ? e.m.toY(d.points[2].p) : null;
-      if (y !== null) { line(ctx, [P[0][0], y], [P[1][0], y]); ctx.fillStyle = rgba(d.style.color, 0.08); path(ctx, [P[0], P[1], [P[1][0], y], [P[0][0], y]], true); ctx.fill(); }
+      if (y !== null) { line(ctx, [P[0][0], y], [P[1][0], y]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], [P[1][0], y], [P[0][0], y]], true); ctx.fill(); }
     } },
   { kind: "disjoint_channel", label: "Disjoint channel", group: "channels", need: 4,
     geom: (_d, _e, P) => { const g = G(); if (two(P)) seg(g, P[0], P[1]); if (P.length >= 4) seg(g, P[2], P[3]); return g; },
     render: (ctx, d, _e, P) => {
       if (two(P)) line(ctx, P[0], P[1]);
-      if (P.length >= 4) { line(ctx, P[2], P[3]); ctx.fillStyle = rgba(d.style.color, 0.08); path(ctx, [P[0], P[1], P[3], P[2]], true); ctx.fill(); }
+      if (P.length >= 4) { line(ctx, P[2], P[3]); ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[0], P[1], P[3], P[2]], true); ctx.fill(); }
     } },
 
   // Measurers
@@ -222,7 +225,8 @@ const T: Tool[] = [
       if (d.text) { ctx.font = "12px sans-serif"; label(ctx, d.text, P[0][0], P[0][1] + 16, "center"); }
     } },
   { kind: "arrow", label: "Arrow", group: "arrows", need: 2,
-    geom: (_d, _e, P) => (two(P) ? seg(G(), P[0], P[1]) : G()), render: (ctx, _d, _e, P) => { if (two(P)) { line(ctx, P[0], P[1]); arrowHead(ctx, P[0], P[1]); } } },
+    geom: (d, e, P) => (two(P) ? seg(G(), ...lineEnds(d, P[0], P[1], e.W, e.H)) : G()),
+    render: (ctx, d, e, P) => { if (two(P)) { const [a, b] = lineEnds(d, P[0], P[1], e.W, e.H); line(ctx, a, b); if (styleX(d).rightEnd !== "normal") arrowHead(ctx, a, b); } } },
   { kind: "arrow_up", label: "Arrow mark up", group: "arrows", need: 1, color: "#22c55e", text: "",
     geom: (_d, _e, P) => box(G(), P[0][0] - 9, P[0][1], 18, 24),
     render: (ctx, d, _e, P) => {
@@ -248,14 +252,14 @@ const T: Tool[] = [
     geom: (_d, _e, P) => (two(P) ? poly(G(), [P[0], [P[1][0], P[0][1]], P[1], [P[0][0], P[1][1]]], true) : G()),
     render: (ctx, d, _e, P) => {
       if (!two(P)) return;
-      ctx.fillStyle = rgba(d.style.color, 0.12); ctx.fillRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      ctx.fillStyle = bgOf(d, 0.12); ctx.fillRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]);
       ctx.strokeRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]);
     } },
   { kind: "rotated_rect", label: "Rotated rectangle", group: "shapes", need: 3,
     geom: (_d, _e, P) => (P.length >= 3 ? poly(G(), rotated(P), true) : two(P) ? seg(G(), P[0], P[1]) : G()),
     render: (ctx, d, _e, P) => {
       if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
-      const q = rotated(P); ctx.fillStyle = rgba(d.style.color, 0.12); path(ctx, q, true); ctx.fill(); ctx.stroke();
+      const q = rotated(P); ctx.fillStyle = bgOf(d, 0.12); path(ctx, q, true); ctx.fill(); ctx.stroke();
     } },
   { kind: "path", label: "Path", group: "shapes", need: -1,
     geom: (_d, _e, P) => poly(G(), P), render: (ctx, _d, _e, P) => { path(ctx, P); ctx.stroke(); if (P.length >= 2) arrowHead(ctx, P[P.length - 2], P[P.length - 1]); } },
@@ -264,22 +268,22 @@ const T: Tool[] = [
     render: (ctx, d, _e, P) => {
       if (!two(P)) return;
       ctx.beginPath(); ctx.arc(P[0][0], P[0][1], Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), 0, Math.PI * 2);
-      ctx.fillStyle = rgba(d.style.color, 0.1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); ctx.stroke();
     } },
   { kind: "ellipse", label: "Ellipse", group: "shapes", need: 2,
     geom: (_d, _e, P) => (two(P) ? poly(G(), ellipsePts(P), true) : G()),
-    render: (ctx, d, _e, P) => { if (!two(P)) return; path(ctx, ellipsePts(P), true); ctx.fillStyle = rgba(d.style.color, 0.1); ctx.fill(); ctx.stroke(); } },
+    render: (ctx, d, _e, P) => { if (!two(P)) return; path(ctx, ellipsePts(P), true); ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); ctx.stroke(); } },
   { kind: "polyline", label: "Polyline", group: "shapes", need: -1,
     geom: (_d, _e, P) => poly(G(), P, true),
-    render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = rgba(d.style.color, 0.1); ctx.fill(); } ctx.stroke(); } },
+    render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = bgOf(d, 0.1); ctx.fill(); } ctx.stroke(); } },
   { kind: "triangle", label: "Triangle", group: "shapes", need: 3,
     geom: (_d, _e, P) => poly(G(), P, true),
-    render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = rgba(d.style.color, 0.12); ctx.fill(); } ctx.stroke(); } },
+    render: (ctx, d, _e, P) => { path(ctx, P, P.length > 2); if (P.length > 2) { ctx.fillStyle = bgOf(d, 0.12); ctx.fill(); } ctx.stroke(); } },
   { kind: "arc", label: "Arc", group: "shapes", need: 3,
     geom: (_d, _e, P) => (P.length >= 3 ? poly(G(), quad(P[0], P[2], P[1])) : two(P) ? seg(G(), P[0], P[1]) : G()),
     render: (ctx, d, _e, P) => {
       if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
-      path(ctx, quad(P[0], P[2], P[1]), true); ctx.fillStyle = rgba(d.style.color, 0.12); ctx.fill(); ctx.stroke();
+      path(ctx, quad(P[0], P[2], P[1]), true); ctx.fillStyle = bgOf(d, 0.12); ctx.fill(); ctx.stroke();
     } },
   { kind: "curve", label: "Curve", group: "shapes", need: 3,
     geom: (_d, _e, P) => (P.length >= 3 ? poly(G(), quad(P[0], P[2], P[1])) : two(P) ? seg(G(), P[0], P[1]) : G()),
@@ -291,7 +295,23 @@ const T: Tool[] = [
   // Text and notes
   { kind: "text", label: "Text", group: "text", need: 1, text: "Text",
     geom: (d, _e, P) => box(G(), P[0][0], P[0][1] - 16, 8 * Math.max(4, (d.text || "Text").length), 20),
-    render: (ctx, d, _e, P) => { ctx.font = `${d.style.size ?? 13}px sans-serif`; (d.text || "Text").split("\n").forEach((r, i) => label(ctx, r, P[0][0], P[0][1] + i * 16)); } },
+    render: (ctx, d, _e, P) => {
+      const s = styleX(d), size = s.size ?? 13, lh = Math.round(size * 1.25);
+      ctx.font = fontOf(d, size);
+      let rows = (d.text || "Text").split("\n");
+      if (s.wrap) {                                     // wrap at about 200 px, as TradingView's default width
+        const out: string[] = [];
+        for (const r of rows) { let cur = ""; for (const w of r.split(" ")) { const t = cur ? `${cur} ${w}` : w; if (ctx.measureText(t).width > 200 && cur) { out.push(cur); cur = w; } else cur = t; } out.push(cur); }
+        rows = out;
+      }
+      if (s.textBg || s.textBorder) {
+        const w = Math.max(...rows.map((r) => ctx.measureText(r).width)) + 10, h = lh * rows.length + 6, x = P[0][0] - 5, y = P[0][1] - size - 3;
+        if (s.textBg) { ctx.fillStyle = s.textBg; ctx.fillRect(x, y, w, h); }
+        if (s.textBorder) { ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = s.textBorder; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h); ctx.restore(); }
+      }
+      ctx.fillStyle = s.textColor ?? s.color;
+      rows.forEach((r, i) => label(ctx, r, P[0][0], P[0][1] + i * lh));
+    } },
   { kind: "note", label: "Note", group: "text", need: 1, text: "Note",
     geom: (_d, _e, P) => box(G(), P[0][0], P[0][1] - 60, 180, 60),
     render: (ctx, d, _e, P) => { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); line(ctx, P[0], [P[0][0] + 14, P[0][1] - 14]); bubble(ctx, d.text || "Note", P[0][0] + 14, P[0][1] - 14, d.style.color, false); } },
@@ -394,7 +414,7 @@ const T: Tool[] = [
     render: (ctx, d, e, P) => {
       if (P.length < 3) { if (two(P)) line(ctx, P[0], P[1]); return; }
       const f = fork(kind, P, e)!;
-      ctx.fillStyle = rgba(d.style.color, 0.08); path(ctx, [P[1], f.bEnd, f.cEnd, P[2]], true); ctx.fill();
+      ctx.fillStyle = bgOf(d, 0.08); path(ctx, [P[1], f.bEnd, f.cEnd, P[2]], true); ctx.fill();
       line(ctx, f.m0, f.mEnd); line(ctx, P[1], f.bEnd); line(ctx, P[2], f.cEnd);
       ctx.save(); ctx.setLineDash([4, 3]); line(ctx, P[1], P[2]); if (f.m0 !== P[0]) line(ctx, P[0], f.m0); ctx.restore();
     },
@@ -514,7 +534,7 @@ const T: Tool[] = [
     render: (ctx, d, e, P) => {
       if (!two(P)) return;
       const xs = cycleXs(d, e), r = Math.abs(P[1][0] - P[0][0]) / 2;
-      ctx.fillStyle = rgba(d.style.color, 0.06);
+      ctx.fillStyle = bgOf(d, 0.06);
       xs.forEach((x, i) => { if (!i) return; ctx.beginPath(); ctx.ellipse(x - r, P[0][1], r, r * 0.8, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke(); });
     } },
   { kind: "sine_line", label: "Sine line", group: "cycles", need: 2,
@@ -549,7 +569,7 @@ const T: Tool[] = [
       if (P.length < 3) return; line(ctx, P[0], P[2]);
       const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
       const a1 = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]), a2 = Math.atan2(P[2][1] - P[0][1], P[2][0] - P[0][0]);
-      ctx.fillStyle = rgba(d.style.color, 0.12); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.arc(P[0][0], P[0][1], r, Math.min(a1, a2), Math.max(a1, a2)); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = bgOf(d, 0.12); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.arc(P[0][0], P[0][1], r, Math.min(a1, a2), Math.max(a1, a2)); ctx.closePath(); ctx.fill(); ctx.stroke();
     } },
 
   // Volume-based (from the chart's own candles; the profiles spread each candle's volume evenly over its range,
@@ -635,7 +655,7 @@ function square(P: XY[]): XY {
 }
 function gannGrid(ctx: CanvasRenderingContext2D, d: Drawing, a: XY, b: XY, ks: number[], diagonals: boolean) {
   const w = b[0] - a[0], h = b[1] - a[1];
-  ctx.fillStyle = rgba(d.style.color, 0.05); ctx.fillRect(a[0], a[1], w, h);
+  ctx.fillStyle = bgOf(d, 0.05); ctx.fillRect(a[0], a[1], w, h);
   ctx.strokeRect(a[0], a[1], w, h);
   ctx.save(); ctx.globalAlpha = 0.6;
   for (const k of ks) {
@@ -685,7 +705,7 @@ function pattern(kind: string, lbl: string, names: string[], ratios: (p: Pt[]) =
     geom: (_d, _e, P) => poly(G(), P),
     render: (ctx, d, e, P) => {
       if (P.length < 2) return;
-      ctx.fillStyle = rgba(d.style.color, 0.12);
+      ctx.fillStyle = bgOf(d, 0.12);
       for (const f of fills) if (f.every((i) => P[i])) { path(ctx, f.map((i) => P[i]), true); ctx.fill(); }
       path(ctx, P); ctx.stroke();
       ctx.save(); ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.7; ctx.font = "11px sans-serif"; ctx.fillStyle = d.style.color;

@@ -10,6 +10,7 @@ import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./Drawin
 import { makeMapper, type Pt } from "./geometry";
 import { TOOLS, type XY } from "./tools";
 import { dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
+import { DEFAULT_COLOR, KIND_COLORS } from "./settings";
 
 export type PointerMode = "cross" | "dot" | "arrow" | "demo" | "eraser";
 export interface DrawPrefs { mode: PointerMode; magnet: "off" | "weak" | "strong"; snapIndicators: boolean; stay: boolean; lockAll: boolean;
@@ -32,6 +33,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [clickAt, setClickAt] = useState<{ x: number; y: number; at: number } | null>(null);   // where a drawing was picked
+  const [settingsId, setSettingsId] = useState<string | null>(null);   // the drawing whose settings dialog is open (D2)
+  const [preview, setPreview] = useState<Drawing | null>(null);         // the dialog's unsaved changes, drawn live
   const stockId = useRef<string>("");
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -55,7 +58,8 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   // replay (`cutoff`): a drawing that starts after the replay point is not shown yet
   // hideAll: price-built chart types (W2), where a drawing's time position has no meaning; prefs.hideDrawings: Hide menu
   const inScope = scopeOf(all, tf, cutoff);
-  const visible = visibleDrawings(inScope, { hideAll, hideDrawings: prefs.hideDrawings, hidePositions: prefs.hidePositions }, POSITION_KINDS);
+  const shownAll = visibleDrawings(inScope, { hideAll, hideDrawings: prefs.hideDrawings, hidePositions: prefs.hidePositions }, POSITION_KINDS);
+  const visible = preview ? shownAll.map((d) => (d.id === preview.id ? preview : d)) : shownAll;
   const persist = useCallback((d: Drawing) => {
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
@@ -134,7 +138,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
         const def = TOOLS[t];
         const need = def?.need ?? 2;
         if (!draft) draft = { id: uuid(), stock_id: stockId.current, tf_scope: t === "measure" || t === "date_range" || t === "price_range" ? tfNow : "all", kind: t, points: [],
-                              style: { color: def?.color ?? (t === "measure" ? "#22c55e" : "#f5b942"), width: def?.width ?? 1.5 }, text: def?.text ?? null, locked: false, version: 0 };
+                              style: { color: def?.color ?? (t === "measure" ? "#22c55e" : KIND_COLORS[t] ?? DEFAULT_COLOR), width: def?.width ?? 1.5 }, text: def?.text ?? null, locked: false, version: 0 };
         if (need === 0) { fixed = [p]; draft.points = [p]; prim.current.update({ draft }); return; }
         fixed.push(p);
         if (need > 0 && fixed.length >= need) return finish({ ...draft, points: fixed });
@@ -211,7 +215,15 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
 
     // open-ended tools (path, polyline) finish on a double-click or Enter
     const done = () => { if (draft && ref.current.tool && (TOOLS[ref.current.tool]?.need ?? 2) === -1 && fixed.length >= 2) finish({ ...draft, points: [...fixed] }); };
-    const dbl = (e: MouseEvent) => { if (draft) { e.preventDefault(); e.stopPropagation(); done(); } };
+    const dbl = (e: MouseEvent) => {
+      if (draft) { e.preventDefault(); e.stopPropagation(); done(); return; }
+      // a double-click on a drawing opens its settings (as TradingView)
+      const { x, y } = pos(e);
+      if (!inPane(x, y) || ref.current.tool) return;
+      const e2 = env(); if (!e2) return;
+      const got = pickAt(pickable(ref.current.all, ref.current.tf), e2, xyOf, x, y);
+      if (got) { e.preventDefault(); e.stopPropagation(); setSelectedId(got.id); setSettingsId(got.id); }
+    };
 
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
@@ -326,5 +338,10 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
   };
   return { tool, setTool, selected, update, remove, count: visible.length, note, clearNote: () => setNote(null),
            undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, all: inScope,
-           select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null };
+           select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null,
+           settingsFor: settingsId ? all.find((d) => d.id === settingsId) ?? null : null,
+           openSettings: (id: string | null) => { setSettingsId(id); if (!id) setPreview(null); },
+           preview: setPreview,
+           /** the dialog's Ok: one change (one undo step), saved */
+           applySettings: (d: Drawing) => { const cur = ref.current.all.find((x) => x.id === d.id); setPreview(null); setSettingsId(null); if (cur) save(cur, d); } };
 }
