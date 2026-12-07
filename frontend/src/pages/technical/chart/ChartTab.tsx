@@ -15,6 +15,12 @@ import { BottomBar, RightStrip, type SideId, RANGES } from "./shell/Bars";
 import { QuickSearch, SettingsDialog, type Command } from "./shell/Dialogs";
 import { Icon } from "./shell/icons";
 import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
+import { FilingsScreen, NewsScreen, SeasonalsScreen, TechnicalsScreen } from "./screens/StockScreens";
+
+/** The stock's screens beside its chart (W11; W12 and W13 add more). */
+export const SCREENS: { id: string; label: string }[] = [
+  { id: "chart", label: "Chart" }, { id: "technicals", label: "Technicals" }, { id: "seasonals", label: "Seasonals" }, { id: "news", label: "News" }, { id: "filings", label: "Filings" },
+];
 import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { ChartTypeMenu, IntervalMenu, ScaleMenu } from "./shell/Menus";
 import { SymbolSearch } from "./shell/SymbolSearch";
@@ -70,6 +76,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
   const [showQuick, setShowQuick] = useState(false);
   const [seed, setSeed] = useState<{ text: string; n: number } | undefined>(undefined);
   const [tool, setToolState] = useState<DrawKind | null>(null);
+  const [screen, setScreen] = useState("chart");
   const [drawCount, setDrawCount] = useState(0);
   const [drawPrefs, setDrawPrefsState] = useState<DrawPrefs>(() => {
     try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem("chart_draw_prefs_v1") ?? "{}") }; } catch { return DEFAULT_PREFS; }
@@ -252,6 +259,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     { id: "a:idx", label: "Indexed to 100", group: "Scale", run: () => onScale({ mode: 3 }) }, { id: "a:reg", label: "Regular scale", group: "Scale", run: () => onScale({ mode: 0 }) },
     { id: "a:inv", label: "Invert scale", group: "Scale", run: () => onScale({ invert: !scale.invert }) },
     ...([1, 2, 4] as const).map((g) => ({ id: `grid:${g}`, label: `${g} chart${g > 1 ? "s" : ""}`, group: "Layout", run: () => setGrid(g) })),
+    ...SCREENS.map((x) => ({ id: `screen:${x.id}`, label: `Open ${x.label}`, group: "Screen", run: () => setScreen(x.id) })),
     { id: "a:alert", label: "Create alert", group: "Action", keys: "⌥A", run: () => send({ type: "alert" }) },
     { id: "a:replay", label: replay.on ? "Exit replay" : "Replay", group: "Action", run: replay.on ? replay.stop : replay.start },
   ], [active, scale, replay.on]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,8 +289,23 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
         </span>
       </div>
       <div ref={setSubEl} className="flex flex-wrap items-center gap-2 px-3 py-1 shrink-0 empty:hidden" style={{ borderBottom: "1px solid var(--border-subtle)" }} />
-      {/* rail · charts · side panel · icon strip */}
-      <div className="flex flex-1 min-h-0">
+      {/* the stock's screens: the chart, or one of its other pages */}
+      <div className="flex items-center gap-1 px-3 py-1 shrink-0 text-sm" role="tablist" aria-label="Stock screens" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+        <span className="mr-2 font-medium">{active.symbol.replace(/^IDX:/, "")}</span>
+        {SCREENS.map((x) => <button key={x.id} role="tab" aria-selected={screen === x.id} className="px-2 py-0.5 rounded"
+                                    style={{ color: screen === x.id ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: screen === x.id ? "rgba(var(--accent-gold-rgb),0.12)" : undefined }}
+                                    onClick={() => setScreen(x.id)}>{x.label}</button>)}
+      </div>
+      {screen !== "chart" && (
+        <div className="flex-1 min-h-0 overflow-auto" key={`${screen}|${active.symbol}`}>
+          {screen === "technicals" && <TechnicalsScreen symbol={active.symbol} />}
+          {screen === "seasonals" && <SeasonalsScreen symbol={active.symbol} />}
+          {screen === "news" && <NewsScreen symbol={active.symbol} />}
+          {screen === "filings" && <FilingsScreen symbol={active.symbol} />}
+        </div>
+      )}
+      {/* rail · charts · side panel · icon strip (kept mounted while another screen shows) */}
+      <div className="flex flex-1 min-h-0" style={screen !== "chart" ? { display: "none" } : undefined}>
         <LeftRail tool={tool} setTool={setTool} prefs={drawPrefs} setPrefs={setDrawPrefs} count={drawCount}
                   onRemove={(what) => send({ type: "remove", what })} onZoomOut={() => send({ type: "zoomOut" })} />
         <div className={`grid flex-1 min-h-0 min-w-0 ${cols} ${rows}`}>

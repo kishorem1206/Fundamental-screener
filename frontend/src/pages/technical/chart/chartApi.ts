@@ -294,3 +294,12 @@ export const getRangeFacts = (symbol: string, tf: string, t0: number, t1: number
   req<{ facts: RangeFact[] }>(`/technical/chart/range/facts?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&t0=${t0}&t1=${t1}`);
 export const explainRange = (b: { symbol: string; tf: string; t0: number; t1: number; mode: string; question?: string }) =>
   req<RangeAnswer>("/technical/chart/range/explain", { method: "POST", body: JSON.stringify(b) });
+
+
+// ── stock screens (W11) ───────────────────────────────────────────────────────────────────────────────────────────
+export interface RatingRow { name: string; value: number | null; reading: "bullish" | "bearish" | "neutral" | "—"; note?: string }
+export interface Counts { bullish: number; bearish: number; neutral: number }
+export interface TechTf { as_of: number; close: number; mas: RatingRow[]; oscillators: RatingRow[]; counts: { ma: Counts; oscillators: Counts; summary: Counts }; error?: string }
+export interface SeasonYear { year: number; return: number; partial: boolean; months: (number | null)[]; path: [number, number][] }
+export interface Filing { type: string; kind: string; category: string; title: string; date: string | null; period: string | null; url: string | null }
+export const getScreen = <T,>(screen: string, symbol: string) => req<T>(`/technical/chart/screen/${screen}?symbol=${encodeURIComponent(symbol)}`);

@@ -831,6 +831,30 @@ def chart_range_explain(body: dict = Body(...), user: CurrentUser = Depends(curr
         db.close()
 
 
+# ── stock screens (W11) ────────────────────────────────────────────────────────────────────────────────────────────
+@router.get("/chart/screen/{screen}")
+def chart_screen(screen: str, symbol: str):
+    from app.technical.chart import screens
+    from app.technical.chart.panels import news
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        if screen == "technicals":
+            return screens.technicals(db, stock)
+        if screen == "seasonals":
+            return screens.seasonals(db, stock)
+        if screen == "filings":
+            return screens.filings(db, stock)
+        if screen == "news":
+            return news(db, stock.id, 200)
+        raise HTTPException(status_code=404, detail="no such screen")
+    finally:
+        db.close()
+
+
 @router.delete("/chart/drawings/{drawing_id}")
 def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
     from app.technical.chart import store

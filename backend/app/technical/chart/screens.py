@@ -1,0 +1,169 @@
+"""W11: the stock screens beside the chart: Technicals (counts, never buy or sell words), Seasonals, News and Filings.
+All read from what the app stores; nothing new is stored."""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime
+
+import numpy as np
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+TECH_TFS = ["15m", "1H", "4H", "1D", "1W", "1M"]
+
+
+# ── technicals ──────────────────────────────────────────────────────────────────────────────────────────────────────
+def rating_rows(b) -> dict:
+    """Each moving average and oscillator of the technical ratings (studies_more._ratings), with its value and reading
+    on the last candle. The counts equal that indicator's."""
+    from app.technical.chart.studies import _adx, _macd, _rsi, _stoch, _stoch_rsi, ema, sma, wma
+    from app.technical.chart.studies_more import _cci_of, _change, _div, _hh, _ll, _sum, _uo
+    c = b.c
+    i = len(c) - 1
+    mas = [(f"SMA {n}", sma(c, n)) for n in (10, 20, 30, 50, 100, 200)] + [(f"EMA {n}", ema(c, n)) for n in (10, 20, 30, 50, 100, 200)]
+    hh, ll = _hh(b.h, 26), _ll(b.l, 26)
+    mas += [("Ichimoku base line (26)", (hh + ll) / 2), ("VWMA 20", _div(_sum(c * b.v, 20), _sum(b.v, 20))), ("Hull MA 9", wma(2 * wma(c, 4) - wma(c, 9), 3))]
+    ma_rows = []
+    for name, m in mas:
+        v = m[i]
+        reading = "—" if math.isnan(v) else "bullish" if c[i] > v else "bearish" if c[i] < v else "neutral"
+        ma_rows.append({"name": name, "value": None if math.isnan(v) else round(float(v), 2), "reading": reading,
+                        "note": "" if math.isnan(v) else ("below the close" if c[i] > v else "above the close" if c[i] < v else "at the close")})
+    rsi = _rsi(b, {"length": 14})["lines"]["rsi"]
+    st = _stoch(b, {"k_length": 14, "k_smooth": 3, "d_length": 3})["lines"]
+    cci = _cci_of(b, 20)
+    adx = _adx(b, {"length": 14})["lines"]
+    ao = sma((b.h + b.l) / 2, 5) - sma((b.h + b.l) / 2, 34)
+    mom = _change(c, 10)
+    macd = _macd(b, {"fast": 12, "slow": 26, "signal": 9})["lines"]
+    srsi = _stoch_rsi(b, {"rsi_length": 14, "stoch_length": 14, "k_smooth": 3, "d_length": 3})["lines"]
+    wr = -100 * _div(_hh(b.h, 14) - c, _hh(b.h, 14) - _ll(b.l, 14))
+    e13 = ema(c, 13); bbp = (b.h - e13) + (b.l - e13)
+    uo = _uo(b, {"fast": 7, "middle": 14, "slow": 28})["lines"]["uo"]
+    d = lambda x: _change(x)[i]
+    k1, d1, sk, sd, m1, s1 = st["k"], st["d"], srsi["k"], srsi["d"], macd["macd"], macd["signal"]
+    osc = [
+        ("RSI (14)", rsi[i], rsi[i] < 30 and d(rsi) > 0, rsi[i] > 70 and d(rsi) < 0),
+        ("Stochastic %K (14, 3, 3)", k1[i], k1[i] < 20 and k1[i] > d1[i], k1[i] > 80 and k1[i] < d1[i]),
+        ("CCI (20)", cci[i], cci[i] < -100 and d(cci) > 0, cci[i] > 100 and d(cci) < 0),
+        ("ADX (14)", adx["adx"][i], adx["adx"][i] > 20 and adx["plus_di"][i] > adx["minus_di"][i] and d(adx["plus_di"]) > 0,
+         adx["adx"][i] > 20 and adx["plus_di"][i] < adx["minus_di"][i] and d(adx["minus_di"]) > 0),
+        ("Awesome oscillator", ao[i], ao[i] > 0 and d(ao) > 0, ao[i] < 0 and d(ao) < 0),
+        ("Momentum (10)", mom[i], d(mom) > 0, d(mom) < 0),
+        ("MACD level (12, 26)", m1[i], m1[i] > s1[i], m1[i] < s1[i]),
+        ("Stochastic RSI fast (3, 3, 14, 14)", sk[i], sk[i] < 20 and sk[i] > sd[i], sk[i] > 80 and sk[i] < sd[i]),
+        ("Williams %R (14)", wr[i], wr[i] < -80 and d(wr) > 0, wr[i] > -20 and d(wr) < 0),
+        ("Bull bear power", bbp[i], bbp[i] > 0 and d(bbp) > 0, bbp[i] < 0 and d(bbp) < 0),
+        ("Ultimate oscillator (7, 14, 28)", uo[i], uo[i] > 70, uo[i] < 30),
+    ]
+    osc_rows = [{"name": n, "value": None if v is None or math.isnan(v) else round(float(v), 2),
+                 "reading": "bullish" if bool(up) else "bearish" if bool(dn) else "neutral"} for n, v, up, dn in osc]
+    cnt = lambda rows, r: sum(1 for x in rows if x["reading"] == r)
+    mab, mabr = cnt(ma_rows, "bullish"), cnt(ma_rows, "bearish")
+    ob, obr = cnt(osc_rows, "bullish"), cnt(osc_rows, "bearish")
+    return {"mas": ma_rows, "oscillators": osc_rows,
+            "counts": {"ma": {"bullish": mab, "bearish": mabr, "neutral": len(ma_rows) - mab - mabr},
+                       "oscillators": {"bullish": ob, "bearish": obr, "neutral": len(osc_rows) - ob - obr},
+                       "summary": {"bullish": mab + ob, "bearish": mabr + obr, "neutral": len(ma_rows) + len(osc_rows) - mab - mabr - ob - obr}}}
+
+
+def technicals(db: Session, stock, tfs: list[str] | None = None) -> dict:
+    from app.technical.bollinger.sessions import IST
+    from app.technical.chart import candles as ch
+    from app.technical.chart.studies import Bars
+    out = {}
+    for tf in tfs or TECH_TFS:
+        if stock.is_index and ch.is_intraday(tf):
+            continue
+        full = ch.series(db, stock.id, tf, datetime.now(IST))[-600:]
+        if len(full) < 30:
+            out[tf] = {"error": "too few candles"}
+            continue
+        b = Bars(np.array([ch.epoch(c.start) for c in full], float), np.array([c.open for c in full]), np.array([c.high for c in full]),
+                 np.array([c.low for c in full]), np.array([c.close for c in full]), np.array([math.nan if c.volume is None else c.volume for c in full], float),
+                 ch.is_intraday(tf))
+        out[tf] = {"as_of": ch.to_json(full[-1])["t"], "close": full[-1].close, **rating_rows(b)}
+    return {"timeframes": out, "note": "Counts of readings, not a recommendation: a moving average below the close counts as bullish, above as bearish; "
+                                       "each oscillator's rule is the one of the chart's Technical ratings indicator."}
+
+
+# ── seasonals ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def seasonals(db: Session, stock, years: int = 10) -> dict:
+    """Month-by-month returns for each year (close to close), each year's return, and each year's path from its first
+    trading day as a % (for seasonal lines)."""
+    from app.technical.bollinger.sessions import IST
+    from app.technical.chart import candles as ch
+    rows = ch.series(db, stock.id, "1D", datetime.now(IST))
+    if not rows:
+        return {"years": []}
+    by_year: dict[int, list] = {}
+    for c in rows:
+        d = c.start if isinstance(c.start, date) and not isinstance(c.start, datetime) else c.start.date()
+        by_year.setdefault(d.year, []).append((d, c.close))
+    ys = sorted(by_year)[-years:]
+    month_end: dict[tuple[int, int], float] = {}
+    for c in rows:
+        d = c.start if isinstance(c.start, date) and not isinstance(c.start, datetime) else c.start.date()
+        month_end[(d.year, d.month)] = c.close
+    keys = sorted(month_end)
+    month_ret = {k: (month_end[k] / month_end[p] - 1) * 100 for p, k in zip(keys, keys[1:])}
+    out_years = []
+    for y in ys:
+        pts = by_year[y]
+        prev = by_year.get(y - 1)
+        base = prev[-1][1] if prev else pts[0][1]
+        out_years.append({"year": y, "return": round((pts[-1][1] / base - 1) * 100, 2), "partial": y == date.today().year or not prev,
+                          "months": [round(month_ret[(y, m)], 2) if (y, m) in month_ret else None for m in range(1, 13)],
+                          "path": [[(d - date(y, 1, 1)).days, round((v / base - 1) * 100, 2)] for d, v in pts[::2] + [pts[-1]]]})
+    avg = []
+    for m in range(1, 13):
+        vals = [y["months"][m - 1] for y in out_years if y["months"][m - 1] is not None]
+        avg.append({"month": m, "average": round(float(np.mean(vals)), 2) if vals else None, "up": sum(v > 0 for v in vals), "of": len(vals)})
+    return {"years": out_years, "average": avg, "note": "Close-to-close returns from NSE daily candles (adjusted for splits and bonuses). History, not a forecast."}
+
+
+# ── filings ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+SKIP = {"NSE_SYMBOL_META", "NSE_SYMBOL_DATA", "NSE_SCHEMES", "NSE_ANNOUNCEMENTS"}
+
+
+def _kind(dt: str, title: str) -> tuple[str, str]:
+    t = (title or "").lower()
+    if dt == "INVESTOR_PRESENTATION" or (dt == "COMPANY_FILING" and "presentation" in t):
+        return "slides", "earnings"
+    if dt in ("CONCALL_TRANSCRIPT", "EARNINGS_CALL_TRANSCRIPT") or "transcript" in t:
+        return "transcript", "earnings"
+    if dt == "COMPANY_FILING" and ("audio" in t or "recording" in t or "webcast" in t):
+        return "recording", "earnings"
+    if dt in ("RESULTS_XBRL", "QUARTERLY_FILING") or (dt == "COMPANY_FILING" and "financial result" in t):
+        return "interim", "earnings"
+    if dt in ("ANNUAL_REPORT", "BRSR_XBRL"):
+        return "annual", "reports"
+    return "event", "events"
+
+
+def _fq(d: date) -> str:
+    """Indian financial year quarter: Apr–Jun is Q1 of FY(year+1)."""
+    fy = d.year + 1 if d.month >= 4 else d.year
+    q = (d.month - 4) % 12 // 3 + 1
+    return f"FY{fy % 100:02d} Q{q}"
+
+
+def filings(db: Session, stock) -> dict:
+    if not stock.id.startswith("NSE:"):
+        return {"items": [], "note": "Filings are kept for stocks, not indices."}
+    rows = db.execute(text("select document_type, title, period_end, published_at, coalesce(human_url, url) from documents where company_id = :s "
+                           "order by coalesce(published_at::date, period_end) desc nulls last limit 600"), {"s": stock.id}).all()
+    items = []
+    for dt, title, pe, pub, url in rows:
+        if dt in SKIP:
+            continue
+        kind, cat = _kind(dt, title or "")
+        when = pub.date() if pub else pe
+        period = pe or when
+        if cat == "earnings" and dt == "COMPANY_FILING" and when:     # filed after the quarter it reports on
+            from datetime import timedelta
+            period = when - timedelta(days=50)
+        items.append({"type": dt, "kind": kind, "category": cat, "title": title or dt.replace("_", " ").title(), "date": when.isoformat() if when else None,
+                      "period": _fq(period) if period and kind != "annual" else (f"FY{(period.year + (1 if period.month >= 4 else 0)) % 100:02d}" if period else None),
+                      "url": url})
+    return {"items": items, "note": "Filings the app has read from NSE and company sources; links open the original."}
