@@ -32,19 +32,48 @@ _SPLIT = re.compile(r"from\s+R[se]\.?\s*([0-9.]+)\s*/?-?.*?to\s+R[se]\.?\s*([0-9
 def classify(purpose: str) -> tuple[str, float]:
     """(action type, adjustment factor) from NSE's purpose text. "Bonus 1:1"
     is one new share for each held, so earlier prices halve (0.5); a split
-    "From Rs 10 To Rs 2" leaves a fifth (0.2)."""
+    "From Rs 10 To Rs 2" leaves a fifth (0.2). One line naming both (Bajaj Finance, 8 Sep 2016: "Bonus 1:1/Face
+    Value Split (Sub-Division) - From Rs 10/- Per Share To Rs 2/-") gives both, multiplied (0.1)."""
     text = purpose.lower()
+    kind, factor = None, 1.0
     m = _BONUS.search(purpose)
     if m and "bonus" in text and "debenture" not in text and "ncrps" not in text:
         new, held = float(m.group(1)), float(m.group(2))
         if new > 0 and held > 0:
-            return "BONUS", held / (new + held)
+            kind, factor = "BONUS", held / (new + held)
     m = _SPLIT.search(purpose)
     if m and any(w in text for w in ("split", "sub-division", "subdivision", "consolidation")):
         old, new = float(m.group(1)), float(m.group(2))
         if old > 0 and new > 0 and old != new:
-            return "SPLIT", new / old
+            kind, factor = kind or "SPLIT", factor * new / old
+    if kind:
+        return kind, factor
     return ("DIVIDEND" if dividend_in(purpose) is not None else "OTHER"), 1.0
+
+
+_RIGHTS = re.compile(r"right[s]?[^0-9@]{0,12}?(\d+)\s*:\s*(\d+)", re.I)
+_RIGHTS_PRICE = re.compile(r"@\s*(?:prem(?:ium)?\.?)?\s*(?:of\s*)?(?:r[se]\.?)?\s*([0-9]+(?:\.[0-9]+)?)", re.I)
+
+
+def rights_terms(purpose: str) -> tuple[float, float, float] | None:
+    """(new, held, subscription price) from NSE's rights text, e.g. "Rights-Eq 1:5@Prem Rs1580" or "Rights 1:4 @ Rs 535"
+    or "Rights 1:1 At Par". When NSE gives only the premium, the face value is left out of the price (it is not in the
+    text): the factor moves by well under 1% (SBI 2008: Rs 10 on Rs 1,590). None when the terms can't be read."""
+    text = purpose.lower()
+    if "right" not in text:
+        return None
+    m = _RIGHTS.search(purpose)
+    if not m:
+        return None
+    new, held = float(m.group(1)), float(m.group(2))
+    if new <= 0 or held <= 0:
+        return None
+    p = _RIGHTS_PRICE.search(purpose[m.end():]) or _RIGHTS_PRICE.search(purpose)
+    if p:
+        return new, held, float(p.group(1))
+    if "at par" in text:
+        return new, held, 0.0
+    return None
 
 
 _website = None

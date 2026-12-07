@@ -31,7 +31,8 @@ def _universe(db) -> list[str]:
 def _daily(db, ids: list[str]) -> dict[str, list]:
     out: dict[str, list] = {}
     for sid, *bar in db.execute(text("""select stock_id, bar_date, open, high, low, close, adj_close, volume from price_bars_daily
-        where stock_id = any(:ids) order by stock_id, bar_date"""), {"ids": ids}):
+        where stock_id = any(:ids) and bar_date >= current_date - 2000 order by stock_id, bar_date"""), {"ids": ids}):
+        # ~5.5 years, the span the store held before the archive reached 1994 (2026-12-07), so stages read as before
         out.setdefault(sid, []).append(bar)
     return out
 

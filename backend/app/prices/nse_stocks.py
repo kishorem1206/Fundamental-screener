@@ -99,6 +99,9 @@ def _raw(db: Session, stock_ids: list[str] | None, since: date) -> dict[str, lis
            "where stock_id is not null and bar_date >= :s" + (" and stock_id = any(:ids)" if stock_ids else "") + " order by stock_id, bar_date")
     rank = {s: i for i, s in enumerate(SERIES_ORDER)}
     best: dict[tuple[str, date], tuple] = {}
+    # no parallel workers for this read: over 30 years of files their shared memory overflows Docker's 64 MB /dev/shm
+    # ("could not resize shared memory segment", 7 Dec 2026); for this transaction only
+    db.execute(text("set local max_parallel_workers_per_gather = 0"))
     for r in db.execute(text(sql), {"s": since, "ids": stock_ids}):
         key = (r.stock_id, r.bar_date)
         if key not in best or rank.get(r.series, 99) < rank.get(best[key].series, 99):
@@ -127,12 +130,36 @@ def _actions(db: Session, stock_ids: list[str] | None = None) -> dict[str, list[
 def factors(raw: list[dict], actions: list[NseCorporateAction] | None = None) -> dict[date, float]:
     """{ex-date: factor}: NSE's listed splits and bonuses (several on one day multiply, as Bajaj Finance's
     split and bonus on 16 Jun 2025), and demergers from the special-session price over the previous close."""
+    from app.ingestion.nse_mcp.corporate_actions import classify, rights_terms
     out: dict[date, float] = {}
+    seen: set[tuple] = set()
     for a in actions or []:
-        f = float(a.adjustment_factor or 1)
-        if a.action_type in ("SPLIT", "BONUS") and abs(f - 1) > 1e-9:
+        # the factor is read again from NSE's own text (a combined "Bonus 1:1/Face Value Split" line was stored with
+        # the bonus part only, 7 Dec 2026); the stored factor stays the fallback
+        kind, f = classify(a.purpose or "") if a.purpose else (a.action_type, float(a.adjustment_factor or 1))
+        if kind not in ("SPLIT", "BONUS"):
+            kind, f = a.action_type, float(a.adjustment_factor or 1)
+        if kind in ("SPLIT", "BONUS") and abs(f - 1) > 1e-9 and (a.ex_date, kind, round(f, 6)) not in seen:
+            seen.add((a.ex_date, kind, round(f, 6)))      # the same action stored twice (website and MCP wording) counts once
             out[a.ex_date] = out.get(a.ex_date, 1.0) * f
     by_day = {r["date"]: r for r in raw}
+    # rights issues (user, 7 Dec 2026: adjust as Yahoo does): theoretical ex-rights price over the last close before
+    # the ex-date, (held × close + new × subscription) ÷ ((held + new) × close); nothing when subscribing costs more
+    days = sorted(by_day)
+    for a in actions or []:
+        t = rights_terms(a.purpose or "")
+        if not t:
+            continue
+        new, held, price = t
+        before = [d for d in days if d < a.ex_date]
+        if not before:
+            continue
+        close = by_day[before[-1]]["close"]
+        if close and price < close and (a.ex_date, "RIGHTS", new, held, price) not in seen:
+            seen.add((a.ex_date, "RIGHTS", new, held, price))
+            f = (held * close + new * price) / ((held + new) * close)
+            if 0.2 < f < 0.999:
+                out[a.ex_date] = out.get(a.ex_date, 1.0) * f
     for a in actions or []:
         if a.action_type == "OTHER" and _DEMERGER.search(a.purpose or "") and a.ex_date not in out:
             r = by_day.get(a.ex_date)
@@ -195,13 +222,17 @@ def _resolve(stock_id: str, raw: list[dict], acts: list, jumps: list[dict]) -> t
 
     notes, acts = [], list(acts)
     by_day = {r["date"]: i for i, r in enumerate(raw)}
+    # the jump left after NSE's listed actions are applied (not the raw jump, which counted a listed split twice:
+    # Bajaj Finance, 8 Sep 2016)
+    adj = adjusted(stock_id, raw, acts)
     start = 0
     for j in jumps:
         i = by_day.get(date.fromisoformat(j["date"]))
         if not i:
             continue
         prev, cur = raw[i - 1], raw[i]
-        ratio = (cur["open"] or cur["close"]) / prev["close"] if prev["close"] else None
+        ap, ac = adj[i - 1], adj[i]
+        ratio = (ac["open"] or ac["close"]) / ap["close"] if ap["close"] else None
         if not ratio:
             continue
         near = min(_STANDARD, key=lambda f: abs(ratio / f - 1))
@@ -223,7 +254,8 @@ def _build_one(db: Session, stock: Stock, raw: list[dict], acts: list[NseCorpora
         from app.ingestion.nse_mcp import corporate_actions
         refreshed.add(stock.id)
         try:
-            corporate_actions.ingest(db, stock)
+            # the whole history's actions: an unexplained jump may be a split from before the stored five years
+            corporate_actions.ingest(db, stock, years=max(5, date.today().year - FULL_HISTORY_FROM.year + 1))
             acts = corporate_actions.for_stock(db, stock.id)
             rows = adjusted(stock.id, raw, acts)
             jumps = unexplained_jumps(rows)
@@ -239,16 +271,27 @@ def _build_one(db: Session, stock: Stock, raw: list[dict], acts: list[NseCorpora
     return rows, []
 
 
+# Stored history starts here (user, 7 Dec 2026): NSE's corporate-action list, which the adjustment needs, begins in
+# 2006; the archive files reach back to Nov 1994 but earlier prices can't be adjusted from NSE alone
+FULL_HISTORY_FROM = date(2006, 1, 1)
+_BATCH = 50
+
+
 def rebuild(db: Session, stocks: list[Stock], years: int = 3, on_batch=None) -> dict:
     """Every given stock's history, rebuilt from NSE's files. Stocks the files don't reach are filled from
-    NSE's MCP; those it doesn't have keep what is stored."""
-    since = date.today() - timedelta(days=365 * years + 10)
+    NSE's MCP (`years` of it); those it doesn't have keep what is stored.
+
+    The whole stored history is always rebuilt (2026-12-07): a stock's rows are replaced whole, and a new split
+    re-adjusts every earlier price, so reading fewer years would cut off or mis-adjust the older ones. Stocks are
+    read 50 at a time to keep memory bounded."""
     renamed = map_renamed(db)
-    ids = [s.id for s in stocks]
-    raw_all = _raw(db, ids, since)
-    acts_all = _actions(db, ids)
+    raw_all: dict[str, list[dict]] = {}
+    acts_all: dict[str, list[NseCorporateAction]] = {}
     built, mcp, kept, jumps_all, refreshed = 0, [], [], [], set()
     for i, s in enumerate(stocks, 1):
+        if (i - 1) % _BATCH == 0:
+            ids = [x.id for x in stocks[i - 1:i - 1 + _BATCH]]
+            raw_all, acts_all = _raw(db, ids, FULL_HISTORY_FROM), _actions(db, ids)
         raw = raw_all.get(s.id)
         if raw:
             rows, jumps = _build_one(db, s, raw, acts_all.get(s.id, []), refreshed)

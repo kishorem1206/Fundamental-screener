@@ -68,3 +68,48 @@ def test_bollinger_daily_candles_read_close_not_adj_close():
     from app.technical.bollinger import candles
     src = pathlib.Path(candles.__file__).read_text()
     assert "adj_close" not in src
+
+
+# ── 7 Dec 2026: combined actions, rights issues, residual jumps ─────────────────────────────────────────────────
+def test_a_combined_bonus_and_split_line_gives_both_factors():
+    from app.ingestion.nse_mcp.corporate_actions import classify
+    assert classify("Bonus 1:1/Face Value Split (Sub-Division) - From Rs 10/- Per Share To Rs 2/- Per Share") == ("BONUS", 0.1)
+    assert classify("Bonus 1:1") == ("BONUS", 0.5)
+    assert classify("Face Value Split (Sub-Division) - From Rs 10/- Per Share To Rs 2/- Per Share") == ("SPLIT", 0.2)
+
+
+def test_rights_terms_are_read_from_nse_text():
+    from app.ingestion.nse_mcp.corporate_actions import rights_terms
+    assert rights_terms("Rights-Eq 1:5@Prem Rs1580") == (1.0, 5.0, 1580.0)
+    assert rights_terms("Rights 1:14 @ Premium Rs 534/-") == (1.0, 14.0, 534.0)
+    assert rights_terms("Rights 1:4 @ Rs 535") == (1.0, 4.0, 535.0)
+    assert rights_terms("Rights 1:1 At Par") == (1.0, 1.0, 0.0)
+    assert rights_terms("Rights Equity/Warrant") is None and rights_terms("Dividend - Rs 5 Per Share") is None
+
+
+def test_rights_factor_is_the_theoretical_ex_rights_price_over_the_last_close():
+    from datetime import date
+    from types import SimpleNamespace
+    from app.prices.nse_stocks import factors
+    raw = [{"date": date(2008, 1, 25), "open": 2000.0, "close": 2100.0, "prev_close": 2050.0},
+           {"date": date(2008, 1, 28), "open": 2000.0, "close": 2010.0, "prev_close": 2100.0}]
+    acts = [SimpleNamespace(ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580"),
+            SimpleNamespace(ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580 ")]
+    f = factors(raw, acts)[date(2008, 1, 28)]
+    assert abs(f - (5 * 2100 + 1 * 1580) / (6 * 2100)) < 1e-12          # counted once although stored twice
+
+
+def test_a_listed_split_is_not_inferred_again_from_the_raw_jump():
+    """Bajaj Finance 8 Sep 2016: NSE's line holds bonus and split (0.1); nothing more is inferred on that day."""
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from app.prices.nse_stocks import _resolve, adjusted, unexplained_jumps
+    d0 = date(2016, 9, 1)
+    raw = [{"date": d0 + timedelta(days=i), "open": 10000.0, "high": 10100.0, "low": 9900.0, "close": 10000.0, "prev_close": 10000.0, "volume": 100} for i in range(7)]
+    raw += [{"date": d0 + timedelta(days=7 + i), "open": 1013.0, "high": 1020.0, "low": 1000.0, "close": 1013.0, "prev_close": 1013.0, "volume": 1000} for i in range(5)]
+    acts = [SimpleNamespace(ex_date=d0 + timedelta(days=7), action_type="BONUS", adjustment_factor=0.5,
+                            purpose="Bonus 1:1/Face Value Split (Sub-Division) - From Rs 10/- Per Share To Rs 2/- Per Share")]
+    rows = adjusted("NSE:X", raw, acts)
+    assert not unexplained_jumps(rows)                                    # the text's 0.1 explains the 10× drop
+    _, acts2, notes = _resolve("NSE:X", raw, acts, [{"date": (d0 + timedelta(days=7)).isoformat()}])
+    assert not [n for n in notes if n["kind"] == "INFERRED"]              # and no second factor is inferred

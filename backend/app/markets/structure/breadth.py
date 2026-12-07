@@ -9,6 +9,8 @@ Past readings for an index use its members today, as membership is only stored f
 """
 from __future__ import annotations
 
+from datetime import date
+
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -22,7 +24,9 @@ _ROUND = 2
 
 def matrices(db: Session, calendar: list) -> dict[str, pd.DataFrame]:
     """Adjusted close, high and low by day and stock, on the NSE calendar."""
-    rows = pd.read_sql(text("select stock_id, bar_date, high, low, close, adj_close from price_bars_daily"), db.bind)
+    # only the calendar's days (the store reaches 1994 since 2026-12-07; reading it all would be ~10M rows)
+    rows = pd.read_sql(text("select stock_id, bar_date, high, low, close, adj_close from price_bars_daily where bar_date >= :a"), db.bind,
+                       params={"a": min(calendar) if len(calendar) else date.today()})
     for name in ("high", "low", "close", "adj_close"):
         rows[name] = rows[name].astype(float)
     scale = rows["adj_close"] / rows["close"]

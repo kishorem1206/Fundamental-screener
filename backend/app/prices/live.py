@@ -220,10 +220,12 @@ def _stored(db: Session, day: date) -> tuple[dict[str, tuple[str, float]], dict[
     everything without a final bar on `day` yet. A missed nightly run leaves yesterday's live candle,
     and NSE's previous close is checked against that."""
     p = {"d": day, "live": list(LIVE)}
+    # one index lookup per stock for its last bar (not a sort of the whole table, which holds 30 years since the NSE
+    # archive backfill of Dec 2026); same rows as the earlier `distinct on` form
     stocks = {sid: (sym, float(c)) for sid, sym, c in db.execute(text(
-        "select distinct on (p.stock_id) p.stock_id, s.symbol, p.close from price_bars_daily p join stocks s on s.id = p.stock_id "
-        "where p.bar_date < :d and coalesce(s.exchange, 'NSE') <> 'BSE' and not exists (select 1 from price_bars_daily f "
-        "where f.stock_id = p.stock_id and f.bar_date >= :d and f.source <> all(:live)) order by p.stock_id, p.bar_date desc"), p)}
+        "select s.id, s.symbol, p.close from stocks s cross join lateral (select close from price_bars_daily b where b.stock_id = s.id "
+        "and b.bar_date < :d order by b.bar_date desc limit 1) p where coalesce(s.exchange, 'NSE') <> 'BSE' and not exists "
+        "(select 1 from price_bars_daily f where f.stock_id = s.id and f.bar_date >= :d and f.source <> all(:live))"), p)}
     indices = {n: float(c) for n, c in db.execute(text(
         "select distinct on (i.index_name) i.index_name, i.close from index_bars_daily i where i.bar_date < :d and not exists "
         "(select 1 from index_bars_daily f where f.index_name = i.index_name and f.bar_date >= :d and f.source_url <> all(:live)) "

@@ -172,7 +172,9 @@ def remove_copies(db: Session) -> list[str]:
     """Days stored before the date check whose rows are the previous day's again (a holiday served the
     last session's file): every symbol's close, volume and trades equal to the day before."""
     gone = []
-    days = sorted(stored_days(db))
+    # only the full-format days read before the date check (Aug 2021 on); the archive loader checks every file's
+    # own date, so older days never need this (and comparing ~8,000 day pairs each night would be slow)
+    days = sorted(d for d in stored_days(db) if d >= date(2021, 8, 1))
     for prev, day in zip(days, days[1:]):
         same = db.execute(text("""
             select count(*) filter (where a.close = b.close and a.volume is not distinct from b.volume and a.trades is not distinct from b.trades),
