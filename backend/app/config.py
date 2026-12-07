@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     app_encryption_key: str = ""
     live_prices: bool = True   # today's candle every minute while NSE is open (app/prices/live.py)
 
+    # Chart alert emails (W7, user 2026-12-07): a Gmail account with an app password, added to backend/.env by the
+    # user. Sent to smtp_to, or to smtp_user when blank. Blank = alerts are shown in the app only.
+    smtp_user: str = ""
+    smtp_app_password: str = ""
+    smtp_to: str = ""
+
     # Accounts (app/auth). Everyone signs in; new accounts wait for an admin.
     # public_url is the address people open (the Vite port locally, or the
     # https name the app is served under); Google and Kite redirect back to it.

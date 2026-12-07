@@ -15,6 +15,9 @@ import { ObjectTree } from "../drawings/ObjectTree";
 import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
 import type { RemoveWhat } from "../shell/LeftRail";
 import type { ChartHandle } from "../engine/ChartView";
+import { AlertDialog } from "../alerts/AlertDialog";
+import { AlertsPanel } from "../alerts/AlertsPanel";
+import type { ChartAlert } from "../chartApi";
 import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
 import { IndicatorMenu } from "../indicators/IndicatorMenu";
@@ -33,7 +36,7 @@ export type Side = SideId | null;
 export interface CrosshairEvent { t: number | null; from: number }
 export type CrosshairBus = Set<(e: CrosshairEvent) => void>;
 export type Cmd = { type: "tool"; kind: DrawKind | null } | { type: "undo" } | { type: "redo" } | { type: "screenshot" } | { type: "reset" }
-  | { type: "remove"; what: RemoveWhat } | { type: "zoomOut" };
+  | { type: "remove"; what: RemoveWhat } | { type: "zoomOut" } | { type: "alert" };
 export type CmdBus = Set<(c: Cmd & { cell?: number }) => void>;
 
 let catalogCache: CatalogItem[] | null = null;
@@ -107,6 +110,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const shownSpecs = built ? [] : specs.map((s) => (drawPrefs.hideIndicators || !shownOn(s, tf) ? { ...s, visible: false } : s));
   const { errors, values, tables, strategies } = useIndicatorLayer(handle, symbol, tf, shownSpecs, adj);
   const [editing, setEditing] = useState<string | null>(null);
+  const [alertFor, setAlertFor] = useState<{ initial?: ChartAlert; drawingId?: string } | null>(null);
+  const [alertsN, setAlertsN] = useState(0);
   const replaying = active && replayT !== null;
   const catalog = useCatalog();
   // "snap to indicators": the price-pane indicator values on the candle under the pointer
@@ -137,6 +142,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       else if (c.type === "remove") {
         if (c.what !== "indicators") dr.removeAll(drawPrefs.removeLocked);
         if (c.what !== "drawings" && !drawPrefs.lockIndicators) onChange({ specs: [] });
+      } else if (c.type === "alert") {
+        setAlertFor(dr.selected ? { drawingId: dr.selected.id } : {});
       } else if (c.type === "zoomOut" && handle) {
         const ts = handle.chart.timeScale(), r = ts.getVisibleLogicalRange();
         if (r) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: r.from - w / 2, to: r.to + w / 2 }); }
@@ -221,7 +228,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     {dr.tool && <span className="text-xs" style={{ color: "var(--text-dim)" }}>
       {dr.tool === "zoom" ? "Drag over the candles to zoom in" : need === 0 ? "Press and drag to draw" : need === -1 ? "Click each point · double-click or Enter to finish" : `Click ${need ?? 2} point${need === 1 ? "" : "s"}`} · Esc cancels{drawPrefs.stay ? " · stays in drawing mode" : ""}
     </span>}
-    {dr.selected && <DrawingBar selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} reorder={(d) => dr.reorder(dr.selected!.id, d)} />}
+    {dr.selected && <DrawingBar selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} reorder={(d) => dr.reorder(dr.selected!.id, d)}
+                                onAlert={() => setAlertFor({ drawingId: dr.selected!.id })} />}
     {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
   </>, subEl) : null;
 
@@ -235,6 +243,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
+    : side === "alerts" ? <AlertsPanel refresh={alertsN} onEdit={(a) => setAlertFor({ initial: a })} onOpen={(sym) => onChange({ symbol: sym })} onClose={() => setSide(null)} />
     : side === "tester" ? <StrategyTester specs={shownSpecs} results={strategies} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "data" ? <DataWindow handle={handle} specs={shownSpecs} values={values} tables={tables} labelOf={labelOf} onClose={() => setSide(null)} />
     : side === "help" ? <HelpPanel onClose={() => setSide(null)} />
@@ -255,6 +264,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                            others={specs.filter((x) => x.key !== editing)} labelOf={labelOf}
                            onChange={(n) => setSpecs(specs.map((x) => (x.key === n.key ? n : x)))} onClose={() => setEditing(null)} />
       )}
+      {alertFor && <AlertDialog symbol={symbol} tf={tf} specs={shownSpecs.filter((x) => x.visible)} drawings={dr.all} labelOf={labelOf} lastClose={handle?.candles[handle.candles.length - 1]?.c}
+                                initial={alertFor.initial} drawingId={alertFor.drawingId} onClose={() => setAlertFor(null)} onSaved={() => { setAlertsN((n) => n + 1); setSide("alerts"); }} />}
       {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}
                                      onOverlays={(o) => onChange({ overlays: o })} onClose={() => setCompareOpen(false)} />}
     </div>

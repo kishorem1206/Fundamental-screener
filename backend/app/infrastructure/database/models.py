@@ -2804,6 +2804,44 @@ class ChartScript(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ChartAlert(Base):
+    """An alert one user set on a chart (W7): a condition on price, an indicator line or a drawing, how often it may
+    fire, when it expires and how to notify. Checked every minute while the live feed runs."""
+
+    __tablename__ = "chart_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    tf: Mapped[str] = mapped_column(String, nullable=False)
+    condition: Mapped[dict] = mapped_column(JSON, nullable=False)
+    frequency: Mapped[str] = mapped_column(String, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notify: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="active")
+    last_fired_bar: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ChartAlertEvent(Base):
+    """One time an alert fired, and how it was delivered (in the app, sound, email)."""
+
+    __tablename__ = "chart_alert_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    alert_id: Mapped[int] = mapped_column(Integer, ForeignKey("chart_alerts.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    bar_t: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    delivery: Mapped[dict] = mapped_column(JSON, nullable=False)
+    seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class ChartUserSettings(Base):
     """One user's chart settings (W1): colours, status line, scales, canvas, events, shortcuts. User content only."""
 

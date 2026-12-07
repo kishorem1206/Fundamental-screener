@@ -204,6 +204,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
         if (hit) { e.preventDefault(); setTool(hit.id); return; }
         if (e.code === "KeyR") { e.preventDefault(); send({ type: "reset" }); return; }
         if (e.code === "KeyS") { e.preventDefault(); send({ type: "screenshot" }); return; }
+        if (e.code === "KeyA") { e.preventDefault(); send({ type: "alert" }); return; }
         return;
       }
       if (mod) return;
@@ -219,7 +220,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     ...RAIL_TOOLS.map((t) => ({ id: `tool:${t.id}`, label: t.label, group: `Drawing · ${t.group}`, keys: t.key, run: () => setTool(t.id) })),
     ...["5m", "15m", "30m", "1H", "4H", "1D", "1W", "1M", "3M", "12M"].map((x) => ({ id: `tf:${x}`, label: tfLabel(x), group: "Interval", run: () => changeActive({ tf: x }) })),
     ...CHART_TYPES.map((c) => ({ id: `type:${c.id}`, label: c.label, group: "Chart type", run: () => changeActive({ type: c.id }) })),
-    ...(["mtf", "sector", "patterns", "objects", "data", "tester", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", data: "Data window", tester: "Strategy tester", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
+    ...(["mtf", "sector", "patterns", "objects", "data", "tester", "alerts", "help"] as SideId[]).map((s) => ({ id: `side:${s}`, label: { mtf: "Timeframes", sector: "Sector and peers", patterns: "Patterns", objects: "Object tree", data: "Data window", tester: "Strategy tester", alerts: "Alerts manager", help: "Keyboard shortcuts" }[s], group: "Panel", run: () => setSide(s) })),
     ...RANGES.map((r) => ({ id: `range:${r.id}`, label: `Show ${r.label}`, group: "Range", run: () => goRange(r) })),
     { id: "a:undo", label: "Undo", group: "Action", keys: "⌘Z", run: undo }, { id: "a:redo", label: "Redo", group: "Action", keys: "⌘⇧Z", run: redo },
     { id: "a:shot", label: "Screenshot", group: "Action", keys: "⌥S", run: () => send({ type: "screenshot" }) },
@@ -232,6 +233,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
     { id: "a:idx", label: "Indexed to 100", group: "Scale", run: () => onScale({ mode: 3 }) }, { id: "a:reg", label: "Regular scale", group: "Scale", run: () => onScale({ mode: 0 }) },
     { id: "a:inv", label: "Invert scale", group: "Scale", run: () => onScale({ invert: !scale.invert }) },
     ...([1, 2, 4] as const).map((g) => ({ id: `grid:${g}`, label: `${g} chart${g > 1 ? "s" : ""}`, group: "Layout", run: () => setGrid(g) })),
+    { id: "a:alert", label: "Create alert", group: "Action", keys: "⌥A", run: () => send({ type: "alert" }) },
     { id: "a:replay", label: replay.on ? "Exit replay" : "Replay", group: "Action", run: replay.on ? replay.stop : replay.start },
   ], [active, scale, replay.on]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -247,7 +249,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf }: { symbol: string;
         <ChartTypeMenu type={active.type} onType={(x) => changeActive({ type: x })} />
         <span className="h-5" style={{ borderLeft: "1px solid var(--border-subtle)" }} />
         <div ref={setBarEl} className="flex flex-wrap items-center gap-2" aria-label="Active chart controls" />
-        <button className="stage-pill flex items-center gap-1" disabled title="Alerts arrive in phase W7" aria-label="Alert"><Icon.alert />Alert</button>
+        <button className="stage-pill flex items-center gap-1" onClick={() => send({ type: "alert" })} title="Create an alert on this chart" aria-label="Alert"><Icon.alert />Alert</button>
         <span className="h-5" style={{ borderLeft: "1px solid var(--border-subtle)" }} />
         <LayoutBar layout={layout} setGrid={setGrid} setSync={setSync} onLoad={(l) => { replay.stop(); setLayout(normalizeLayout(l)); }} replay={replay} />
         <span className="ml-auto flex items-center gap-1">

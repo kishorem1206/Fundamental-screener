@@ -10,8 +10,10 @@ const MULTILINE = new Set(["note", "table", "callout", "comment", "idea", "signp
 const SIZED = new Set(["text", "note", "price_note", "pin", "callout", "comment", "price_label", "signpost", "flag_mark", "emoji", "idea", "table", "arrow_up", "arrow_down"]);
 const FILLABLE = new Set(["rect", "rotated_rect", "circle", "ellipse", "triangle", "path", "channel", "flat_channel", "disjoint_channel", "regression", "price_range", "date_range", "measure"]);
 
-export function DrawingBar({ selected, update, remove, tf, reorder }: {
-  selected: Drawing; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; reorder: (dir: 1 | -1) => void;
+const ALERTABLE = new Set(["hline", "horizontal_ray", "trendline", "ray", "extended_line", "info_line", "trend_angle", "channel", "flat_channel", "disjoint_channel", "rect", "price_range"]);
+
+export function DrawingBar({ selected, update, remove, tf, reorder, onAlert }: {
+  selected: Drawing; update: (p: Partial<Drawing>) => void; remove: () => void; tf: ChartTf; reorder: (dir: 1 | -1) => void; onAlert?: () => void;
 }) {
   const s = selected.style;
   const tool = TOOLS[selected.kind];
@@ -63,6 +65,7 @@ export function DrawingBar({ selected, update, remove, tf, reorder }: {
       <button onClick={() => reorder(-1)} title="Send to back" aria-label="Send to back">▼</button>
       <label className="flex items-center gap-1"><input type="checkbox" checked={selected.locked} onChange={(e) => update({ locked: e.target.checked })} />Lock</label>
       <button onClick={() => update({ style: { ...s, hidden: true } })} title="Hide (show again from the object tree)">Hide</button>
+      {onAlert && ALERTABLE.has(selected.kind) && <button onClick={onAlert} title="Alert when the price crosses this drawing">Alert</button>}
       <button onClick={remove} disabled={selected.locked} style={{ color: "var(--accent-red)" }}>Delete</button>
     </span>
   );

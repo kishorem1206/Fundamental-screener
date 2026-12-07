@@ -243,3 +243,26 @@ export function getConstruct(symbol: string, type: string, tf: ChartTf, adj: boo
   for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && !Number.isNaN(v)) p.set(k, String(v));
   return req<ConstructResponse>(`/technical/chart/${encodeURIComponent(symbol)}/construct?${p.toString()}`);
 }
+
+
+// ── alerts (W7) ───────────────────────────────────────────────────────────────────────────────────────────────────
+export type AlertOp = "crossing" | "crossing_up" | "crossing_down" | "greater" | "less" | "entering_channel" | "exiting_channel" | "moving_up_pct" | "moving_down_pct";
+export type AlertFrequency = "once" | "once_per_bar" | "once_per_bar_close" | "every_time";
+export interface AlertSource { type: "price" | "indicator"; id?: string; params?: Record<string, unknown>; line?: string | null }
+export interface AlertTarget { type: "value" | "indicator" | "drawing"; value?: number; id?: string; params?: Record<string, unknown>; line?: string | null; drawing_id?: string }
+export interface AlertCondition { source: AlertSource; op: AlertOp; target: AlertTarget; pct?: number | null; bars?: number | null }
+export interface AlertNotify { popup: boolean; sound: boolean; email: boolean }
+export interface ChartAlert { id: number; stock_id: string; symbol: string; tf: string; condition: AlertCondition; frequency: AlertFrequency; expires_at: string | null;
+  message: string | null; notify: AlertNotify; status: "active" | "paused" | "triggered" | "expired" | "error"; last_fired_bar: number | null; last_checked_at: string | null; created_at: string }
+export interface AlertEvent { id: number; alert_id: number; fired_at: string; bar_t: number; price: number | null; text: string; delivery: Record<string, unknown>; seen: boolean }
+export interface AlertBody { symbol: string; tf: string; condition: AlertCondition; frequency: AlertFrequency; expires_at: string | null; message: string; notify: AlertNotify }
+export const listAlerts = () => req<{ alerts: ChartAlert[]; email_ready: boolean }>("/technical/chart/alerts");
+export const createAlert = (b: AlertBody) => req<ChartAlert>("/technical/chart/alerts", { method: "POST", body: JSON.stringify(b) });
+export const updateAlert = (id: number, b: Partial<AlertBody> | { status: string }) => req<ChartAlert>(`/technical/chart/alerts/${id}`, { method: "PATCH", body: JSON.stringify(b) });
+export const deleteAlert = (id: number) => req<{ deleted: boolean }>(`/technical/chart/alerts/${id}`, { method: "DELETE" });
+export const alertEvents = (sinceId = 0) => req<{ events: AlertEvent[] }>(`/technical/chart/alert-events?since_id=${sinceId}`);
+export const markAlertsSeen = () => req<{ ok: boolean }>("/technical/chart/alert-events/seen", { method: "POST" });
+export const checkAlertsNow = () => req<{ fired: number }>("/technical/chart/alerts/check", { method: "POST" });
+export const parseAlert = (text: string) => req<{ condition?: AlertCondition; frequency?: AlertFrequency; tf?: string | null; explain?: string; question?: string; error?: string; provider?: string }>(
+  "/technical/chart/alerts/parse", { method: "POST", body: JSON.stringify({ text }) });
+export const testAlertEmail = () => req<{ result: string }>("/technical/chart/alerts/test-email", { method: "POST" });

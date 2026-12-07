@@ -11,6 +11,7 @@ import TrendlinePage from "./pages/trendlines/TrendlinePage";
 import AssistantPage from "./pages/assistant/AssistantPage";
 import MarketStructurePage from "./pages/markets/structure/MarketStructurePage";
 import RunningAnalyses from "./app/RunningAnalyses";
+import { AlertNotifier } from "./pages/technical/chart/alerts/AlertNotifier";
 import QuickScreener from "./pages/quick-screener/QuickScreener";
 import ExploreView from "./pages/full-analysis/ExploreView";
 import AssumptionCenter from "./pages/assumptions/AssumptionCenter";
@@ -130,6 +131,7 @@ export default function App() {
       />
 
       <GlanceDrawer onAnalyse={startFullAnalysis} />
+      <AlertNotifier />
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
 
       {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}

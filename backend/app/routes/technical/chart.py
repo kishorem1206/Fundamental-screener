@@ -555,6 +555,160 @@ def delete_chart_script(name: str, user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+# ── alerts (W7) ────────────────────────────────────────────────────────────────────────────────────────────────────
+def _alert_out(a) -> dict:
+    return {"id": a.id, "stock_id": a.stock_id, "symbol": a.stock_id.removeprefix("NSE:").removeprefix("IDX:") if not a.stock_id.startswith("IDX:") else a.stock_id,
+            "tf": a.tf, "condition": a.condition, "frequency": a.frequency, "expires_at": a.expires_at.isoformat() if a.expires_at else None,
+            "message": a.message, "notify": a.notify, "status": a.status, "last_fired_bar": a.last_fired_bar,
+            "last_checked_at": a.last_checked_at.isoformat() if a.last_checked_at else None, "created_at": a.created_at.isoformat()}
+
+
+@router.get("/chart/alerts")
+def list_chart_alerts(user: CurrentUser = Depends(current_user)):
+    from sqlalchemy import select
+
+    from app.infrastructure.database.models import ChartAlert
+    db = get_db()
+    try:
+        rows = db.execute(select(ChartAlert).where(ChartAlert.user_id == user.id).order_by(ChartAlert.created_at.desc())).scalars()
+        return {"alerts": [_alert_out(a) for a in rows], "email_ready": bool(__import__("app.config", fromlist=["config"]).config.smtp_user)}
+    finally:
+        db.close()
+
+
+@router.post("/chart/alerts")
+def create_chart_alert(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.infrastructure.database.models import ChartAlert
+    from app.technical.chart import alerts
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, str(body.get("symbol") or ""))
+        if stock is None:
+            raise HTTPException(status_code=404, detail="symbol not found")
+        try:
+            v = alerts.check(body)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        now = alerts._now()
+        a = ChartAlert(user_id=user.id, stock_id=stock.id, status="active", created_at=now, updated_at=now, **v)
+        db.add(a)
+        db.flush()
+        try:                                   # say at once whether it holds now (it fires only per its frequency)
+            alerts.evaluate(db, a, None)
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=str(exc))
+        db.commit()
+        return _alert_out(a)
+    finally:
+        db.close()
+
+
+@router.patch("/chart/alerts/{alert_id}")
+def update_chart_alert(alert_id: int, body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.infrastructure.database.models import ChartAlert
+    from app.technical.chart import alerts
+    db = get_db()
+    try:
+        a = db.get(ChartAlert, alert_id)
+        if a is None or a.user_id != user.id:
+            raise HTTPException(status_code=404, detail="no such alert")
+        if "status" in body and set(body) == {"status"}:
+            if body["status"] not in ("active", "paused"):
+                raise HTTPException(status_code=400, detail="status is active or paused")
+            a.status = body["status"]
+        else:
+            try:
+                v = alerts.check({"tf": a.tf, "condition": a.condition, "frequency": a.frequency, "notify": a.notify, **body})
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+            for k, val in v.items():
+                setattr(a, k, val)
+            a.status, a.last_fired_bar = "active", None
+        a.updated_at = alerts._now()
+        db.commit()
+        return _alert_out(a)
+    finally:
+        db.close()
+
+
+@router.delete("/chart/alerts/{alert_id}")
+def delete_chart_alert(alert_id: int, user: CurrentUser = Depends(current_user)):
+    from app.infrastructure.database.models import ChartAlert
+    db = get_db()
+    try:
+        a = db.get(ChartAlert, alert_id)
+        if a is None or a.user_id != user.id:
+            return {"deleted": False}
+        db.delete(a)
+        db.commit()
+        return {"deleted": True}
+    finally:
+        db.close()
+
+
+@router.get("/chart/alert-events")
+def chart_alert_events(since_id: int = 0, limit: int = Query(100, ge=1, le=500), user: CurrentUser = Depends(current_user)):
+    from sqlalchemy import select
+
+    from app.infrastructure.database.models import ChartAlertEvent
+    db = get_db()
+    try:
+        rows = db.execute(select(ChartAlertEvent).where(ChartAlertEvent.user_id == user.id, ChartAlertEvent.id > since_id)
+                          .order_by(ChartAlertEvent.id.desc()).limit(limit)).scalars().all()
+        return {"events": [{"id": e.id, "alert_id": e.alert_id, "fired_at": e.fired_at.isoformat(), "bar_t": e.bar_t, "price": e.price, "text": e.text,
+                            "delivery": e.delivery, "seen": e.seen} for e in rows]}
+    finally:
+        db.close()
+
+
+@router.post("/chart/alert-events/seen")
+def chart_alert_events_seen(user: CurrentUser = Depends(current_user)):
+    from sqlalchemy import update
+
+    from app.infrastructure.database.models import ChartAlertEvent
+    db = get_db()
+    try:
+        db.execute(update(ChartAlertEvent).where(ChartAlertEvent.user_id == user.id, ChartAlertEvent.seen.is_(False)).values(seen=True))
+        db.commit()
+        return {"ok": True}
+    finally:
+        db.close()
+
+
+@router.post("/chart/alerts/check")
+def check_chart_alerts_now(user: CurrentUser = Depends(current_user)):
+    """Check this user's active alerts now (the live feed does it every minute while NSE is open)."""
+    from sqlalchemy import select
+
+    from app.infrastructure.database.models import ChartAlert
+    from app.technical.chart import alerts
+    db = get_db()
+    try:
+        fired = [alerts.check_one(db, a) for a in db.execute(select(ChartAlert).where(ChartAlert.user_id == user.id, ChartAlert.status == "active")).scalars().all()]
+        db.commit()
+        return {"fired": sum(1 for f in fired if f is not None)}
+    finally:
+        db.close()
+
+
+@router.post("/chart/alerts/parse")
+def parse_chart_alert(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    """"Alert me when…": the free model proposes a structured alert for the user to confirm (never saved here)."""
+    from app.technical.chart import alerts
+    try:
+        return alerts.parse_request(str(body.get("text") or ""))
+    except Exception as exc:  # noqa: BLE001 — any model answer that cannot be used becomes a message, never a 500
+        return {"error": str(exc)[:300]}
+
+
+@router.post("/chart/alerts/test-email")
+def chart_alert_test_email(user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import alerts
+    return {"result": alerts.send_email("Chart alerts: test email", "This test email confirms the app can send your chart alerts.")}
+
+
 @router.delete("/chart/drawings/{drawing_id}")
 def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_user)):
     from app.technical.chart import store

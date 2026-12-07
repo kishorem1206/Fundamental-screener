@@ -339,6 +339,8 @@ class LiveFeed:
             if is_open:   # the Bollinger screener's own 5-minute candles from this same NSE reading (app/technical/bollinger/recorder.py)
                 from app.technical.bollinger.recorder import record_safely
                 record_safely(db, snap["stocks"], self._ohlc)
+                from app.technical.chart.alerts import check_safely      # W7: the user's chart alerts, on this minute's candles
+                check_safely(db)
         finally:
             db.close()
         now = datetime.now(ZoneInfo("Asia/Kolkata"))

@@ -127,7 +127,7 @@ export function QuickSearch({ commands, onClose }: { commands: Command[]; onClos
 export const SHORTCUTS: [string, string][] = [
   ["⌥T", "Trendline"], ["⌥H", "Horizontal line"], ["⌥V", "Vertical line"], ["⌥J", "Horizontal ray"], ["⌥C", "Crossline"], ["⌥F", "Fib retracement"], ["⌥⇧R", "Rectangle"],
   ["Esc", "Cancel drawing / unselect"], ["Enter / double-click", "Finish a path or polyline"], ["Long press", "Candle values at the pointer"], ["Delete", "Remove the selected drawing"], ["⌘Z / Ctrl+Z", "Undo"], ["⌘⇧Z / Ctrl+Y", "Redo"],
-  ["⌘K / Ctrl+K", "Quick search"], ["/", "Indicators"], ["⌥R", "Reset the chart view"], ["⌥S", "Screenshot"], ["⇧F", "Full screen"],
+  ["⌘K / Ctrl+K", "Quick search"], ["/", "Indicators"], ["⌥R", "Reset the chart view"], ["⌥S", "Screenshot"], ["⌥A", "Create alert"], ["⇧F", "Full screen"],
   ["A–Z, 0–9", "Start typing to change symbol"], ["Wheel on price axis", "Stretch or squeeze prices"], ["Drag price axis", "Scale prices"],
   ["Double-click an axis", "Reset that axis"], ["Right-click price axis", "Scale menu"],
 ];

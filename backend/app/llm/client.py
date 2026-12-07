@@ -303,6 +303,20 @@ def ask(system: str, user: str | list[dict], *, tier: str = "fast", output: type
     return result
 
 
+def ask_free(system: str, user: str, *, output: type | None = None, max_tokens: int | None = None,
+             timeout_s: float = 30.0) -> LLMCallResult:
+    """The free models only (Groq, with its own Gemini/local fallbacks), whatever LLM_PRIMARY says: for features the
+    chart pins to free models (user, 2026-12-07: AI range, "Alert me when…"). Claude is never called here."""
+    started = _now()
+    result = LLMCallResult(tier="fast")
+    try:
+        _ask_groq(result, system, user, output=output, max_tokens=max_tokens, deadline=started + timeout_s, as_fallback=False)
+    finally:
+        result.elapsed_s = round(_now() - started, 3)
+        _report(result)
+    return result
+
+
 def ask_turn(system: str, messages: list[dict], tools: list[dict], *, tier: str = "reasoning",
              effort: str | None = None, max_tokens: int = 8_000, deadline: float | None = None) -> LLMCallResult:
     """One step of a tool loop on Claude (the assistant, plan 1f). `messages` are Anthropic messages
