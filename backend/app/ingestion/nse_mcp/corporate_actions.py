@@ -25,8 +25,24 @@ def dividend_in(purpose: str) -> float | None:
     return round(sum(amounts), 4) if amounts else None
 
 
-_BONUS = re.compile(r"bonus\D{0,12}(\d+)\s*:\s*(\d+)", re.I)
+_BONUS = re.compile(r"\bbon(?:us)?\b\D{0,30}(\d+)\s*:\s*(\d+)", re.I)
 _SPLIT = re.compile(r"from\s+R[se]\.?\s*([0-9.]+)\s*/?-?.*?to\s+R[se]\.?\s*([0-9.]+)", re.I | re.S)
+# NSE's older short wording (2006–2015), stored unapplied until 8 Dec 2026: "Fv Split Rs.10/- To Rs.2/", "Fv Splt Frm
+# Rs 10 To Re 1", "Fv Spl-Rs10tore1/Bon-1:1", "Bon 1:1/Fv Spl Rs.5tore.1", "Fv Spl-10 To 5 / Bon 1:2"
+_SPLIT_SHORT = re.compile(r"(?:\bfv\b|face\s*value|split|splt|sub-?div)\D{0,14}?([0-9]+(?:\.[0-9]+)?)\s*/?-?\s*to\s*(?:r[se]\.?\s*)?([0-9]*\.?[0-9]+)", re.I)
+# a "bonus" of debentures or preference shares (Britannia 2010 "Sch Of Agmt- Bonus Deb1:1") changes no share count
+_NOT_SHARES = re.compile(r"deb(?:enture)?s?\b|deb\d|ncrps|preference|\bpref\b", re.I)
+
+
+def not_share_bonus(purpose: str) -> bool:
+    return bool(re.search(r"\bbon", purpose, re.I) and _NOT_SHARES.search(purpose))
+
+
+def premium_only(purpose: str) -> bool:
+    """NSE's rights text gives the premium (or "at par"), not the full subscription price: the face value must be
+    added (it was left out until 8 Dec 2026, which overstated the factor for low-priced shares)."""
+    t = purpose.lower()
+    return "prem" in t or "at par" in t
 
 
 def classify(purpose: str) -> tuple[str, float]:
@@ -37,18 +53,27 @@ def classify(purpose: str) -> tuple[str, float]:
     text = purpose.lower()
     kind, factor = None, 1.0
     m = _BONUS.search(purpose)
-    if m and "bonus" in text and "debenture" not in text and "ncrps" not in text:
+    if m and not not_share_bonus(purpose):
         new, held = float(m.group(1)), float(m.group(2))
         if new > 0 and held > 0:
             kind, factor = "BONUS", held / (new + held)
-    m = _SPLIT.search(purpose)
-    if m and any(w in text for w in ("split", "sub-division", "subdivision", "consolidation")):
-        old, new = float(m.group(1)), float(m.group(2))
-        if old > 0 and new > 0 and old != new:
-            kind, factor = kind or "SPLIT", factor * new / old
+    split = split_ratio(purpose)
+    if split is not None:
+        kind, factor = kind or "SPLIT", factor * split
     if kind:
         return kind, factor
     return ("DIVIDEND" if dividend_in(purpose) is not None else "OTHER"), 1.0
+
+
+def split_ratio(purpose: str) -> float | None:
+    """New face value ÷ old from a split or consolidation line, either wording; None if there is none."""
+    text = purpose.lower()
+    m = _SPLIT.search(purpose) if any(w in text for w in ("split", "sub-division", "subdivision", "consolidation")) else None
+    m = m or _SPLIT_SHORT.search(purpose)
+    if not m:
+        return None
+    old, new = float(m.group(1)), float(m.group(2))
+    return new / old if old > 0 and new > 0 and old != new else None
 
 
 _RIGHTS = re.compile(r"right[s]?[^0-9@]{0,12}?(\d+)\s*:\s*(\d+)", re.I)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MtfPage } from "./components/MtfPage";
+import { OscillatorScreen } from "./components/MtfPage";
 import { MACD_CONFIG, RSI_CONFIG } from "./mtfConfigs";
 import { TVScreenerPage } from "./components/TVScreenerPage";
 import { BollingerPage } from "./components/BollingerPage";
@@ -8,7 +8,9 @@ import { ChartTab } from "./chart/ChartTab";
 import { onOpenTechnicalChart } from "./chart/open";
 import type { ChartTf } from "./chart/chartApi";
 import { readParam, writeParams } from "../../app/urlState";
+import type { Section } from "../../app/TopBar";
 import "./technical.css";
+import { Slot } from "../../daylight/AppFrame";
 
 type Tab = "dashboard" | "rsi" | "macd" | "bollinger" | "tv" | "chart";
 const TABS: Tab[] = ["dashboard", "rsi", "macd", "bollinger", "tv", "chart"];
@@ -27,40 +29,41 @@ const TAB_NOTE: Record<Tab, string> = {
   chart: "Candles from NSE (recorded every minute while the market is open) with Yahoo filling older days; each candle shows its source. Prices are adjusted for splits and bonuses only.",
 };
 
-export default function TechnicalScreener({ initialChart }: { initialChart?: string } = {}) {
+export default function TechnicalScreener({ initialChart, onSection, onFullPage }: {
+  initialChart?: string;
+  /** the app's pages: the chart page has its own left menu (Daylight) */
+  onSection?: (s: Section) => void;
+  /** the chart page draws the whole screen; the app hides its own header while it is open */
+  onFullPage?: (full: boolean) => void;
+} = {}) {
   // tab, stock and timeframe live in the address bar, so a reload comes back to the same view
   const [tab, setTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "dashboard"));
   const [chartSymbol, setChartSymbol] = useState(() => initialChart ?? readParam("symbol") ?? "RELIANCE");
   const [chartTf, setChartTf] = useState<ChartTf>(() => (readParam("tf") as ChartTf | null) ?? "1D");
   useEffect(() => { writeParams(tab === "chart" ? { tab, symbol: chartSymbol, tf: chartTf } : { tab, symbol: null, tf: null }); }, [tab, chartSymbol, chartTf]);
   useEffect(() => onOpenTechnicalChart(({ symbol, tf }) => { setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart"); }), []);
+  useEffect(() => { onFullPage?.(tab === "chart"); return () => onFullPage?.(false); }, [tab, onFullPage]);
+  // the chart is its own page (the Daylight design): the left menu, top bar and tabs are part of it
+  if (tab === "chart") {
+    return <ChartTab symbol={chartSymbol} tf={chartTf} onSymbol={setChartSymbol} onTf={setChartTf}
+                     tabs={TABS.map((t) => ({ id: t, label: TAB_LABEL[t] }))} onTab={(t) => setTab(t as Tab)} onSection={(s) => onSection?.(s)} />;
+  }
+  // every other tab sits in the app's Daylight frame: the tabs go in its tabs row, the title and the long note in the page's info button
   return (
-    <div className="technical-root overflow-hidden flex flex-col" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>
-      {/* Header: the app's eyebrow, title and pill tabs */}
-      <header className="px-6 pt-5 pb-4 shrink-0" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <p className="eyebrow">Technical Screener / {TAB_LABEL[tab]}</p>
-          <p className="text-xs" style={{ color: "var(--text-dim)" }}>India · NSE · a research screen, not buy or sell calls</p>
+    <>
+      <Slot name="tabs">
+        <div role="tablist" aria-label="Technical screener" className="dl-seg dl-seg-card">
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold mb-1">{TAB_TITLE[tab]}</h1>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>{TAB_NOTE[tab]}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {TABS.map((t) => <button key={t} className="stage-pill" aria-pressed={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
-          </div>
-        </div>
-      </header>
-
-      <div className="flex flex-1 min-h-0">
-        {tab === "dashboard" ? <OpportunityDashboard />
-          : tab === "rsi" ? <MtfPage key="rsi" config={RSI_CONFIG} />
-          : tab === "macd" ? <MtfPage key="macd" config={MACD_CONFIG} />
-          : tab === "bollinger" ? <BollingerPage />
-          : tab === "chart" ? <ChartTab symbol={chartSymbol} tf={chartTf} onSymbol={setChartSymbol} onTf={setChartTf} />
-          : <TVScreenerPage />}
-      </div>
-    </div>
+      </Slot>
+      <Slot name="info"><p style={{ fontWeight: 600 }}>{TAB_LABEL[tab]}: {TAB_TITLE[tab]}</p><p className="mut" style={{ marginTop: 4 }}>{TAB_NOTE[tab]}</p></Slot>
+      {tab === "dashboard" ? <OpportunityDashboard />
+        : tab === "rsi" ? <OscillatorScreen key="rsi" config={RSI_CONFIG} />
+        : tab === "macd" ? <OscillatorScreen key="macd" config={MACD_CONFIG} />
+        : tab === "bollinger" ? <div className="technical-root" style={{ display: "contents" }}><BollingerPage /></div>
+        : <div className="technical-root flex" style={{ flex: "1 0 auto", height: "100%", minHeight: 0, background: "var(--card)", borderRadius: 22, overflow: "hidden" }}>
+            <TVScreenerPage />
+          </div>}
+    </>
   );
 }

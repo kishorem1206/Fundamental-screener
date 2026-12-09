@@ -4,6 +4,8 @@ figures); every figure carries the number of the source it came from.
 """
 from __future__ import annotations
 
+from app.ingestion.nse_filings import ist_date as _ist_date
+
 import re
 from datetime import date
 
@@ -62,7 +64,7 @@ class Sources:
             out.append({
                 "n": n, "title": doc.title or doc.document_type, "publisher": doc.source,
                 "company": doc.company_id.split(":")[-1] if doc.company_id and doc.document_type in ("RESULTS_XBRL", "BRSR_XBRL", "ANNUAL_REPORT") else None,
-                "date": (doc.published_at.date() if doc.published_at else doc.period_end),
+                "date": (_ist_date(doc.published_at) if doc.published_at else doc.period_end),
                 "url": doc.url, "readable_url": doc.human_url, "sha": doc.sha256[:12],
                 "link_status": doc.link_status, "checked": doc.link_checked_at.date() if doc.link_checked_at else None,
                 "pages": sorted(use["pages"]), "is_data_file": (doc.content_type or "").endswith("xml"),

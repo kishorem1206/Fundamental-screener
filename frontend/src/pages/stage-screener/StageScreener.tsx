@@ -10,6 +10,9 @@ import SettingsPanel from "../../shared/components/SettingsPanel";
 import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "../../shared/lib/trendlineStatus";
 import { QUADRANT, marketTitle, type MarketBrief } from "../../shared/lib/marketStatus";
 import { useLiveTick } from "../../shared/hooks/useLive";
+import { Slot } from "../../daylight/AppFrame";
+import { Bar, Button, Card, ColumnsPicker, Note, Pager, Segmented, StatStrip, Tag } from "../../daylight/components";
+import { NavIcon } from "../../daylight/icons";
 
 export interface StageRow { stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null; close: number | null; sma30: number | null;
   sma10: number | null; sma_slope_pct: number | null; sma_distance_pct: number | null; rs: number | null; rs_change: number | null; rsi: number | null; volume_ratio: number | null;
@@ -110,191 +113,183 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
   };
   const clear = () => { setSearch(""); setSector(""); setStage(null); setSub(""); setMinConfidence(""); setMinRs(""); setPreset(""); };
   const Icon = order === "desc" ? ArrowDown : ArrowUp;
+  const [cols, setCols] = useState<string[]>(() => (window.innerWidth > 1900 ? ["volume", "rotation"] : []));
   const head = (k: SortKey, label: string, title?: string, left = false) => (
-    <th key={k} title={title} onClick={() => sort(k)} className={`${left ? "text-left" : "text-right"} py-2 px-2 font-semibold cursor-pointer select-none whitespace-nowrap`}>
+    <th key={k} title={title} onClick={() => sort(k)} className={left ? "" : "dl-r"} aria-sort={sortBy === k ? (order === "desc" ? "descending" : "ascending") : undefined}
+        style={{ cursor: "pointer", userSelect: "none", color: sortBy === k ? "var(--sel-fg)" : undefined }}>
       {label}{sortBy === k && <Icon size={11} className="inline ml-0.5" />}
     </th>
   );
 
+  // the stock's own page (Weinstein chart and conditions) opens in place, inside the frame
   if (selected) return (
-    <div className="stage-root">
+    <div className="stage-root dl-card" style={{ padding: 0, flex: "1 0 auto" }}>
       <StageDetail stockId={selected} onBack={() => { setSelected(null); setVersion((v) => v + 1); }} onAnalyse={onAnalyse} />
     </div>
   );
 
   const o = overview;
-  const largest = o ? Math.max(...Object.values(o.stages), o.unclassified, 1) : 1;
-  const tiles: { label: string; value: number | undefined; note: string; apply?: () => void }[] = [
-    { label: "Stocks analysed", value: o?.total, note: `${o?.unclassified ?? 0} unclassified`, apply: clear },
-    ...[1, 2, 3, 4].map((s) => ({ label: `Stage ${s}`, value: o?.stages[s], note: STAGE_NAME[s], apply: () => { clear(); setStage(s); } })),
-    { label: "New Stage 2", value: o?.new_stage_2, note: `Within ${o?.new_weeks ?? 4} weeks`, apply: () => { clear(); setPreset("new_stage_2"); } },
-    { label: "Stage 2, RS improving", value: o?.stage_2_rs, note: "Against the Nifty 500", apply: () => { clear(); setPreset("stage_2_rs"); } },
+  const day = (t?: string | null) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const tiles = [
+    { id: "all", label: "Stocks analysed", value: o?.total, note: `${o?.unclassified ?? 0} unclassified`, apply: clear },
+    ...[1, 2, 3, 4].map((x) => ({ id: `s${x}`, label: `Stage ${x}`, value: o?.stages[x], note: STAGE_NAME[x], apply: () => { clear(); setStage(x); } })),
+    { id: "new_stage_2", label: "New Stage 2", value: o?.new_stage_2, note: `within ${o?.new_weeks ?? 4} weeks`, apply: () => { clear(); setPreset("new_stage_2"); } },
+    { id: "stage_2_rs", label: "Stage 2, RS improving", value: o?.stage_2_rs, note: "against Nifty 500", apply: () => { clear(); setPreset("stage_2_rs"); } },
   ];
+  const tileOn = preset === "new_stage_2" || preset === "stage_2_rs" ? preset : stage !== null && stage > 0 && !preset && !sub ? `s${stage}` : !preset && stage === null && !sub ? "all" : null;
   const presets: { key: Preset; label: string; count?: number }[] = [
-    { key: "", label: "All stocks" }, { key: "opportunities", label: "Stage 2 Opportunities", count: o?.opportunities }, { key: "new_stage_2", label: "New Stage 2", count: o?.new_stage_2 },
-    { key: "stage_2_rs", label: "Stage 2, RS improving", count: o?.stage_2_rs }, { key: "transition_watch", label: "Transition watch", count: o?.transition_watch }, { key: "watchlist", label: "Watchlist" },
+    { key: "", label: "All stocks" }, { key: "opportunities", label: "Stage 2 opportunities", count: o?.opportunities }, { key: "new_stage_2", label: "New Stage 2", count: o?.new_stage_2 },
+    { key: "stage_2_rs", label: "RS improving", count: o?.stage_2_rs }, { key: "transition_watch", label: "Transition watch", count: o?.transition_watch }, { key: "watchlist", label: "Watchlist" },
   ];
+  // Daylight: Stage 2 is the one blue segment; the other stages are greys
+  const SEG: Record<number, string> = { 0: "var(--line)", 1: "var(--neutral-soft)", 2: "var(--blue)", 3: "var(--neutral)", 4: "var(--soft)" };
+  const subMax = Math.max(1, ...SUBS.map((x) => o?.sub_stages[x] ?? 0));
+  const nCols = 13 + (cols.includes("volume") ? 1 : 0) + (cols.includes("rotation") ? 1 : 0);
 
   return (
-    <div className="stage-root">
+    <>
       {guide && <StageGuide onClose={() => setGuide(false)} />}
-      <div className="max-w-[1500px] mx-auto px-4 md:px-10 py-8 fade-in">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <p className="eyebrow">Stage Screener / All stocks</p>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            {o?.as_of ? `Prices to ${o.as_of}` : ""}{o?.provisional ? " · this week is still open, so its stages are provisional until Friday's close" : o?.as_of ? " · weekly close" : ""}</p>
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-4xl font-bold mb-2">Know the stage before the stock.</h1>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Stan Weinstein's four stages, read from weekly prices. Every stage shows the conditions behind it. This is a separate read: it changes no other score.</p>
-          </div>
-          <div className="flex gap-2">
-            <button className="stage-pill flex items-center gap-1.5" onClick={() => setGuide(true)}><CircleHelp size={13} /> Explain</button>
-            <button className="stage-pill flex items-center gap-1.5" onClick={() => setShowThresholds(!showThresholds)}><SlidersHorizontal size={13} /> Thresholds</button>
-            <button className="stage-pill flex items-center gap-1.5" disabled={o?.recalculating} onClick={recalculate}>
-              <RefreshCw size={13} className={o?.recalculating ? "animate-spin" : ""} /> {o?.recalculating ? "Recalculating…" : "Recalculate"}</button>
-          </div>
-        </div>
-        {showThresholds && <SettingsPanel title="Thresholds" note="Saving replays every stock's whole history with the new values, so past stages change too."
-          load={() => api.stageThresholds().then((r) => r.thresholds)} save={api.saveStageThresholds} onClose={() => setShowThresholds(false)} onSaved={recalculate} />}
-
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 py-5 mb-6" style={{ borderTop: "1px solid var(--border-subtle)", borderBottom: "1px solid var(--border-subtle)" }}>
-          {tiles.map((t, i) => (
-            <button key={t.label} onClick={t.apply} className="text-left px-4 py-1" style={i ? { borderLeft: "1px solid var(--border-subtle)" } : undefined}>
-              <div className="text-xs mb-1.5" style={{ color: "var(--text-secondary)" }}>{t.label}</div>
-              <div className="text-3xl font-bold tabular-nums" style={{ letterSpacing: "-0.03em" }}>{t.value ?? "—"}</div>
-              <div className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>{t.note}</div>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid lg:grid-cols-5 gap-4 mb-6">
-          <div className="card-rich p-6 lg:col-span-3">
-            <p className="eyebrow mb-1">01 / Stage distribution</p>
-            <h2 className="text-xl font-semibold mb-4">Where the market stands</h2>
-            {o && [1, 2, 3, 4, 0].map((s) => {
-              const count = s ? o.stages[s] : o.unclassified;
-              const on = stage === s;
+      <Slot name="top">{o?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}
+        title={o.provisional ? "This week is still open, so its stages are provisional until Friday's close" : "Weekly close"}>
+        Prices to {day(o.as_of)}{o.provisional ? " · provisional" : ""}</span>}</Slot>
+      <Slot name="tabs">
+        <Segmented label="Lists" value={preset} onChange={(k) => { clear(); setPreset(k); }}
+                   options={presets.map((x) => ({ id: x.key, label: <>{x.label}{x.count !== undefined && <span style={{ opacity: .6, fontWeight: 400 }}> {x.count}</span>}</> }))} />
+        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> Explain</Button>
+        <Button className="tall" pressed={showThresholds} onClick={() => setShowThresholds(!showThresholds)}><SlidersHorizontal size={15} /> Thresholds</Button>
+      </Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Stan Weinstein's four stages, read from weekly prices. Every stage shows the conditions behind it.
+        This is a separate read: it changes no other score.{o?.provisional ? " This week is still open, so its stages are provisional until Friday's close." : ""}</p></Slot>
+      <Slot name="right">
+        <Card title="Where the market stands" right={
+          <button className="mut r" style={{ fontSize: 12, gap: 5 }} disabled={o?.recalculating} onClick={recalculate}>
+            <RefreshCw size={12} className={o?.recalculating ? "animate-spin" : ""} />{o?.recalculating ? "Recalculating…" : "Recalculate"}</button>}>
+          {o && <>
+            <div className="r" style={{ gap: 3, height: 12, marginBottom: 12 }} role="img" aria-label="Stocks in each stage">
+              {[1, 2, 3, 4, 0].map((x) => { const n = x ? o.stages[x] : o.unclassified; return n ? <span key={x} style={{ flex: n, height: 12, borderRadius: 4, background: SEG[x] }} /> : null; })}
+            </div>
+            {[1, 2, 3, 4, 0].map((x) => {
+              const n = x ? o.stages[x] : o.unclassified; const on = stage === x;
               return (
-                <button key={s} aria-pressed={on} title={`Show ${s ? `Stage ${s}` : "Unclassified"}`} onClick={() => { setPreset(""); setSub(""); setStage(on ? null : s); }}
-                        className="w-full flex items-center gap-3 py-1.5 text-left rounded-lg" style={{ opacity: stage === null || on ? 1 : 0.45 }}>
-                  <span className="w-32 text-xs flex-shrink-0" style={{ color: "var(--text-primary)", fontWeight: on ? 700 : 500 }}>{s ? `Stage ${s} · ${STAGE_NAME[s]}` : "Unclassified"}</span>
-                  <span className="flex-1 h-5"><span className="block h-5" style={{ width: `${Math.max((count / largest) * 100, 0.5)}%`, background: s ? STAGE_COLOR[s] : "var(--stage-none)", borderRadius: "0 4px 4px 0" }} /></span>
-                  <span className="w-20 text-right text-xs tabular-nums" style={{ color: "var(--text-secondary)" }}>{count} · {o.total ? Math.round((count / o.total) * 100) : 0}%</span>
+                <button key={x} aria-pressed={on} onClick={() => { setPreset(""); setSub(""); setStage(on ? null : x); }} className="r"
+                        style={{ width: "100%", justifyContent: "space-between", padding: "6px 0", fontSize: 12.5, fontWeight: on ? 600 : 400 }} title={`Show ${x ? `Stage ${x}` : "Unclassified"}`}>
+                  <span className="r" style={{ gap: 8 }}><i style={{ width: 8, height: 8, borderRadius: 9, background: SEG[x] }} />
+                    <span className={x === 0 ? "mut" : ""}>{x ? `Stage ${x} · ${STAGE_NAME[x]}` : "Unclassified"}</span></span>
+                  <span><b style={{ fontWeight: 600 }}>{n}</b> <span className="mut" style={{ fontSize: 11 }}>· {o.total ? Math.round((n / o.total) * 100) : 0}%</span></span>
                 </button>
               );
             })}
-          </div>
-          <div className="card-rich p-6 lg:col-span-2">
-            <p className="eyebrow mb-1">02 / Inside Stage 2</p>
-            <h2 className="text-xl font-semibold mb-4">How mature the advance is</h2>
-            {SUBS.map((s) => (
-              <button key={s} aria-pressed={sub === s} onClick={() => { setPreset(""); setStage(null); setSub(sub === s ? "" : s); }}
-                      className="w-full flex items-center justify-between py-2 text-sm" style={{ borderTop: "1px solid var(--border-subtle)", fontWeight: sub === s ? 700 : 400 }}>
-                <span>{s}</span><span className="tabular-nums font-semibold">{o?.sub_stages[s] ?? 0}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 mb-3">
-          {presets.map((p) => (
-            <button key={p.key} className="stage-pill" aria-pressed={preset === p.key} onClick={() => { clear(); setPreset(p.key); }}>{p.label}{p.count !== undefined ? ` · ${p.count}` : ""}</button>
+          </>}
+        </Card>
+        <Card title="Inside Stage 2" sub="How mature the advance is">
+          {SUBS.map((x) => (
+            <button key={x} aria-pressed={sub === x} onClick={() => { setPreset(""); setStage(null); setSub(sub === x ? "" : x); }} className="r"
+                    style={{ width: "100%", gap: 10, padding: "6px 0", fontSize: 12.5, fontWeight: sub === x ? 600 : 400 }}>
+              <span style={{ flex: "0 0 150px", textAlign: "left" }} className={sub === x ? "" : "mut"}>{x.replace("Stage 2 Weakening", "Stage 2 weakening")}</span>
+              <Bar pct={((o?.sub_stages[x] ?? 0) / subMax) * 100} style={{ flex: 1 }} />
+              <b style={{ fontWeight: 600, minWidth: 34, textAlign: "right" }}>{o?.sub_stages[x] ?? 0}</b>
+            </button>
           ))}
-        </div>
-        {preset === "opportunities" && <p className="text-xs mb-3" style={{ color: "var(--text-secondary)" }}>
-          Stage 2 above a rising 30-week average, relative strength improving, up weeks on heavier volume. Stocks near a new high or a recent breakout come first.</p>}
-        {preset === "transition_watch" && <p className="text-xs mb-3" style={{ color: "var(--text-secondary)" }}>Stocks showing most of the checks for their next stage. A watch, not a stage change.</p>}
-
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or symbol…" className="rounded-lg px-3 py-1.5 text-xs w-56" />
-          <select aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
-            <option value="">All sectors</option>{o?.sectors.map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <select aria-label="Stage" value={stage ?? ""} onChange={(e) => setStage(e.target.value === "" ? null : Number(e.target.value))} className="rounded-lg px-3 py-1.5 text-xs">
-            <option value="">All stages</option>{[1, 2, 3, 4].map((s) => <option key={s} value={s}>Stage {s}</option>)}<option value={0}>Unclassified</option>
-          </select>
-          <select aria-label="Sector rotation" title="From the Market Structure page. It does not change the stage." value={rotation} onChange={(e) => setRotation(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
-            <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <option key={q} value={q}>Sector {QUADRANT[q].label.toLowerCase()}</option>)}
-          </select>
-          <select aria-label="Confidence" value={minConfidence} onChange={(e) => setMinConfidence(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
-            <option value="">Any confidence</option>{[60, 70, 80, 90].map((v) => <option key={v} value={v}>Confidence {v}+</option>)}
-          </select>
-          <select aria-label="Relative strength" value={minRs} onChange={(e) => setMinRs(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs">
-            <option value="">Any RS</option><option value="0">RS above 0</option><option value="5">RS +5 or more</option><option value="10">RS +10 or more</option><option value="20">RS +20 or more</option>
-          </select>
-          <button onClick={clear} className="text-xs underline" style={{ color: "var(--text-secondary)" }}>Clear</button>
-          <span className="flex-1" />
-          <a className="stage-pill flex items-center gap-1.5" href={api.stageExportUrl(filters, "csv")}><Download size={13} /> CSV</a>
-          <a className="stage-pill flex items-center gap-1.5" href={api.stageExportUrl(filters, "xlsx")}><Download size={13} /> Excel</a>
-        </div>
-
-        {error && <p className="text-sm mb-2" style={{ color: "var(--stage-4)" }}>{error}</p>}
-        {!rows && !error && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>}
-        {rows && <>
-          <p className="text-xs mb-1" style={{ color: "var(--text-dim)" }}>{rows.total.toLocaleString("en-IN")} {rows.total === 1 ? "stock" : "stocks"}</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}>
-                <th className="w-6" aria-label="Watchlist" />
-                {head("symbol", "Symbol", undefined, true)}
-                {head("company_name", "Company", undefined, true)}
-                {head("sector", "Sector", undefined, true)}
-                {head("close", "CMP", "Last weekly close")}
-                {head("stage", "Stage", undefined, true)}
-                {head("confidence", "Confidence", "Weight of this stage's conditions that are met, out of 100")}
-                {head("sma30", "30W SMA")}
-                {head("sma_slope_pct", "SMA slope", "Change in the 30-week average over 4 weeks")}
-                {head("sma_distance_pct", "From SMA")}
-                {head("rs", "RS", "Mansfield relative strength against the Nifty 500: % above or below its own 52-week average")}
-                {head("rsi", "RSI", "Weekly RSI 14")}
-                {head("volume_ratio", "Volume", "This week's daily volume ÷ the 10 weeks before")}
-                {head("high_distance_pct", "From 52W high")}
-                {head("weeks_in_stage", "Stage change", "Previous stage, and weeks in this one")}
-                <th className="text-left py-2 px-2 font-semibold" title="From the Trendline Pressure page. Shown only: it does not change the stage.">Trendline</th>
-                <th className="text-left py-2 px-2 font-semibold" title="From the Market Structure page. Shown only: it does not change the stage.">Sector</th>
-              </tr></thead>
-              <tbody>
-                {rows.results.map((r) => (
-                  <tr key={r.stock_id} className="cursor-pointer" onClick={() => setSelected(r.stock_id)} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                    <td className="pl-1" onClick={(e) => { e.stopPropagation(); toggleWatch(r); }}>
-                      <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`}><Star size={14} fill={r.watched ? "var(--stage-3)" : "none"} color={r.watched ? "var(--stage-3)" : "var(--stage-none)"} /></button>
-                    </td>
-                    <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.symbol}<ChartLink symbol={r.symbol} stockId={r.stock_id} /></td>
-                    <td className="py-2 px-2 max-w-[190px] truncate" title={r.company_name}>{r.company_name}</td>
-                    <td className="py-2 px-2 max-w-[130px] truncate" style={{ color: "var(--text-secondary)" }} title={r.basic_industry ?? r.sector ?? ""}>{r.sector ?? "—"}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{money(r.close)}</td>
-                    <td className="py-2 px-2" title={r.stage ? undefined : r.reason ?? undefined}><StageChip stage={r.stage} sub={r.sub_stage} /></td>
-                    <td className="py-2 px-2 text-right tabular-nums font-semibold">{r.confidence === null ? "—" : r.confidence.toFixed(0)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{money(r.sma30)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{signed(r.sma_slope_pct)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{signed(r.sma_distance_pct)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{signed(r.rs, "")}{r.rs_improving === null ? "" : r.rs_improving ? " ↑" : " ↓"}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.rsi === null ? "—" : r.rsi.toFixed(0)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.volume_ratio === null ? "—" : `${r.volume_ratio.toFixed(2)}x`}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{signed(r.high_distance_pct)}</td>
-                    <td className="py-2 px-2 text-right whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>
-                      {r.stage ? <>{r.prev_stage ? `${r.prev_stage} → ${r.stage}` : `${r.stage}`} · {r.weeks_in_stage}w</> : "—"}
-                      {r.pending ? <span className="block text-[10.5px]">→ {r.pending} pending</span> : r.next_stage ? <span className="block text-[10.5px]">watch → {r.next_stage}</span> : null}
-                    </td>
-                    <td className="py-2 px-2 whitespace-nowrap" style={{ color: r.trendline ? TRENDLINE_STATUS[r.trendline.status].color : "var(--text-dim)" }}><span style={{ color: "var(--text-secondary)" }}>{r.trendline ? trendlineText(r.trendline) : "—"}</span></td>
-                    <td className="py-2 px-2 whitespace-nowrap" title={r.market ? marketTitle(r.market) : "No sector index for this stock"} style={{ color: r.market ? QUADRANT[r.market.quadrant].color : "var(--text-dim)" }}>{r.market ? QUADRANT[r.market.quadrant].label : "—"}</td>
-                  </tr>
-                ))}
-                {rows.results.length === 0 && <tr><td colSpan={17} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."}</td></tr>}
-              </tbody>
-            </table>
+        </Card>
+        <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={() => { clear(); setRotation(""); }}>Clear</button>}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}>
+              <option value="">All sectors</option>{o?.sectors.map((x) => <option key={x}>{x}</option>)}</select>
+            <select className="dl-field" aria-label="Stage" value={stage ?? ""} onChange={(e) => setStage(e.target.value === "" ? null : Number(e.target.value))}>
+              <option value="">All stages</option>{[1, 2, 3, 4].map((x) => <option key={x} value={x}>Stage {x}</option>)}<option value={0}>Unclassified</option></select>
+            <select className="dl-field" aria-label="Sector rotation" title="From the Market Structure page. It does not change the stage." value={rotation} onChange={(e) => setRotation(e.target.value)}>
+              <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <option key={q} value={q}>Sector {QUADRANT[q].label.toLowerCase()}</option>)}</select>
+            <select className="dl-field" aria-label="Confidence" value={minConfidence} onChange={(e) => setMinConfidence(e.target.value)}>
+              <option value="">Any confidence</option>{[60, 70, 80, 90].map((v) => <option key={v} value={v}>Confidence {v}+</option>)}</select>
+            <select className="dl-field" aria-label="Relative strength" value={minRs} onChange={(e) => setMinRs(e.target.value)}>
+              <option value="">Any RS</option><option value="0">RS above 0</option><option value="5">RS +5 or more</option><option value="10">RS +10 or more</option><option value="20">RS +20 or more</option></select>
           </div>
-          {rows.total > PAGE && (
-            <div className="flex items-center justify-end gap-3 mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>
-              <button disabled={page === 0} onClick={() => setPage(page - 1)} className="stage-pill" style={{ opacity: page === 0 ? 0.5 : 1 }}>Previous</button>
-              <span>Page {page + 1} of {Math.ceil(rows.total / PAGE)}</span>
-              <button disabled={(page + 1) * PAGE >= rows.total} onClick={() => setPage(page + 1)} className="stage-pill" style={{ opacity: (page + 1) * PAGE >= rows.total ? 0.5 : 1 }}>Next</button>
-            </div>
-          )}
-        </>}
-      </div>
-    </div>
+        </Card>
+      </Slot>
+
+      {showThresholds && <SettingsPanel title="Thresholds" note="Saving replays every stock's whole history with the new values, so past stages change too."
+        load={() => api.stageThresholds().then((r) => r.thresholds)} save={api.saveStageThresholds} onClose={() => setShowThresholds(false)} onSaved={recalculate} />}
+
+      <StatStrip label="Stage counts" selected={tileOn} onPick={(id) => tiles.find((t) => t.id === id)?.apply()}
+                 stats={tiles.map((t) => ({ id: t.id, label: t.label, value: t.value?.toLocaleString("en-IN") ?? "—", sub: t.note }))} />
+
+      <section className="dl-tbl" aria-label="Stages" style={{ flex: "1 0 auto" }}>
+        <div className="head">
+          <div style={{ minWidth: 0, flex: "1 1 300px" }}>
+            <div className="ttl">{rows ? `${rows.total.toLocaleString("en-IN")} ${rows.total === 1 ? "stock" : "stocks"}` : "Loading…"}</div>
+            <div className="dl-note">{preset === "opportunities" ? "Stage 2 above a rising 30-week average, relative strength improving, up weeks on heavier volume. Stocks near a new high or a recent breakout come first."
+              : preset === "transition_watch" ? "Stocks showing most of the checks for their next stage. A watch, not a stage change."
+              : "Stan Weinstein's four stages, read from weekly prices. A separate read: it changes no other score."}</div>
+          </div>
+          <div className="r" style={{ gap: 8 }}>
+            <label className="dl-field" style={{ width: 210 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or symbol" aria-label="Search company or symbol" /></label>
+            <ColumnsPicker columns={[{ id: "volume", label: "Volume" }, { id: "rotation", label: "Sector rotation" }]} shown={cols} onChange={setCols} />
+            <a className="dl-btn panel" href={api.stageExportUrl(filters, "csv")}><Download size={14} /> CSV</a>
+            <a className="dl-btn panel" href={api.stageExportUrl(filters, "xlsx")}><Download size={14} /> Excel</a>
+          </div>
+        </div>
+        {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead><tr>
+              <th aria-label="Watchlist" style={{ width: 26 }} />
+              {head("symbol", "Stock", "Sort by symbol; the footer sorts by company name or sector", true)}
+              {head("close", "CMP", "Last weekly close")}
+              {head("stage", "Stage", undefined, true)}
+              {head("confidence", "Conf.", "Weight of this stage's conditions that are met, out of 100")}
+              {head("sma30", "30W SMA")}
+              {head("sma_slope_pct", "Slope", "Change in the 30-week average over 4 weeks")}
+              {head("sma_distance_pct", "From SMA")}
+              {head("rs", "RS", "Mansfield relative strength against the Nifty 500: % above or below its own 52-week average")}
+              {head("rsi", "RSI", "Weekly RSI 14")}
+              {cols.includes("volume") && head("volume_ratio", "Volume", "This week's daily volume ÷ the 10 weeks before")}
+              {head("high_distance_pct", "From 52W high")}
+              {head("weeks_in_stage", "Stage change", "Previous stage, and weeks in this one", true)}
+              <th title="From the Trendline Pressure page. Shown only: it does not change the stage.">Trendline</th>
+              {cols.includes("rotation") && <th title="From the Market Structure page. Shown only: it does not change the stage.">Sector</th>}
+            </tr></thead>
+            <tbody>
+              {(rows?.results ?? []).map((r) => (
+                <tr key={r.stock_id} style={{ cursor: "pointer" }} onClick={() => setSelected(r.stock_id)}>
+                  <td onClick={(e) => { e.stopPropagation(); toggleWatch(r); }}>
+                    <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`} aria-pressed={r.watched}>
+                      <Star size={15} fill={r.watched ? "var(--blue)" : "none"} color={r.watched ? "var(--blue)" : "var(--neutral)"} /></button>
+                  </td>
+                  <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+                    <span style={{ minWidth: 0 }}><span className="r" style={{ gap: 4 }}><span className="dl-sym">{r.symbol}</span><span onClick={(e) => e.stopPropagation()}><ChartLink symbol={r.symbol} stockId={r.stock_id} /></span></span>
+                      <span className="dl-nm" style={{ display: "block" }} title={`${r.company_name} · ${r.basic_industry ?? r.sector ?? ""}`}>{r.company_name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
+                  <td className="dl-r">{money(r.close)}</td>
+                  <td title={r.stage ? r.reason ?? undefined : r.reason ?? undefined} style={{ whiteSpace: "nowrap" }}>
+                    {r.stage ? <Tag tone={r.stage === 2 ? "blue" : undefined}>{r.stage === 2 && r.sub_stage ? r.sub_stage.replace("Stage 2 Weakening", "Stage 2 weakening") : `Stage ${r.stage}`}</Tag>
+                      : <span className="mut">Unclassified</span>}</td>
+                  <td className="dl-r">{r.confidence === null ? "—" : r.confidence.toFixed(0)}</td>
+                  <td className="dl-r">{money(r.sma30)}</td>
+                  <td className="dl-r">{signed(r.sma_slope_pct)}</td>
+                  <td className="dl-r">{signed(r.sma_distance_pct)}</td>
+                  <td className="dl-r" style={{ whiteSpace: "nowrap", fontWeight: 500, color: r.rs === null ? undefined : r.rs >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>
+                    {signed(r.rs, "")}{r.rs_improving === null ? "" : r.rs_improving ? " ↑" : " ↓"}</td>
+                  <td className="dl-r">{r.rsi === null ? "—" : r.rsi.toFixed(0)}</td>
+                  {cols.includes("volume") && <td className="dl-r">{r.volume_ratio === null ? "—" : `${r.volume_ratio.toFixed(2)}x`}</td>}
+                  <td className="dl-r mut">{signed(r.high_distance_pct)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {r.stage ? <>{r.prev_stage ? `${r.prev_stage} → ${r.stage}` : `${r.stage}`} · {r.weeks_in_stage}w</> : "—"}
+                    {r.pending ? <span className="dl-nm" style={{ display: "block" }}>→ {r.pending} pending</span> : r.next_stage ? <span className="dl-nm" style={{ display: "block" }}>watch → {r.next_stage}</span> : null}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis" }} className={r.trendline ? "" : "mut"}>{r.trendline ? trendlineText(r.trendline) : "—"}</td>
+                  {cols.includes("rotation") && <td style={{ whiteSpace: "nowrap" }} title={r.market ? marketTitle(r.market) : "No sector index for this stock"}>{r.market ? QUADRANT[r.market.quadrant].label : <span className="mut">—</span>}</td>}
+                </tr>
+              ))}
+              {rows && rows.results.length === 0 && <tr><td colSpan={nCols} className="mut" style={{ textAlign: "center", height: 80 }}>{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="foot">
+          <span>Volume and sector rotation sit under Columns. Star a stock to add it to the watchlist. Sort by: <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("company_name")}>name</button> · <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("sector")}>sector</button>.</span>
+          {rows && <span className="r" style={{ gap: 10, whiteSpace: "nowrap" }}>
+            {rows.total ? `${(page * PAGE + 1).toLocaleString("en-IN")}–${Math.min((page + 1) * PAGE, rows.total).toLocaleString("en-IN")} of ${rows.total.toLocaleString("en-IN")}` : ""}
+            {rows.total > PAGE && <Pager page={page} pages={Math.ceil(rows.total / PAGE)} onPage={setPage} />}</span>}
+        </div>
+      </section>
+    </>
   );
 }

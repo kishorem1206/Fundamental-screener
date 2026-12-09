@@ -80,12 +80,16 @@ function ConfluencePanel({ c }: { c: Confluence }) {
 const num = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(5, 16).replace("T", " ") : t);
 
+// Daylight: grey pill for the bullish signals, plain for setups still forming, muted for bearish ones (no rainbow)
+const CHIP_TONE: Record<string, string> = {
+  BULLISH_BREAKOUT: "q4", UPPER_BAND_RIDE: "q4", SQUEEZE: "q2", SQUEEZE_BUILDING: "q2", MIDDLE_BAND_PULLBACK: "q2", LOWER_BAND_REVERSAL_WATCH: "q2",
+  LOWER_BAND_PRESSURE: "q1", BEARISH_BREAKDOWN: "q1", NEUTRAL: "qx", INSUFFICIENT_DATA: "qx",
+};
 export function SignalChip({ signal, direction, detail, small }: { signal: string; direction?: string | null; detail?: string | null; small?: boolean }) {
   const look = SIGNAL_LOOK[signal] ?? SIGNAL_LOOK.NEUTRAL;
+  const tone = CHIP_TONE[signal] ?? (direction === "bullish" ? "q4" : direction === "bearish" ? "q1" : "q2");
   return (
-    <span title={`${look.label}${detail ? ` · ${detail}` : ""}`}
-      className={`inline-flex items-center justify-center rounded font-semibold tabular-nums ${small ? "px-1 py-0.5 text-[10px] min-w-[30px]" : "px-1.5 py-0.5 text-[11px]"}`}
-      style={{ color: look.color, background: "rgba(var(--overlay-rgb),0.05)", border: `1px solid ${signal === "NEUTRAL" ? "transparent" : look.color}` }}>
+    <span title={`${look.label}${detail ? ` · ${detail}` : ""}`} className={`dl-hc ${tone}`} style={small ? { minWidth: 30, fontSize: 10.5, height: 22 } : { fontSize: 11.5 }}>
       {small ? look.short : look.label}{signal === "SQUEEZE_RELEASE" || signal === "BAND_EXPANSION" ? arrow(direction) : ""}
       {signal === "BULLISH_BREAKOUT" && detail?.startsWith("extended") ? "!" : ""}
     </span>

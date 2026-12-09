@@ -9,7 +9,7 @@ import time
 
 from openai import BadRequestError, OpenAI, RateLimitError
 
-from app.agents.assistant import freshness, tools
+from app.agents.assistant import blocks, freshness, tools
 from app.config import config
 from app.logger import logger
 
@@ -24,7 +24,7 @@ Only state figures that came from a tool in this conversation. If you do not hav
 Scores describe the app's readings. They are not advice, and you do not recommend buying or selling.
 You cannot place, change or cancel orders, and nothing here can. Say so if asked.
 If something is outside your tools, say what you can do instead.
-Questions about the user's own trades, win rate or trading habits go to portfolio_insights. Questions about the market as a whole, breadth, or sector leadership and rotation go to market_condition. A MACD crossover alone goes to macd_scan. An RSI divergence goes to rsi_divergence_scan, also when combined with a MACD crossover. "Oversold", RSI, EMA, Bollinger or volume conditions go to technical_scan. Scan all stocks unless the user names an index: "all stocks", "entire NSE" and no index at all all mean all_stocks.
+Anything about one named stock, its technicals included (RSI, MACD, Bollinger, trend), goes to stock_summary; the scan tools are only for finding stocks across the market. Questions about the user's own trades, win rate or trading habits go to portfolio_insights. Questions about the market as a whole, breadth, or sector leadership and rotation go to market_condition. A MACD crossover alone goes to macd_scan. An RSI divergence goes to rsi_divergence_scan, also when combined with a MACD crossover. "Oversold", RSI, EMA, Bollinger or volume conditions go to technical_scan. Scan all stocks unless the user names an index: "all stocks", "entire NSE" and no index at all all mean all_stocks.
 Reply in plain text, in one to three short sentences. For a list, use one short line per stock. No markdown."""
 
 
@@ -90,7 +90,12 @@ def _finish(text: str, turn: dict, not_checked: list[str] | tuple = ()) -> dict:
     # computed results speak for themselves: the model does not get to restate them
     parts = turn["blocks"] if not _shown(turn) else [text, *turn["blocks"]]
     dated = freshness.note(turn)
-    return {"reply": "\n\n".join([*parts, dated] if dated else parts), "actions": turn["actions"]}
+    return {"reply": "\n\n".join([*parts, dated] if dated else parts), "actions": turn["actions"], **_extras(turn)}
+
+
+def _extras(turn: dict) -> dict:
+    """The structured side of an answer: blocks from the tool results and the steps that ran (Daylight phase 12)."""
+    return {"blocks": blocks.finish(turn), "steps": turn.get("steps", [])}
 
 
 def _checked(text: str, history: list[dict], turn: dict, can_retry: bool) -> list[str] | None:
@@ -107,7 +112,7 @@ def _checked(text: str, history: list[dict], turn: dict, can_retry: bool) -> lis
 
 def _gave_up(turn: dict) -> dict:
     done = "That is done, but I could not finish my answer." if turn["actions"] or turn["blocks"] else "I could not work that out. Try saying it another way."
-    return {"reply": "\n\n".join([done, *turn["blocks"]]), "actions": turn["actions"]}
+    return {"reply": "\n\n".join([done, *turn["blocks"]]), "actions": turn["actions"], **_extras(turn)}
 
 
 def _conversation(history: list[dict]) -> list[dict]:
@@ -170,10 +175,11 @@ def _claude_reply(db, history: list[dict], turn: dict) -> dict | None:
     return _gave_up(turn)
 
 
-def reply(db, history: list[dict], client=None, user_id: int | None = None) -> dict:
+def reply(db, history: list[dict], client=None, user_id: int | None = None, emit=None) -> dict:
     """`history`: the conversation so far, ending with the user's message. `user_id` is the signed-in
-    person, for the tools that read their own data."""
-    turn: dict = {"actions": [], "analyses": 0, "blocks": [], "user_id": user_id}
+    person, for the tools that read their own data. `emit`, when given, receives each tool step as it starts and ends
+    (the streaming route sends them to the page)."""
+    turn: dict = {"actions": [], "analyses": 0, "blocks": [], "user_id": user_id, "emit": emit}
     if config.llm_primary == "claude" and client is None:
         answered = _claude_reply(db, history, turn)
         if answered is not None:

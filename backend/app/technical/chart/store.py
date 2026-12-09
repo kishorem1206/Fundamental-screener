@@ -205,7 +205,7 @@ def delete_layout(db: Session, user_id: int, name: str) -> bool:
 
 
 # ── settings (W1) ───────────────────────────────────────────────────────────────────────────────────────────────────
-SETTINGS_SECTIONS = {"symbol", "status", "scales", "canvas", "events", "trading", "shortcuts", "misc"}
+SETTINGS_SECTIONS = {"symbol", "status", "scales", "canvas", "events", "trading", "shortcuts", "misc", "ratios"}   # ratios: R10, name → formula
 MAX_SETTINGS_BYTES = 32_000
 
 
@@ -352,3 +352,40 @@ def delete_watchlist(db: Session, user_id: int, wid: int) -> bool:
         return False
     db.delete(row)
     return True
+
+
+# ── your ratios (R10): name → formula, kept in the user's chart settings (section "ratios") ─────────────────────────
+def list_ratios(db: Session, user_id: int) -> dict[str, str]:
+    row = db.get(ChartUserSettings, user_id)
+    return dict(((row.settings or {}).get("ratios") or {})) if row else {}
+
+
+def save_ratio(db: Session, user_id: int, name: str, formula: str, old_name: str | None = None) -> dict[str, str]:
+    from app.fundamental.calculations import user_ratios
+    name, formula = (name or "").strip(), (formula or "").strip()
+    if not name or len(name) > user_ratios.MAX_NAME:
+        raise ValueError(f"a ratio needs a name of at most {user_ratios.MAX_NAME} characters")
+    user_ratios.check(formula)                       # raises with the line and the problem
+    row = db.get(ChartUserSettings, user_id)
+    settings = dict(row.settings or {}) if row else {}
+    ratios = dict(settings.get("ratios") or {})
+    if old_name and old_name != name:
+        ratios.pop(old_name, None)
+    if name not in ratios and len(ratios) >= user_ratios.MAX_RATIOS:
+        raise ValueError(f"at most {user_ratios.MAX_RATIOS} ratios")
+    ratios[name] = formula
+    settings["ratios"] = ratios
+    save_settings(db, user_id, settings)
+    return ratios
+
+
+def delete_ratio(db: Session, user_id: int, name: str) -> dict[str, str]:
+    row = db.get(ChartUserSettings, user_id)
+    if row is None:
+        return {}
+    settings = dict(row.settings or {})
+    ratios = dict(settings.get("ratios") or {})
+    ratios.pop(name, None)
+    settings["ratios"] = ratios
+    save_settings(db, user_id, settings)
+    return ratios

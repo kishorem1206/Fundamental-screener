@@ -435,8 +435,8 @@ class _Parser:
     cmp := add (op add)?; add := mul (('+'|'-') mul)*; mul := unary (('*'|'/') unary)*; unary := ('-'|'!') unary | pow;
     pow := atom ('^' unary)?; atom := number | name | name '(' args ')' | '(' expr ')'"""
 
-    def __init__(self, toks: list[str], env: dict, b: Bars):
-        self.t, self.i, self.env, self.b, self.depth = toks, 0, env, b, 0
+    def __init__(self, toks: list[str], env: dict, b: Bars, series_ok: bool = True):
+        self.t, self.i, self.env, self.b, self.depth, self.series_ok = toks, 0, env, b, 0, series_ok
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else None
@@ -544,6 +544,8 @@ class _Parser:
             if tok in self.env:
                 return self.env[tok]
             if tok in SERIES:
+                if not self.series_ok:   # R10: yearly ratios run over the company's figures, not prices
+                    raise ScriptError(f"'{tok}' is a price series; yearly ratios use the company's figures")
                 b = self.b
                 return {"open": b.o, "high": b.h, "low": b.l, "close": b.c, "volume": b.v, "hl2": (b.h + b.l) / 2,
                         "hlc3": (b.h + b.l + b.c) / 3, "ohlc4": (b.o + b.h + b.l + b.c) / 4}[tok].astype(float)
@@ -559,7 +561,10 @@ class _Parser:
         if f == "rma": return rma(a[0], L(a[1]))
         if f == "wma": return wma(a[0], L(a[1]))
         if f == "rsi": return _rsi_of(a[0], L(a[1]))
-        if f == "atr": return atr_series(self.b, L(a[0]), "rma")
+        if f == "atr":
+            if not self.series_ok:
+                raise ScriptError("atr needs prices; yearly ratios use the company's figures")
+            return atr_series(self.b, L(a[0]), "rma")
         if f == "highest": return _hh(a[0], L(a[1]))
         if f == "lowest": return _ll(a[0], L(a[1]))
         if f == "stdev": return _stdev(a[0], L(a[1]))
@@ -583,9 +588,13 @@ class _Parser:
         raise ScriptError(f"unknown function {f}")
 
 
-def run_script(code: str, b: Bars) -> dict[str, np.ndarray]:
+def run_script(code: str, b: Bars, fields: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
     """Lines `name = expression` define a value; `plot name = expression` (or a bare expression) is drawn. Nothing is
-    executed but these arithmetic expressions over the candles."""
+    executed but these arithmetic expressions over the candles.
+
+    `fields` (R10, yearly ratios): named series of the same length as `b`, e.g. a company's revenue by fiscal year.
+    With them the price series and atr are refused, and the field names cannot be reassigned. Without them nothing
+    changes."""
     if len(code) > MAX_CODE:
         raise ScriptError(f"at most {MAX_CODE} characters")
     lines = [x.strip() for x in re.split(r"[\n;]", code) if x.strip() and not x.strip().startswith("//")]
@@ -593,17 +602,17 @@ def run_script(code: str, b: Bars) -> dict[str, np.ndarray]:
         raise ScriptError("the script is empty")
     if len(lines) > MAX_LINES:
         raise ScriptError(f"at most {MAX_LINES} lines")
-    env: dict[str, np.ndarray] = {}
+    env: dict[str, np.ndarray] = dict(fields or {})
     plots: dict[str, np.ndarray] = {}
     for k, line in enumerate(lines, 1):
         plot = line.startswith("plot ")
         body = line[5:].strip() if plot else line
         m = re.fullmatch(r"([A-Za-z_]\w*)\s*=(?!=)\s*(.+)", body)
         name, src = (m.group(1), m.group(2)) if m else (f"value{len(plots) + 1}" if len(plots) else "value", body)
-        if name in SERIES or name in FUNCS:
+        if name in SERIES or name in FUNCS or (fields and name in fields):
             raise ScriptError(f"line {k}: '{name}' is a built-in name")
         try:
-            p = _Parser(_tokens(src), env, b)
+            p = _Parser(_tokens(src), env, b, series_ok=fields is None)
             v = p.expr()
             if p.peek() is not None:
                 raise ScriptError(f"unexpected '{p.peek()}'")

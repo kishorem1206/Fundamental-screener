@@ -3,7 +3,8 @@ import { GlanceDrawer, useOpenOnPage, type PageFocus } from "./shared/components
 import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
-import TopBar, { type Section } from "./app/TopBar";
+import { type Section } from "./app/TopBar";
+import { AppFrame } from "./daylight/AppFrame";
 import CanslimPage from "./pages/canslim/CanslimPage";
 import MacroPage from "./pages/markets/macro/MacroPage";
 import StageScreener from "./pages/stage-screener/StageScreener";
@@ -30,7 +31,7 @@ const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages"
 // the page in the address bar (a reload opens it again); Zerodha's login sends people back to /?section=portfolio
 const initialSection = (): Section => { const s = readParam("section") as Section | null; return s && SECTIONS.includes(s) ? s : "explore"; };
 // the sub-page parameters that belong to one section, cleared when the user moves to another
-const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"] };
+const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], assistant: ["chat"] };
 
 export default function App() {
   // an analysis open at the reload opens again (its progress first, if it is still running)
@@ -40,6 +41,8 @@ export default function App() {
   const [allStocks, setAllStocks] = useState<Stock[]>([]);
   const [startError, setStartError] = useState("");
   const [section, setSection] = useState<Section>(initialSection);
+  // the Technical Screener's chart draws the whole screen (the Daylight design): no app header under it
+  const [fullPage, setFullPage] = useState(false);
   useEffect(() => {
     const stale = Object.entries(SECTION_PARAMS).filter(([k]) => k !== section).flatMap(([, v]) => v);
     writeParams({ section, ...Object.fromEntries(stale.map((k) => [k, null])) });
@@ -132,64 +135,44 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--bg-base)" }}>
-      <TopBar
-        allStocks={allStocks}
-        showBack={phase !== "explore"}
-        onBack={handleBack}
-        onPick={handleTopBarPick}
-        section={section}
-        onSection={(next) => { handleBack(); setSection(next); }}
-      />
-
+    <>
       <GlanceDrawer onAnalyse={startFullAnalysis} />
       <AlertNotifier />
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
-
-      {/* The technical screener is a full-width workspace with its own sidebars, so it sits outside the page column. */}
-      {phase === "explore" && section === "technical" && (
-        <TechnicalScreener key={focus?.section === "technical" ? focus.n : 0} initialChart={focus?.section === "technical" ? focus.symbol : undefined} />)}
-      {phase === "explore" && section === "stages" && (
-        <StageScreener key={focus?.section === "stages" ? focus.n : 0} onAnalyse={startFullAnalysis} initialStock={focus?.section === "stages" ? focus.stock_id : null} />)}
-      {phase === "explore" && section === "trendlines" && (
-        <TrendlinePage key={focus?.section === "trendlines" ? focus.n : 0} initialStock={focus?.section === "trendlines" ? focus : null} />)}
-      {phase === "explore" && section === "market" && <MarketStructurePage />}
-      {phase === "explore" && section === "daily" && <DailyPage />}
-      {phase === "explore" && section === "portfolio" && <PortfolioApp />}
-      {/* Always mounted, so a conversation is still there after the assistant opens another page. */}
-      <div style={{ display: phase === "explore" && section === "assistant" ? "block" : "none" }}>
-        <AssistantPage onPage={(next) => { handleBack(); setSection(next); }} onWatch={handleAnalysisStarted} onView={handleViewAnalysis} />
-      </div>
-
-      <main hidden={phase === "explore" && (section === "assistant" || section === "market" || section === "daily" || section === "portfolio")} className={`${phase === "explore" && section === "combined" ? "max-w-[1500px]" : "max-w-6xl"} mx-auto px-6 py-8`} style={phase === "explore" && (section === "technical" || section === "stages" || section === "trendlines") ? { display: "none" } : undefined}>
+      {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
+          ("bare") without unmounting the page. */}
+      <AppFrame section={section} onSection={(next) => { handleBack(); setSection(next); }} allStocks={allStocks} onPick={handleTopBarPick}
+                onBack={handleBack} showBack={phase !== "explore"} bare={fullPage && phase === "explore" && section === "technical"}>
         {startError && (
-          <div className="rounded-lg px-4 py-3 text-sm mb-6"
-               style={{ background: "rgba(var(--accent-red-rgb),0.1)", border: "1px solid rgba(var(--accent-red-rgb),0.3)", color: "var(--accent-red)" }}>
-            {startError}
-          </div>
+          <div className="dl-card" role="alert" style={{ padding: "12px 16px", color: "var(--dn-t)", background: "var(--dn-soft)" }}>{startError}</div>
         )}
-        {phase === "explore" && section === "quick" && (
-          <QuickScreener onAnalyse={startFullAnalysis} totalStocks={allStocks.length} />
-        )}
+        {phase === "explore" && section === "technical" && (
+          <TechnicalScreener key={focus?.section === "technical" ? focus.n : 0} initialChart={focus?.section === "technical" ? focus.symbol : undefined}
+                             onSection={(next) => { handleBack(); setSection(next); }} onFullPage={setFullPage} />)}
+        {phase === "explore" && section === "stages" && (
+          <StageScreener key={focus?.section === "stages" ? focus.n : 0} onAnalyse={startFullAnalysis} initialStock={focus?.section === "stages" ? focus.stock_id : null} />)}
+        {phase === "explore" && section === "trendlines" && (
+          <TrendlinePage key={focus?.section === "trendlines" ? focus.n : 0} initialStock={focus?.section === "trendlines" ? focus : null} />)}
+        {phase === "explore" && section === "market" && <MarketStructurePage />}
+        {phase === "explore" && section === "daily" && <DailyPage />}
+        {phase === "explore" && section === "portfolio" && <PortfolioApp />}
+        {/* Always mounted, so a conversation is still there after the assistant opens another page. */}
+        <div style={phase === "explore" && section === "assistant" ? { display: "flex", flexDirection: "column", flex: "1 1 0", minHeight: 0 } : { display: "none" }}>
+          <AssistantPage active={phase === "explore" && section === "assistant"} allStocks={allStocks}
+                         onPage={(next) => { handleBack(); setSection(next); }} onWatch={handleAnalysisStarted} onView={handleViewAnalysis} />
+        </div>
+        {phase === "explore" && section === "quick" && <QuickScreener onAnalyse={startFullAnalysis} totalStocks={allStocks.length} />}
         {phase === "explore" && section === "assumptions" && <AssumptionCenter />}
         {phase === "explore" && section === "combined" && <CombinedScore onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "canslim" && <CanslimPage onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "admin" && <AdminPage />}
         {phase === "explore" && section === "macro" && <MacroPage />}
         {phase === "explore" && section === "explore" && (
-          <ExploreView
-            onAnalysisStarted={handleAnalysisStarted}
-            recentAnalyses={recentAnalyses}
-            onViewAnalysis={handleViewAnalysis}
-          />
+          <ExploreView onAnalysisStarted={handleAnalysisStarted} recentAnalyses={recentAnalyses} onViewAnalysis={handleViewAnalysis} />
         )}
-        {phase === "progress" && analysisId && (
-          <AnalysisProgress analysisId={analysisId} onComplete={handleAnalysisComplete} />
-        )}
-        {phase === "result" && analysis && (
-          <AnalysisDashboard analysis={analysis} />
-        )}
-      </main>
-    </div>
+        {phase === "progress" && analysisId && <AnalysisProgress analysisId={analysisId} onComplete={handleAnalysisComplete} />}
+        {phase === "result" && analysis && <AnalysisDashboard analysis={analysis} />}
+      </AppFrame>
+    </>
   );
 }

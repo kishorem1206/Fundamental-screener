@@ -12,6 +12,7 @@ Writes a JSON report and screenshots of failures to $E2E_OUT (default: a tempora
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -36,6 +37,12 @@ OUT.mkdir(parents=True, exist_ok=True)
 WANT = set(a.upper() for a in sys.argv[1:])
 report: dict = {"cases": {}, "errors": [], "out": str(OUT)}
 
+
+
+def open_panel(page, item: str) -> None:
+    """A panel over the right column (Daylight): More ▾, then the panel or research tab by name."""
+    page.get_by_role("button", name="More ▾").click()
+    page.get_by_role("menu", name="More").get_by_role("menuitem", name=item, exact=True).click()
 
 def case(name: str):
     def wrap(fn):
@@ -139,7 +146,7 @@ def e1_place_every_tool(page):
         try:
             new = wait_saved(page, before)
             d = new[0]
-            want = 3 if kind in ("long_position", "short_position", "bars_pattern") else (None if need in (0, -1) else need)
+            want = 4 if kind in ("long_position", "short_position") else 3 if kind == "bars_pattern" else (None if need in (0, -1) else need)
             if len(new) != 1 or d["kind"] != kind or (want is not None and len(d["points"]) != want) or (want is None and len(d["points"]) < 2):
                 problems.append(f"{kind}: {len(new)} new, kind {d['kind']}, {len(d['points'])} points")
             placed[kind] = d["id"]
@@ -280,14 +287,14 @@ def e7_lock_eraser_delete_hide(page):
     page.get_by_role("group", name="Selected drawing").get_by_label("Lock").check(); settle(page, 500)
     page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 60, y, steps=5); page.mouse.up(); settle(page, 500)
     assert current(page, d["id"])["points"] == d["points"], "a locked drawing moved"
-    page.get_by_label("Pointer: more").click(); page.get_by_role("menuitem", name="Eraser").click(); settle(page, 200)
+    page.get_by_role("toolbar", name="Drawing tools").get_by_role("button").first.click(button="right"); page.get_by_role("menuitemcheckbox", name="Eraser").click(); settle(page, 200)
     page.mouse.click(x, y); settle(page, 500)
     assert any(z["id"] == d["id"] for z in drawings(page)), "the eraser removed a locked drawing"
     e = fresh(page, "trendline", 2)                                          # the eraser stays on: it removes an unlocked one
     ex, ey = mid_page(page, e)
     page.mouse.click(ex, ey); settle(page, 600)
     assert all(z["id"] != e["id"] for z in drawings(page)), "the eraser did not remove an unlocked drawing"
-    page.get_by_label("Pointer: more").click(); page.get_by_role("menuitem", name="Cross").click(); settle(page, 200)
+    page.get_by_role("toolbar", name="Drawing tools").get_by_role("button").first.click(button="right"); page.get_by_role("menuitemcheckbox", name="Cross").click(); settle(page, 200)
     f = fresh(page, "trendline", 2)
     fx, fy = mid_page(page, f)
     page.mouse.click(fx, fy); settle(page, 300); page.keyboard.press("Delete"); settle(page, 600)
@@ -304,7 +311,7 @@ def e7_lock_eraser_delete_hide(page):
 @case("E8")
 def e8_strong_magnet_snaps_to_the_high(page):
     clear(page)
-    page.get_by_label("Magnet: more").click(); page.get_by_role("menuitem", name="Strong magnet (always the nearest)").click(); settle(page, 200)
+    page.get_by_label("Magnet", exact=True).click(button="right"); page.get_by_role("menuitemcheckbox", name="Strong magnet (always the nearest)").click(); settle(page, 200)
     try:
         c = hook(page, "(() => { const cs = h.candles(); const v = h.visibleTimes(); const inView = cs.filter(k => k.t >= v[0] && k.t <= v[1]); return inView[Math.floor(inView.length / 2)]; })()")
         hx, hy = hook(page, "h.toPage(a[0], a[1])", c["t"], c["h"])
@@ -314,7 +321,7 @@ def e8_strong_magnet_snaps_to_the_high(page):
         d = wait_saved(page, before)[0]
         assert abs(d["points"][0]["p"] - c["h"]) < 1e-9 and d["points"][0]["t"] == c["t"], (d["points"][0], c)
     finally:
-        page.get_by_label("Magnet: more").click(); page.get_by_role("menuitem", name="Off").click(); settle(page, 200)
+        page.get_by_label("Magnet", exact=True).click(button="right"); page.get_by_role("menuitemcheckbox", name="Off").click(); settle(page, 200)
     return f"snapped to the candle's high {c['h']}"
 
 
@@ -546,13 +553,26 @@ def e15_positions_and_regression(page):
     a regression trend's deviation and Pearson's R switch persist."""
     clear(page)
     d = fresh(page, "long_position", 1, [(0.45, 0.5)])
-    assert len(d["points"]) == 3, d["points"]
+    assert len(d["points"]) == 4, d["points"]
+    page.screenshot(path=str(OUT / "E15_position_new.png"))
+    # the width handle at the right end of the entry line widens the box
+    wx, wy = hook(page, "h.toPage(a[0], a[1])", d["points"][3]["t"], d["points"][3]["p"])
+    page.mouse.click(wx, wy); settle(page, 250)
+    page.mouse.move(wx, wy); page.mouse.down(); page.mouse.move(wx + 90, wy, steps=6); page.mouse.up(); settle(page, 800)
+    d2 = current(page, d["id"])
+    assert d2["points"][3]["t"] > d["points"][3]["t"] and d2["points"][1]["t"] == d2["points"][3]["t"] and abs(d2["points"][1]["p"] - d["points"][1]["p"]) < 1e-9, d2["points"]
+    d = d2
     ex, ey = hook(page, "h.toPage(a[0], a[1])", d["points"][0]["t"], d["points"][0]["p"])
     page.mouse.dblclick(ex + 2, ey); settle(page, 400)
     dlg = page.get_by_role("dialog", name="Long position settings")
     assert dlg.count() == 1, "double-click on the entry did not open the settings"
     dlg.get_by_label("Account size").fill("100000"); dlg.get_by_label("Risk", exact=True).fill("1")
     qty_text = dlg.get_by_text("Quantity").inner_text()
+    page.keyboard.press("Escape"); settle(page, 300)                        # look at the full stats first
+    page.screenshot(path=str(OUT / "E15_position_full.png"))
+    page.mouse.dblclick(ex + 2, ey); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Long position settings")
+    dlg.get_by_label("Account size").fill("100000"); dlg.get_by_label("Risk", exact=True).fill("1")
     dlg.get_by_label("Compact stats").check()
     page.screenshot(path=str(OUT / "E15_position_dialog.png"))
     dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
@@ -578,6 +598,539 @@ def e15_positions_and_regression(page):
     assert st.get("upperDev") == 1 and st.get("pearson") is False, st
     page.screenshot(path=str(OUT / "E15_regression.png"))
     return f"position inputs persist ({qty_text.strip()[:60]}); regression deviation and R switch persist"
+
+
+
+@case("E16")
+def e16_gann(page):
+    """D6: a new Gann box starts with TradingView's levels; angles and a time level changed in the Levels tab survive a
+    reload; a Gann square starts with fans 2x1, 1x1, 1x2 on."""
+    clear(page)
+    d = fresh(page, "gann_box", 2, [(0.3, 0.7), (0.6, 0.3)])
+    st = d["style"]
+    assert [x["v"] for x in st["levels"]] == [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1] and st.get("angles") is False, st
+    x, y = mid_page(page, d)
+    page.mouse.dblclick(x, y); settle(page, 400)
+    dlg = page.get_by_role("dialog", name="Gann box settings")
+    assert dlg.count() == 1, "double-click did not open the settings"
+    dlg.get_by_role("tab", name="levels").click()
+    dlg.get_by_label("Angles", exact=True).check()
+    dlg.get_by_label("Time levels 2 on").uncheck()
+    page.screenshot(path=str(OUT / "E16_gann_dialog.png"))
+    dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
+    page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
+    st = current(page, d["id"])["style"]
+    assert st.get("angles") is True and st["timeLevels"][1]["on"] is False and st["levels"][1]["on"] is True, st
+    page.screenshot(path=str(OUT / "E16_gann_box.png"))
+    clear(page)
+    sq = fresh(page, "gann_square", 2, [(0.3, 0.75), (0.55, 0.3)])
+    assert [f["name"] for f in sq["style"]["fans"] if f["on"]] == ["2x1", "1x1", "1x2"], sq["style"]["fans"]
+    page.screenshot(path=str(OUT / "E16_gann_square.png"))
+    return "box defaults; angles and a time level persist; square fans default"
+
+
+@case("E17")
+def e17_metric_rows(page):
+    """R0 (trade-reference roadmap): the Peers percentile view uses the shared metric rows (definition under each
+    ratio, figures in the number face) and the Scores tiles use the number face; in dark and light themes."""
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:INFY' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    assert aid, "no completed INFY analysis on the bench"
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Scores", exact=True).first.click(); settle(page, 1200)
+    page.screenshot(path=str(OUT / "E17_scores_dark.png"), full_page=False)
+    assert page.locator(".num").count() > 0, "no figures in the number face on Scores"
+    page.get_by_role("button", name="Peers", exact=True).first.click(); settle(page, 1200)
+    page.get_by_role("button", name="Percentile Rank").click(); settle(page, 600)
+    assert page.get_by_text("EBITDA ÷ revenue").count() == 1, "definition line missing under EBITDA Margin"
+    page.get_by_text("EBITDA ÷ revenue").scroll_into_view_if_needed(); settle(page, 300)
+    page.screenshot(path=str(OUT / "E17_peers_dark.png"))
+    page.evaluate("() => document.documentElement.setAttribute('data-theme', 'light')"); settle(page, 500)
+    page.screenshot(path=str(OUT / "E17_peers_light.png"))
+    page.evaluate("() => document.documentElement.removeAttribute('data-theme')")
+    return "Peers percentile rows with definitions; number face on Scores and Peers"
+
+
+@case("E18")
+def e18_research_panel(page):
+    """R1: the Research panel opens from the right strip, shows key figures, the 52-week range, the Nifty table and
+    every page's reading; switching the chart's stock updates it; an index shows prices only."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1500)
+    panel = page.get_by_role("complementary", name="Research")
+    assert panel.count() == 1, "the Research panel did not open"
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    assert panel.locator("[data-tile=pe]").count() == 1 and panel.locator("[data-tile=roce]").count() == 1, "key figure tiles missing"
+    assert panel.get_by_text("52-week range").count() == 1
+    panel.get_by_text("Across the app").wait_for(timeout=20000)
+    strip = panel.get_by_test_id("factor-strip")                         # R11
+    strip.get_by_text("12-1 month momentum").wait_for(timeout=20000)
+    assert "/100" in strip.inner_text(), strip.inner_text()
+    page.screenshot(path=str(OUT / "E18_research.png"))
+    panel.get_by_role("button", name="Wider panel").click(); settle(page, 500)
+    page.screenshot(path=str(OUT / "E18_research_wide.png"))
+    panel.get_by_role("button", name="Narrower panel").click(); settle(page, 300)
+    return "panel opens; tiles, 52-week range, Nifty table and the across-the-app reading shown"
+
+
+@case("E19")
+def e19_research_tabs(page):
+    """R2: Business, Quality, Financials and Events open inside the Research panel and show their content; opening
+    them starts no deep-report build (the research context is read with start=false)."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    calls = []
+    page.on("request", lambda r: calls.append(r.url) if "research-context" in r.url or "/bie/" in r.url else None)
+    open_panel(page, "Snapshot"); settle(page, 1200)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    seen = {}
+    for tab, expect in (("Business", "Segments"), ("Quality", "Framework scores, part by part"), ("Financials", "Income statement"), ("Events", "Latest filings")):
+        panel.get_by_role("tab", name=tab).click(); settle(page, 1500)
+        panel.get_by_text(expect, exact=False).first.wait_for(timeout=30000)
+        seen[tab] = True
+        page.screenshot(path=str(OUT / f"E19_{tab.lower()}.png"))
+    builds = [u for u in calls if "/build" in u or ("research-context" in u and "start=false" not in u)]
+    assert not builds, f"a build or a starting read was requested: {builds}"
+    assert any("research-context?start=false" in u for u in calls), calls
+    return f"tabs shown: {', '.join(seen)}; research context read with start=false only"
+
+
+@case("E20")
+def e20_industry_quartiles(page):
+    """R3: Peers shows the whole-industry block (median, P25–P75, n, percentile, rank) for an IT company; a bank gets
+    only the lender ratios; the chart's Quality tab shows the same block."""
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        ids = {s: db.execute(text("select id from fa_analyses where stock_id = :s and status = 'COMPLETED' order by created_at desc limit 1"), {"s": s}).scalar()
+               for s in ("NSE:INFY", "NSE:HDFCBANK")}
+    finally:
+        db.close()
+    out = []
+    for sid, rows_expected in (("NSE:INFY", 8), ("NSE:HDFCBANK", 3)):
+        assert ids[sid], f"no completed analysis for {sid} on the bench"
+        page.goto(f"http://localhost:{UI}/?analysis={ids[sid]}")
+        page.get_by_role("button", name="Peers", exact=True).first.click(); settle(page, 1200)
+        block = page.get_by_test_id("industry-stats")
+        block.wait_for(timeout=30000)
+        block.get_by_text("Rank by the framework's quality score").wait_for(timeout=10000)
+        n = block.locator(".metric-def").count() - 1        # one definition per ratio row, plus the footnote
+        assert n == rows_expected, (sid, n)
+        block.scroll_into_view_if_needed(); settle(page, 300)
+        page.screenshot(path=str(OUT / f"E20_{sid.split(':')[1]}.png"))
+        out.append(f"{sid.split(':')[1]} {n} rows")
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Quality").click()
+    panel.get_by_test_id("industry-stats").wait_for(timeout=30000); settle(page, 500)
+    page.screenshot(path=str(OUT / "E20_panel_quality.png"))
+    return "; ".join(out) + "; chart Quality tab shows it"
+
+
+@case("E21")
+def e21_valuation_views(page):
+    """R4: Scores shows the valuation strip, the reverse DCF and the normalized-profit bridge; so does the chart's
+    Quality tab."""
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:TCS' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Scores", exact=True).first.click(); settle(page, 1200)
+    box = page.get_by_test_id("valuation-extras")
+    box.wait_for(timeout=30000)
+    for t in ("Every method against the price", "What the price implies (reverse DCF)", "Reported → normalized profit"):
+        box.get_by_text(t).wait_for(timeout=20000)
+    box.get_by_text("Growth today's price needs").wait_for(timeout=20000)
+    box.scroll_into_view_if_needed(); settle(page, 400)
+    page.screenshot(path=str(OUT / "E21_scores.png"))
+    # R6: the own-history bands, P/E then P/B
+    bands = box.get_by_test_id("valuation-bands")
+    bands.get_by_text("P/E against its own history").wait_for(timeout=20000)
+    assert bands.locator(".recharts-line").count() >= 6, "band lines missing"
+    bands.scroll_into_view_if_needed(); settle(page, 400)
+    page.screenshot(path=str(OUT / "E21_bands_pe.png"))
+    bands.get_by_role("button", name="P/B").click(); settle(page, 500)
+    bands.get_by_text("P/B against its own history").wait_for(timeout=10000)
+    page.screenshot(path=str(OUT / "E21_bands_pb.png"))
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Quality").click()
+    panel.get_by_test_id("valuation-extras").wait_for(timeout=30000)
+    panel.get_by_test_id("valuation-extras").scroll_into_view_if_needed(); settle(page, 500)
+    page.screenshot(path=str(OUT / "E21_panel.png"))
+    return "strip, reverse DCF and bridge on Scores and in the panel"
+
+
+@case("E22")
+def e22_capital_quality(page):
+    """R5: Overview shows the moat card (TCS 8/8, as the reference page) and the margin position; Cash Flow shows ROIIC,
+    capex ÷ depreciation and the profit-versus-cash gap; a bank gets the lender message; the panel's Business tab shows
+    the moat."""
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        ids = {s: db.execute(text("select id from fa_analyses where stock_id = :s and status = 'COMPLETED' order by created_at desc limit 1"), {"s": s}).scalar()
+               for s in ("NSE:TCS", "NSE:HDFCBANK")}
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={ids['NSE:TCS']}")
+    page.get_by_role("button", name="Overview", exact=True).first.click(); settle(page, 1000)
+    moat = page.get_by_test_id("capital-quality-moat-margin")
+    moat.wait_for(timeout=30000)
+    moat.get_by_text("8/8 · wide moat evidence").wait_for(timeout=10000)
+    moat.get_by_text("Operating margin in its own history").wait_for(timeout=10000)
+    moat.scroll_into_view_if_needed(); settle(page, 300)
+    page.screenshot(path=str(OUT / "E22_overview.png"))
+    page.get_by_role("button", name="Cash Flow", exact=True).first.click(); settle(page, 1200)
+    cap = page.get_by_test_id("capital-quality-roiic-capex-gap")
+    cap.wait_for(timeout=30000)
+    for t in ("Return on incremental capital (rolling 3 years)", "Capex against depreciation", "Profit against cash (5 years)"):
+        cap.get_by_text(t).wait_for(timeout=10000)
+    cap.scroll_into_view_if_needed(); settle(page, 300)
+    page.screenshot(path=str(OUT / "E22_cashflow.png"))
+    page.goto(f"http://localhost:{UI}/?analysis={ids['NSE:HDFCBANK']}")
+    page.get_by_role("button", name="Overview", exact=True).first.click(); settle(page, 1000)
+    page.get_by_text("Not built for a lender").first.wait_for(timeout=30000)
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Business").click()
+    panel.get_by_test_id("capital-quality-moat-margin").wait_for(timeout=30000); settle(page, 500)
+    page.screenshot(path=str(OUT / "E22_panel_business.png"))
+    return "TCS moat 8/8; capital tables on Cash Flow; bank gets the lender message; panel Business shows the moat"
+
+
+@case("E23")
+def e23_results_moves(page):
+    """R7: Full Analysis ▸ Calendar and the chart's Events tab show the moves on past results days. The bench
+    backend blocks outside calls, so TCS's NSE results list must already be cached (a bench run of
+    reaction.broadcasts('TCS') does that; it is cached for 7 days)."""
+    from app.infrastructure.redis.client import cache_get_json
+    assert cache_get_json("results:broadcasts:v1:TCS") is not None, "TCS's results list is not cached on the bench; read it once first"
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:TCS' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Calendar", exact=True).first.click(); settle(page, 1000)
+    box = page.get_by_test_id("results-moves")
+    box.wait_for(timeout=30000)
+    box.get_by_text("Typical move against the Nifty").wait_for(timeout=10000)
+    assert box.locator("tbody tr").count() == 12, box.locator("tbody tr").count()
+    page.screenshot(path=str(OUT / "E23_calendar.png"))
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Events").click()
+    panel.get_by_test_id("results-moves").get_by_text("Typical move against the Nifty").wait_for(timeout=30000); settle(page, 400)
+    page.screenshot(path=str(OUT / "E23_panel_events.png"))
+    return "12 results with relative moves on Calendar and in the panel's Events tab"
+
+
+@case("E24")
+def e24_watch_groups(page):
+    """R8: the Watchlist panel's groups. Nifty 50 members (50 rows, quotes filled), a filter, a click opens the stock in
+    the chart; the indices group lists the indices; back to My lists. Read-only groups have no add, flag or remove."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Watchlist"); settle(page, 800)
+    panel = page.get_by_role("complementary", name="Watchlist")
+    pick = panel.get_by_label("Watchlist group")
+    pick.select_option("index:nifty-50"); settle(page, 1500)
+    rows = panel.get_by_role("table", name="Group rows").locator("tbody tr")
+    rows.first.wait_for(timeout=20000)
+    assert rows.count() == 50, rows.count()
+    page.wait_for_function("() => [...document.querySelectorAll('[aria-label=\"Group rows\"] tbody tr td:nth-child(2)')].some(td => td.textContent.trim() !== '—')", timeout=20000)
+    assert panel.get_by_label(re.compile("^Flag ")).count() == 0 and panel.get_by_label(re.compile("^Remove ")).count() == 0
+    panel.get_by_label("Filter symbols").fill("INFY"); settle(page, 300)
+    assert rows.count() == 1
+    page.screenshot(path=str(OUT / "E24_nifty50.png"))
+    rows.first.get_by_role("button").click(); settle(page, 2000)
+    page.wait_for_function("() => document.body.innerText.includes('Infosys')", timeout=20000)
+    pick.select_option("indices"); settle(page, 1500)
+    assert panel.get_by_role("table", name="Group rows").locator("tbody tr").count() > 20
+    page.screenshot(path=str(OUT / "E24_indices.png"))
+    pick.select_option("mine"); settle(page, 500)
+    assert panel.get_by_label("Watchlist", exact=True).count() == 1
+    return "Nifty 50 group (50 rows, quotes, filter, open in chart); indices group; back to my lists"
+
+
+@case("E25")
+def e25_plan_panel(page):
+    """R9: the Plan panel. Capital ₹1,00,000 at 1% with a 2×ATR stop gives a quantity; "Draw on chart" adds a long
+    position carrying the plan's capital and risk; "Save the plan" keeps a private note; no Buy/Sell or order controls."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    clear(page)
+    open_panel(page, "Plan a trade"); settle(page, 1200)
+    panel = page.get_by_role("complementary", name="Plan")
+    panel.get_by_label("Entry (₹)").wait_for(timeout=20000)
+    page.wait_for_function("() => document.querySelector('[aria-label=\"Entry (₹)\"]').value !== ''", timeout=20000)
+    panel.get_by_label("Capital (₹)").fill("100000")
+    panel.get_by_role("button", name="1%", exact=True).click()
+    panel.get_by_role("button", name="2×ATR").click(); settle(page, 300)
+    figures = panel.get_by_role("table", name="Plan figures")
+    qty = figures.locator("tr").first.locator("td").nth(1).inner_text()
+    assert qty not in ("—", "0"), qty
+    panel.get_by_role("button", name="1.5R").click(); settle(page, 300)
+    assert figures.locator("tr").nth(4).locator("td").nth(1).inner_text() == "1.50"
+    for word in ("Buy", "Sell", "Order", "Place"):
+        assert panel.get_by_role("button", name=re.compile(word, re.I)).count() == 0, f"an order-like control: {word}"
+    page.screenshot(path=str(OUT / "E25_plan.png"))
+    before = {d["id"] for d in drawings(page)}
+    panel.get_by_role("button", name="Draw on chart").click()
+    d = wait_saved(page, before)[0]
+    assert d["kind"] == "long_position" and len(d["points"]) == 4 and d["style"].get("accountSize") == 100000 and d["style"].get("risk") == 1, d
+    settle(page, 600)
+    page.screenshot(path=str(OUT / "E25_drawn.png"))
+    panel.get_by_role("button", name="Save the plan").click()
+    panel.get_by_text("Saved as a private note").wait_for(timeout=10000)
+    notes = page.evaluate(f"async () => (await (await fetch('/api/technical/chart/notes?symbol={SYMBOL}')).json()).notes")
+    plan = [n for n in notes if n["title"].startswith("Plan · long")]
+    assert plan and "quantity" in plan[0]["body"], notes
+    for n in plan:
+        page.evaluate("async (id) => fetch(`/api/technical/chart/notes/${id}`, { method: 'DELETE' })", n["id"])
+    return f"quantity {qty}; long position drawn with the plan's capital and risk; plan saved as a note (cleaned up)"
+
+
+@case("E26")
+def e26_your_ratios(page):
+    """R10: on Financials, a new ratio (cfo / pat) is checked, saved and shown by fiscal year; a price formula is
+    refused; the chart's Research ▸ Financials tab shows the same ratio; the test ratio is deleted at the end."""
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:TCS' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Financials", exact=True).first.click(); settle(page, 1200)
+    box = page.get_by_test_id("your-ratios")
+    box.wait_for(timeout=30000)
+    box.get_by_role("button", name="New ratio").click()
+    box.get_by_label("Ratio name").fill("E2E cash conversion")
+    box.get_by_label("Ratio formula").fill("close / pat")
+    box.get_by_role("button", name="Check").click()
+    box.get_by_text("price series").wait_for(timeout=10000)
+    box.get_by_label("Ratio formula").fill("cfo / pat")
+    box.get_by_role("button", name="Check").click()
+    box.get_by_text("Looks right.").wait_for(timeout=10000)
+    box.get_by_role("button", name="Save").click(); settle(page, 1200)
+    table = box.get_by_role("table", name="Your ratios by year")
+    table.get_by_text("E2E cash conversion").wait_for(timeout=15000)
+    cells = table.locator("tbody tr").filter(has_text="E2E cash conversion").locator("td")
+    vals = [cells.nth(i).inner_text() for i in range(1, cells.count() - 1)]
+    assert any(v not in ("—", "") for v in vals), vals
+    box.scroll_into_view_if_needed(); settle(page, 300)
+    page.screenshot(path=str(OUT / "E26_financials.png"))
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Financials").click()
+    panel.get_by_test_id("your-ratios").get_by_text("E2E cash conversion").wait_for(timeout=20000)
+    page.screenshot(path=str(OUT / "E26_panel.png"))
+    page.evaluate("async () => fetch('/api/technical/chart/ratios/' + encodeURIComponent('E2E cash conversion'), { method: 'DELETE' })")
+    return f"ratio saved and shown ({', '.join(vals[-3:])}); price formula refused; shown in the panel; deleted"
+
+
+@case("E27")
+def e27_score_history(page):
+    """R12: the History tab (chart panel) and Scores show the month-by-month replay: score lines, valuation Z lines and
+    a Stage strip, with 1Y / 3Y / All."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="History").click()
+    hist = panel.get_by_test_id("score-history")
+    hist.wait_for(timeout=40000)
+    cells = hist.get_by_label("Stage by month").locator("div")
+    n3 = cells.count()
+    hist.get_by_role("button", name="All").click(); settle(page, 400)
+    assert cells.count() > n3 >= 30, (n3, cells.count())
+    assert hist.locator(".recharts-line").count() >= 5
+    page.screenshot(path=str(OUT / "E27_history_panel.png"))
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:TCS' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Scores", exact=True).first.click(); settle(page, 1200)
+    h2 = page.get_by_test_id("score-history")
+    h2.wait_for(timeout=40000); h2.scroll_into_view_if_needed(); settle(page, 400)
+    page.screenshot(path=str(OUT / "E27_history_scores.png"))
+    return f"{n3} months on 3Y, {cells.count()} on All; score and valuation lines, Stage strip"
+
+
+@case("E28")
+def e28_results_odds(page):
+    """R13: the Events tab (chart panel) and Full Analysis ▸ Calendar show the results-day odds: the stock's fifth against
+    the base rate, with the out-of-sample test table (five fifths plus all results days) always visible. Needs the
+    bench's results_broadcasts backfill."""
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
+    open_panel(page, "Snapshot"); settle(page, 1000)
+    panel = page.get_by_role("complementary", name="Research")
+    panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
+    panel.get_by_role("tab", name="Events").click()
+    box = panel.get_by_test_id("results-odds")
+    box.wait_for(timeout=60000)
+    table = box.get_by_label("Out-of-sample test")
+    assert table.locator("tbody tr").count() == 6, table.locator("tbody tr").count()
+    assert box.get_by_text("◂ this stock").count() == 1
+    box.get_by_text("for all results days").wait_for(timeout=5000)
+    assert not box.get_by_role("button", name=re.compile("buy|sell|order", re.I)).count()
+    box.scroll_into_view_if_needed(); settle(page, 400)
+    page.screenshot(path=str(OUT / "E28_odds_panel.png"))
+    from app.infrastructure.database.client import get_db
+    from sqlalchemy import text
+    db = get_db()
+    try:
+        aid = db.execute(text("select id from fa_analyses where stock_id = 'NSE:TCS' and status = 'COMPLETED' order by created_at desc limit 1")).scalar()
+    finally:
+        db.close()
+    page.goto(f"http://localhost:{UI}/?analysis={aid}")
+    page.get_by_role("button", name="Calendar", exact=True).first.click(); settle(page, 1000)
+    b2 = page.get_by_test_id("results-odds")
+    b2.wait_for(timeout=30000); b2.scroll_into_view_if_needed(); settle(page, 400)
+    page.screenshot(path=str(OUT / "E28_odds_calendar.png"))
+    return "the stock's fifth against the base rate, with the 5-fifth test table, in the panel and on Calendar"
+
+@case("E29")
+def e29_daylight_controls(page):
+    """The Daylight page (8 Dec 2026): every control of the new frame works, the old header and rail are gone, panels
+    slide over the right column and give the cards back, and the layout holds at 1440 x 900."""
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 1000)
+    done = []
+    assert page.locator("header").count() == 0, "the app's old header is still on the page"
+    assert page.get_by_role("toolbar", name="Panels").count() == 0, "the old right icon rail is still on the page"
+    assert page.evaluate("document.documentElement.classList.contains('daylight')")
+    # left menu: Markets opens its three pages
+    page.get_by_role("button", name="Markets").click()
+    assert page.get_by_role("menu", name="Markets").get_by_role("menuitem").count() == 3
+    page.keyboard.press("Escape"); done.append("menu")
+    # the stock pill's note
+    page.locator(".dl-stock").click()
+    note = page.get_by_role("dialog", name="About this page")
+    note.get_by_text("not buy or sell calls").wait_for(timeout=5000); note.get_by_text("TradingView").wait_for(timeout=5000)
+    page.keyboard.press("Escape"); done.append("note")
+    # search changes the stock; ⌘K opens quick search
+    box = page.get_by_label("Search any stock by name or symbol")
+    box.fill("INFY"); page.get_by_role("option").first.wait_for(timeout=10000); page.get_by_role("option").first.click(); settle(page, 1500)
+    page.locator(".dl-stock .sub").get_by_text(re.compile("^INFY on NSE")).wait_for(timeout=15000)
+    box.fill("TCS"); page.get_by_role("option").first.wait_for(timeout=10000); page.get_by_role("option").first.click(); settle(page, 1500)
+    page.locator(".dl-stock .sub").get_by_text(re.compile("^TCS on NSE")).wait_for(timeout=15000); done.append("search")
+    page.get_by_role("button", name="Quick search").click(); page.get_by_role("dialog").first.wait_for(timeout=5000); page.keyboard.press("Escape"); settle(page, 300)
+    done.append("⌘K")
+    # the bell slides notifications over the cards; again closes it and the cards are back
+    page.get_by_role("button", name="Notifications").click(); settle(page, 600)
+    assert page.locator(".dl-side > *").count() > 0
+    page.get_by_role("button", name="Notifications").click(); settle(page, 400)
+    assert page.locator(".dl-side > *").count() == 0 and page.get_by_label("Key figures").is_visible(); done.append("bell")
+    # a stock tab, and back
+    page.get_by_role("tab", name="Technicals").click(); page.get_by_role("button", name="Back to the chart").click(); settle(page, 400); done.append("tabs")
+    # More: a hidden stock page, a research tab, a panel
+    open_panel(page, "ETFs"); page.get_by_role("tabpanel", name="ETFs").wait_for(timeout=5000); page.get_by_role("button", name="Back to the chart").click()
+    open_panel(page, "Business"); page.get_by_role("complementary", name="Research").wait_for(timeout=15000)
+    open_panel(page, "Timeframes"); settle(page, 600); assert page.get_by_role("complementary", name="Research").count() == 0
+    open_panel(page, "Timeframes"); settle(page, 400); assert page.locator(".dl-side > *").count() == 0; done.append("More")
+    # timeframe pill, Candles (types, intervals, settings), Indicators, Compare with the sector index offered, Alert
+    tfg = page.get_by_role("group", name="Timeframe")
+    tfg.get_by_role("button", name="1W", exact=True).click(); settle(page, 1200)
+    assert tfg.get_by_role("button", name="1W", exact=True).get_attribute("aria-pressed") == "true"
+    tfg.get_by_role("button", name="1D", exact=True).click(); settle(page, 1200)
+    page.get_by_label("Chart type, intervals and settings").click()
+    page.get_by_role("menuitem", name="Chart settings…").click(); page.get_by_role("dialog").first.wait_for(timeout=5000); page.keyboard.press("Escape"); settle(page, 300)
+    page.locator("[data-indicators-button]").click(); settle(page, 500); page.keyboard.press("Escape"); settle(page, 300)
+    page.get_by_role("button", name="Compare").click(); dlg = page.get_by_role("dialog", name="Compare symbols"); dlg.wait_for(timeout=5000)
+    sector = dlg.get_by_role("button", name=re.compile("sector index"))
+    has_sector = sector.count() > 0
+    page.keyboard.press("Escape"); settle(page, 300)
+    if page.get_by_role("dialog", name="Compare symbols").count(): page.get_by_role("dialog", name="Compare symbols").get_by_role("button", name="Close").click()
+    page.get_by_role("button", name="Alert", exact=True).click(); page.get_by_role("dialog").first.wait_for(timeout=5000)
+    page.get_by_role("dialog").first.get_by_role("button", name=re.compile("Cancel|Close")).first.click(); settle(page, 300); done.append("toolbar")
+    # the drawing bar: right-click and a long press open the menus with every other tool
+    bar = page.get_by_role("toolbar", name="Drawing tools")
+    assert bar.get_by_role("button").count() == 12
+    bar.get_by_role("button").nth(1).click(button="right")
+    fly = page.get_by_role("menu").filter(has_text="More tools"); fly.wait_for(timeout=3000)
+    assert fly.get_by_role("menuitemcheckbox", name="Zoom out").count() == 1 and fly.get_by_text("Gann").count() > 0
+    page.keyboard.press("Escape")
+    b = bar.get_by_role("button").nth(3).bounding_box()
+    page.mouse.move(b["x"] + 18, b["y"] + 20); page.mouse.down(); page.wait_for_timeout(700); page.mouse.up()
+    page.get_by_role("menu").filter(has_text="More tools").wait_for(timeout=3000); page.keyboard.press("Escape"); done.append("drawing bar")
+    # bottom row: range, go to date, layouts (two charts, back to one), replay, scale toggles
+    rg = page.get_by_role("group", name="Date range")
+    rg.get_by_role("button", name="6M").click(); settle(page, 1200); assert rg.get_by_role("button", name="6M").get_attribute("aria-pressed") == "true"
+    page.get_by_role("button", name="Go to date").click(); page.get_by_label("Date to go to").wait_for(timeout=3000); page.keyboard.press("Escape")
+    page.get_by_role("button", name=re.compile("^Layouts")).click(); page.get_by_role("button", name="Two").click(); settle(page, 1500)
+    assert page.get_by_label(re.compile(r"^Chart \d$")).count() == 2
+    page.get_by_role("button", name="One").click(); settle(page, 1000); page.keyboard.press("Escape")
+    page.get_by_role("button", name="Replay", exact=True).click(); page.get_by_role("button", name="Exit replay").click(); settle(page, 500)
+    for name in ("%", "Log", "Adjusted"):
+        bt = page.get_by_role("toolbar", name="Range and scale").get_by_role("button", name=name, exact=True)
+        bt.click(); settle(page, 600); assert bt.get_attribute("aria-pressed") == "true", name
+        bt.click(); settle(page, 600)
+    page.get_by_role("toolbar", name="Range and scale").get_by_role("button", name="Auto", exact=True).click(); done.append("bottom row")
+    # account menu
+    page.get_by_role("button", name="Account").click(); page.get_by_role("menuitem", name=re.compile("Sign out")).wait_for(timeout=3000); page.keyboard.press("Escape")
+    page.mouse.click(5, 990); done.append("account")
+    # the theme switch keeps every box where it was (phase 1: both themes draw the light design)
+    boxes = lambda: page.evaluate("['.dl-nav','.dl-top','.dl-tabs','.dl-panel','.dl-right'].map(s => JSON.stringify(document.querySelector(s).getBoundingClientRect()))")
+    before = boxes()
+    theme = page.locator(".dl-nav .theme")
+    theme.click(); settle(page, 400); assert boxes() == before; theme.click(); settle(page, 400); done.append("theme")
+    page.screenshot(path=str(OUT / "E29_daylight_1600.png"))
+    # 1440 x 900: nothing overlaps, the toolbar fits its panel
+    page.set_viewport_size({"width": 1440, "height": 900}); settle(page, 800)
+    m = page.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const tb = document.querySelector('.dl-toolbar');
+      return { tabsEnd: r('.dl-tabs').right, rightStart: r('.dl-right').left, panelEnd: r('.dl-panel').right,
+               toolsEnd: r('.dl-toolbar .right').right, overflow: tb.scrollWidth - tb.clientWidth, searchStart: r('.dl-search').left, priceEnd: r('.dl-price').right }; }""")
+    assert m["tabsEnd"] < m["rightStart"] and m["panelEnd"] < m["rightStart"] and m["toolsEnd"] <= m["panelEnd"] and m["overflow"] <= 0 and m["priceEnd"] < m["searchStart"], m
+    page.screenshot(path=str(OUT / "E29_daylight_1440.png"))
+    page.set_viewport_size({"width": 1600, "height": 1000}); settle(page, 500)
+    # last: the left menu leaves the page for another page in the app's Daylight frame
+    page.get_by_role("button", name="Score").click(); settle(page, 1200)
+    assert page.locator(".dl-app .dl-main").count() == 1 and page.evaluate("document.documentElement.classList.contains('daylight')")
+    page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
+    page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000)
+    return f"{', '.join(done)} · sector index offered in Compare: {has_sector}"
 
 
 # ── run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -634,6 +1187,20 @@ def main() -> int:
             e13_line_parity(page)
             e14_level_editor(page)
             e15_positions_and_regression(page)
+            e16_gann(page)
+            e17_metric_rows(page)
+            e18_research_panel(page)
+            e19_research_tabs(page)
+            e20_industry_quartiles(page)
+            e21_valuation_views(page)
+            e22_capital_quality(page)
+            e23_results_moves(page)
+            e24_watch_groups(page)
+            e25_plan_panel(page)
+            e26_your_ratios(page)
+            e27_score_history(page)
+            e28_results_odds(page)
+            e29_daylight_controls(page)
             b.close()
     finally:
         if user is not None:

@@ -15,8 +15,9 @@ Where each number comes from:
     for Jio Financial: 2,580 / 2,841.85).
   * A day-to-day move beyond 25% with no listed action means the list is incomplete (HEG's 1:5 split of
     18 Oct 2024 is missing from NSE's own feed). The stock's actions are read again from NSE; if still
-    unexplained: an overnight ratio matching a standard split/bonus (1:1, 2:1, 1:5 …) is applied and
-    reported as INFERRED; a reset from a token price (a relisting after suspension, ₹10 → ₹213) starts the
+    unexplained: an overnight ratio (open over the previous close) within 5% of a halving or more (1:1 bonus,
+    2:1, 3:1, 4:1, 5→2, 10→1 …) on a share of ₹2 or more is applied and reported as INFERRED (until 8 Dec 2026
+    smaller ratios counted too, and invented bonuses on crash days and one-tick moves of penny shares); a reset from a token price (a relisting after suspension, ₹10 → ₹213) starts the
     history there; anything else is a genuine move and stays. Every inferred or reset case is listed.
   * Dividends are not adjusted: `adj_close` equals `close`, so returns are price only, as NSE and most
     research reports state them (the user's decision, 15 Nov 2026).
@@ -130,12 +131,17 @@ def _actions(db: Session, stock_ids: list[str] | None = None) -> dict[str, list[
 def factors(raw: list[dict], actions: list[NseCorporateAction] | None = None) -> dict[date, float]:
     """{ex-date: factor}: NSE's listed splits and bonuses (several on one day multiply, as Bajaj Finance's
     split and bonus on 16 Jun 2025), and demergers from the special-session price over the previous close."""
-    from app.ingestion.nse_mcp.corporate_actions import classify, rights_terms
+    from app.ingestion.nse_mcp.corporate_actions import classify, not_share_bonus, premium_only, rights_terms
+    from app.prices import face_value
     out: dict[date, float] = {}
     seen: set[tuple] = set()
     for a in actions or []:
         # the factor is read again from NSE's own text (a combined "Bonus 1:1/Face Value Split" line was stored with
-        # the bonus part only, 7 Dec 2026); the stored factor stays the fallback
+        # the bonus part only, 7 Dec 2026; the short 2006–2015 wording "Fv Spl-Rs10tore1/Bon-1:1" was not read at all
+        # until 8 Dec 2026); the stored factor stays the fallback, except for a bonus of debentures or preference
+        # shares, which changes no share count (Britannia 2010 "Bonus Deb1:1" had been stored as a 1:1 bonus)
+        if a.purpose and not_share_bonus(a.purpose):
+            continue
         kind, f = classify(a.purpose or "") if a.purpose else (a.action_type, float(a.adjustment_factor or 1))
         if kind not in ("SPLIT", "BONUS"):
             kind, f = a.action_type, float(a.adjustment_factor or 1)
@@ -154,6 +160,14 @@ def factors(raw: list[dict], actions: list[NseCorporateAction] | None = None) ->
         before = [d for d in days if d < a.ex_date]
         if not before:
             continue
+        if premium_only(a.purpose or ""):
+            # NSE gave the premium only: the subscription price is face value + premium (8 Dec 2026); with no known
+            # face value the issue is left unadjusted rather than guessed
+            sid = getattr(a, "stock_id", None)
+            fv = face_value.at(sid.split(":", 1)[-1], a.ex_date, actions or []) if sid else None
+            if fv is None:
+                continue
+            price += fv
         close = by_day[before[-1]]["close"]
         if close and price < close and (a.ex_date, "RIGHTS", new, held, price) not in seen:
             seen.add((a.ex_date, "RIGHTS", new, held, price))
@@ -165,6 +179,12 @@ def factors(raw: list[dict], actions: list[NseCorporateAction] | None = None) ->
             r = by_day.get(a.ex_date)
             if r and r["open"] and r["prev_close"]:
                 f = r["open"] / r["prev_close"]
+                # the file's open can be on the old basis (Adani Enterprises, 3 Jun 2015: open 573, close 110 on a
+                # 637 previous close). A close more than 20% from the previous one (NSE's widest band) on the ex-date
+                # is the demerger itself, so the close sizes it (8 Dec 2026), unless the open already moved (Tata
+                # Motors, 14 Oct 2025: special-session open 400 on 660.75 is right)
+                if r["close"] / r["prev_close"] < 0.8 and f >= 0.8:
+                    f = r["close"] / r["prev_close"]
                 if 0.05 < f < 0.995:
                     out[a.ex_date] = f
     return out
@@ -212,7 +232,8 @@ def compare_with_stored(db: Session, stock_id: str, rows: list[dict]) -> float |
     return round(gaps[len(gaps) // 2], 3) if gaps else None
 
 
-_STANDARD = (0.5, 2 / 3, 1 / 3, 0.25, 0.2, 0.75, 0.1, 0.4, 0.8)   # bonus 1:1, 1:2, 2:1, 3:1, 4:1, 1:3; split 10→1, 5→2; bonus 1:4
+_INFER = (0.5, 1 / 3, 0.25, 0.2, 0.1, 0.4)   # the ratios inferred from an unexplained overnight gap: halving or more
+_MIN_PRICE = 2.0                              # below ₹2 a 5-paise tick is a move of 2.5% or more
 
 
 def _resolve(stock_id: str, raw: list[dict], acts: list, jumps: list[dict]) -> tuple[list[dict], list, list[dict]]:
@@ -235,8 +256,11 @@ def _resolve(stock_id: str, raw: list[dict], acts: list, jumps: list[dict]) -> t
         ratio = (ac["open"] or ac["close"]) / ap["close"] if ap["close"] else None
         if not ratio:
             continue
-        near = min(_STANDARD, key=lambda f: abs(ratio / f - 1))
-        if abs(ratio / near - 1) <= 0.12 and ratio < 0.8:
+        near = min(_INFER, key=lambda f: abs(ratio / f - 1))
+        # only an overnight gap that can hardly be a market move (8 Dec 2026). Before, any gap within 12% of 0.75 or
+        # 2/3 counted, so crash days (21 Jan 2008, 23 Mar 2020) and one-tick moves of shares under ₹2 (₹0.15 → ₹0.10)
+        # were stored as invented bonuses
+        if prev["close"] >= _MIN_PRICE and abs(ratio / near - 1) <= 0.05:
             acts.append(SimpleNamespace(ex_date=cur["date"], action_type="SPLIT", adjustment_factor=near, purpose="inferred from NSE prices"))
             notes.append({"stock_id": stock_id, "date": j["date"], "kind": "INFERRED", "factor": round(near, 4), "overnight_ratio": round(ratio, 4)})
         elif ratio > 4 or ratio < 0.05:

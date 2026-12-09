@@ -112,7 +112,7 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
           <div className="tech-panel overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
               <thead className="text-gray-500 border-b border-gray-800">
-                <tr>{["TF", "Signal", "Price", ...heads, "Last completed", "Forming"].map((h) => <th key={h} className="px-2 py-2 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
+                <tr>{["TF", "Signal", "Price", ...heads, "Last completed", "Forming"].map((h, i) => <th key={`${i}-${h}`} className="px-2 py-2 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {TIMEFRAMES.map((t) => {
@@ -122,7 +122,7 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
                       <td className="px-2 py-1.5 font-semibold text-gray-300">{t}</td>
                       <td className="px-2 py-1.5"><MtfChip cfg={cfg} signal={x.signal.class} />{x.signal.detail && <span className="text-gray-500 ml-1">{x.signal.detail}</span>}</td>
                       <td className="px-2 py-1.5 text-gray-200">{x.status === "OK" ? num(x.price) : "—"}</td>
-                      {rowCells(cfg, x).map(([h, v]) => <td key={h} className="px-2 py-1.5">{v}</td>)}
+                      {rowCells(cfg, x).map(([h, v], i) => <td key={`${i}-${h}`} className="px-2 py-1.5">{v}</td>)}
                       <td className="px-2 py-1.5 whitespace-nowrap">{when(x.last_completed)}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap text-gray-500">{x.live ? `${when(x.in_progress)} · ${cfg.pane === "rsi" ? `RSI ${num(x.live.rsi, 1)}` : `hist ${num(x.live.histogram, 3)}`}` : "none"}</td>
                     </tr>

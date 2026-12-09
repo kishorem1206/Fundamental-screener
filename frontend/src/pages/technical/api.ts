@@ -1,4 +1,4 @@
-import type { ChatSession, ChatMessage } from "./types";
+import type { ChatSession, ChatMessage, StreamEvent } from "./types";
 
 // Served by the merged backend under /api/technical (was the old app's root).
 const BASE = "/api/technical";
@@ -43,6 +43,39 @@ export async function sendChatMessage(
     throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
   }
   return r.json() as Promise<ChatMessage>;
+}
+
+/** Daylight phase 12: the answer as a stream of tool steps, then the message. `signal` stops reading (the server still saves it). */
+export async function streamChatMessage(
+  sessionId: string, body: { message: string; stocks?: string[]; universe?: string }, onEvent: (e: StreamEvent) => void, signal?: AbortSignal,
+): Promise<void> {
+  const r = await fetch(`${BASE}/chat/sessions/${sessionId}/messages/stream`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (!r.ok || !r.body) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error((detail as { detail?: string; message?: string }).detail ?? (detail as { message?: string }).message ?? `HTTP ${r.status}`);
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let cut;
+    while ((cut = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, cut).trim();
+      buf = buf.slice(cut + 2);
+      if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice(6)) as StreamEvent);
+    }
+  }
+}
+
+export async function listChatSessionsMany(limit = 100): Promise<ChatSession[]> {
+  const r = await fetch(`${BASE}/chat/sessions?limit=${limit}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return ((await r.json()) as { sessions: ChatSession[] }).sessions;
 }
 
 export async function deleteChatSession(sessionId: string): Promise<void> {

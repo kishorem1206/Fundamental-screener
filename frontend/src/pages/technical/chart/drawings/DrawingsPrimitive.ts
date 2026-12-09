@@ -14,6 +14,16 @@ export type DrawKind = string;
 export interface DrawState { drawings: Drawing[]; selected: string | null; draft: Drawing | null; candles: ChartCandle[]; mapper: Mapper | null; text: string;
   ripples: { x: number; y: number; at: number }[] }
 
+/** #000–#3a3a3a and the like, in hex or rgb(): a colour that would vanish on the dark page. */
+export function isNearBlack(c: string | undefined): boolean {
+  if (!c) return false;
+  let r: number, g: number, b: number;
+  const h = c.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i);
+  if (h) { const x = h[1].length === 3 ? h[1].split("").map((ch) => ch + ch).join("") : h[1]; [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)); }
+  else { const m = c.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i); if (!m) return false; [r, g, b] = [m[1], m[2], m[3]].map(Number); }
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+}
+
 export function envFor(s: DrawState, W: number, H: number, redraw: () => void): Env | null {
   const m = s.mapper;
   if (!m) return null;
@@ -30,14 +40,18 @@ class Renderer implements IPrimitivePaneRenderer {
       if (!e) return;
       const all = [...this.s.drawings].sort((a, b) => (a.style.z ?? 0) - (b.style.z ?? 0));
       if (this.s.draft) all.push(this.s.draft);
-      for (const d of all) {
+      // the dark page draws a drawing saved in black or near-black in its light ink (--chart-dark-ink); the saved colour is
+      // untouched (user, 8 Dec 2026)
+      const ink = getComputedStyle(document.documentElement).getPropertyValue("--chart-dark-ink").trim();
+      for (const d0 of all) {
+        const d = ink && ink !== "none" && isNearBlack(d0.style.color) ? { ...d0, style: { ...d0.style, color: ink } } : d0;
         if (d.style.hidden) continue;
         const tool = TOOLS[d.kind] ?? (d.kind === "zoom" ? TOOLS.rect : undefined);   // the zoom box draws as a rectangle
         if (!tool) continue;
         const raw = d.points.map(e.xy);
         if (raw.some((p) => p === null) && d.kind !== "freehand" && d.kind !== "highlighter") continue;
         const P = raw.filter((p): p is XY => p !== null);
-        const sel = d.id === this.s.selected || d === this.s.draft;
+        const sel = d.id === this.s.selected || d0 === this.s.draft;
         ctx.save();
         ctx.strokeStyle = strokeOf(d); ctx.fillStyle = d.style.color; ctx.lineWidth = d.style.width ?? tool.width ?? 1.5; ctx.font = `${d.style.size ?? 11}px sans-serif`;
         ctx.setLineDash(dashOf(d));                                  // solid, dashed or dotted (D2; the old `dash` flag reads as dashed)
@@ -103,7 +117,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const pos = d.kind === "long_position" || d.kind === "short_position";   // positions: entry, target and stop, on by default (TradingView)
       if (d.style.hidden || !(styleX(d).priceLabels ?? (d.kind === "crossline" || pos)) || !sectionsFor(d.kind).has("priceLabels")) continue;
       const pts = d.kind === "hline" || d.kind === "horizontal_ray" || d.kind === "crossline" ? d.points.slice(0, 1) : d.points.slice(0, pos ? 3 : 2);
-      for (const p of pts) { const y = m.toY(p.p); if (y !== null) out.push(new PriceLabel(y, p.p.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }), d.style.color)); }
+      const POS_COLORS = ["#787B86", "#089981", "#F23645"];                 // entry, target, stop (TradingView)
+      pts.forEach((p, i) => { const y = m.toY(p.p); if (y !== null) out.push(new PriceLabel(y, p.p.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }), pos ? POS_COLORS[i] : d.style.color)); });
     }
     return out;
   }

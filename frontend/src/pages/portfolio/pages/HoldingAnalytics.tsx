@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { BORDER, GREEN, LoadingDot, RED, clr, fmtSigned, usePf, usePrivacy } from "../shared";
+import { Slot } from "../../../daylight/AppFrame";
+import { Card, Segmented } from "../../../daylight/components";
 import type { Holding, HoldingsResponse } from "../types";
 
 const pct = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
@@ -82,78 +84,65 @@ export default function HoldingAnalytics() {
     return [...m.entries()].map(([sector, items]) => ({ sector, items, ...summary(items), port: total.inv ? (summary(items).inv / total.inv) * 100 : 0 })).sort((a, b) => b.pnl - a.pnl);
   }, [all, total.inv]);
 
+  const [sortBy, setSortBy] = useState<"return" | "allocation" | "pnl">("return");
+  const sorted = useMemo(() => [...sectors].sort((a, b) => (sortBy === "return" ? b.pnlPct - a.pnlPct : sortBy === "allocation" ? b.port - a.port : b.pnl - a.pnl)), [sectors, sortBy]);
+  const maxPort = Math.max(1, ...sectors.map((x) => x.port));
+  const money = (v: number) => (hidden ? "₹ •••" : fmtSigned(v));
   if (loading && !data) return <LoadingDot label="Loading holdings…" />;
-  const head = "px-4 py-2.5 border-b flex items-center gap-1.5";
+  const winS = summary(inProfit), lossS = summary(inLoss);
+  const split = all.length ? (inProfit.length / all.length) * 100 : 0;
   return (
-    <div className="space-y-3 pf-enter" style={{ color: "var(--pf-text)" }}>
-      <div className="grid grid-cols-2 gap-2 items-stretch">
-        <div className="pf-card rounded-lg px-4 py-3 flex flex-col justify-center">
-          <h1 className="text-sm font-semibold" style={{ color: "var(--pf-text)" }}>Holding Analytics</h1>
-          <p className="text-xs text-slate-500 mt-0.5">{all.length} holdings · all accounts</p>
-        </div>
-        <div className="pf-card rounded-lg overflow-hidden">
-          <div className="px-4 py-1.5 border-b flex items-center gap-1.5" style={{ borderColor: BORDER }}><span className="text-xs">💰</span><span className="text-xs font-semibold text-slate-300">P&amp;L Breakdown</span></div>
-          <div className="grid grid-cols-3">
-            {[{ icon: "✓", label: "In Profit", items: inProfit, color: GREEN }, { icon: "✕", label: "In Loss", items: inLoss, color: RED },
-              { icon: "", label: "Overall", items: all, color: clr(total.pnl) }].map((r, i) => {
-              const s = summary(r.items);
-              return (
-                <button key={r.label} className="text-left px-4 py-2.5 hover:bg-white/[0.03] transition-colors" style={{ borderLeft: i ? `1px solid ${BORDER}` : undefined }}
-                        onClick={() => setModal({ title: r.label, subtitle: `${r.items.length} holdings`, items: r.items })}>
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">{r.icon && <span style={{ color: r.color }} className="mr-0.5">{r.icon}</span>}{r.label}</div>
-                  <div className="text-xl font-mono font-bold" style={{ color: r.color }}>{r.items.length}</div>
-                  <div className="font-mono text-xs mt-0.5" style={{ color: r.color }}>{hidden ? "•••" : fmtSigned(s.pnl)}</div>
-                  <div className="font-mono text-xs" style={{ color: r.color }}>{pct(s.pnlPct)}</div>
-                </button>
-              );
-            })}
+    <>
+      <Slot name="right">
+        <Card hero>
+          <button className="r" style={{ gap: 6, fontSize: 12, color: "var(--hero-mut)" }} onClick={() => setModal({ title: "Overall", subtitle: `${all.length} holdings`, items: all })}>
+            Holding analytics · {all.length} holdings · all accounts</button>
+          <div className="r" style={{ gap: 8, alignItems: "baseline", margin: "4px 0 12px" }}>
+            <span style={{ fontSize: 26, fontWeight: 600 }}>{money(total.pnl)}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: total.pnl >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{pct(total.pnlPct)}</span>
           </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-        <div className="pf-card overflow-hidden">
-          <div className={head} style={{ borderColor: BORDER }}><span className="text-sm">📊</span><span className="text-sm font-semibold text-slate-200">Asset Allocation</span><span className="text-xs text-slate-500 ml-auto">by share of the book</span></div>
-          {tiers.map(({ tier, items, pnl, pnlPct, port, profit, loss }) => (
-            <button key={tier.label} className="w-full text-left px-4 py-2.5 hover:bg-white/[0.03] transition-colors" style={{ borderTop: `1px solid ${BORDER}` }}
+          <div className="r" style={{ gap: 3, height: 7 }} role="img" aria-label={`${inProfit.length} in profit, ${inLoss.length} in loss`}>
+            <span style={{ flex: split || 0.001, height: 7, borderRadius: 9, background: "var(--hero-text)" }} />
+            <span style={{ flex: 100 - split || 0.001, height: 7, borderRadius: 9, background: "var(--hero-track)" }} />
+          </div>
+          <div className="r" style={{ gap: 12, marginTop: 12 }}>
+            {[{ label: "In profit", items: inProfit, s: winS }, { label: "In loss", items: inLoss, s: lossS }].map((x) => (
+              <button key={x.label} style={{ flex: 1, textAlign: "left" }} onClick={() => setModal({ title: x.label === "In profit" ? "In Profit" : "In Loss", subtitle: `${x.items.length} holdings`, items: x.items })}>
+                <div style={{ fontSize: 11.5, color: "var(--hero-mut)" }}>{x.label} · {x.items.length}</div>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>{money(x.s.pnl)} <span style={{ fontSize: 11.5, color: x.s.pnl >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{pct(x.s.pnlPct)}</span></div>
+              </button>))}
+          </div>
+        </Card>
+        <Card title="Asset allocation" right={<span className="mut" style={{ fontSize: 11.5 }}>by share of the book</span>}>
+          {tiers.map(({ tier, items, pnl, pnlPct, port, profit, loss }, i) => (
+            <button key={tier.label} className="r" style={{ width: "100%", justifyContent: "space-between", padding: "9px 0", borderTop: i ? "1px solid var(--line)" : undefined, textAlign: "left" }}
                     onClick={() => setModal({ title: `${tier.label} Allocation`, subtitle: `${items.length} holdings`, items })}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5"><span className="text-xs font-medium text-slate-200">{tier.label}</span><span className="text-xs text-slate-500">{items.length}×</span></div>
-                <div className="text-right">
-                  <div className="flex items-center justify-end gap-1"><span className="text-[10px] text-slate-500">Allocation</span><span className="text-xs text-slate-300 font-medium">{port.toFixed(1)}%</span></div>
-                  <div className="flex items-center justify-end gap-1"><span className="text-[10px] text-slate-500">Returns</span><span className="font-mono text-xs font-semibold" style={{ color: clr(pnlPct) }}>{pct(pnlPct)}</span></div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between mt-1">
-                <div className="flex items-center gap-2 text-xs"><span style={{ color: GREEN }}>✓{profit}</span><span style={{ color: RED }}>✕{loss}</span></div>
-                <span className="font-mono text-xs text-slate-500">{hidden ? "₹ •••" : fmtSigned(pnl)}</span>
-              </div>
-              <div className="mt-1.5 h-0.5 rounded-full bg-white/[0.06] overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.min((port / 35) * 100, 100)}%`, background: clr(pnlPct), opacity: 0.7 }} /></div>
-            </button>
-          ))}
+              <span><b style={{ fontWeight: 600 }}>{tier.label}</b> <span className="mut" style={{ fontSize: 11.5 }}>{items.length}×</span>
+                <div className="dl-note">{port.toFixed(1)}% of book · {profit} in profit, {loss} in loss</div></span>
+              <span style={{ textAlign: "right" }}><div style={{ fontWeight: 600, color: pnlPct >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{pct(pnlPct)}</div>
+                <div className="dl-note">{money(pnl)}</div></span>
+            </button>))}
+        </Card>
+      </Slot>
+
+      <Card title="By sector" sub={`${sectors.length} sectors, ${sortBy === "return" ? "best return" : sortBy === "allocation" ? "largest share" : "largest P&L"} first. Open one for its stocks.`}
+            right={<Segmented blue label="Sort sectors" value={sortBy} onChange={setSortBy} options={[{ id: "return", label: "Return" }, { id: "allocation", label: "Allocation" }, { id: "pnl", label: "P&L" }]} />}
+            style={{ flex: "1 0 auto" }}>
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))" }}>
+          {sorted.map(({ sector, items, pnl, pnlPct, port, profit, loss }) => (
+            <button key={sector} className="dl-tile" onClick={() => setModal({ title: sector, subtitle: `${items.length} holdings`, items })} title={`${profit} in profit, ${loss} in loss`}>
+              <div className="r" style={{ justifyContent: "space-between", gap: 8 }}>
+                <b style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sector}</b><span className="mut" style={{ fontSize: 11.5 }}>{items.length}×</span></div>
+              <div className="r" style={{ justifyContent: "space-between", marginTop: 8, fontSize: 12.5 }}>
+                <span className="mut">Allocation <b style={{ color: "var(--text)", fontWeight: 600 }}>{port.toFixed(1)}%</b></span>
+                <b style={{ fontWeight: 600, color: pnlPct >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{pct(pnlPct)}</b></div>
+              <div className="r" style={{ justifyContent: "space-between", fontSize: 12.5 }}>
+                <span className="mut">P&amp;L <span style={{ fontSize: 11 }}>· ✓{profit} ✕{loss}</span></span><span>{money(pnl)}</span></div>
+              <span className="dl-bar neutral" style={{ marginTop: 10, height: 4 }}><b style={{ width: `${(port / maxPort) * 100}%` }} /></span>
+            </button>))}
         </div>
-        <div className="pf-card overflow-hidden">
-          <div className={head} style={{ borderColor: BORDER }}><span className="text-sm">🏭</span><span className="text-sm font-semibold text-slate-200">By Sector</span><span className="text-xs text-slate-500 ml-auto">{sectors.length} sectors</span></div>
-          <div className="p-3 grid grid-cols-2 gap-2">
-            {sectors.map(({ sector, items, pnl, pnlPct, port, profit, loss }) => (
-              <button key={sector} className="text-left rounded-lg px-3 py-2.5 hover:bg-white/[0.04] transition-colors" style={{ border: `1px solid ${BORDER}` }}
-                      onClick={() => setModal({ title: sector, subtitle: `${items.length} holdings`, items })}>
-                <div className="flex items-center gap-1 min-w-0 mb-1"><span className="text-xs font-medium text-slate-200 truncate">{sector}</span><span className="text-[10px] text-slate-500 shrink-0">{items.length}×</span></div>
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <div className="text-[10px] text-slate-500">Allocation <span className="text-slate-300 font-medium">{port.toFixed(1)}%</span></div>
-                    <div className="text-[10px] text-slate-500">Returns <span className="font-mono font-semibold" style={{ color: clr(pnlPct) }}>{pct(pnlPct)}</span></div>
-                    <div className="flex items-center gap-1.5 pt-0.5"><span className="text-[10px]" style={{ color: GREEN }}>✓{profit}</span><span className="text-[10px]" style={{ color: RED }}>✕{loss}</span></div>
-                  </div>
-                  <div className="font-mono text-xs font-semibold text-slate-400">{hidden ? "•••" : fmtSigned(pnl)}</div>
-                </div>
-                <div className="mt-1.5 h-0.5 rounded-full bg-white/[0.06] overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.min((port / 25) * 100, 100)}%`, background: clr(pnlPct), opacity: 0.65 }} /></div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      </Card>
       {modal && <StockModal title={modal.title} subtitle={modal.subtitle} items={modal.items} onClose={() => setModal(null)} />}
-    </div>
+    </>
   );
 }

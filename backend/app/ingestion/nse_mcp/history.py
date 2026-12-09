@@ -36,12 +36,35 @@ def fetch_raw(symbol: str, since: date) -> list[dict]:
         if not nxt or date.fromisoformat(nxt) < since:
             break
         end = nxt
-    seen, bars = set(), []
-    for r in sorted(out, key=lambda r: r["date"]):
-        if r["date"] not in seen and date.fromisoformat(r["date"]) >= since and (r.get("close") or 0) > 0:
-            seen.add(r["date"])
-            bars.append(r)
-    return bars
+    return one_series(out, since)
+
+
+# the security itself, in order (as app/prices/nse_stocks.SERIES_ORDER, plus InvIT and REIT units); never a trust's
+# debt series (NJ, N3 …) or the block-deal window (BL)
+UNIT_SERIES = ("EQ", "BE", "BZ", "SM", "ST", "SZ", "IV", "RR")
+
+
+def one_series(out: list[dict], since: date) -> list[dict]:
+    """One row a day from the security itself. NSE's server answers every series a symbol has: an InvIT's units
+    (IV, ~₹137 for IndiGrid) beside its debt series (NJ, ~₹1,046), and the first row a day was kept, which made
+    ±600% "moves" (8 Dec 2026). Each day takes the best series in UNIT_SERIES; a day with none is left out (a gap,
+    not a wrong price). A symbol with none of them at all keeps its most-traded series other than BL."""
+    rank = {s: i for i, s in enumerate(UNIT_SERIES)}
+    rows = [r for r in out if (r.get("close") or 0) > 0 and date.fromisoformat(r["date"]) >= since]
+    if not any(r.get("series") in rank for r in rows):
+        vol: dict[str, float] = {}
+        for r in rows:
+            if r.get("series") != "BL":
+                vol[r.get("series") or ""] = vol.get(r.get("series") or "", 0.0) + float(r.get("volume") or 0)
+        if not vol:
+            return []
+        rank = {max(vol, key=vol.get): 0}
+    best: dict[str, dict] = {}
+    for r in rows:
+        k = rank.get(r.get("series") or "")
+        if k is not None and (r["date"] not in best or k < rank[best[r["date"]].get("series") or ""]):
+            best[r["date"]] = r
+    return [best[d] for d in sorted(best)]
 
 
 def adjust(stock_id: str, raw: list[dict], actions: list[NseCorporateAction]) -> list[dict]:

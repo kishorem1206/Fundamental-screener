@@ -6,6 +6,24 @@ import ChartCard from "../../../shared/charts/ChartCard";
 import PeerScatterChart from "../../../shared/charts/PeerScatterChart";
 import RebasedPerformanceChart from "../../../shared/charts/RebasedPerformanceChart";
 import PercentileBar from "../../../shared/charts/PercentileBar";
+import { MetricHead, MetricRow } from "../../../shared/components/metrics/MetricRow";
+import { IndustryStats } from "../../../shared/components/metrics/IndustryStats";
+
+// R0: a one-line definition under each ratio in the percentile view. These describe what the figure is; they do not
+// change how it is computed.
+const DEFINITIONS: Record<string, string> = {
+  revenue_cagr_3y: "Compound annual revenue growth over three fiscal years",
+  ebitda_margin: "EBITDA ÷ revenue",
+  roce: "Return on capital employed, as Screener reports it (the app's one ROCE source)",
+  roe: "Net profit ÷ shareholders' equity",
+  fcf_to_pat: "Free cash flow ÷ net profit",
+  debt_to_equity: "Borrowings ÷ shareholders' equity · lower ranks higher",
+  net_debt_to_ebitda: "(Borrowings − cash) ÷ EBITDA · lower ranks higher",
+  pe_ratio: "Price ÷ earnings per share",
+  pb_ratio: "Price ÷ book value per share",
+  ev_to_ebitda: "Enterprise value ÷ EBITDA",
+  peg_ratio: "P/E relative to earnings growth",
+};
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -225,15 +243,15 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                         <td style={{ padding: "8px 12px", fontSize: 13, color: "var(--text-secondary)" }}>
                           {m.label || m.name}
                         </td>
-                        <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontWeight: 600, color: "var(--accent-gold-bright)", fontVariantNumeric: "tabular-nums" }}>
+                        <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontWeight: 600, color: "var(--accent-gold-bright)", fontVariantNumeric: "tabular-nums" }} className="num">
                           {fmtSectorVal(companyVal as number | null, m.unit)}
                         </td>
                         {peers.map((p) => (
-                          <td key={p.stock_id || p.symbol} style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
+                          <td key={p.stock_id || p.symbol} className="num" style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
                             {fmtSectorVal(p.sector_metrics?.[m.name], m.unit)}
                           </td>
                         ))}
-                        <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
+                        <td className="num" style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
                           {fmtSectorVal(medianVal as number | null, m.unit)}
                         </td>
                       </tr>
@@ -253,6 +271,13 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               depends on what's been ingested so far for each company.
             </p>
           )}
+        </ChartCard>
+      )}
+
+      {/* R3: the whole basic industry, beside the named peer set below */}
+      {companyId && (
+        <ChartCard eyebrow="Against the whole industry" title="Median, middle half (P25–P75) and rank among every listed company in the basic industry">
+          <IndustryStats stockId={companyId} />
         </ChartCard>
       )}
 
@@ -333,7 +358,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                           );
                         }
                         return (
-                          <td key={c.key} style={{
+                          <td key={c.key} className="num" style={{
                             padding: "8px 12px", fontSize: 13,
                             textAlign: isLeft ? "left" : "right",
                             color: "var(--text-secondary)",
@@ -368,42 +393,11 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               How {subject?.company_name || "Company"} ranks vs {peers.length} peers
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                  {[
-                    { label: "Metric", align: "left" as const },
-                    { label: "Company", align: "right" as const },
-                    { label: peBench ? "Peer benchmark" : "Peer Median", align: "right" as const },
-                    { label: "Percentile", align: "right" as const },
-                  ].map((h) => (
-                    <th key={h.label} style={{ ...thBase, textAlign: h.align }}>{h.label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pctRows.map((row) => (
-                  <tr key={row.key} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                    <td style={{ padding: "8px 12px", fontSize: 13, color: "var(--text-secondary)" }}>
-                      {row.label}
-                    </td>
-                    <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right",
-                                  fontVariantNumeric: "tabular-nums", color: "var(--accent-gold-bright)", fontWeight: 600 }}>
-                      {row.company}
-                    </td>
-                    <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right",
-                                  fontVariantNumeric: "tabular-nums", color: "var(--text-secondary)" }}>
-                      {row.median}
-                    </td>
-                    <td style={{ padding: "8px 12px" }}>
-                      <PercentileBar value={row.pct} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <MetricHead cols={["Metric", "Company", peBench ? "Peer benchmark" : "Peer median", "Percentile"]} />
+          {pctRows.map((row) => (
+            <MetricRow key={row.key} label={row.label} definition={DEFINITIONS[row.key]} value={row.company} valueColor="var(--accent-gold-bright)"
+                       peer={{ median: row.median }} aside={<PercentileBar value={row.pct} />} />
+          ))}
           <div style={{ padding: "8px 12px", fontSize: 11, color: "var(--text-dim)",
                          borderTop: "1px solid var(--border-subtle)" }}>
             Percentile = rank among peers (higher = better, except for leverage metrics)

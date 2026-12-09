@@ -249,7 +249,7 @@ def assumption_ranking(symbol: str):
 
 
 @router.get("/{symbol}/research-context")
-def research_context(symbol: str):
+def research_context(symbol: str, start: bool = True):
     """The Editorial report's summary cards (app/reporting/research_context.py): valuation lenses, segments,
     goodwill, deals, ownership, risks and triggers, technical and market position. No model call; cached 6 hours."""
 
@@ -258,11 +258,12 @@ def research_context(symbol: str):
     try:
         stock = _stock(db, symbol)
         from app.infrastructure.redis.client import cache_get_json, cache_set_json
-        key = f"research:context:v{VERSION}:{stock.id}:{date.today().isoformat()}"
+        # start=false (the chart's Research panel): read only, never start a deep-report build; cached apart
+        key = f"research:context:v{VERSION}:{stock.id}:{date.today().isoformat()}{'' if start else ':read'}"
         hit = cache_get_json(key)
         if hit:
             return hit
-        out = build(db, stock)
+        out = build(db, stock, start_deep=start)
         db.commit()
         cache_set_json(key, out, ttl_seconds=6 * 3600)
         return out

@@ -4,6 +4,9 @@ import { GlanceName } from "./StockGlance";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { api } from "../../api";
 import type { CompanyScoreRow, QuickGrowthKey, ScoreKey } from "../../types";
+import { Slot } from "../../daylight/AppFrame";
+import { Button, Card, Note, RangeSlider as DlRange, ScoreCell, Segmented } from "../../daylight/components";
+import { NavIcon } from "../../daylight/icons";
 
 type DisplayKey = ScoreKey | QuickGrowthKey;
 
@@ -38,29 +41,15 @@ function savePicks(source: string, picks: CompanyScoreRow[]) {
   } catch { /* private window: picks last until the page closes */ }
 }
 
+// short headers for the table (the full names stay in the header's tooltip and on the score filters)
+const SHORT_HEAD: Record<string, string> = { growth: "Growth", growth_annual: "G. annual", growth_quarterly: "G. qtrly", profitability: "Profit.",
+  cash_flow: "Cash flow", balance_sheet: "Balance", efficiency: "Effic.", valuation: "Value", overall: "Overall" };
+
 type Range = [number, number];
 const FULL: Range = [0, 100];
 const emptyRanges = (scores: { key: DisplayKey }[]): Record<DisplayKey, Range> =>
   Object.fromEntries(scores.map((s) => [s.key, [...FULL]])) as Record<DisplayKey, Range>;
 const isActive = (r: Range) => r[0] > FULL[0] || r[1] < FULL[1];
-
-function RangeSlider({ value, onChange }: { value: Range; onChange: (v: Range) => void }) {
-  const [lo, hi] = value;
-  return (
-    <div className="dual-range">
-      <div className="dual-range-track" />
-      <div className="dual-range-fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
-      <input type="range" min={0} max={100} step={1} value={lo} aria-label="minimum"
-             style={{ zIndex: lo > 90 ? 2 : 1 }}
-             onChange={(e) => onChange([Math.min(Number(e.target.value), hi), hi])} />
-      <input type="range" min={0} max={100} step={1} value={hi} aria-label="maximum"
-             onChange={(e) => onChange([lo, Math.max(Number(e.target.value), lo)])} />
-    </div>
-  );
-}
-
-const scoreColor = (v: number | null) =>
-  v === null ? "var(--text-dim)" : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -79,6 +68,8 @@ interface Props {
   source: "full" | "quick";
   onViewAnalysis?: (analysisId: string) => void;
   onAnalyse?: (stockId: string) => void;
+  /** Daylight frame (Quick screener page): the source switch and actions go in the tabs row, the score filters in the right column */
+  framed?: boolean;
 }
 
 const COPY = {
@@ -94,7 +85,7 @@ const COPY = {
   },
 } as const;
 
-export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Props) {
+export default function ScoreScreener({ source, onViewAnalysis, onAnalyse, framed = false }: Props) {
   // Quick Screener adds the two growth components right after "Growth";
   // the full Score Screener (fa_company_scores has no equivalent columns
   // yet) sticks to the base six-plus-overall set.
@@ -182,179 +173,128 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse }: Pro
   const otherRows = rows.filter((r) => !pickedIds.has(r.stock_id));
   const columns = SCORES.length + (source === "quick" ? 4 : 3) + (ipoOnly ? 1 : 0);
 
+  const clearAll = () => { setRanges(emptyRanges(SCORES)); setSearch(""); setSector(""); setIpoOnly(false); setIpoSinceMonth(""); setIpoSinceYear(""); };
+  const setIpo = (v: boolean) => { setIpoOnly(v); if (!v) { setIpoSinceMonth(""); setIpoSinceYear(""); } };
+  // "Full analysis for N selected": one analysis per ticked stock (the last one opens, the rest run in the background list)
+  const analyseSelected = () => {
+    if (!onAnalyse || !picked.length) return;
+    if (picked.length > 1 && !window.confirm(`Start a full analysis for each of the ${picked.length} ticked stocks?`)) return;
+    picked.forEach((p) => onAnalyse(p.stock_id));
+  };
+
   const renderRow = (r: CompanyScoreRow, pinned: boolean) => (
-              <tr key={r.stock_id} className={source === "full" && r.analysis_id ? "cursor-pointer" : ""}
-                  onClick={() => source === "full" && r.analysis_id && onViewAnalysis?.(r.analysis_id)}
-                  style={{ borderTop: "1px solid var(--border-subtle)", background: pinned ? "rgba(var(--accent-gold-rgb),0.07)" : undefined }}>
-                <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
-                  <input type="checkbox" checked={pinned} onChange={() => togglePick(r)} aria-label={`Pick ${r.company_name}`}
-                         title={pinned ? "Remove from your picks" : "Keep at the top"} className="cursor-pointer" style={{ accentColor: "var(--accent-gold)" }} />
-                </td>
-                <td className="py-2 pr-3">
-                  <GlanceName stockId={r.stock_id ?? r.symbol} className="font-semibold"><span style={{ color: "var(--text-primary)" }}>{r.company_name}</span></GlanceName>
-                  <ChartLink symbol={r.symbol} stockId={r.stock_id ?? undefined} />
-                  <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{r.symbol}{r.sector ? ` · ${r.sector}` : ""}</div>
-                </td>
-                {ipoOnly && (
-                  <td className="text-right py-2 px-2 text-[11px] whitespace-nowrap" style={{ color: "var(--text-dim)" }}>
-                    {fmtDate(r.ipo_listing_date)}
-                  </td>
-                )}
-                {SCORES.map(({ key }) => (
-                  <td key={key} className="text-right py-2 px-2 tabular-nums font-semibold" style={{ color: scoreColor(r[key]) }}>
-                    {r[key] === null ? "—" : r[key]!.toFixed(0)}
-                  </td>
-                ))}
-                <td className="text-right py-2 pl-3 text-[11px] whitespace-nowrap" style={{ color: "var(--text-dim)" }}
-                    title={r.latest_quarter_end ? `Latest reported quarter at scoring: ${fmtDate(r.latest_quarter_end)}`
-                      : r.latest_fy ? `Yahoo data through ${r.latest_fy}` : undefined}>
-                  {fmtDate(r.scored_at)}
-                </td>
-                {source === "quick" && (
-                  <td className="text-right py-2 pl-3">
-                    <button className="text-[11px] px-2.5 py-1 rounded-md whitespace-nowrap"
-                            onClick={() => onAnalyse?.(r.stock_id)}
-                            style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.35)" }}>
-                      Full analysis
-                    </button>
-                  </td>
-                )}
-              </tr>
+    <tr key={r.stock_id} style={{ cursor: source === "full" && r.analysis_id ? "pointer" : undefined, background: pinned ? "var(--row-hover)" : undefined }}
+        onClick={() => source === "full" && r.analysis_id && onViewAnalysis?.(r.analysis_id)}>
+      <td onClick={(e) => e.stopPropagation()} style={{ width: 28 }}>
+        <input type="checkbox" checked={pinned} onChange={() => togglePick(r)} aria-label={`Pick ${r.company_name}`}
+               title={pinned ? "Remove from your picks" : "Keep at the top"} style={{ accentColor: "var(--blue)", cursor: "pointer", width: 15, height: 15 }} />
+      </td>
+      <td>
+        <span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+          <span style={{ minWidth: 0 }}>
+            <span className="r" style={{ gap: 4 }}><GlanceName stockId={r.stock_id ?? r.symbol} className="dl-sym"><span>{r.symbol}</span></GlanceName><ChartLink symbol={r.symbol} stockId={r.stock_id ?? undefined} /></span>
+            <span className="dl-nm" style={{ display: "block" }}>{r.company_name}{r.sector ? ` · ${r.sector}` : ""}</span>
+          </span></span>
+      </td>
+      {ipoOnly && <td className="dl-r mut" style={{ whiteSpace: "nowrap" }}>{fmtDate(r.ipo_listing_date)}</td>}
+      {SCORES.map(({ key }) => <td key={key} className="dl-r"><ScoreCell value={r[key]} main={key === "overall"} /></td>)}
+      <td className="dl-r mut" style={{ whiteSpace: "nowrap" }}
+          title={r.latest_quarter_end ? `Latest reported quarter at scoring: ${fmtDate(r.latest_quarter_end)}` : r.latest_fy ? `Yahoo data through ${r.latest_fy}` : undefined}>
+        {r.scored_at ? new Date(r.scored_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}
+      </td>
+      {source === "quick" && <td className="dl-r"><Button variant="panel" style={{ height: 32 }} onClick={() => onAnalyse?.(r.stock_id)}>Full analysis</Button></td>}
+    </tr>
+  );
+
+  const sourceSwitch = (
+    <>
+      <Segmented label="Which stocks" value={ipoOnly ? "ipo" : "all"} onChange={(v) => setIpo(v === "ipo")}
+                 options={[{ id: "all", label: "All stocks" }, { id: "ipo", label: "Recent IPOs" }]} />
+      {ipoOnly && (
+        <span className="dl-pill" style={{ height: 44, gap: 6, fontSize: 12.5 }}>
+          <span className="mut">Listed on/after</span>
+          <select aria-label="Listed on or after: month" value={ipoSinceMonth} onChange={(e) => setIpoSinceMonth(e.target.value)} className="dl-field" style={{ height: 32 }}>
+            <option value="">Month</option>{MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}</select>
+          <select aria-label="Listed on or after: year" value={ipoSinceYear} onChange={(e) => setIpoSinceYear(e.target.value)} className="dl-field" style={{ height: 32 }}>
+            <option value="">Year</option>{IPO_FILTER_YEARS.map((y) => <option key={y} value={String(y)}>{y}</option>)}</select>
+          {(ipoSinceMonth || ipoSinceYear) && <button className="mut" title="Clear date" aria-label="Clear date" onClick={() => { setIpoSinceMonth(""); setIpoSinceYear(""); }}>×</button>}
+        </span>
+      )}
+      {picked.length > 0 && onAnalyse && <Button className="tall" style={{ order: 2 }} onClick={analyseSelected}>Full analysis for {picked.length} selected</Button>}
+    </>
+  );
+  const filters = (
+    <Card className="dl-filters" title="Score filters" right={anyFilter ? <button className="mut" style={{ fontSize: 12 }} onClick={clearAll}>Reset</button> : undefined}>
+      <Note>{COPY[source].hint}</Note>
+      <div className={framed ? undefined : "dl-score-grid"}>
+      {SCORES.map(({ key, label }) => (
+        <div key={key}>
+          <div className="r" style={{ justifyContent: "space-between", marginTop: 12, fontSize: 12.5 }}>
+            <span>{label}</span><span className={isActive(ranges[key]) ? "" : "mut"} style={{ fontSize: 11.5, color: isActive(ranges[key]) ? "var(--sel-fg)" : undefined }}>{ranges[key][0]}–{ranges[key][1]}</span>
+          </div>
+          <DlRange min={0} max={100} value={ranges[key]} label={label} onChange={(v) => setRanges((r) => ({ ...r, [key]: v }))} />
+        </div>
+      ))}
+      </div>
+    </Card>
   );
 
   return (
-    <div className="card-rich p-6">
-      <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
-        <div>
-          <p className="eyebrow">{COPY[source].eyebrow}</p>
-          <h2 className="text-lg font-semibold" style={{ color: "var(--text-primary)" }}>
-            {COPY[source].title}
-          </h2>
-          <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>{COPY[source].hint}</p>
+    <>
+      {framed ? <><Slot name="tabs">{sourceSwitch}</Slot><Slot name="right">{filters}</Slot></>
+        : <><div className="r" style={{ gap: 8, flexWrap: "wrap" }}>{sourceSwitch}</div>{filters}</>}
+      <section className="dl-tbl" aria-label={COPY[source].title} style={framed ? { flex: "1 0 auto" } : undefined}>
+        <div className="head">
+          <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+            <div className="ttl">{COPY[source].title}</div>
+            <div className="dl-note">{source === "quick" ? "Yahoo-only estimates. Shortlist here, then run a full analysis." : "Scores refresh each time a company is re-analysed."}</div>
+          </div>
+          <div className="r" style={{ gap: 8 }}>
+            <label className="dl-field" style={{ width: 200 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or symbol" aria-label="Search name or symbol" /></label>
+            <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}>
+              <option value="">All sectors</option>{sectors.map((sec) => <option key={sec} value={sec}>{sec}</option>)}</select>
+          </div>
         </div>
-        {anyFilter && (
-          <button className="text-xs px-3 py-1.5 rounded-md" onClick={() => { setRanges(emptyRanges(SCORES)); setSearch(""); setSector(""); setIpoOnly(false); setIpoSinceMonth(""); setIpoSinceYear(""); }}
-                  style={{ color: "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}>
-            Clear filters
-          </button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-3 mb-4">
-        <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or symbol…"
-               className="rounded-md px-3 py-1.5 text-xs w-56"
-               style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }} />
-        <select value={sector} onChange={(e) => setSector(e.target.value)}
-                className="rounded-md px-3 py-1.5 text-xs"
-                style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}>
-          <option value="">All sectors</option>
-          {sectors.map((sec) => <option key={sec} value={sec}>{sec}</option>)}
-        </select>
-        <label className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs cursor-pointer select-none"
-               style={{ background: ipoOnly ? "rgba(var(--accent-gold-rgb),0.12)" : "var(--bg-card)",
-                        border: `1px solid ${ipoOnly ? "rgba(var(--accent-gold-rgb),0.45)" : "var(--border-subtle)"}`,
-                        color: ipoOnly ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>
-          <input type="checkbox" checked={ipoOnly}
-                 onChange={(e) => { setIpoOnly(e.target.checked); if (!e.target.checked) { setIpoSinceMonth(""); setIpoSinceYear(""); } }}
-                 className="accent-current" />
-          Recent IPOs only
-        </label>
-        {ipoOnly && (
-          <div className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"
-               style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}>
-            <span>Listed on/after</span>
-            <select value={ipoSinceMonth} onChange={(e) => setIpoSinceMonth(e.target.value)}
-                    className="bg-transparent text-xs" style={{ color: "var(--text-primary)" }}>
-              <option value="">Month</option>
-              {MONTHS.map((m, i) => (
-                <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>
-              ))}
-            </select>
-            <select value={ipoSinceYear} onChange={(e) => setIpoSinceYear(e.target.value)}
-                    className="bg-transparent text-xs" style={{ color: "var(--text-primary)" }}>
-              <option value="">Year</option>
-              {IPO_FILTER_YEARS.map((y) => (
-                <option key={y} value={String(y)}>{y}</option>
-              ))}
-            </select>
-            {(ipoSinceMonth || ipoSinceYear) && (
-              <button onClick={() => { setIpoSinceMonth(""); setIpoSinceYear(""); }}
-                      className="text-xs" style={{ color: "var(--text-dim)" }} title="Clear date">
-                ×
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className={`grid grid-cols-2 md:grid-cols-4 ${source === "quick" ? "xl:grid-cols-9" : "xl:grid-cols-7"} gap-x-4 gap-y-3 mb-5`}>
-        {SCORES.map(({ key, label }) => (
-          <div key={key}>
-            <div className="flex items-baseline justify-between mb-0.5">
-              <p className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>{label}</p>
-              <p className="text-[11px] tabular-nums"
-                 style={{ color: isActive(ranges[key]) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>
-                {ranges[key][0]}–{ranges[key][1]}
-              </p>
-            </div>
-            <RangeSlider value={ranges[key]} onChange={(v) => setRanges((r) => ({ ...r, [key]: v }))} />
-          </div>
-        ))}
-      </div>
-
-      {error && <p className="text-sm mb-3" style={{ color: "var(--accent-red)" }}>{error}</p>}
-      <p className="text-xs mb-2" style={{ color: "var(--text-dim)" }}>
-        {total} {total === 1 ? "company" : "companies"} match{rows.length < total ? ` · showing top ${rows.length}` : ""}
-      </p>
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr style={{ color: "var(--text-dim)" }} className="text-[11px] uppercase tracking-wide">
-              <th className="w-6" aria-label="Pick" />
-              <th className="text-left py-2 pr-3 font-semibold">Company</th>
-              {ipoOnly && (
-                <th className="text-right py-2 px-2 font-semibold cursor-pointer select-none whitespace-nowrap" onClick={() => clickSort("ipo_listing_date")}>
-                  Listed{sortBy === "ipo_listing_date" && <SortIcon size={11} className="inline ml-0.5" />}
-                </th>
-              )}
-              {SCORES.map(({ key, label }) => (
-                <th key={key} className="text-right py-2 px-2 font-semibold cursor-pointer select-none whitespace-nowrap" onClick={() => clickSort(key)}>
-                  {label}{sortBy === key && <SortIcon size={11} className="inline ml-0.5" />}
-                </th>
-              ))}
-              <th className="text-right py-2 pl-3 font-semibold cursor-pointer select-none whitespace-nowrap" onClick={() => clickSort("scored_at")}>
-                Scored{sortBy === "scored_at" && <SortIcon size={11} className="inline ml-0.5" />}
-              </th>
-              {source === "quick" && <th className="pl-3" />}
-            </tr>
-          </thead>
-          <tbody>
-            {pickedRows.length > 0 && (
+        {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
               <tr>
-                <td colSpan={columns} className="pt-3 pb-1.5 text-[11px]" style={{ color: "var(--accent-gold-bright)" }}>
-                  <span className="font-semibold">Your picks ({pickedRows.length})</span>
-                  <label className="ml-4 cursor-pointer select-none" style={{ color: "var(--text-secondary)" }}>
-                    <input type="checkbox" checked={picksOnly} onChange={(e) => setPicksOnly(e.target.checked)} className="mr-1" style={{ accentColor: "var(--accent-gold)" }} />
-                    Only my picks
-                  </label>
-                  <button onClick={clearPicks} className="ml-4 underline" style={{ color: "var(--text-dim)" }}>Clear picks</button>
-                </td>
+                <th aria-label="Pick" style={{ width: 28 }} />
+                <th>Company</th>
+                {ipoOnly && <th className="dl-r" style={{ cursor: "pointer" }} onClick={() => clickSort("ipo_listing_date")}>Listed{sortBy === "ipo_listing_date" && <SortIcon size={11} className="inline ml-0.5" />}</th>}
+                {SCORES.map(({ key, label }) => (
+                  <th key={key} className="dl-r" title={label} style={{ cursor: "pointer", color: sortBy === key ? "var(--sel-fg)" : undefined }} onClick={() => clickSort(key)}
+                      aria-sort={sortBy === key ? (order === "desc" ? "descending" : "ascending") : undefined}>
+                    {SHORT_HEAD[key] ?? label}{sortBy === key && <SortIcon size={11} className="inline ml-0.5" />}</th>))}
+                <th className="dl-r" style={{ cursor: "pointer" }} onClick={() => clickSort("scored_at")}>Scored{sortBy === "scored_at" && <SortIcon size={11} className="inline ml-0.5" />}</th>
+                {source === "quick" && <th />}
               </tr>
-            )}
-            {pickedRows.map((r) => renderRow(r, true))}
-            {!picksOnly && pickedRows.length > 0 && otherRows.length > 0 && (
-              <tr><td colSpan={columns} className="pt-3 pb-1.5 text-[11px] font-semibold" style={{ color: "var(--text-dim)" }}>All results</td></tr>
-            )}
-            {!picksOnly && otherRows.map((r) => renderRow(r, false))}
-            {rows.length === 0 && pickedRows.length === 0 && !error && (
-              <tr><td colSpan={columns} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>
-                {source === "quick" ? "No scored companies match these filters yet." : "No analysed companies match these filters."}
-              </td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+            </thead>
+            <tbody>
+              {pickedRows.length > 0 && (
+                <tr><td colSpan={columns} style={{ height: 38 }}>
+                  <span style={{ fontWeight: 600 }}>Your picks ({pickedRows.length})</span>
+                  <label className="mut" style={{ marginLeft: 16, cursor: "pointer" }}>
+                    <input type="checkbox" checked={picksOnly} onChange={(e) => setPicksOnly(e.target.checked)} style={{ marginRight: 4, accentColor: "var(--blue)" }} />Only my picks</label>
+                  <button onClick={clearPicks} className="mut" style={{ marginLeft: 16, textDecoration: "underline" }}>Clear picks</button>
+                </td></tr>
+              )}
+              {pickedRows.map((r) => renderRow(r, true))}
+              {!picksOnly && pickedRows.length > 0 && otherRows.length > 0 && <tr><td colSpan={columns} className="mut" style={{ height: 38, fontWeight: 600 }}>All results</td></tr>}
+              {!picksOnly && otherRows.map((r) => renderRow(r, false))}
+              {rows.length === 0 && pickedRows.length === 0 && !error && (
+                <tr><td colSpan={columns} className="mut" style={{ textAlign: "center", height: 80 }}>
+                  {source === "quick" ? "No scored companies match these filters yet." : "No analysed companies match these filters."}</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="foot">
+          <span>{total.toLocaleString("en-IN")} {total === 1 ? "company" : "companies"} match{rows.length < total ? ` · showing top ${rows.length}` : ""}. Tick stocks to keep them at the top or send them to full analysis.</span>
+          {anyFilter && <button className="mut" style={{ textDecoration: "underline", whiteSpace: "nowrap" }} onClick={clearAll}>Clear filters</button>}
+        </div>
+      </section>
+    </>
   );
 }

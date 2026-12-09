@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
+import { req } from "../../api/client";
 import ScoreScreener from "../../shared/components/ScoreScreener";
+import { Download } from "lucide-react";
+import { Slot } from "../../daylight/AppFrame";
+import { Card } from "../../daylight/components";
 
 interface Props {
   onAnalyse: (stockId: string) => void;
@@ -20,42 +24,29 @@ export default function QuickScreener({ onAnalyse, totalStocks }: Props) {
     return () => clearInterval(t);
   }, []);
 
-  return (
-    <div className="space-y-6 fade-in">
-      <div className="card-rich p-6">
-        <div className="flex items-start justify-between gap-6 flex-wrap">
-          <div className="max-w-2xl">
-            <p className="eyebrow">Quick analysis</p>
-            <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--text-primary)" }}>
-              Fast scores for the whole market, Screener first
-            </h1>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              Same six scores and sector weights as the full analysis, computed in seconds from consolidated Yahoo
-              Finance statements. On the 18 companies with both, the overall score differs by about 1.6 points on
-              average. Profitability is unrefined and efficiency runs slightly high, so treat these as a
-              shortlist, then run a full analysis on the ones that matter.
-            </p>
-          </div>
-          <div className="text-right">
-            <a
-              href="/api/quick-scores/export.xlsx"
-              download
-              className="inline-block mb-3 px-3 py-1.5 rounded-md text-xs font-semibold"
-              style={{ background: "var(--accent-blue)", color: "#fff", textDecoration: "none" }}
-            >
-              Download Excel (all stocks)
-            </a>
-            <div className="text-3xl font-bold tabular-nums" style={{ color: "var(--accent-blue)" }}>
-              {scored === null ? "—" : scored.toLocaleString("en-IN")}
-            </div>
-            <div className="text-xs" style={{ color: "var(--text-dim)" }}>
-              of {totalStocks > 0 ? totalStocks.toLocaleString("en-IN") : "all"} stocks scored
-            </div>
-          </div>
-        </div>
-      </div>
+  // live: how far quick overall scores sit from the full analysis's, on every stock that has both (/api/quick-scores/agreement)
+  const [agree, setAgree] = useState<{ n: number; mean_abs_diff: number | null; median_abs_diff: number | null; within_5: number } | null>(null);
+  useEffect(() => { req<typeof agree>("/quick-scores/agreement").then(setAgree).catch(() => {}); }, []);
 
-      <ScoreScreener source="quick" onAnalyse={onAnalyse} />
-    </div>
+  return (
+    <>
+      <Slot name="top"><span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>
+        {scored === null ? "—" : scored.toLocaleString("en-IN")} of {totalStocks > 0 ? totalStocks.toLocaleString("en-IN") : "all"} stocks scored</span></Slot>
+      <Slot name="tabs"><a className="dl-btn tall dark" style={{ order: 1 }} href="/api/quick-scores/export.xlsx" download><Download size={15} /> Download Excel (all stocks)</a></Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Same six scores and sector weights as the full analysis, computed in seconds from consolidated Yahoo
+        Finance statements. Profitability is unrefined and efficiency runs slightly high, so treat these as a shortlist, then run a full analysis on
+        the ones that matter.</p></Slot>
+      <Slot name="right">
+        <Card hero>
+          <div className="mut" style={{ fontSize: 12 }}>How close to the full analysis</div>
+          <div style={{ fontSize: 22, fontWeight: 600, margin: "2px 0 8px" }}>{agree?.mean_abs_diff != null ? `±${agree.mean_abs_diff.toFixed(1)} points` : "—"}</div>
+          <div className="mut" style={{ fontSize: 12, lineHeight: 1.45 }}>
+            Same six scores and sector weights, from consolidated Yahoo Finance statements. {agree?.n
+              ? `Average gap in the overall score on the ${agree.n.toLocaleString("en-IN")} companies with both (median ${agree.median_abs_diff?.toFixed(1)}; ${agree.within_5.toLocaleString("en-IN")} within 5 points).`
+              : "Measured on the companies with both, once there are some."} Profitability is unrefined and efficiency runs slightly high.</div>
+        </Card>
+      </Slot>
+      <ScoreScreener source="quick" onAnalyse={onAnalyse} framed />
+    </>
   );
 }

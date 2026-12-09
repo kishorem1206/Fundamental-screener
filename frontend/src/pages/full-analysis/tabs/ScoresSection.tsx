@@ -6,6 +6,8 @@ import ChartCard from "../../../shared/charts/ChartCard";
 import RadarScoreChart from "../../../shared/charts/RadarScoreChart";
 import DonutChart from "../../../shared/charts/DonutChart";
 import type { DonutSlice } from "../../../shared/charts/DonutChart";
+import { ValuationExtras } from "../../../shared/components/metrics/ValuationExtras";
+import { ScoreHistory } from "../../../shared/components/metrics/ScoreHistory";
 
 const TIER_COLOR: Record<number, string> = { 1: "var(--accent-green)", 2: "var(--accent-gold)", 3: "var(--text-secondary)" };
 
@@ -45,7 +47,7 @@ function SourceLedgerTable({ ledger }: { ledger: SourceLedgerEntry[] }) {
                 <td style={{ padding: "8px 12px", fontSize: 12, color: "var(--text-dim)" }}>
                   {e.date_from && e.date_to ? `${e.date_from.slice(0, 10)} – ${e.date_to.slice(0, 10)}` : e.date_from?.slice(0, 10) || "—"}
                 </td>
-                <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)", textAlign: "right" }}>{e.fact_count}</td>
+                <td className="num" style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)", textAlign: "right" }}>{e.fact_count}</td>
               </tr>
             ))}
           </tbody>
@@ -75,7 +77,7 @@ function PiotroskiCard({ piotroski }: { piotroski: PiotroskiScore }) {
           </p>
         </div>
         <div className="text-center flex-shrink-0">
-          <div className="text-3xl font-bold tabular-nums" style={{ color }}>{piotroski.score}</div>
+          <div className="num text-3xl font-bold" style={{ color }}>{piotroski.score}</div>
           <div className="text-xs" style={{ color: "var(--text-dim)" }}>of {piotroski.checks_available} evaluable</div>
         </div>
       </div>
@@ -104,7 +106,7 @@ function ScoreTile({ label, value, sub, color }: {
       <div className="text-xs uppercase tracking-widest mb-1" style={{ color: "var(--text-dim)" }}>
         {label}
       </div>
-      <div className="text-3xl font-bold" style={{ color }}>{value}</div>
+      <div className="num text-3xl font-bold" style={{ color }}>{value}</div>
       {sub && <div className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{sub}</div>}
     </div>
   );
@@ -184,6 +186,9 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
         )}
       </div>
 
+      {/* R4: every method against the price, the reverse DCF and the normalized-profit bridge */}
+      {companyId && <ChartCard eyebrow="Valuation views" title="Methods against the price · what the price implies · normalized profit"><ValuationExtras stockId={companyId} /></ChartCard>}
+
       {/* Radar + weight donut */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3">
@@ -208,6 +213,8 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
           </ChartCard>
         </div>
       </div>
+
+      {companyId && <ScoreHistory stockId={companyId} height={220} />}
 
       {analysis.metrics?.piotroski && <PiotroskiCard piotroski={analysis.metrics.piotroski} />}
 

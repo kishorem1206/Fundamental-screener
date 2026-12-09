@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Browser tests of the drawing tools (D1), on the bench only: see scripts/e2e_drawings.py.
-#   cd backend && scripts/e2e_drawings.sh            # all cases (E1–E15)
+#   cd backend && scripts/e2e_drawings.sh            # all cases (E1–E29)
 #   cd backend && scripts/e2e_drawings.sh E3 E4      # some cases
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api } from "../../../api";
 import type { ResearchContext, SalesMarginPoint } from "../../../types";
 
-export type Variant = "editorial" | "app";
+export type Variant = "editorial" | "app" | "panel";   // panel (R2): the chart's narrow Research panel
 const VariantCtx = createContext<Variant>("app");
 
 export type Provenance = "reported" | "calculated" | "benchmark" | "ai" | "third_party" | "unavailable";
@@ -49,6 +49,15 @@ function Box({ title, sub, tag, children, wide }: { title: string; sub?: ReactNo
       </div>
     );
   }
+  if (v === "panel") {
+    return (
+      <div className="rounded-lg p-3" style={{ border: "1px solid var(--border-subtle)", background: "var(--bg-card)" }}>
+        <h3 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>{title}</h3>
+        <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>{sub} {tag && <Tag kind={tag} />}</p>
+        <div className="text-xs overflow-x-auto" style={{ color: "var(--text-secondary)" }}>{children}</div>
+      </div>
+    );
+  }
   return (
     <div className={`card p-5 ${wide ? "lg:col-span-2" : ""}`}>
       <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{title}</h3>
@@ -60,7 +69,7 @@ function Box({ title, sub, tag, children, wide }: { title: string; sub?: ReactNo
 
 export function Grid({ children }: { children: ReactNode }) {
   const v = useContext(VariantCtx);
-  return <div className={v === "editorial" ? "er-grid er-grid-2" : "grid grid-cols-1 lg:grid-cols-2 gap-4"} style={v === "editorial" ? { marginTop: 16 } : undefined}>{children}</div>;
+  return <div className={v === "editorial" ? "er-grid er-grid-2" : v === "panel" ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 lg:grid-cols-2 gap-4"} style={v === "editorial" ? { marginTop: 16 } : undefined}>{children}</div>;
 }
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
@@ -109,19 +118,21 @@ const Empty = ({ children }: { children: ReactNode }) => <p style={{ fontSize: 1
 const _ctxCache = new Map<string, Promise<ResearchContext>>();
 const _smCache = new Map<string, Promise<SalesMarginPoint[]>>();
 
-export function useResearch(stockId: string): { ctx: ResearchContext | null; salesMargins: SalesMarginPoint[]; loading: boolean } {
+export function useResearch(stockId: string, readOnly = false): { ctx: ResearchContext | null; salesMargins: SalesMarginPoint[]; loading: boolean } {
   const [ctx, setCtx] = useState<ResearchContext | null>(null);
   const [sm, setSm] = useState<SalesMarginPoint[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let off = false;
     const symbol = stockId.split(":").pop() || stockId;
-    if (!_ctxCache.has(symbol)) _ctxCache.set(symbol, api.researchContext(symbol));
+    const key = readOnly ? `${symbol}:read` : symbol;
+    if (!_ctxCache.has(key)) _ctxCache.set(key, api.researchContext(symbol, readOnly));
     if (!_smCache.has(stockId)) _smCache.set(stockId, api.getHistoryCharts(stockId).then((d) => d.sales_and_margins || []).catch(() => []));
-    _ctxCache.get(symbol)!.then((d) => { if (!off) setCtx(d); }).catch(() => { _ctxCache.delete(symbol); }).finally(() => { if (!off) setLoading(false); });
+    setCtx(null); setLoading(true);
+    _ctxCache.get(key)!.then((d) => { if (!off) setCtx(d); }).catch(() => { _ctxCache.delete(key); }).finally(() => { if (!off) setLoading(false); });
     _smCache.get(stockId)!.then((d) => { if (!off) setSm(d); });
     return () => { off = true; };
-  }, [stockId]);
+  }, [stockId, readOnly]);
   return { ctx, salesMargins: sm, loading };
 }
 
@@ -246,9 +257,40 @@ export function SegmentsCard({ ctx }: { ctx: ResearchContext | null }) {
         rows={segs.map((s) => [s.name, rupee(s.revenue), s.revenue_share != null ? `${(s.revenue_share * 100).toFixed(0)}%` : "—",
           s.growth != null ? pct(s.growth * 100) : "—", s.margin != null ? `${(s.margin * 100).toFixed(1)}%` : "—",
           s.result_share != null ? `${(s.result_share * 100).toFixed(0)}%` : "—", s.result != null && s.assets ? `${(s.result / s.assets * 100).toFixed(1)}%` : "—"])} />
+      <SegmentShareBars segs={segs} />
       {totalAdd > 0 && byGrowthAdd[0] && <Note>Drives growth: <strong style={{ color: STRONG }}>{byGrowthAdd[0].name}</strong> added {(byGrowthAdd[0].add / totalAdd * 100).toFixed(0)}% of the year's revenue increase. <Tag kind="calculated" /></Note>}
       {topProfit && <Note>Drives profit: <strong style={{ color: STRONG }}>{topProfit.name}</strong> earns {((topProfit.result_share as number) * 100).toFixed(0)}% of segment profit.</Note>}
     </Box>
+  );
+}
+
+/** R2: each segment's share of revenue, of segment profit (PBIT) and of segment assets, side by side, so a segment
+ *  that earns more or less than its size, or uses more capital, stands out. Screens only (the PDF keeps the table). */
+function SegmentShareBars({ segs }: { segs: NonNullable<NonNullable<ResearchContext["deep"]>["segments"]> }) {
+  const v = useContext(VariantCtx);
+  if (v === "editorial") return null;
+  const assetTotal = segs.reduce((a, s) => a + (s.assets ?? 0), 0);
+  const bars: [string, (s: (typeof segs)[number]) => number | null, string][] = [
+    ["Revenue", (s) => s.revenue_share, "var(--accent-sky)"],
+    ["Profit", (s) => s.result_share, "var(--accent-green)"],
+    ["Assets", (s) => (assetTotal > 0 && s.assets ? s.assets / assetTotal : null), "var(--accent-gold)"],
+  ];
+  return (
+    <div className="mt-3 space-y-1.5" aria-label="Share of revenue, profit and assets by segment">
+      {segs.map((s) => (
+        <div key={s.name} className="grid items-center gap-2" style={{ gridTemplateColumns: "minmax(0, 9rem) 1fr" }}>
+          <span className="truncate text-[11px]" title={s.name}>{s.name}</span>
+          <div className="space-y-0.5">{bars.map(([label, get, color]) => {
+            const x = get(s);
+            return <div key={label} className="flex items-center gap-1.5" title={`${label}: ${x == null ? "not filed" : `${(x * 100).toFixed(1)}%`}`}>
+              <div style={{ height: 5, width: `${x == null ? 0 : Math.max(1, x * 100)}%`, maxWidth: "85%", background: color, borderRadius: 2 }} />
+              <span className="num text-[10px]" style={{ color: "var(--text-dim)" }}>{x == null ? "—" : `${(x * 100).toFixed(0)}%`}</span>
+            </div>;
+          })}</div>
+        </div>
+      ))}
+      <p className="text-[10.5px]" style={{ color: "var(--text-dim)" }}>Bars per segment: <span style={{ color: "var(--accent-sky)" }}>revenue</span> · <span style={{ color: "var(--accent-green)" }}>profit (PBIT)</span> · <span style={{ color: "var(--accent-gold)" }}>assets</span> share. A dash means the filing has no figure.</p>
+    </div>
   );
 }
 
@@ -483,16 +525,16 @@ export function TechnicalPositionCard({ ctx }: { ctx: ResearchContext | null }) 
 }
 
 // ── Tabs: one panel per tab, each with its cards ────────────────────────────────────────────────────────────────
-export type PanelKind = "sector" | "overview" | "risks" | "scores";
+export type PanelKind = "sector" | "overview" | "risks" | "scores" | "business" | "quality";
 
-export function ResearchPanel({ stockId, kind }: { stockId: string; kind: PanelKind }) {
-  const { ctx, salesMargins, loading } = useResearch(stockId);
+export function ResearchPanel({ stockId, kind, variant = "app", readOnly = false }: { stockId: string; kind: PanelKind; variant?: Variant; readOnly?: boolean }) {
+  const { ctx, salesMargins, loading } = useResearch(stockId, readOnly);
   const symbol = stockId.split(":").pop() || stockId;
   if (loading && !ctx) return <div className="card p-4 text-xs mb-4" style={{ color: "var(--text-muted)" }}>Loading research cards…</div>;
   if (!ctx) return null;
   const lender = !!ctx.lender;
   return (
-    <VariantProvider variant="app">
+    <VariantProvider variant={variant}>
       <div className="mb-6">
         <div className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: "var(--text-muted)" }}>Research · from NSE filings and the app's engines</div>
         <Grid>
@@ -508,6 +550,16 @@ export function ResearchPanel({ stockId, kind }: { stockId: string; kind: PanelK
           </>)}
           {kind === "risks" && (<><ManagementCard ctx={ctx} /><OwnershipCard ctx={ctx} /></>)}
           {kind === "scores" && (<><LensesCards ctx={ctx} symbol={symbol} /><FairValuesCard ctx={ctx} /></>)}
+          {kind === "business" && (<>
+            <IndustryCard ctx={ctx} />
+            <SegmentsCard ctx={ctx} />
+            <AcquisitionsCard ctx={ctx} />
+            <CyclicalityCard ctx={ctx} salesMargins={salesMargins} lender={lender} />
+            <ValueChainCard ctx={ctx} />
+            <ManagementCard ctx={ctx} />
+            <OwnershipCard ctx={ctx} />
+          </>)}
+          {kind === "quality" && (<><FairValuesCard ctx={ctx} /><LensesCards ctx={ctx} symbol={symbol} /></>)}
         </Grid>
       </div>
     </VariantProvider>

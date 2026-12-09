@@ -2232,6 +2232,22 @@ class ResultsCalendar(Base):
     __table_args__ = (PrimaryKeyConstraint("stock_id", "board_date"),)
 
 
+class ResultsBroadcast(Base):
+    """When NSE broadcast a company's quarterly results, from NSE's results feeds read by date range
+    (app/fundamental/results/broadcasts.py, R13). One row per stock, quarter and basis; the earliest broadcast.
+    `broadcast_at` is the IST clock time stored as an aware timestamp."""
+
+    __tablename__ = "results_broadcasts"
+
+    stock_id: Mapped[str] = mapped_column(String, ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False)
+    quarter_end: Mapped[date] = mapped_column(Date, nullable=False)
+    basis: Mapped[str] = mapped_column(String, nullable=False)
+    broadcast_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    feed: Mapped[str] = mapped_column(String, nullable=False)
+
+    __table_args__ = (PrimaryKeyConstraint("stock_id", "quarter_end", "basis"),)
+
+
 # ── Stage analysis (app/technical/stages/) ─────────────────────────────────────────────
 
 class StageScore(Base):

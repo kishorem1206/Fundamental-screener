@@ -191,7 +191,7 @@ export default function TopBar({ allStocks, showBack, onBack, onPick, section, o
 }
 
 // Where today's live candle stands (backend app/prices/live.py). Shown only on a trading day.
-function LiveBadge() {
+export function LiveBadge() {
   const live = useLive();
   const today = live?.updated_at?.slice(0, 10) === live?.day;
   if (!live || (!live.market_open && !today)) return <span className="ml-auto" />;
@@ -211,8 +211,9 @@ function LiveBadge() {
   );
 }
 
-// The signed-in person: the admin page for admins, a password change, and sign out.
-function AccountMenu({ onAdmin }: { onAdmin: () => void }) {
+// The signed-in person: the admin page for admins, a password change, and sign out. The Daylight chart page passes its own
+// round button style.
+export function AccountMenu({ onAdmin, buttonClassName, buttonStyle }: { onAdmin: () => void; buttonClassName?: string; buttonStyle?: React.CSSProperties }) {
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -226,10 +227,10 @@ function AccountMenu({ onAdmin }: { onAdmin: () => void }) {
   const item = "w-full flex items-center gap-2 text-left px-3 py-2 text-xs";
   return (
     <div ref={ref} className="relative flex-shrink-0">
-      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={user.email}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold overflow-hidden"
-              style={{ background: "rgba(var(--accent-gold-rgb),0.15)", color: "var(--accent-gold)", border: "1px solid rgba(var(--accent-gold-rgb),0.3)" }}>
-        {user.avatar_url ? <img src={user.avatar_url} alt="" referrerPolicy="no-referrer" className="w-full h-full" /> : initials}
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={user.email} aria-label="Account"
+              className={buttonClassName ?? "w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold overflow-hidden"}
+              style={buttonStyle ?? { background: "rgba(var(--accent-gold-rgb),0.15)", color: "var(--accent-gold)", border: "1px solid rgba(var(--accent-gold-rgb),0.3)" }}>
+        {user.avatar_url ? <img src={user.avatar_url} alt="" referrerPolicy="no-referrer" className="w-full h-full rounded-full" /> : buttonClassName ? initials.slice(0, 1) : initials}
       </button>
       {open && (
         <div role="menu" className="absolute top-full right-0 mt-1 rounded-lg overflow-hidden z-50 w-64" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", boxShadow: "0 12px 32px rgba(0,0,0,0.4)" }}>

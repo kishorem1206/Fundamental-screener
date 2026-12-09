@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { measure } from "../../src/pages/technical/chart/drawings/measure";
 import { decorate } from "../../src/pages/technical/chart/drawings/settings";
+import { dragPoints } from "../../src/pages/technical/chart/drawings/interaction";
 import { TOOLS, profileRows, regression } from "../../src/pages/technical/chart/drawings/tools";
 import { DAY, candles, drawingOf, env, mapper, recordingCtx, round, segmentsOf, tAt, xyOf } from "./fixtures";
 
@@ -113,14 +114,27 @@ test("U14: cyclic lines repeat at the first interval, starting at the first poin
   for (let i = 1; i < xs.length; i++) near(xs[i] - xs[i - 1], 150);
 });
 
+test("a position's width handle moves the right edge; target and stop move in price only", () => {
+  const orig = [{ t: tAt(50), p: 100 }, { t: tAt(60), p: 103 }, { t: tAt(60), p: 98 }, { t: tAt(60), p: 100 }];
+  const w = dragPoints(mapper, "long_position", orig, 3, 0, 0, { t: tAt(80), p: 120 });
+  assert.deepEqual(w.map((p) => p.t), [tAt(50), tAt(80), tAt(80), tAt(80)]); assert.equal(w[3].p, 100);
+  const tg = dragPoints(mapper, "long_position", orig, 1, 0, 0, { t: tAt(90), p: 106 });
+  assert.deepEqual(tg[1], { t: tAt(60), p: 106 });
+  const en = dragPoints(mapper, "long_position", orig, 0, 0, 0, { t: tAt(45), p: 101 });
+  assert.deepEqual([en[0], en[3]], [{ t: tAt(45), p: 101 }, { t: tAt(60), p: 101 }]);
+});
+
 test("U15: long and short positions place target and stop from the entry", () => {
   const long = TOOLS.long_position.build!([{ t: tAt(50), p: 100 }], { candles });
-  assert.deepEqual(long.map((p) => [p.t, round(p.p, 6)]), [[tAt(50), 100], [tAt(70), 103], [tAt(70), 98.5]]);
+  assert.deepEqual(long.map((p) => [p.t, round(p.p, 6)]), [[tAt(50), 100], [tAt(60), 103], [tAt(60), 98], [tAt(60), 100]]);   // 1:1.5 (user default); width handle
   const short = TOOLS.short_position.build!([{ t: tAt(50), p: 100 }], { candles });
-  assert.deepEqual(short.map((p) => [p.t, round(p.p, 6)]), [[tAt(50), 100], [tAt(70), 97], [tAt(70), 101.5]]);
+  assert.deepEqual(short.map((p) => [p.t, round(p.p, 6)]), [[tAt(50), 100], [tAt(60), 97], [tAt(60), 102], [tAt(60), 100]]);
+  const sized = TOOLS.long_position.build!([{ t: tAt(50), p: 100 }], { candles, screen: { pricePerPx: 0.1, W: 1000, H: 500, barsPerPx: 0.1 } });
+  assert.deepEqual(sized.map((p) => round(p.p, 6)), [100, 112, 92, 100]);                                    // stop 80 px (the minimum); target 1.5×
+  assert.equal(sized[1].t, tAt(50 + 11));                                                                // 110 px of bars
   const d = drawingOf("long_position", long), { ctx, texts } = recordingCtx();
   TOOLS.long_position.render(ctx, d, env(), xyOf(d));
-  assert.ok(texts.some((t) => t.includes("Risk/reward ratio: 2.00")), texts.join(" | "));
+  assert.ok(texts.some((t) => t === "Risk/reward ratio: 1.5"), texts.join(" | "));
 });
 
 test("U16: anchored VWAP equals Σ(hlc3 × volume) ÷ Σvolume from the anchor", () => {

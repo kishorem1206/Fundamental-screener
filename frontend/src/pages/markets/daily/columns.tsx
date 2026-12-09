@@ -2,7 +2,8 @@
 import { cr, pct, plain, qty, signTone, UP, DOWN, type Col } from "./MoverTable";
 import type { DailyRow } from "./types";
 
-const GOLD = "var(--accent-gold-bright)";
+// Daylight: no amber. A notable reading is bold text, not a colour.
+const GOLD = "var(--text)";
 const x = (v: number | null | undefined) => (v == null ? "—" : `${v.toFixed(2)}x`);
 
 /** Which way price and volume moved together: price against the previous close, volume by its trend. */
@@ -16,9 +17,9 @@ export const C: Record<string, Col> = {
   close: { key: "close", label: "LTP", title: "Official close of the session", fmt: (r) => plain(r.close) },
   change_pct: { key: "change_pct", label: "Chg %", title: "Close against NSE's previous close", fmt: (r) => pct(r.change_pct), tone: (r) => signTone(r.change_pct) },
   volume: { key: "volume", label: "Volume", fmt: (r) => qty(r.volume) },
-  avg_vol20: { key: "avg_vol20", label: "Avg vol 20d", title: "Mean volume of the 20 sessions before, adjusted for splits and bonuses", fmt: (r) => qty(r.avg_vol20) },
+  avg_vol20: { key: "avg_vol20", label: "Avg vol 20d", title: "Mean volume of the 20 sessions before, adjusted for splits and bonuses", fmt: (r) => qty(r.avg_vol20), tone: () => "var(--muted)" },
   avg_vol50: { key: "avg_vol50", label: "Avg vol 50d", title: "Mean volume of the 50 sessions before, adjusted for splits and bonuses", fmt: (r) => qty(r.avg_vol50) },
-  rvol: { key: "rvol", label: "RVOL", title: "Volume ÷ 20-session average volume", fmt: (r) => x(r.rvol), tone: (r) => (r.rvol != null && r.rvol >= 2 ? GOLD : undefined) },
+  rvol: { key: "rvol", label: "RVOL", title: "Volume ÷ 20-session average volume", fmt: (r) => <b style={{ fontWeight: r.rvol != null && r.rvol >= 2 ? 700 : 600 }}>{x(r.rvol)}</b>, tone: (r) => (r.rvol != null && r.rvol >= 2 ? GOLD : undefined) },
   vol_trend: { key: "vol_trend", label: "Vol trend", title: "Mean volume of the last 5 sessions ÷ the 20-session average. Above 1: participation rising",
     fmt: (r) => x(r.vol_trend), tone: (r) => (r.vol_trend == null ? undefined : r.vol_trend >= 1.2 ? UP : r.vol_trend < 0.8 ? DOWN : undefined) },
   pv: { key: "vol_trend", id: "pv", nosort: true, label: "Price · volume", title: "Price against the previous close, volume by its 5-day trend", fmt: (r) => priceVolume(r)?.label ?? "—", tone: (r) => priceVolume(r)?.tone,

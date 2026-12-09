@@ -1,0 +1,80 @@
+/* Daylight: the app's theme (user's designs "Option 1 - Daylight" and "Daylight Dark", 8 Dec 2026).
+   <html> carries the class "daylight" from the first paint (index.html) and data-theme="light" for the light theme (no
+   attribute is dark, as before). Every value below is copied from the user's references; pages read these variables
+   only. The app's older tokens (--bg-card, --text-primary …) are pointed at the same colours, so a page not yet
+   redesigned already reads in the Daylight palette. */
+@import "./light-tokens.css";
+
+/* ── light ─────────────────────────────────────────────────────────────────── */
+html.daylight[data-theme="light"] {
+  --page: #eceef1; --panel: #f8f9fa; --card: #ffffff; --text: #16181d; --muted: #6b7280; --soft: #5b616e; --icon: #3f4550;
+  --active-bg: #16181d; --active-fg: #ffffff; --blue: #1597e5; --accent: #0f86d0; --sel-bg: #dcefff; --sel-fg: #075a9c;
+  --up: #3aa981; --up-t: #14805a; --up-soft: #dcf3ea; --dn: #ec6469; --dn-t: #d23c43; --dn-soft: #fde5e6; --dn-bar: #f3a5a8;
+  --neutral: #9aa1ad; --neutral-soft: #eceef1; --track: #eceef1; --kbd: #eceef1; --line: #eef0f2; --row-hover: #f4f6f8; --grid: #e9ebee;
+  --hero: #16181d; --hero-track: #33373f; --hero-mut: #b9bec8; --hero-text: #ffffff; --hero-small: #d7dae0;
+  --float: 0 2px 8px #1a223012; --float-bar: 0 2px 10px #1a223014; --pop: 0 12px 32px #1a22301f;
+  --logo-bg: #0d2f6e; --up-pill-bg: #dff3ea; --up-pill-fg: #14805a; --dn-pill-bg: #fde5e6; --dn-pill-fg: #b4262d;
+  --ahead-bar: #9fd8c1; --behind-bar: #f3a5a8;
+
+  /* the chart (engine/colors.ts) */
+  --chart-up: #3aa981; --chart-down: #ec6469; --chart-grid: #e9ebee; --chart-text: #6b7280; --chart-border: #e9ebee;
+  --chart-vol-up: #cfd4da; --chart-vol-down: #e0e3e7; --chart-vol-ma: #16181d; --chart-trendline: #16181d;
+  --chart-price-line: #0f86d0; --chart-event: #0f86d0; --chart-panel: #f8f9fa; --chart-dark-ink: none;
+
+  /* the app's own tokens */
+  --bg-base: #eceef1; --bg-card: #ffffff; --bg-card-hover: #f3f4f6; --bg-input: #ffffff; --border-subtle: #e9ebee;
+  --text-primary: #16181d; --text-secondary: #5b616e; --text-muted: #6b7280; --text-dim: #6b7280;
+  --accent-gold: #075a9c; --accent-gold-bright: #075a9c; --accent-gold-rgb: 21,151,229; --accent-gold-bright-rgb: 7,90,156; --accent-blue: #075a9c;
+  --accent-green: #14805a; --accent-red: #d23c43; --accent-green-rgb: 20,128,90; --accent-red-rgb: 210,60,67;
+  --glass: #f8f9fa; --glass-hi: #eceef1; --glass-border: #e9ebee; --overlay-rgb: 22,24,29; --page-bg: #eceef1; --bar-bg: #ffffff; --on-accent: #ffffff;
+}
+
+/* ── dark (no data-theme attribute, the app's default) ─────────────────────── */
+html.daylight:not([data-theme="light"]) {
+  --page: #0e1116; --panel: #151920; --card: #1c222b; --text: #f2f4f7; --muted: #a0a8b5; --soft: #a9b1be; --icon: #c3cad5;
+  --active-bg: #f2f4f7; --active-fg: #16181e; --blue: #4cb8ff; --accent: #4cb8ff; --sel-bg: #12344d; --sel-fg: #8fd0ff;
+  --up: #3fbf90; --up-t: #5fd0a6; --up-soft: #173a2f; --dn: #f0696e; --dn-t: #ff8f93; --dn-soft: #432024; --dn-bar: #b8575c;
+  --neutral: #9aa1ad; --neutral-soft: #2b323d; --track: #2b323d; --kbd: #2b323d; --line: #252c36; --row-hover: #212833; --grid: #232933;
+  --hero: #10304a; --hero-track: #24506f; --hero-mut: #b5c9d9; --hero-text: #f2f4f7; --hero-small: #d7dae0;
+  --float: 0 2px 8px #00000055; --float-bar: 0 2px 10px #00000055; --pop: 0 12px 32px #00000066;
+  --logo-bg: #2d5fc4; --up-pill-bg: #12382c; --up-pill-fg: #5fd0a6; --dn-pill-bg: #432024; --dn-pill-fg: #ff9ea2;
+  --ahead-bar: #3fbf90; --behind-bar: #b8575c;
+
+  --chart-up: #3fbf90; --chart-down: #f0696e; --chart-grid: #232933; --chart-text: #a0a8b5; --chart-border: #232933;
+  --chart-vol-up: #3d4552; --chart-vol-down: #2e3540; --chart-vol-ma: #c3cad5; --chart-trendline: #e6e9ee;
+  --chart-price-line: #4cb8ff; --chart-event: #4cb8ff; --chart-panel: #151920; --chart-dark-ink: #e6e9ee;
+
+  --bg-base: #0e1116; --bg-card: #1c222b; --bg-card-hover: #232a34; --bg-input: #151920; --border-subtle: #2b323d;
+  --text-primary: #f2f4f7; --text-secondary: #a9b1be; --text-muted: #a0a8b5; --text-dim: #a0a8b5;
+  --accent-gold: #8fd0ff; --accent-gold-bright: #8fd0ff; --accent-gold-rgb: 76,184,255; --accent-gold-bright-rgb: 143,208,255; --accent-blue: #8fd0ff;
+  --accent-green: #5fd0a6; --accent-red: #ff8f93; --accent-green-rgb: 95,208,166; --accent-red-rgb: 255,143,147;
+  --glass: #151920; --glass-hi: #1c222b; --glass-border: #2b323d; --overlay-rgb: 242,244,247; --page-bg: #0e1116; --bar-bg: #1c222b; --on-accent: #0b1722;
+}
+
+/* ── both ──────────────────────────────────────────────────────────────────── */
+html.daylight {
+  --hero-up: #5fd0a6; --hero-dn: #ff8f93;   /* green and red on the dark hero card (both themes) */
+  --font-body: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* the chart page's names (pages/technical/chart/daylight/daylight.css) */
+  --dl-page: var(--page); --dl-panel: var(--panel); --dl-card: var(--card); --dl-text: var(--text); --dl-muted: var(--muted);
+  --dl-nav: var(--soft); --dl-tool: var(--icon); --dl-active-bg: var(--active-bg); --dl-active-text: var(--active-fg);
+  --dl-blue: var(--blue); --dl-sel-bg: var(--sel-bg); --dl-sel-text: var(--sel-fg); --dl-up-text: var(--up-t); --dl-down-text: var(--dn-t);
+  --dl-down-pill-bg: var(--dn-pill-bg); --dl-down-pill-text: var(--dn-pill-fg); --dl-up-pill-bg: var(--up-pill-bg); --dl-up-pill-text: var(--up-pill-fg);
+  --dl-track: var(--track); --dl-bar-blue: #1597e5; --dl-bar-grey: #9aa1ad; --dl-bar-green: var(--up);
+  --dl-score-bg: var(--hero); --dl-score-text: var(--hero-text); --dl-ring: #4cb8ff; --dl-ring-track: var(--hero-track);
+  --dl-score-label: var(--hero-mut); --dl-score-small: var(--hero-small); --dl-nifty-behind: var(--behind-bar); --dl-nifty-ahead: var(--ahead-bar);
+  --dl-k-bg: #1597e5; --dl-k-text: #ffffff; --dl-logo-bg: var(--logo-bg); --dl-logo-text: #ffffff;
+  --dl-account-bg: var(--active-bg); --dl-account-text: var(--active-fg); --dl-line: var(--border-subtle);
+  --dl-shadow-pill: var(--float); --dl-shadow-bar: var(--float-bar); --dl-shadow-pop: var(--pop);
+  --dl-chip-neutral: #9aa1ad; --dl-chip-info: #1597e5; --dl-chip-bull: var(--up); --dl-chip-bear: var(--dn);
+  /* stages and sector rotation (Daylight colour rule): Stage 2 / Leading blue, Stage 1 and 3 greys, Stage 4 / Lagging red */
+  --stage-1: var(--soft); --stage-2: var(--blue); --stage-3: var(--neutral); --stage-4: var(--dn); --stage-none: var(--track);
+  color-scheme: light;
+}
+html.daylight:not([data-theme="light"]) { color-scheme: dark; }
+html.daylight, html.daylight body { background: var(--page); }
+html.daylight body { font-family: var(--font-body); color: var(--text); font-variant-numeric: tabular-nums; }
+html.daylight h1, html.daylight h2, html.daylight h3, html.daylight .font-display { font-family: var(--font-body); letter-spacing: normal; }
+/* the chart page fills the window: no page scroll */
+html.dl-fixed, html.dl-fixed body { overflow: hidden; }

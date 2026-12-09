@@ -248,6 +248,40 @@ def cycle(db: Session, stock_id: str, sales: dict[str, float] | None = None) -> 
 
 
 # ── F. Earnings Power Value and historical-multiple fair values ────────────────────────────────────────────────
+def annual_per_share(db: Session, stock_id: str) -> list[tuple[date, float | None, float | None]]:
+    """Each fiscal year's (year end, EPS, book value per share), on today's share basis, oldest first.
+
+    Book value per share is that year's net worth (equity capital + reserves) ÷ the shares implied by Screener's EPS
+    (net profit ÷ EPS), because Screener restates EPS for splits and bonuses. The stored book value per share uses
+    today's face value for every year, so it is wrong for any year before a split or bonus (HDFC Bank FY25 ₹682 vs
+    FY26 ₹381 after its 1:1 bonus). Shared by the historical-multiple fair values and the own-history bands (R6);
+    moved here unchanged from fair_values."""
+    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
+
+    table = compute_pnl_analysis(db, stock_id).get("table") or {}
+    profit, eps_by = table.get("net_profit") or {}, table.get("eps") or {}
+    worth: dict[str, float] = {}
+    for st in ("CONSOLIDATED", "STANDALONE"):
+        rows = db.execute(text("select period, metric_key, max(value) from fa_metric_data_points where company_id = :c and statement_type = :t "
+                               "and metric_key in ('equity_capital', 'reserves') group by period, metric_key"), {"c": stock_id, "t": st}).all()
+        parts: dict[str, dict] = {}
+        for period, key, value in rows:
+            parts.setdefault(period, {})[key] = float(value)
+        worth = {p: v["equity_capital"] + v["reserves"] for p, v in parts.items() if "equity_capital" in v and "reserves" in v}
+        if worth:
+            break
+    shares = {y: profit[y] / eps_by[y] for y in profit if re.fullmatch(r"\d{4}-\d{2}-\d{2}", y)
+              and eps_by.get(y) and profit.get(y) and profit[y] > 0 and eps_by[y] > 0}
+    annual = []
+    for y in sorted(set(eps_by) | set(worth)):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", y):
+            continue
+        sh = shares.get(y) or next((shares[k] for k in sorted(shares, key=lambda k: abs(int(k[:4]) - int(y[:4]))) if shares), None)
+        bv = worth[y] / sh if y in worth and sh else None
+        annual.append((date.fromisoformat(y), float(eps_by[y]) if eps_by.get(y) is not None else None, bv))
+    return annual
+
+
 def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: dict | None, lender: bool) -> dict:
     out: dict = {"price": price, "methods": []}
 
@@ -266,29 +300,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     # implied by Screener's EPS (net profit ÷ EPS), which Screener restates for splits and bonuses. The stored
     # book value per share uses today's face value for every year, so it is wrong for any year before a split
     # or bonus (HDFC Bank FY25 ₹682 vs FY26 ₹381 after its 1:1 bonus).
-    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
-
-    table = compute_pnl_analysis(db, stock.id).get("table") or {}
-    profit, eps_by = table.get("net_profit") or {}, table.get("eps") or {}
-    worth: dict[str, float] = {}
-    for st in ("CONSOLIDATED", "STANDALONE"):
-        rows = db.execute(text("select period, metric_key, max(value) from fa_metric_data_points where company_id = :c and statement_type = :t "
-                               "and metric_key in ('equity_capital', 'reserves') group by period, metric_key"), {"c": stock.id, "t": st}).all()
-        parts: dict[str, dict] = {}
-        for period, key, value in rows:
-            parts.setdefault(period, {})[key] = float(value)
-        worth = {p: v["equity_capital"] + v["reserves"] for p, v in parts.items() if "equity_capital" in v and "reserves" in v}
-        if worth:
-            break
-    shares = {y: profit[y] / eps_by[y] for y in profit if re.fullmatch(r"\d{4}-\d{2}-\d{2}", y)
-              and eps_by.get(y) and profit.get(y) and profit[y] > 0 and eps_by[y] > 0}
-    annual = []
-    for y in sorted(set(eps_by) | set(worth)):
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", y):
-            continue
-        sh = shares.get(y) or next((shares[k] for k in sorted(shares, key=lambda k: abs(int(k[:4]) - int(y[:4]))) if shares), None)
-        bv = worth[y] / sh if y in worth and sh else None
-        annual.append((date.fromisoformat(y), float(eps_by[y]) if eps_by.get(y) is not None else None, bv))
+    annual = annual_per_share(db, stock.id)
     closes = db.execute(text(
         "select distinct on (date_trunc('month', bar_date)) bar_date, close from price_bars_daily where stock_id = :s and bar_date >= :d "
         "order by date_trunc('month', bar_date), bar_date desc"), {"s": stock.id, "d": date.today() - timedelta(days=365 * 5 + 31)}).all()

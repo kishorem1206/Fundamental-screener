@@ -53,3 +53,4 @@ backend/reports/
 
 # cross-process job locks (app/jobs/lock.py)
 backend/.locks/
+backups/

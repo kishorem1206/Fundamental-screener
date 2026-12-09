@@ -1,7 +1,8 @@
 // One chart's body (Technical Screener → Chart): candles from the stored tables through /api/technical/chart, every
 // candle saying where it came from, the live refresh, replay cut-off, and the legend drawn over the chart (status
 // line, OHLC, then whatever the cell adds: indicators, screener signals). The controls live in the shell (W1).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { LIVE_POLL_MS, getCandles, getConstruct, isIndex, isIntraday, mergeSince, parseTf, type CandlesResponse, type ChartCandle, type ChartSettings, type ChartTf,
   type ConstructItem, type ConstructResponse, type ScaleState, type TypeOpts } from "./chartApi";
 import { ChartView, type ChartHandle } from "./engine/ChartView";
@@ -22,6 +23,13 @@ const OPTS_FOR: Partial<Record<ChartType, (keyof TypeOpts)[]>> = { renko: ["box"
 
 const fmt = (x: number | null | undefined, d = 2) => (x === null || x === undefined ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const fmtVol = (v: number | null) => (v === null ? "—" : v >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `${(v / 1e5).toFixed(2)} L` : v.toLocaleString("en-IN"));
+
+/** Daylight's date: "7 Dec 2026", with the time on intraday charts. */
+export function dayLabel(t: number, tf: ChartTf): string {
+  const d = new Date(t * 1000);
+  const day = d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  return isIntraday(tf) ? `${day} ${d.toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false })}` : day;
+}
 
 export function when(t: number, tf: ChartTf): string {
   const d = new Date(t * 1000);     // IST wall-clock time sent as UTC
@@ -69,10 +77,13 @@ export interface WorkspaceProps {
   legendExtra?: (t: number | null) => React.ReactNode;           // the cell's own legend rows, for the hovered candle
   compact?: boolean;
   typeOpts?: TypeOpts; onTypeOpts?: (o: TypeOpts) => void;     // W2: box, reversal, lines, sessions
+  // Daylight: the open/high/low/close line goes into ohlcEl above the chart, the screener chips lead the legend, the
+  // status moves to the page's top bar and the volume pane loses its axis labels
+  daylight?: boolean; ohlcEl?: HTMLElement | null; legendTop?: ReactNode;
 }
 
 export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale, settings, onScaleChange, onScaleMenu, replayT = null,
-                                 onCandles, onUserHover, onMeta, nav, legendExtra, compact, typeOpts = {}, onTypeOpts }: WorkspaceProps) {
+                                 onCandles, onUserHover, onMeta, nav, legendExtra, compact, typeOpts = {}, onTypeOpts, daylight = false, ohlcEl, legendTop }: WorkspaceProps) {
   const colors = useChartColors();
   const [meta, setMeta] = useState<CandlesResponse | null>(null);
   const [cands, setCands] = useState<ChartCandle[]>([]);
@@ -164,7 +175,9 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
   }, [liveOn, settings?.scales?.countdown]);
   const shortSym = index ? symbol.slice(4) : (meta?.symbol ?? symbol);
   const left = liveOn && replayT === null && settings?.scales?.countdown !== false ? secondsToClose(tf) : null;
-  const title = left !== null ? `${shortSym}  ${mmss(left)}` : shortSym;
+  // Daylight shows the symbol on the last-price label only when the user turned it on (the axis menu); the countdown stays
+  const title = daylight ? (left !== null ? mmss(left) : settings?.scales?.symbolLabel === true ? shortSym : "")
+    : left !== null ? `${shortSym}  ${mmss(left)}` : shortSym;
   void tick;
 
   // W2: price-built types come from the server, rebuilt when a candle changes
@@ -222,6 +235,9 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
   const prev = shown ? shownCands[shownCands.findIndex((c) => c.t === shown.t) - 1] : undefined;
   const chg = shown && prev ? shown.c - prev.c : null;
   const chgPct = shown && prev ? ((shown.c - prev.c) / prev.c) * 100 : null;
+  // Volume MA 20, as drawn on the volume pane
+  const volMa = useMemo(() => { if (!shown) return null; const i = shownCands.findIndex((c) => c.t === shown.t); if (i < 19) return null;
+    let sum = 0; for (let j = i - 19; j <= i; j++) sum += shownCands[j].v ?? 0; return sum / 20; }, [shown, shownCands]);
   const st = settings?.status ?? {};
   const up = (chg ?? 0) >= 0;
   const valColor = up ? "rgb(var(--tw-green-500))" : "rgb(var(--tw-red-500))";
@@ -232,24 +248,38 @@ export function ChartWorkspace({ symbol, tf, onHandle, type, adj = false, scale,
 
   return (
     <div className="flex flex-1 min-h-0 min-w-0 flex-col">
-      <div className={`relative flex-1 min-h-0 min-w-0 ${compact ? "px-1 pb-1" : "px-2 pb-2"}`}>
+      <div className={`relative flex-1 min-h-0 min-w-0 ${daylight && !compact ? "" : compact ? "px-1 pb-1" : "px-2 pb-2"}`}>
         <ChartView candles={shownCands} resetKey={built ? `${loadedKey}|${type}|${made ? "y" : "n"}` : loadedKey} type={type} constructed={built ? builtItems : null} colors={colors} intraday={isIntraday(tf)} scale={scale} settings={settings}
                    title={title} watermark={shortSym} onScaleChange={onScaleChange} onScaleMenu={onScaleMenu}
-                   onNeedMore={loadMore} onHover={setHover} onUserHover={onUserHover} onReady={onReady} />
-        <div className="absolute left-3 top-1 z-10 text-xs pointer-events-none max-w-[70%]" aria-label="Legend" style={{ color: "var(--text-secondary)" }}>
-          <div className="flex flex-wrap items-baseline gap-x-2">
+                   onNeedMore={loadMore} onHover={setHover} onUserHover={onUserHover} onReady={onReady} quietVolume={daylight} />
+        {daylight && shown && st.ohlc !== false && (() => {
+          const row = (
+            <>
+              <span className="mut" title={`Where this candle came from: ${shown.src}${!shown.done ? " · forming" : ""}${shown.partial ? " · partial" : ""}`}>{dayLabel(shown.t, tf)}</span>
+              <span><span className="mut">Open</span> {fmt(shown.o)}</span><span><span className="mut">High</span> {fmt(shown.h)}</span>
+              <span><span className="mut">Low</span> {fmt(shown.l)}</span><span><span className="mut">Close</span> {fmt(shown.c)}</span>
+              {st.volume !== false && shown.v !== null && <span><span className="mut">Volume</span> {fmtVol(shown.v)}</span>}
+              {st.volume !== false && volMa !== null && <span><span className="mut">20-{tf === "1D" ? "day" : "bar"} average</span> {fmtVol(Math.round(volMa))}</span>}
+            </>
+          );
+          return ohlcEl ? createPortal(row, ohlcEl) : <div className="dl-ohlc r absolute left-0 top-0 z-10 pointer-events-none" style={{ padding: "4px 12px", height: "auto" }}>{row}</div>;
+        })()}
+        <div className={`absolute z-10 text-xs pointer-events-none max-w-[70%] ${daylight ? "" : "left-3 top-1"}`} aria-label="Legend"
+             style={{ color: "var(--text-secondary)", ...(daylight ? { left: 12, top: ohlcEl ? 6 : 28 } : {}) }}>
+          {daylight && legendTop}
+          {!daylight && <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{meta?.name ?? shortSym}</span>
             <span>· {tf} · NSE{meta?.is_index ? " index" : ""}</span>
             <span style={{ color: status.color }} data-snap="skip">● {status.txt}</span>
             {adj && !index && <span style={{ color: "var(--accent-gold-bright)" }} title="Prices before each ex-date reduced by the dividend (NSE amounts)">ADJ · dividends</span>}
-          </div>
-          {shown && st.ohlc !== false && (
+          </div>}
+          {!daylight && shown && st.ohlc !== false && (
             <div className="flex flex-wrap gap-x-2 tabular-nums">
               <span>{when(shown.t, tf)}</span>
               <span>O <b style={{ color: valColor }}>{fmt(shown.o)}</b></span><span>H <b style={{ color: valColor }}>{fmt(shown.h)}</b></span>
               <span>L <b style={{ color: valColor }}>{fmt(shown.l)}</b></span><span>C <b style={{ color: valColor }}>{fmt(shown.c)}</b></span>
               {st.change !== false && chg !== null && chgPct !== null && <span style={{ color: valColor }}>{up ? "+" : ""}{fmt(chg)} ({up ? "+" : ""}{chgPct.toFixed(2)}%)</span>}
-              {st.volume !== false && <span>Vol <b>{fmtVol(shown.v)}</b></span>}
+              {st.volume !== false && <span>Vol <b>{fmtVol(shown.v)}</b>{volMa !== null && <span style={{ color: "var(--text-dim)" }}> · MA 20 <b style={{ color: "var(--text-primary)" }}>{fmtVol(Math.round(volMa))}</b></span>}</span>}
               <span title="Where this candle came from" style={{ color: "var(--text-dim)" }} data-snap="skip">{shown.src}{!shown.done ? " · forming" : ""}{shown.partial ? " · partial" : ""}</span>
             </div>
           )}

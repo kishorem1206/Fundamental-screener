@@ -5,7 +5,7 @@
 // label and countdown on the last price, the user's colours, grid, crosshair and watermark.
 import { useEffect, useRef } from "react";
 import {
-  AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType, createChart,
+  AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, LineType, createChart,
   createTextWatermark, type IChartApi, type IPriceLine, type ISeriesApi, type ITextWatermarkPluginApi, type SeriesType, type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -33,6 +33,7 @@ interface Props {
   onHover?: (c: ChartCandle | null) => void;
   onUserHover?: (t: number | null) => void;   // the pointer on this chart only (for crosshair sync), never a crosshair set from code
   onReady?: (h: ChartHandle | null) => void;
+  quietVolume?: boolean;       // Daylight: no volume axis labels and no pane divider (the volume reads as a band under the candles)
 }
 
 const t = (x: number) => x as UTCTimestamp;
@@ -48,7 +49,9 @@ const CUSTOM: CustomKind[] = ["volume_candles", "hlc_area", "columns", "high_low
 
 function mainSeries(chart: IChartApi, type: ChartType, k: ChartColors, s?: ChartSettings): ISeriesApi<SeriesType> {
   const p = palette(k, s);
-  const common = { priceLineVisible: true, lastValueVisible: s?.scales?.lastValue !== false };
+  // a page colour for the last-price line and label (Daylight's blue), else the last candle's colour
+  const common = { priceLineVisible: true, lastValueVisible: s?.scales?.lastValue !== false,
+                   ...(k.priceLine ? { priceLineColor: k.priceLine, priceLineStyle: LineStyle.SparseDotted } : {}) };
   if ((CUSTOM as string[]).includes(type)) {
     return chart.addCustomSeries(makeView(type as CustomKind, { up: p.up, down: p.down, line: k.line, text: k.text, accent: k.accent }), { ...common }) as unknown as ISeriesApi<SeriesType>;
   }
@@ -104,12 +107,20 @@ function paneAt(chart: IChartApi, y: number): { index: number; top: number } | n
   return null;
 }
 
+/** Simple moving average of volume over n bars (from the n-th bar on). */
+export function volumeMa(candles: ChartCandle[], n: number): [number, number][] {
+  const out: [number, number][] = [];
+  let sum = 0;
+  candles.forEach((c, i) => { sum += c.v ?? 0; if (i >= n) sum -= candles[i - n].v ?? 0; if (i >= n - 1) out.push([c.t, sum / n]); });
+  return out;
+}
 export function ChartView({ candles, resetKey, type, colors, intraday, scale = DEFAULT_SCALE, settings, title, watermark, constructed, onScaleChange,
-                            onScaleMenu, onNeedMore, onHover, onUserHover, onReady }: Props) {
+                            onScaleMenu, onNeedMore, onHover, onUserHover, onReady, quietVolume = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const volMaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const dataRef = useRef<ChartCandle[]>(candles);
   const keyRef = useRef<string | null>(null);
   const moreRef = useRef(onNeedMore);
@@ -200,7 +211,7 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     el.addEventListener("contextmenu", menu, true);
     return () => {
       el.removeEventListener("wheel", wheel, true); el.removeEventListener("contextmenu", menu, true);
-      onReady?.(null); chart.remove(); chartRef.current = null; mainRef.current = null; volRef.current = null;
+      onReady?.(null); chart.remove(); chartRef.current = null; mainRef.current = null; volRef.current = null; volMaRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -209,14 +220,19 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
   const cv = settings?.canvas ?? {};
   useEffect(() => {
     chartRef.current?.applyOptions({
-      layout: { textColor: colors.text, panes: { separatorColor: colors.border },
+      layout: { textColor: colors.text, panes: { separatorColor: quietVolume ? "rgba(0,0,0,0)" : colors.border },
                 background: { type: ColorType.Solid, color: cv.background || "rgba(0,0,0,0)" } },
       grid: { vertLines: { color: colors.grid, visible: cv.gridVert !== false }, horzLines: { color: colors.grid, visible: cv.gridHorz !== false } },
       crosshair: { mode: CROSS[cv.crosshair ?? "normal"] },
       rightPriceScale: { borderColor: colors.border }, leftPriceScale: { borderColor: colors.border },
       timeScale: { borderColor: colors.border, timeVisible: intraday },
+      // Daylight prints prices the Indian way, with separators (1,339.00), and credits TradingView in the page's note
+      // (the stock pill) instead of the logo on the chart, as the library's licence allows
+      ...(quietVolume ? { layout: { attributionLogo: false, textColor: colors.text, panes: { separatorColor: "rgba(0,0,0,0)" },
+                                    background: { type: ColorType.Solid, color: cv.background || "rgba(0,0,0,0)" } },
+                          localization: { priceFormatter: (p: number) => p.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } } : {}),
     });
-  }, [colors, intraday, cv.background, cv.gridVert, cv.gridHorz, cv.crosshair]);
+  }, [colors, intraday, cv.background, cv.gridVert, cv.gridHorz, cv.crosshair, quietVolume]);
 
   // the price series: rebuilt when the chart type, theme or symbol colours change
   const symKey = JSON.stringify(settings?.symbol ?? {}) + String(settings?.scales?.lastValue);
@@ -225,16 +241,23 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     if (!chart) return;
     if (mainRef.current) chart.removeSeries(mainRef.current);
     if (volRef.current) chart.removeSeries(volRef.current);
+    if (volMaRef.current) { chart.removeSeries(volMaRef.current); volMaRef.current = null; }
     hlRef.current = [];
     mainRef.current = mainSeries(chart, type, colors, settings);
     mainRef.current.applyOptions({ priceScaleId: scaleRef.current.left ? "left" : "right" });
-    volRef.current = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
+    // Daylight: the volume pane's axis prints nothing (the legend's line above the chart gives the volume)
+    const volFormat = quietVolume ? { type: "custom" as const, formatter: () => "" } : { type: "volume" as const };
+    // (an overlay scale of its own: no axis at all, so the price axis keeps its width)
+    const volScale = quietVolume ? { priceScaleId: "volume" } : {};
+    volRef.current = chart.addSeries(HistogramSeries, { priceFormat: volFormat, priceLineVisible: false, lastValueVisible: false, ...volScale }, 1);
+    // TradingView's Volume MA: 20 bars, on the volume pane
+    volMaRef.current = chart.addSeries(LineSeries, { color: colors.volMa, lineWidth: 1, priceFormat: volFormat, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...volScale }, 1);
     const panes = chart.panes();
     if (panes[1]) panes[1].setStretchFactor(0.22);
     if (panes[0]) panes[0].setStretchFactor(1);
     onReady?.({ chart, main: mainRef.current, candles: dataRef.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, colors, symKey]);
+  }, [type, colors, symKey, quietVolume]);
 
   // the scale: mode, invert, auto, side. Every series on the price pane shares the main series' scale.
   useEffect(() => {
@@ -267,7 +290,8 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
     if (!chart || !main || !vol) return;
     const range = chart.timeScale().getVisibleRange();
     main.setData(seriesData(candles, type, colors, settings, constructed) as never);
-    vol.setData(isConstructed(type) ? [] : candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: alpha(c.c >= c.o ? colors.up : colors.down, 0.45) })));
+    vol.setData(isConstructed(type) ? [] : candles.map((c) => ({ time: t(c.t), value: c.v ?? 0, color: c.c >= c.o ? colors.volUp : colors.volDown })));
+    volMaRef.current?.setData(isConstructed(type) ? [] : volumeMa(candles, 20).map(([tt, v]) => ({ time: t(tt), value: v })));
     if (!candles.length) { onReady?.({ chart, main, candles }); return; }
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;

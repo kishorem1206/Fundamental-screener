@@ -88,5 +88,5 @@ export interface FrameworkScoresResponse {
   scores: FrameworkScoreRow[];
   sectors: string[];
   class_counts?: Record<string, number>;
-  market?: { score: number | null; text: string; view?: string } | null;
+  market?: { score: number | null; text: string; view?: string; as_of?: string } | null;
 }

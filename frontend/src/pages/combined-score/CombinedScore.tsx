@@ -1,12 +1,16 @@
 import { ChartLink } from "../../shared/components/ChartLink";
 import { Fragment, useEffect, useState } from "react";
 import { StockGlance } from "../../shared/components/StockGlance";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, SlidersHorizontal } from "lucide-react";
+import { FactorStrip } from "../../shared/components/metrics/FactorStrip";
+import { ArrowDown, ArrowUp, Download, SlidersHorizontal } from "lucide-react";
+import { Slot } from "../../daylight/AppFrame";
+import { Bar, Button, Card, ColumnsPicker, Note, Pager, ScoreCell, Segmented, StatStrip, Tag } from "../../daylight/components";
+import { NavIcon } from "../../daylight/icons";
 import { api } from "../../api";
 import CompanyKpis from "../../shared/components/CompanyKpis";
 import { TRENDLINE_STATUS, trendlineText, type TrendlineBrief } from "../../shared/lib/trendlineStatus";
 import { QUADRANT, marketTitle, type MarketBrief } from "../../shared/lib/marketStatus";
-import ConvergencePanel, { Methodology, RESEARCH_COLOR, STAGE_DOT, stageName, type Convergence } from "./ConvergencePanel";
+import ConvergencePanel, { Methodology, stageName, type Convergence } from "./ConvergencePanel";
 import { useLiveTick } from "../../shared/hooks/useLive";
 
 // Combined Score: the framework's scores side by side with the convergence read. The
@@ -101,206 +105,154 @@ export default function CombinedScore({ onAnalyse }: Props) {
     else { setSort(key); setOrder("desc"); }
   };
   const Arrow = order === "desc" ? ArrowDown : ArrowUp;
-  const inputStyle = { background: "var(--bg-input)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" };
+  // Daylight (phase 4, 8 Dec 2026): class pills and Method/CSV/Excel in the tabs row, the seven class counts as one strip,
+  // the market, the gate explanation and every filter in the right column; the lesser columns under Columns.
+  const EXTRA = [{ id: "quantitative", label: "Quantitative" }, { id: "valuation", label: "Valuation" }, { id: "qm", label: "Quality momentum" },
+    { id: "peer", label: "Peer rank" }, { id: "btrend", label: "Business trend" }, { id: "mcap", label: "Mkt cap" }, { id: "basis", label: "Basis" }];
+  const [cols, setCols] = useState<string[]>(() => (window.innerWidth > 1900 ? EXTRA.map((c) => c.id) : []));
+  const on = (id: string) => cols.includes(id);
+  const mainScores = SCORES.filter((s) => ["quality", "fundamental", "relative_strength", "technical"].includes(s.key));
+  const extraScores = SCORES.filter((s) => (s.key === "quantitative" && on("quantitative")) || (s.key === "valuation" && on("valuation")));
+  const SHORT: Record<string, string> = { quality: "Quality", fundamental: "Fund.", relative_strength: "RS", technical: "Tech.", quantitative: "Quant.", valuation: "Valuation" };
+  const nifty = (data?.market?.text ?? "").match(/Nifty 50 ([\d,.]+), 50-day ([\d,.]+), 200-day ([\d,.]+)/);
+  const day = (t?: string) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const clear = () => { setSector(""); setTrend(""); setCls(""); setStage(""); setRotation(""); setTrendline(""); setDirection(""); setQ(""); setResearch(""); };
+  const th = (key: SortKey | null, label: string, title?: string, right = false) => (
+    <th className={right ? "dl-r" : ""} title={title} aria-sort={key && sort === key ? (order === "desc" ? "descending" : "ascending") : undefined}>
+      {key ? <button onClick={() => sortBy(key)} className="r" style={{ gap: 3, color: sort === key ? "var(--sel-fg)" : "inherit", marginLeft: right ? "auto" : undefined }}>
+        {label}{sort === key && <Arrow className="h-3 w-3" />}</button> : label}
+    </th>
+  );
+  const nCols = 8 + mainScores.length + extraScores.length + ["qm", "peer", "btrend", "mcap", "basis"].filter(on).length;
 
   return (
-    <div className="space-y-6 fade-in">
-      <div className="card-rich p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="eyebrow">Combined score</p>
-            <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Where quality, trend, strength, price and risk line up</h1>
+    <>
+      <Slot name="top">{data?.market?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Prices to {day(data.market.as_of)}</span>}</Slot>
+      <Slot name="tabs">
+        <Segmented label="Research class" value={["", ...RESEARCH.slice(0, 4)].includes(research) ? research : "__other"} onChange={(v) => setResearch(v === "__other" ? research : v)}
+                   options={[{ id: "", label: "All classes" }, ...RESEARCH.slice(0, 4).map((n) => ({ id: n, label: n }))]} />
+        <Button className="tall" pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={15} /> Method</Button>
+        {(["csv", "xlsx"] as const).map((f) => (
+          <a key={f} className="dl-btn tall" href={api.frameworkExportUrl(filters, f)}><Download size={15} /> {f === "csv" ? "CSV" : "Excel"}</a>))}
+      </Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Five dimensions make the Combined number, which only ranks stocks. The class comes from gates, so a high number
+        cannot make a stock High Priority: a strong chart cannot repair weak fundamentals, and a cheap price cannot repair a weak business.
+        Open a row for the reasons, the levels and every input.</p></Slot>
+      <Slot name="right">
+        {data?.market && (
+          <Card hero>
+            <div className="mut" style={{ fontSize: 12 }}>Market</div>
+            <div style={{ fontSize: 22, fontWeight: 600, margin: "2px 0 10px", textTransform: "capitalize" }}>{data.market.view ?? "—"}</div>
+            {nifty ? (
+              <div className="r" style={{ gap: 18 }}>
+                {[["Nifty 50", nifty[1]], ["50-day", nifty[2]], ["200-day", nifty[3]]].map(([k, v]) => (
+                  <div key={k}><div className="mut" style={{ fontSize: 11.5 }}>{k}</div><div style={{ fontSize: 17, fontWeight: 600 }}>{v}</div></div>))}
+              </div>
+            ) : <div style={{ fontSize: 12.5 }}>{data.market.text}</div>}
+            <div className="mut" style={{ fontSize: 12, marginTop: 10 }}>It changes no score here.{data.market.as_of ? ` As of ${day(data.market.as_of)}.` : ""}</div>
+          </Card>
+        )}
+        <Card title="How the class is set">
+          <Note>Five dimensions make the Combined number, which only ranks stocks. The class comes from gates, so a high number cannot make a stock
+            High Priority: a strong chart cannot repair weak fundamentals, and a cheap price cannot repair a weak business.</Note>
+          <button className="dl-toggle" style={{ marginTop: 12 }} onClick={() => data?.scores[0] && setOpen(data.scores[0].symbol)}>Open a row for every input ›</button>
+        </Card>
+        <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear</button>}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}>
+              <option value="">All sectors</option>{(data?.sectors ?? []).map((x) => <option key={x} value={x}>{x}</option>)}</select>
+            <select className="dl-field" aria-label="Business trend" value={trend} onChange={(e) => setTrend(e.target.value)}>
+              <option value="">Any trend</option>{Object.entries(TRENDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+            <select className="dl-field" aria-label="Classification" value={cls} onChange={(e) => setCls(e.target.value)}>
+              <option value="">Any classification</option>{Object.keys(CLASS_COLOR).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+            <select className="dl-field" aria-label="Weinstein stage" value={stage} onChange={(e) => setStage(e.target.value)}>
+              <option value="">Any stage</option>{[1, 2, 3, 4].map((x) => <option key={x} value={x}>Stage {x}</option>)}<option value="0">Unclassified</option></select>
+            <select className="dl-field" aria-label="Sector rotation" title="From the Market Structure page. It does not change any score." value={rotation} onChange={(e) => setRotation(e.target.value)}>
+              <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((v) => <option key={v} value={v}>Sector {QUADRANT[v].label.toLowerCase()}</option>)}</select>
+            <select className="dl-field" aria-label="Trendline" title="From the Trendline Pressure page. It does not change any score." value={trendline} onChange={(e) => setTrendline(e.target.value)}>
+              <option value="">Any trendline</option><option value="ACTIVE">Under or at a trendline</option><option value="PRE_BREAKOUT">Pre-Breakout</option><option value="CONFIRMED">Breakout Confirmed</option></select>
+            <select className="dl-field" aria-label="Quality momentum" value={direction} onChange={(e) => setDirection(e.target.value)}>
+              <option value="">Any quality momentum</option><option value="IMPROVING">Quality improving</option><option value="STABLE">Quality stable</option><option value="DECLINING">Quality declining</option></select>
           </div>
-          <button onClick={() => setMethod(!method)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs flex-shrink-0"
-                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.45)" }}><SlidersHorizontal size={13} /> Method</button>
-        </div>
-        <p className="text-sm max-w-3xl" style={{ color: "var(--text-secondary)" }}>
-          Five dimensions make the Combined number, which only ranks stocks. The class comes from gates, so a high number
-          cannot make a stock High Priority: a strong chart cannot repair weak fundamentals, and a cheap price cannot repair a
-          weak business. Open a row for the reasons, the levels and every input.
-        </p>
-        {data?.market && <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}><b style={{ color: "var(--text-primary)" }}>Market: {data.market.view}.</b> {data.market.text}. It changes no score here.</p>}
-      </div>
+        </Card>
+      </Slot>
 
       {method && <Methodology onClose={() => setMethod(false)} onSaved={() => { setMethod(false); setTimeout(() => setReload((v) => v + 1), 4000); }} />}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
-        {RESEARCH.map((name) => (
-          <button key={name} aria-pressed={research === name} onClick={() => setResearch(research === name ? "" : name)} className="card-rich px-3 py-2.5 text-left"
-                  style={research === name ? { borderColor: RESEARCH_COLOR[name] } : undefined}>
-            <div className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}><span className="w-2 h-2 rounded-sm" style={{ background: RESEARCH_COLOR[name] }} />{name}</div>
-            <div className="text-xl font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>{data?.class_counts?.[name] ?? "—"}</div>
-          </button>
-        ))}
-      </div>
+      <StatStrip label="Research classes" selected={research || null} onPick={(name) => setResearch(research === name ? "" : name)}
+                 stats={RESEARCH.map((name) => ({ id: name, label: name, value: data?.class_counts?.[name]?.toLocaleString("en-IN") ?? "—", sub: "class" }))} />
 
-      <div className="card-rich p-4">
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or symbol"
-                 className="rounded-lg px-3 py-2 text-sm w-64" style={inputStyle} />
-          <select value={sector} onChange={(e) => setSector(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">All sectors</option>
-            {(data?.sectors ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select value={trend} onChange={(e) => setTrend(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any trend</option>
-            {Object.entries(TRENDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-          <select value={cls} onChange={(e) => setCls(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any classification</option>
-            {Object.keys(CLASS_COLOR).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select aria-label="Weinstein stage" value={stage} onChange={(e) => setStage(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any stage</option>
-            {[1, 2, 3, 4].map((s) => <option key={s} value={s}>Stage {s}</option>)}
-            <option value="0">Unclassified</option>
-          </select>
-          <select aria-label="Sector rotation" title="From the Market Structure page. It does not change any score." value={rotation} onChange={(e) => setRotation(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((v) => <option key={v} value={v}>Sector {QUADRANT[v].label.toLowerCase()}</option>)}
-          </select>
-          <select aria-label="Trendline" title="From the Trendline Pressure page. It does not change any score." value={trendline} onChange={(e) => setTrendline(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any trendline</option>
-            <option value="ACTIVE">Under or at a trendline</option>
-            <option value="PRE_BREAKOUT">Pre-Breakout</option>
-            <option value="CONFIRMED">Breakout Confirmed</option>
-          </select>
-          <select value={direction} onChange={(e) => setDirection(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>
-            <option value="">Any quality momentum</option>
-            <option value="IMPROVING">Quality improving</option>
-            <option value="STABLE">Quality stable</option>
-            <option value="DECLINING">Quality declining</option>
-          </select>
-          <span className="text-xs ml-auto" style={{ color: "var(--text-dim)" }}>
-            {data ? `${data.total.toLocaleString("en-IN")} stocks` : "Loading…"}
-          </span>
-          {(["csv", "xlsx"] as const).map((f) => (
-            <a key={f} href={api.frameworkExportUrl(filters, f)} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs" style={{ color: "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}>
-              <Download size={12} /> {f === "csv" ? "CSV" : "Excel"}</a>
-          ))}
+      <section className="dl-tbl" aria-label="Combined scores">
+        <div className="head">
+          <div style={{ minWidth: 0, flex: "1 1 300px" }}>
+            <div className="ttl">{data ? `${data.total.toLocaleString("en-IN")} stocks` : "Loading…"}, {sort === "combined" && order === "desc" ? "highest Combined first" : `sorted by ${sort.replace(/_/g, " ")}`}</div>
+            <div className="dl-note">The number only ranks. The class comes from gates, so a strong chart cannot repair weak fundamentals.</div>
+          </div>
+          <div className="r" style={{ gap: 8 }}>
+            <label className="dl-field" style={{ width: 210 }}><NavIcon.search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or symbol" aria-label="Filter by name or symbol" /></label>
+            <ColumnsPicker columns={EXTRA} shown={cols} onChange={setCols} />
+          </div>
         </div>
-
-        {error && <div className="text-sm mb-3" style={{ color: "var(--accent-red)" }}>{error}</div>}
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
             <thead>
-              <tr style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}>
-                <th className="text-left py-2 px-2 text-xs font-medium">Stock</th>
-                <th className="text-right py-2 px-2 text-xs font-medium">
-                  <button onClick={() => sortBy("cmp")} className="inline-flex items-center gap-1" style={{ color: sort === "cmp" ? "var(--accent-gold-bright)" : "inherit" }}>CMP{sort === "cmp" && <Arrow className="h-3 w-3" />}</button>
-                </th>
-                <th className="text-right py-2 px-2 text-xs font-medium" title="Weighted average of the five dimensions. It ranks stocks; it does not set the class.">
-                  <button onClick={() => sortBy("combined")} className="inline-flex items-center gap-1" style={{ color: sort === "combined" ? "var(--accent-gold-bright)" : "inherit" }}>Combined{sort === "combined" && <Arrow className="h-3 w-3" />}</button>
-                </th>
-                <th className="text-left py-2 px-2 text-xs font-medium" title="Research class, set by the gates. Open a row to see which gates pass.">Class</th>
-                <th className="text-left py-2 px-2 text-xs font-medium">
-                  <button onClick={() => sortBy("stage")} className="inline-flex items-center gap-1" style={{ color: sort === "stage" ? "var(--accent-gold-bright)" : "inherit" }}>Stage{sort === "stage" && <Arrow className="h-3 w-3" />}</button>
-                </th>
-                <th className="text-left py-2 px-2 text-xs font-medium" title="From the Trendline Pressure page. Shown only: it changes no score.">Trendline</th>
-                <th className="text-left py-2 px-2 text-xs font-medium" title="From the Market Structure page. Shown only: it changes no score.">Sector</th>
-                <th className="text-right py-2 px-2 text-xs font-medium" title="Upside to the target ÷ downside to the invalidation level, from chart levels">
-                  <button onClick={() => sortBy("risk_reward")} className="inline-flex items-center gap-1" style={{ color: sort === "risk_reward" ? "var(--accent-gold-bright)" : "inherit" }}>Reward/risk{sort === "risk_reward" && <Arrow className="h-3 w-3" />}</button>
-                </th>
-                <th className="text-left py-2 px-2 text-xs font-medium" title="Classification and action from the framework's gates and decision matrix">Decision</th>
-                {SCORES.map((s) => (
-                  <th key={s.key} className="text-right py-2 px-2 text-xs font-medium" title={s.question}>
-                    {s.pending ? (
-                      <span title={`${s.question} Built in ${s.pending}.`}>{s.label}</span>
-                    ) : (
-                      <button onClick={() => sortBy(s.key)} className="inline-flex items-center gap-1"
-                              style={{ color: sort === s.key ? "var(--accent-gold-bright)" : "inherit" }}>
-                        {s.label}{sort === s.key && <Arrow className="h-3 w-3" />}
-                      </button>
-                    )}
-                  </th>
-                ))}
-                <th className="text-right py-2 px-2 text-xs font-medium" title="Quality now against 12 months ago (6 months in brackets)">
-                  <button onClick={() => sortBy("quality_change_12m")} className="inline-flex items-center gap-1"
-                          style={{ color: sort === "quality_change_12m" ? "var(--accent-gold-bright)" : "inherit" }}>
-                    Quality momentum{sort === "quality_change_12m" && <Arrow className="h-3 w-3" />}
-                  </button>
-                </th>
-                <th className="text-left py-2 px-2 text-xs font-medium" title="Rank of Quality among the stock's peers: its basic industry, or its industry when that is too small">Peer rank</th>
-                <th className="text-left py-2 px-2 text-xs font-medium">Business trend</th>
-                <th className="text-right py-2 px-2 text-xs font-medium">
-                  <button onClick={() => sortBy("market_cap")} className="inline-flex items-center gap-1"
-                          style={{ color: sort === "market_cap" ? "var(--accent-gold-bright)" : "inherit" }}>
-                    Mkt cap (₹ cr){sort === "market_cap" && <Arrow className="h-3 w-3" />}
-                  </button>
-                </th>
-                <th className="text-right py-2 px-2 text-xs font-medium">Basis</th>
+              <tr>
+                <th>Stock</th>
+                {th("cmp", "CMP", undefined, true)}
+                {th("combined", "Combined", "Weighted average of the five dimensions. It ranks stocks; it does not set the class.")}
+                <th title="Research class, set by the gates. Open a row to see which gates pass.">Class</th>
+                {th("stage", "Stage · trendline", "Weinstein stage; the trendline line is from the Trendline Pressure page and changes no score.")}
+                <th title="From the Market Structure page. Shown only: it changes no score.">Sector</th>
+                {th("risk_reward", "R/R", "Upside to the target ÷ downside to the invalidation level, from chart levels", true)}
+                <th title="Classification and action from the framework's gates and decision matrix">Decision</th>
+                {[...mainScores, ...extraScores].map((s) => <Fragment key={s.key}>{th(s.key, SHORT[s.key], s.question, true)}</Fragment>)}
+                {on("qm") && th("quality_change_12m", "Quality momentum", "Quality now against 12 months ago (6 months in brackets)", true)}
+                {on("peer") && <th title="Rank of Quality among the stock's peers: its basic industry, or its industry when that is too small">Peer rank</th>}
+                {on("btrend") && <th>Business trend</th>}
+                {on("mcap") && th("market_cap", "Mkt cap (₹ cr)", undefined, true)}
+                {on("basis") && <th className="dl-r">Basis</th>}
               </tr>
             </thead>
             <tbody>
               {(data?.scores ?? []).map((r) => {
                 const t = r.trend ? TRENDS[r.trend] : null;
                 const isOpen = open === r.symbol;
+                const blueClass = r.research_class === "High Priority" || r.research_class === "Strong Candidate";
                 return (
                   <Fragment key={r.stock_id}>
-                  <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                    <td className="py-2 px-2">
-                      <button onClick={() => setOpen(isOpen ? null : r.symbol)} className="text-left flex items-start gap-1.5"
-                              title="Show the inputs behind these scores">
-                        {isOpen ? <ChevronDown className="h-3.5 w-3.5 mt-1" /> : <ChevronRight className="h-3.5 w-3.5 mt-1" />}
-                        <span>
-                        <div className="font-medium" style={{ color: "var(--text-primary)" }}>{r.symbol}</div>
-                        <div className="text-xs truncate max-w-56" style={{ color: "var(--text-dim)" }}>
-                          {r.company_name} · {r.sector ?? "—"}
-                        </div>
-                        </span>
-                      </button>
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>{r.cmp == null ? "—" : r.cmp.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
-                    <td className="py-2 px-2 text-right tabular-nums font-bold" style={{ color: scoreColor(r.combined ?? null) }}>{r.combined == null ? "—" : r.combined.toFixed(1)}</td>
-                    <td className="py-2 px-2 text-xs whitespace-nowrap">
-                      <div style={{ color: r.research_class ? RESEARCH_COLOR[r.research_class] : "var(--text-dim)" }}>{r.research_class ?? "—"}</div>
-                      {r.confidence_label && <div style={{ color: "var(--text-dim)" }}>{r.confidence_label.toLowerCase()} confidence</div>}
-                    </td>
-                    <td className="py-2 px-2 text-xs whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>
-                      <span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ background: r.stage ? STAGE_DOT[r.stage] : "var(--text-dim)" }} />
-                      {stageName(r.stage, r.sub_stage)}{r.rs_improving === true ? " ↑" : r.rs_improving === false ? " ↓" : ""}
-                    </td>
-                    <td className="py-2 px-2 text-xs whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.trendline ? <><span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ background: TRENDLINE_STATUS[r.trendline.status].color }} />{trendlineText(r.trendline)}</> : "—"}</td>
-                    <td className="py-2 px-2 text-xs whitespace-nowrap" title={r.market ? marketTitle(r.market) : "No sector index for this stock"} style={{ color: r.market ? QUADRANT[r.market.quadrant].color : "var(--text-dim)" }}>{r.market ? QUADRANT[r.market.quadrant].label : "—"}</td>
-                    <td className="py-2 px-2 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>{r.risk_reward == null ? "—" : r.risk_reward.toFixed(1)}</td>
-                    <td className="py-2 px-2 text-xs">
-                      <div style={{ color: r.classification ? CLASS_COLOR[r.classification] : "var(--text-dim)" }}>{r.classification ?? "—"}</div>
-                      <div style={{ color: "var(--text-dim)" }}>{r.action ?? ""}</div>
-                    </td>
-                    {SCORES.map((s) => (
-                      <td key={s.key} className="py-2 px-2 text-right tabular-nums font-semibold"
-                          style={{ color: scoreColor(r[s.key]) }}>
-                        {r[s.key] === null ? "—" : r[s.key]!.toFixed(1)}
-                        {s.key === "valuation" && r.valuation_view && (
-                          <div className="text-[10px] font-normal" style={{ color: "var(--text-dim)" }}>{r.valuation_view.toLowerCase()}</div>
-                        )}
-                        {s.key === "quality" && r.business_quality !== null && (
-                          <div className="text-[10px] font-normal" style={{ color: "var(--text-dim)" }}
-                               title="Business Quality, 30% of Quality">business {r.business_quality.toFixed(0)}</div>
-                        )}
-                      </td>
-                    ))}
-                    <td className="py-2 px-2 text-right text-xs tabular-nums"
-                        style={{ color: r.quality_direction === "IMPROVING" ? "var(--accent-green)" : r.quality_direction === "DECLINING" ? "var(--accent-red)" : "var(--text-secondary)" }}>
+                  <tr onClick={() => setOpen(isOpen ? null : r.symbol)} style={{ cursor: "pointer" }} aria-expanded={isOpen} title="Show the reasons, levels and every input">
+                    <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+                      <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{r.symbol}</span>
+                        <span className="dl-nm" style={{ display: "block" }}>{r.company_name} · {r.sector ?? "—"}</span></span></span></td>
+                    <td className="dl-r">{r.cmp == null ? "—" : r.cmp.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
+                    <td><span className="r" style={{ gap: 8 }}><b style={{ fontWeight: 600, minWidth: 32 }}>{r.combined == null ? "—" : r.combined.toFixed(1)}</b>
+                      {r.combined != null && <Bar pct={r.combined} style={{ width: 40, height: 5 }} />}</span></td>
+                    <td style={{ whiteSpace: "nowrap" }}>{r.research_class ? <Tag tone={blueClass ? "blue" : undefined}>{r.research_class}</Tag> : <span className="mut">—</span>}
+                      {r.confidence_label && <div className="dl-nm" style={{ marginTop: 3 }}>{r.confidence_label.toLowerCase()} confidence</div>}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <div style={r.stage === 2 ? { color: "var(--sel-fg)", fontWeight: 500 } : undefined}>{stageName(r.stage, r.sub_stage)}{r.rs_improving === true ? " ↑" : r.rs_improving === false ? " ↓" : ""}</div>
+                      <div className="dl-nm">{r.trendline ? trendlineText(r.trendline) : "no trendline"}</div></td>
+                    <td style={{ whiteSpace: "nowrap" }} title={r.market ? marketTitle(r.market) : "No sector index for this stock"}>{r.market ? QUADRANT[r.market.quadrant].label : <span className="mut">—</span>}</td>
+                    <td className="dl-r">{r.risk_reward == null ? <span className="mut">—</span> : r.risk_reward.toFixed(1)}</td>
+                    <td style={{ whiteSpace: "nowrap" }}><div style={{ fontWeight: 600 }}>{r.classification ?? "—"}</div><div className="dl-nm">{r.action ?? ""}</div></td>
+                    {[...mainScores, ...extraScores].map((s) => (
+                      <td key={s.key} className="dl-r" title={s.key === "quality" && r.business_quality !== null ? `Business Quality ${r.business_quality.toFixed(0)} (30% of Quality)` : undefined}>
+                        <ScoreCell value={r[s.key]} digits={1} />
+                        {s.key === "valuation" && r.valuation_view && <div className="dl-nm">{r.valuation_view.toLowerCase()}</div>}
+                      </td>))}
+                    {on("qm") && <td className="dl-r" style={{ color: r.quality_direction === "IMPROVING" ? "var(--up-t)" : r.quality_direction === "DECLINING" ? "var(--dn-t)" : undefined }}>
                       {r.quality_change_12m === null ? "—" : `${r.quality_change_12m > 0 ? "+" : ""}${r.quality_change_12m.toFixed(1)}`}
-                      {r.quality_change_6m !== null && <span style={{ color: "var(--text-dim)" }}> ({r.quality_change_6m > 0 ? "+" : ""}{r.quality_change_6m.toFixed(1)})</span>}
-                    </td>
-                    <td className="py-2 px-2 text-xs" style={{ color: "var(--text-secondary)" }}>
-                      {r.sector_rank ? <span title={`Among ${r.sector_rank.of} stocks in ${r.sector_rank.group} (${r.sector_rank.level})`}>#{r.sector_rank.rank}/{r.sector_rank.of} <span style={{ color: "var(--text-dim)" }}>{r.sector_rank.label}</span></span> : "—"}
-                    </td>
-                    <td className="py-2 px-2 text-xs" style={{ color: t?.color ?? "var(--text-dim)" }}>{t?.label ?? "—"}</td>
-                    <td className="py-2 px-2 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>
-                      {r.market_cap === null ? "—" : Math.round(r.market_cap / 1e7).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-2 px-2 text-right text-xs" style={{ color: "var(--text-dim)" }}
-                        title={`${r.basis === "FULL" ? "From a full analysis" : "From the quick (Yahoo) analysis"} · ${r.latest_fy ?? ""} · scored ${r.as_of}`}>
-                      {r.basis === "FULL" ? "Full" : "Quick"}
-                    </td>
+                      {r.quality_change_6m !== null && <span className="mut"> ({r.quality_change_6m > 0 ? "+" : ""}{r.quality_change_6m.toFixed(1)})</span>}</td>}
+                    {on("peer") && <td style={{ whiteSpace: "nowrap" }}>{r.sector_rank ? <span title={`Among ${r.sector_rank.of} stocks in ${r.sector_rank.group} (${r.sector_rank.level})`}>#{r.sector_rank.rank}/{r.sector_rank.of} <span className="mut">{r.sector_rank.label}</span></span> : "—"}</td>}
+                    {on("btrend") && <td style={{ whiteSpace: "nowrap" }}>{t?.label ?? "—"}</td>}
+                    {on("mcap") && <td className="dl-r">{r.market_cap === null ? "—" : Math.round(r.market_cap / 1e7).toLocaleString("en-IN")}</td>}
+                    {on("basis") && <td className="dl-r mut" title={`${r.basis === "FULL" ? "From a full analysis" : "From the quick (Yahoo) analysis"} · ${r.latest_fy ?? ""} · scored ${r.as_of}`}>{r.basis === "FULL" ? "Full" : "Quick"}</td>}
                   </tr>
                   {isOpen && (
-                    <tr><td colSpan={SCORES.length + 14} className="p-0">
+                    <tr><td colSpan={nCols} style={{ padding: 0, height: "auto" }}>
                       {/* The table scrolls sideways; this stays the width of the card and in view. */}
-                      <div className="sticky left-0" style={{ maxWidth: "min(1420px, calc(100vw - 82px))" }}>
+                      <div className="dl-detail-row">
                         <StockDetail symbol={r.symbol} showConvergence onAnalyse={onAnalyse ? () => onAnalyse(r.stock_id) : undefined} />
                         <div className="px-4 pb-4"><StockGlance stockId={r.stock_id} hide={["combined", "analysis"]} /></div>
                       </div>
@@ -312,22 +264,19 @@ export default function CombinedScore({ onAnalyse }: Props) {
             </tbody>
           </table>
         </div>
-
-        {data && data.total > PAGE && (
-          <div className="flex items-center justify-end gap-3 mt-4 text-xs" style={{ color: "var(--text-dim)" }}>
-            <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-1.5 rounded-lg"
-                    style={{ border: "1px solid var(--border-subtle)", opacity: page === 0 ? 0.4 : 1 }}>Previous</button>
-            <span>{page * PAGE + 1}–{Math.min((page + 1) * PAGE, data.total)} of {data.total.toLocaleString("en-IN")}</span>
-            <button disabled={(page + 1) * PAGE >= data.total} onClick={() => setPage(page + 1)} className="px-3 py-1.5 rounded-lg"
-                    style={{ border: "1px solid var(--border-subtle)", opacity: (page + 1) * PAGE >= data.total ? 0.4 : 1 }}>Next</button>
-          </div>
-        )}
-      </div>
-    </div>
+        <div className="foot">
+          <span>Quantitative, valuation, quality momentum, peer rank, business trend, market cap and basis sit under Columns. A research screen, not buy or sell calls.</span>
+          <span className="r" style={{ gap: 10, whiteSpace: "nowrap" }}>
+            {data && `${(page * PAGE + 1).toLocaleString("en-IN")}–${Math.min((page + 1) * PAGE, data.total).toLocaleString("en-IN")} of ${data.total.toLocaleString("en-IN")}`}
+            {data && data.total > PAGE && <Pager page={page} pages={Math.ceil(data.total / PAGE)} onPage={setPage} />}
+          </span>
+        </div>
+      </section>
+    </>
   );
 }
 
-const LABELS: Record<string, string> = {
+export const LABELS: Record<string, string> = {
   growth: "Growth", profitability: "Profitability", cash_flow: "Cash flow", balance_sheet: "Balance sheet",
   efficiency: "Efficiency (add-on)", earnings_consistency: "Earnings consistency", working_capital_trend: "Working-capital trend",
   share_dilution: "Share dilution", dividend_sustainability: "Dividend sustainability",
@@ -359,7 +308,7 @@ function facts(part: Part): string {
     .join(" · ");
 }
 
-function PartsTable({ title, total, parts }: { title: string; total: number | null; parts: Record<string, Part> }) {
+export function PartsTable({ title, total, parts }: { title: string; total: number | null; parts: Record<string, Part> }) {
   return (
     <div>
       <div className="text-xs font-semibold mb-1.5" style={{ color: "var(--text-primary)" }}>
@@ -541,6 +490,8 @@ export function StockDetail({ symbol, onAnalyse, showConvergence }: { symbol: st
         {tc && <PartsTable title="Technical" total={tc.score} parts={tc.components} />}
         {vl && <PartsTable title={`Valuation${vl.view ? ` — ${vl.view.toLowerCase()}` : ""}`} total={vl.score} parts={vl.components} />}
       </div>
+      {/* R11: momentum factors across the market, for context only; the scores above do not use them */}
+      <div><div className="text-xs font-semibold mb-1.5" style={{ color: "var(--text-primary)" }}>Factor context</div><FactorStrip stockId={symbol} /></div>
       {rs?.why_holding_up && (
         <div className="text-xs rounded-lg p-3" style={{ border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}>
           <b style={{ color: "var(--text-primary)" }}>Holding up while its sector is weak</b> (sector down over {rs.why_holding_up.sector_weak_over.join(" and ")},

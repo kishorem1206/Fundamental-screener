@@ -53,7 +53,8 @@ def claude(monkeypatch):
 def test_a_tool_runs_then_opus_answers(claude):
     claude.script += [_calls(_use("open_page", page="macro")), _answer("**Done**, opened it.")]
     out = chat.reply(_Db(), [{"role": "user", "content": "open macro"}])
-    assert out == {"reply": "Done, opened it.", "actions": [{"type": "page", "page": "macro", "label": "Market & Macro"}]}
+    assert {k: out[k] for k in ("reply", "actions")} == {"reply": "Done, opened it.", "actions": [{"type": "page", "page": "macro", "label": "Market & Macro"}]}
+    assert [s["tool"] for s in out["steps"]] == ["open_page"] and out["blocks"] == []   # phase 12: the steps that ran, no blocks for a page
     assert claude.kw[0]["tier"] == "reasoning" and claude.kw[0]["effort"] == "low" and claude.kw[0]["tools"] is tools.ANTHROPIC_TOOLS
 
 

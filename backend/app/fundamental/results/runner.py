@@ -26,6 +26,12 @@ def run(db, log=print) -> dict:
     except Exception as exc:  # noqa: BLE001 — what is already due can still be worked through
         db.rollback()
         log(f"calendar: NSE did not answer ({str(exc)[:120]})")
+    try:                                                   # results broadcast times for the results-odds model (R13)
+        from app.fundamental.results import broadcasts
+        log(f"broadcasts: {broadcasts.sync_recent(db)}")
+    except Exception as exc:  # noqa: BLE001 — display data only; the job goes on
+        db.rollback()
+        log(f"broadcasts: NSE did not answer ({str(exc)[:120]})")
     rows = calendar.due(db)
     now = datetime.now(timezone.utc)
     latest = calendar.latest_quarters(db, sorted({r.stock_id for r in rows}))

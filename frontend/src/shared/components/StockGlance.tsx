@@ -34,7 +34,7 @@ const signalTone = (s?: string) => (!s ? DIM : /BULL|OVERSOLD|ABOVE|STRONG|HIGH/
 const STAGE_TONE: Record<number, string> = { 1: "var(--accent-gold)", 2: "var(--accent-green)", 3: "var(--accent-gold)", 4: "var(--accent-red)" };
 
 const cache = new Map<string, { at: number; data: Glance }>();
-function useGlance(stockId: string | null) {
+export function useGlance(stockId: string | null) {
   const [state, setState] = useState<{ id: string | null; data: Glance | null; error: string | null }>({ id: null, data: null, error: null });
   useEffect(() => {
     if (!stockId) return;

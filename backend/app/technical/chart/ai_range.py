@@ -102,10 +102,11 @@ def facts(db: Session, stock, tf: str, t0: int, t1: int) -> list[dict]:
                                 {"s": sid, "a": d0, "b": d1}):
             add(f"Board meeting on {bd}: {p or 'results'}.", "NSE results calendar", "event")
         # filings with their own publication date (the app's NSE metadata snapshots are not filings)
+        from app.ingestion.nse_filings import IST, ist_date
         for t, dt, pub in db.execute(text("select title, document_type, published_at from documents where company_id = :s and published_at between :a and :b "
                                           "and document_type not in ('NSE_SYMBOL_META', 'NSE_SYMBOL_DATA', 'NSE_SCHEMES', 'NSE_ANNOUNCEMENTS') order by 3 limit 12"),
-                                     {"s": sid, "a": datetime.combine(d0, datetime.min.time(), tzinfo=timezone.utc), "b": datetime.combine(d1 + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)}):
-            add(f"Filing on {pub.date() if pub else '?'}: {dt}{' — ' + t if t else ''}.", "Company filings stored by the app (NSE)", "event")
+                                     {"s": sid, "a": datetime.combine(d0, datetime.min.time(), tzinfo=IST), "b": datetime.combine(d1 + timedelta(days=1), datetime.min.time(), tzinfo=IST)}):
+            add(f"Filing on {ist_date(pub) if pub else '?'}: {dt}{' — ' + t if t else ''}.", "Company filings stored by the app (NSE)", "event")
         for hl, pub, prov in db.execute(text("select headline, published_at, provider from company_news where company_id = :s and published_at between :a and :b "
                                              "order by published_at limit 12"),
                                         {"s": sid, "a": datetime.combine(d0, datetime.min.time(), tzinfo=timezone.utc), "b": datetime.combine(d1 + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)}):

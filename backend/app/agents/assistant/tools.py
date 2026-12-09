@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.agents.assistant import arg_guard, freshness
+import time
+
+from app.agents.assistant import arg_guard, blocks, freshness
 from app.infrastructure.database.models import CanslimScore, FundamentalAnalysis, StageScore, Stock, TrendlineScore
 from app.routes.screens import framework
 from app.routes.analysis import fundamental
@@ -113,7 +115,29 @@ def stock_summary(db: Session, turn: dict, stock: str) -> dict:
         freshness.stamp(turn, "full_analysis", run.completed_at or run.created_at)
     out["full_analysis"] = None if run is None else {"status": run.status, "score": float(run.overall_score) if run.overall_score is not None else None, "rating": run.ai_rating,
                                                       "on": (run.completed_at or run.created_at).date().isoformat()}
+    out["technicals"] = _technicals(db, found)
+    blocks.stock(db, turn, found)
     return out
+
+
+def _technicals(db: Session, found: Stock) -> dict | None:
+    """One stock's daily indicators, as the Technical Screener stored them (with their date), so a question about a
+    single stock's technicals is answered from its own readings and never by a market-wide scan."""
+    from app import glance
+    try:
+        t = glance.glance(db, found).get("technical") or {}
+    except Exception:
+        return None
+    if not t:
+        return None
+    rsi, macd, bb, vol = (t.get(k) or {} for k in ("rsi", "macd", "bollinger", "volume_strength"))
+    plain = lambda v: float(v) if isinstance(v, (int, float)) or hasattr(v, "item") else v   # noqa: E731  numpy numbers → plain
+    out = {"as_of": t.get("as_of"), "close": t.get("close"),
+            "rsi_14": rsi.get("value"), "rsi_signal": rsi.get("signal"),
+            "macd": macd.get("macd"), "macd_signal_line": macd.get("signal_line"), "macd_histogram": macd.get("histogram"), "macd_signal": macd.get("signal"),
+            "bollinger_upper": bb.get("upper"), "bollinger_middle": bb.get("middle"), "bollinger_lower": bb.get("lower"), "bollinger_percent_b": bb.get("percent_b"), "bollinger_signal": bb.get("signal"),
+            "volume_vs_average_pct": vol.get("volume_ratio"), "volume_signal": vol.get("signal")}
+    return {k: plain(v) for k, v in out.items()}
 
 
 def list_stocks(db: Session, turn: dict, screen: str, limit: int = 10, nifty_500_only: bool = False) -> dict:
@@ -124,16 +148,23 @@ def list_stocks(db: Session, turn: dict, screen: str, limit: int = 10, nifty_500
         rows = q.order_by(TrendlineScore.pressure.desc().nullslast()).limit(n).all()
         for t, _ in rows:
             freshness.stamp(turn, "scores", t.as_of)
+        blocks.table(turn, f"{screen.replace('_', ' ').capitalize()} · weekly trendlines", ["Pressure", "To line"],
+                     [{"symbol": s.symbol, "company": s.company_name, "cells": [f"{float(t.pressure):.0f}" if t.pressure is not None else "—", f"{float(t.distance_pct):.1f}%"]} for t, s in rows],
+                     len(rows), {"section": "trendlines"})
         return {"screen": screen, "timeframe": "weekly", "stocks": [{**_view(s), "pressure": float(t.pressure) if t.pressure is not None else None, "distance_pct": float(t.distance_pct)} for t, s in rows]}
     if screen == "canslim_top":
         rows = db.query(CanslimScore, Stock).join(Stock, Stock.id == CanslimScore.stock_id).filter(CanslimScore.canslim.isnot(None)).order_by(CanslimScore.canslim.desc()).limit(n).all()
         for c, _ in rows:
             freshness.stamp(turn, "scores", c.as_of)
+        blocks.table(turn, "Top CANSLIM scores", ["CANSLIM"], [{"symbol": s.symbol, "company": s.company_name, "cells": [f"{float(c.canslim):.1f}"]} for c, s in rows], len(rows), {"section": "canslim"})
         return {"screen": screen, "stocks": [{**_view(s), "canslim": float(c.canslim)} for c, s in rows]}
     if screen == "combined_top":
         rows = framework._rows(db, None, None, None, None, None, None, None, None, "combined", "desc")[0][:n]
         for r in rows:
             freshness.stamp(turn, "scores", r.get("as_of"))
+        blocks.table(turn, "Top Combined scores", ["Combined", "Class"],
+                     [{"symbol": r.get("symbol"), "company": r.get("company_name"), "cells": [f"{r['combined']:.1f}" if r.get("combined") is not None else "—", r.get("research_class") or "—"]} for r in rows],
+                     len(rows), {"section": "combined"})
         return {"screen": screen, "stocks": [{k: r.get(k) for k in _LISTED} for r in rows]}
     return {"error": f"Unknown screen '{screen}'"}
 
@@ -223,6 +254,10 @@ def macd_scan(db: Session, turn: dict, crossover: str, within_bars: int = 3, uni
     found = macd_service.scan(universe=_UNIVERSES[universe], timeframe=timeframe, cross_filters=[crossover], cross_bars=within - 1, limit=5000)
     _stamp_prices(db, turn, universe)
     turn["blocks"].append(_macd_text(found, crossover, within, universe, timeframe))
+    ordered = sorted(found["results"], key=lambda r: (r["last_crossover_bars_ago"], -abs(r["histogram"])))
+    blocks.table(turn, f"{_CROSSOVERS[crossover]} · {_UNIVERSE_NAMES[universe]}", ["Crossed", "MACD", "Signal"],
+                 [{"symbol": r["symbol"], "company": r["company_name"], "cells": [_when(r["last_crossover_bars_ago"]), f"{r['macd']:.2f}", f"{r['signal_line']:.2f}"]} for r in ordered],
+                 found["total_matched"], {"section": "technical", "tab": "macd"})
     return {"matched": found["total_matched"], "screened": found["stocks_screened"], "note": "The user sees the full result. Add nothing."}
 
 
@@ -254,6 +289,9 @@ def rsi_divergence_scan(db: Session, turn: dict, divergence: str = "REGULAR_BULL
     if len(rows) > _MOST_SHOWN:
         lines.append(f"\n…and {len(rows) - _MOST_SHOWN} more.")
     turn["blocks"].append("\n".join(lines))
+    blocks.table(turn, f"{title} · {_UNIVERSE_NAMES[universe]}", ["Divergence", "Low", "RSI"],
+                 [{"symbol": d["symbol"], "company": d["company_name"], "cells": [f"{d['divergence_age']} bars ago", f"{d['pivot1_price']:,.2f} → {d['pivot2_price']:,.2f}", f"{d['pivot1_rsi']:.1f} → {d['pivot2_rsi']:.1f}"]} for d in rows],
+                 len(rows), {"section": "technical", "tab": "rsi"})
     _stamp_prices(db, turn, universe)
     return {"matched": len(rows), "screened": found["stocks_screened"], "note": "The user sees the full result. Add nothing."}
 
@@ -263,7 +301,15 @@ def technical_scan(db: Session, turn: dict, request: str, universe: str = "all_s
     applied go straight to the user, so nothing can be claimed that was not checked."""
     if universe not in _UNIVERSES:
         return {"error": f"Unknown universe '{universe}'"}
-    turn["blocks"].append(LLMChatAgent().screen(str(request)[:500], _UNIVERSES[universe]))
+    result = LLMChatAgent().screen(str(request)[:500], _UNIVERSES[universe])
+    # a "screen" that keeps nearly every stock filtered nothing: usually one stock's technicals asked as a scan
+    m = re.search(r"([\d,]+) stocks matched out of ([\d,]+) screened", result or "")
+    if m:
+        hit, of = (int(x.replace(",", "")) for x in m.groups())
+        if of >= 50 and hit >= 0.95 * of:
+            return {"error": f"That screen kept {hit} of {of} stocks, so it filtered nothing. If the user asked about one stock, use stock_summary for its technicals; "
+                             "otherwise ask which condition to scan for."}
+    turn["blocks"].append(result)
     _stamp_prices(db, turn, universe)
     return {"shown_to_user": True, "note": "The user sees the full result. Add nothing."}
 
@@ -317,7 +363,7 @@ def _tool(name: str, description: str, parameters: dict) -> dict:
 _UNIVERSE = {"type": "string", "enum": list(_UNIVERSES), "description": "all_stocks unless the user names an index"}
 SCHEMAS = [
     _tool("find_stock", "Use when it is unclear which listed company the user means. Not needed before other tools: they take a name themselves. Returns up to 6 matches (symbol, company, sector). No side effects.", {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
-    _tool("stock_summary", "Use for one stock's readings in this app: scores, classification, stage, CANSLIM, last full analysis. Not for live price (live_quote) or for starting an analysis. Returns stored readings with their dates. No side effects.", _NAME),
+    _tool("stock_summary", "Use for everything about one named stock in this app: scores, classification, stage, CANSLIM, last full analysis, and its technicals (RSI, MACD, Bollinger Bands, volume, trendline). Not for live price (live_quote) or for starting an analysis. Returns stored readings with their dates. No side effects.", _NAME),
     _tool("list_stocks", "Use to list stocks from one of the app's stored screens (trendline setups, CANSLIM top, combined score top), best first. Not for indicator conditions (the scan tools). Returns at most 15 stocks. No side effects.", {"type": "object", "properties": {
         "screen": {"type": "string", "enum": [*_TRENDLINE_SCREENS, "canslim_top", "combined_top"]}, "limit": {"type": "integer"}, "nifty_500_only": {"type": "boolean"}}, "required": ["screen"]}),
     _tool("run_full_analysis", "Use only when the user clearly asks to run or analyse a stock. Not for reading results (stock_summary, open_analysis). Returns started, already running, or already done within 24 hours (then not started again). Side effects: starts a job of minutes that uses paid model quota; at most 2 per message.", {"type": "object", "properties": {
@@ -328,7 +374,7 @@ SCHEMAS = [
     _tool("rsi_divergence_scan", "Use for any RSI divergence request, alone or with a MACD crossover. Not for plain RSI levels such as oversold (technical_scan). Returns counts; the full list goes to the user directly. No side effects.", {"type": "object", "properties": {
         "divergence": {"type": "string", "enum": list(_DIVERGENCES), "description": "REGULAR_BULLISH unless the user says otherwise"}, "within_bars": {"type": "integer", "description": "How recent the divergence must be. Default 10, least 3"},
         "macd_crossover": {"type": "string", "enum": list(_CROSSOVERS), "description": "Also require this crossover. BULLISH_BELOW_ZERO means a bullish crossover below the zero line"}, "macd_within_bars": {"type": "integer"}, "universe": _UNIVERSE, "timeframe": {"type": "string", "enum": ["1D", "1W"]}}}),
-    _tool("technical_scan", "Use for other technical conditions in words: RSI levels, oversold, EMA, Bollinger Bands, breakouts, volume. Not for MACD crossovers or RSI divergences (their own scans). Returns nothing to restate; the result goes to the user directly. No side effects.",
+    _tool("technical_scan", "Use to find stocks across the market that meet technical conditions in words: RSI levels, oversold, EMA, Bollinger Bands, breakouts, volume. Never for one named stock's technicals (stock_summary). Not for MACD crossovers or RSI divergences (their own scans). Returns nothing to restate; the result goes to the user directly. No side effects.",
           {"type": "object", "properties": {"request": {"type": "string", "description": "The conditions, in the user's words"}, "universe": _UNIVERSE}, "required": ["request"]}),
     _tool("live_quote", "Use for a stock's current price and day change. Not for scores (stock_summary). Returns the latest quote. No side effects.", _NAME),
     _tool("market_condition", "Use for the market as a whole: condition, breadth, and which sectors lead, improve, weaken or lag. Not for one stock. Returns nothing to restate; the reading goes to the user directly. No side effects.", {"type": "object", "properties": {}}),
@@ -365,10 +411,20 @@ def call(db: Session, turn: dict, name: str, arguments: dict) -> dict:
     arguments, problem = arg_guard.check(name, _PARAMETERS[name], arguments)
     if problem:
         return {"error": problem}
+    emit = turn.get("emit")
+    if emit:
+        emit({"type": "step_start", "tool": name, "label": blocks.STEP_LABEL.get(name, name)})
+    started = time.monotonic()
     try:
         result = run(db, turn, **arguments)
     except TypeError:
+        done = blocks.step(turn, name, started, False)
+        if emit:
+            emit({"type": "step_done", **done})
         return {"error": f"Wrong arguments for {name}"}
+    done = blocks.step(turn, name, started, not (isinstance(result, dict) and "error" in result))
+    if emit:
+        emit({"type": "step_done", **done})
     turn.setdefault("seen", []).append(json.dumps(result, default=str, ensure_ascii=False))   # what the reply's figures are checked against
     return result
 

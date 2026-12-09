@@ -2,8 +2,8 @@
 // what the app already stores (NSE's daily file and today's live rows, the results calendar, company and market news,
 // alert events); only the watchlists themselves are saved (per user).
 import { useEffect, useMemo, useState } from "react";
-import { alertEvents, deleteWatchlist, getCalendar, getHotlists, getNews, getQuotes, listWatchlists, markAlertsSeen, saveWatchlist,
-  type AlertEvent, type HotItem, type Hotlists, type NewsItem, type Quote, type Watchlist } from "../chartApi";
+import { alertEvents, deleteWatchlist, getCalendar, getHotlists, getNews, getQuotes, getQuotesMany, getWatchGroup, getWatchGroups, listWatchlists, markAlertsSeen, saveWatchlist,
+  type AlertEvent, type HotItem, type Hotlists, type NewsItem, type Quote, type WatchGroups, type Watchlist } from "../chartApi";
 import { SymbolSearch } from "../shell/SymbolSearch";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
@@ -23,6 +23,11 @@ function Panel({ title, label, onClose, children }: { title: string; label: stri
 }
 
 export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; onOpen: (s: string) => void; onClose: () => void }) {
+  // R8: "mine" (the user's own lists, editable) or a read-only group: the portfolio, all indices, or an index's members
+  const [group, setGroup] = useState<string>(() => localStorage.getItem("chart.watch.group") ?? "mine");
+  const [groups, setGroups] = useState<WatchGroups | null>(null);
+  useEffect(() => { getWatchGroups().then(setGroups).catch(() => {}); }, []);
+  useEffect(() => { localStorage.setItem("chart.watch.group", group); }, [group]);
   const [lists, setLists] = useState<Watchlist[]>([]);
   const [cur, setCur] = useState<number | null>(null);
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
@@ -57,8 +62,27 @@ export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; on
   const th = (k: typeof sort.k, label: string, right = false) => (
     <th className={`cursor-pointer ${right ? "text-right" : "text-left"}`} onClick={() => setSort((s) => ({ k, dir: s.k === k ? (-s.dir as 1 | -1) : 1 }))}>{label}{sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>
   );
+  const groupPicker = (
+    <select aria-label="Watchlist group" value={group} onChange={(e) => setGroup(e.target.value)} className="w-full mb-2 px-1 py-0.5 rounded" style={box}>
+      <option value="mine">My lists</option>
+      <option value="portfolio">My portfolio{groups ? ` (${groups.portfolio})` : ""} · read-only</option>
+      <option value="indices">All NSE indices{groups ? ` (${groups.indices})` : ""}</option>
+      {!!groups?.index_lists.length && <optgroup label="Index members">
+        {groups.index_lists.map((g) => <option key={g.code} value={`index:${g.code}`}>{g.name} ({g.members})</option>)}
+      </optgroup>}
+    </select>
+  );
+  if (group !== "mine") {
+    return (
+      <Panel title="Watchlist" label="Watchlist" onClose={onClose}>
+        {groupPicker}
+        <GroupList group={group} symbol={symbol} onOpen={onOpen} onSaved={() => { setGroup("mine"); load(); }} />
+      </Panel>
+    );
+  }
   return (
     <Panel title="Watchlist" label="Watchlist" onClose={onClose}>
+      {groupPicker}
       <div className="flex gap-1 items-center mb-2">
         <select aria-label="Watchlist" value={cur ?? ""} onChange={(e) => setCur(Number(e.target.value))} className="flex-1 px-1 py-0.5 rounded" style={box}>
           {!lists.length && <option value="">No lists yet</option>}
@@ -95,6 +119,65 @@ export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; on
       )}
       <p className="mt-2" style={{ color: "var(--text-dim)" }}>Prices from NSE's daily file and, while NSE is open, the live feed (refreshed every minute). The Stage page keeps its own list.</p>
     </Panel>
+  );
+}
+
+/** A read-only group: filter, sort, click to open in the active chart; "Save as my list" copies it. */
+function GroupList({ group, symbol, onOpen, onSaved }: { group: string; symbol: string; onOpen: (s: string) => void; onSaved: () => void }) {
+  const [data, setData] = useState<{ name: string | null; items: string[]; note: string } | null>(null);
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<{ k: "symbol" | "last" | "chg_pct" | null; dir: 1 | -1 }>({ k: null, dir: 1 });
+  useEffect(() => {
+    setData(null); setQuotes({}); setFilter(""); setSort({ k: null, dir: 1 });     // a new group starts unfiltered
+    const [kind, code] = group.startsWith("index:") ? ["index", group.slice(6)] : [group, undefined];
+    getWatchGroup(kind, code).then(setData).catch(() => setData({ name: null, items: [], note: "Could not read this group." }));
+  }, [group]);
+  useEffect(() => {
+    if (!data?.items.length) return;
+    const get = () => getQuotesMany(data.items).then((r) => setQuotes(r.quotes)).catch(() => {});
+    get();
+    const t = window.setInterval(get, 60000);
+    return () => window.clearInterval(t);
+  }, [data]);
+  const key = (s: string) => (s.startsWith("IDX:") ? s : s.replace(/^NSE:/, ""));
+  const rows = useMemo(() => {
+    const f = filter.trim().toUpperCase();
+    const xs = (data?.items ?? []).filter((s) => !f || s.toUpperCase().includes(f)).map((s) => ({ symbol: s, q: quotes[key(s)] }));
+    if (!sort.k) return xs;
+    const k = sort.k;
+    return [...xs].sort((a, b) => (k === "symbol" ? a.symbol.localeCompare(b.symbol) : ((a.q?.[k] ?? -1e18) as number) - ((b.q?.[k] ?? -1e18) as number)) * sort.dir);
+  }, [data, quotes, filter, sort]);
+  const th = (k: typeof sort.k, label: string, right = false) => (
+    <th className={`cursor-pointer ${right ? "text-right" : "text-left"}`} onClick={() => setSort((s) => ({ k, dir: s.k === k ? (-s.dir as 1 | -1) : 1 }))}>{label}{sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>
+  );
+  const copy = () => {
+    if (!data?.items.length) return;
+    const name = window.prompt("Save as a list of your own, named", data.name ?? "List");
+    if (!name) return;
+    if (data.items.length > 500) window.alert(`A list holds up to 500 symbols: the first 500 of ${data.items.length} are kept.`);
+    saveWatchlist({ name, items: data.items.slice(0, 500).map((s) => ({ symbol: s, flag: "" })) }).then(onSaved).catch(() => {});
+  };
+  if (!data) return <p style={{ color: "var(--text-dim)" }}>Reading the group…</p>;
+  return (
+    <>
+      <div className="flex gap-1 mb-2">
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Filter ${data.items.length} symbols`} aria-label="Filter symbols" className="flex-1 px-1 py-0.5 rounded" style={box} />
+        <button className="stage-pill px-2" onClick={copy} title="Copy into a list of your own (up to 500)">Save as my list</button>
+      </div>
+      {!data.items.length ? <p style={{ color: "var(--text-dim)" }}>Nothing in this group.</p> : (
+        <table className="w-full" aria-label="Group rows">
+          <thead><tr style={{ color: "var(--text-dim)" }}>{th("symbol", "Symbol")}{th("last", "Last", true)}{th("chg_pct", "Chg%", true)}</tr></thead>
+          <tbody>{rows.map((x) => (
+            <tr key={x.symbol} style={{ ...row, background: x.symbol === symbol || `NSE:${x.symbol}` === symbol ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+              <td><button className="py-0.5 text-left" onClick={() => onOpen(x.symbol)} title={x.q?.date ? `Close of ${x.q.date}` : undefined}>{x.symbol.replace(/^IDX:/, "")}</button></td>
+              <td className="text-right tabular-nums" title={x.q?.date ? `As of ${x.q.date}` : undefined}>{x.q ? x.q.last.toLocaleString("en-IN") : "—"}</td>
+              <td className="text-right tabular-nums" style={{ color: tone(x.q?.chg_pct) }}>{pct(x.q?.chg_pct)}</td>
+            </tr>))}</tbody>
+        </table>
+      )}
+      <p className="mt-2" style={{ color: "var(--text-dim)" }}>{data.note} Click a symbol to open it in the active chart. Prices: NSE's daily file and, while NSE is open, the live feed.</p>
+    </>
   );
 }
 

@@ -55,7 +55,7 @@ test("position P&L: closed at the level reached first, else open at the last clo
   assert.equal(open.status, "open"); near(open.pnl, 166 * 2);
   const d = drawingOf("long_position", [e, { t: tAt(20), p: 103 }, { t: tAt(20), p: 98.5 }]), { ctx, texts } = recordingCtx();
   TOOLS.long_position.render(ctx, d, env(), xyOf(d));
-  assert.ok(texts.some((t) => t.startsWith("Target: 103.00 (+3.00%) 60 ticks")), texts.join("|"));
+  assert.ok(texts.some((t) => t === "Target: 103.00 (3.00%) 60, Amount: 498.00"), texts.join("|"));
   assert.ok(texts.includes("Theoretical · not an order"));
 });
 

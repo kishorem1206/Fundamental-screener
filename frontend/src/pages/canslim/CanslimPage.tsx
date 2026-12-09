@@ -3,6 +3,9 @@ import { ChartLink } from "../../shared/components/ChartLink";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CircleHelp } from "lucide-react";
+import { Slot } from "../../daylight/AppFrame";
+import { Bar, Button, Card, Note, Pager, ScoreCell } from "../../daylight/components";
+import { NavIcon } from "../../daylight/icons";
 import { api } from "../../api";
 import CanslimGuide from "./CanslimGuide";
 import { useLiveTick } from "../../shared/hooks/useLive";
@@ -14,7 +17,7 @@ export interface CanslimRow { stock_id: string; symbol: string; company_name: st
   c: number | null; a: number | null; n: number | null; s: number | null; l: number | null; i: number | null; m: number | null;
   canslim: number | null; peer_quality: number | null; combined: number | null; letters: number; basis: string | null;
   detail: (Record<Letter, Part> & { peer: { rank: number; of: number; group: string; level: string } | null }) | null }
-export interface CanslimResponse { total: number; as_of: string | null; market: (Part & { view?: string }) | null; results: CanslimRow[] }
+export interface CanslimResponse { total: number; weights?: { canslim: number; peer_quality: number }; as_of: string | null; market: (Part & { view?: string }) | null; results: CanslimRow[] }
 
 const LETTERS: { key: Letter; name: string; rule: string }[] = [
   { key: "c", name: "Current earnings", rule: "Latest quarter's profit against a year ago: 25%+ strong, 15%+ ok. Sales only nudge it." },
@@ -25,8 +28,9 @@ const LETTERS: { key: Letter; name: string; rule: string }[] = [
   { key: "i", name: "Institutions", rule: "FII + DII holding: 20-70% healthy, 10-20% fair, above 70% crowded." },
   { key: "m", name: "Market", rule: "Nifty 50 against its 50- and 200-day averages. The same for every stock." },
 ];
+const MEANING: Record<Letter, string> = { c: "Current quarterly earnings", a: "Annual earnings growth", n: "New highs, products, management",
+  s: "Supply and demand, volume", l: "Leader or laggard, relative strength", i: "Institutional sponsorship", m: "Market direction" };
 const PAGE = 100;
-const tone = (v: number | null) => (v === null ? "var(--text-dim)" : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)");
 const cell = (v: number | null) => (v === null ? "—" : v.toFixed(0));
 
 export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
@@ -62,105 +66,127 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
     else { setSortBy(key); setOrder("desc"); }
   };
   const Icon = order === "desc" ? ArrowDown : ArrowUp;
-  const head = (key: SortKey, label: string, title?: string) => (
-    <th key={key} title={title} onClick={() => sort(key)} className="text-right py-2 px-2 font-semibold cursor-pointer select-none whitespace-nowrap">
+  const head = (key: SortKey, label: string, title?: string, center = false) => (
+    <th key={key} title={title} onClick={() => sort(key)} className={center ? "" : "dl-r"} aria-sort={sortBy === key ? (order === "desc" ? "descending" : "ascending") : undefined}
+        style={{ cursor: "pointer", userSelect: "none", textAlign: center ? "center" : undefined, color: sortBy === key ? "var(--sel-fg)" : undefined }}>
       {label}{sortBy === key && <Icon size={11} className="inline ml-0.5" />}
     </th>
   );
-  const field = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" };
   const m = data?.market;
+  const nifty = (m?.text ?? "").match(/Nifty 50 ([\d,.]+), 50-day ([\d,.]+), 200-day ([\d,.]+)/);
+  const day = (t?: string | null) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const w = data?.weights;
+  const pct = (x?: number) => (x == null ? "—" : `${Math.round(x * 100)}%`);
+  const cols = LETTERS.length + 4;
 
   return (
-    <div className="space-y-6 fade-in">
+    <>
       {guide && <CanslimGuide onClose={() => setGuide(false)} />}
-      <div className="card-rich p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="eyebrow">CANSLIM</p>
-            <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Growth leaders, on William O'Neil's seven letters</h1>
-          </div>
-          <button onClick={() => setGuide(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs flex-shrink-0"
-                  style={{ color: "var(--accent-gold-bright)", border: "1px solid rgba(var(--accent-gold-rgb),0.45)" }}><CircleHelp size={14} /> Explain</button>
-        </div>
-        <p className="text-sm max-w-3xl" style={{ color: "var(--text-secondary)" }}>
-          Every stock scored on earnings growth, new highs, volume, relative strength, institutions and the market. Combined is 60% CANSLIM and 40% peer quality.
-          A letter with no data is left out, never counted as zero. This is a separate read: it does not change your Quality, classifications or any other score.</p>
-        {m && <p className="text-xs mt-3" style={{ color: "var(--text-secondary)" }}>
-          <b style={{ color: tone(m.score) }}>Market (M): {m.view}.</b> {m.text}.
-          {(m.score ?? 0) < 50 ? " O'Neil's rule is to hold back from new buying until the market recovers." : ""}{data?.as_of ? ` Prices to ${data.as_of}.` : ""}</p>}
-      </div>
-
-      <div className="card-rich p-6">
-        <div className="flex flex-wrap items-center gap-3 mb-3">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or symbol…" className="rounded-md px-3 py-1.5 text-xs w-56" style={field} />
-          <select value={sector} onChange={(e) => setSector(e.target.value)} className="rounded-md px-3 py-1.5 text-xs" style={field}>
-            <option value="">All sectors</option>
-            {sectors.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <span className="text-[11px]" style={{ color: "var(--text-dim)" }}>Must be strong (70+) on:</span>
+      <Slot name="top">{data?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Prices to {day(data.as_of)}</span>}</Slot>
+      <Slot name="tabs">
+        <div className="dl-pill" role="group" aria-label="Must be strong (70+) on" style={{ height: 44, gap: 2, padding: "0 8px 0 14px" }}>
+          <span className="mut" style={{ fontSize: 12.5, marginRight: 8 }} title="Only stocks scoring 70 or more on every letter picked">Must pass</span>
           {LETTERS.filter((l) => l.key !== "m").map(({ key, name }) => {
             const on = strong.includes(key);
-            return (
-              <button key={key} title={name} onClick={() => setStrong(on ? strong.replace(key, "") : strong + key)} className="w-7 h-7 rounded-md text-xs font-semibold"
-                      style={{ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", background: on ? "rgba(var(--accent-gold-rgb),0.14)" : "transparent",
-                               border: `1px solid ${on ? "rgba(var(--accent-gold-rgb),0.45)" : "var(--border-subtle)"}` }}>{key.toUpperCase()}</button>
-            );
+            return <button key={key} title={`${name}: must score 70+`} aria-pressed={on} onClick={() => setStrong(on ? strong.replace(key, "") : strong + key)}
+                           className="dl-letter">{key.toUpperCase()}</button>;
           })}
         </div>
-        {error && <p className="text-sm mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
-        {!data && !error && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>}
-        {data && <>
-          <p className="text-xs mb-2" style={{ color: "var(--text-dim)" }}>{data.total.toLocaleString("en-IN")} {data.total === 1 ? "company" : "companies"}</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-[11px] uppercase tracking-wide" style={{ color: "var(--text-dim)" }}>
-                <th className="text-left py-2 pr-3 font-semibold">Company</th>
-                {LETTERS.map((l) => head(l.key, l.key.toUpperCase(), `${l.name}. ${l.rule}`))}
-                {head("canslim", "CANSLIM", "Average of the letters available")}
-                {head("peer_quality", "Peer quality", "Quality percentile among its peers")}
-                {head("combined", "Combined", "60% CANSLIM + 40% peer quality")}
-              </tr></thead>
-              <tbody>
-                {data.results.map((r) => (
-                  <Fragment key={r.stock_id}>
-                    <tr className="cursor-pointer" onClick={() => setOpen(open === r.stock_id ? null : r.stock_id)} style={{ borderTop: "1px solid var(--border-subtle)" }}>
-                      <td className="py-2 pr-3">
-                        <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{r.company_name}<ChartLink symbol={r.symbol} stockId={r.stock_id} /></div>
-                        <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{r.symbol}{r.basic_industry ? ` · ${r.basic_industry}` : ""}</div>
-                      </td>
-                      {LETTERS.map(({ key }) => <td key={key} className="text-right py-2 px-2 tabular-nums font-semibold" style={{ color: tone(r[key]) }}>{cell(r[key])}</td>)}
-                      <td className="text-right py-2 px-2 tabular-nums font-bold" style={{ color: tone(r.canslim) }}>{r.canslim === null ? "—" : r.canslim.toFixed(1)}</td>
-                      <td className="text-right py-2 px-2 tabular-nums" style={{ color: tone(r.peer_quality) }}>{cell(r.peer_quality)}</td>
-                      <td className="text-right py-2 px-2 tabular-nums font-semibold" style={{ color: tone(r.combined) }}>{r.combined === null ? "—" : r.combined.toFixed(1)}</td>
-                    </tr>
-                    {open === r.stock_id && r.detail && (
-                      <tr><td colSpan={LETTERS.length + 4} className="p-3 text-xs space-y-1" style={{ background: "var(--glass)", color: "var(--text-secondary)" }}>
-                        {LETTERS.map(({ key, name }) => (
-                          <div key={key}><b style={{ color: tone(r[key]) }}>{key.toUpperCase()} {cell(r[key])}</b> <span style={{ color: "var(--text-dim)" }}>{name}:</span> {r.detail![key]?.text ?? "not read"}</div>
-                        ))}
-                        <div className="pt-1" style={{ color: "var(--text-dim)" }}>
-                          {r.letters} of 7 letters read{r.basis ? ` · Combined: ${r.basis}` : ""}
-                          {r.detail.peer ? ` · Quality ranks #${r.detail.peer.rank} of ${r.detail.peer.of} in ${r.detail.peer.group}` : ""}
-                          {onAnalyse && <button onClick={() => onAnalyse(r.stock_id)} className="ml-3 underline" style={{ color: "var(--accent-gold-bright)" }}>Run full analysis</button>}
-                        </div>
-                        <div className="pt-3"><StockGlance stockId={r.stock_id} hide={["canslim"]} onAnalyse={onAnalyse} /></div>
-                      </td></tr>
-                    )}
-                  </Fragment>
-                ))}
-                {data.results.length === 0 && <tr><td colSpan={LETTERS.length + 4} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>No stocks match.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          {data.total > PAGE && (
-            <div className="flex items-center justify-end gap-3 mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>
-              <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", opacity: page === 0 ? 0.5 : 1 }}>Previous</button>
-              <span>Page {page + 1} of {Math.ceil(data.total / PAGE)}</span>
-              <button disabled={(page + 1) * PAGE >= data.total} onClick={() => setPage(page + 1)} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", opacity: (page + 1) * PAGE >= data.total ? 0.5 : 1 }}>Next</button>
+        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> Explain</Button>
+      </Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Every stock scored on earnings growth, new highs, volume, relative strength, institutions and the market.
+        Combined is {pct(w?.canslim)} CANSLIM and {pct(w?.peer_quality)} peer quality. A letter with no data is left out, never counted as zero.
+        This is a separate read: it does not change your Quality, classifications or any other score.</p></Slot>
+      <Slot name="right">
+        {m && (
+          <Card hero>
+            <div className="mut" style={{ fontSize: 12 }}>Market (M)</div>
+            <div style={{ fontSize: 22, fontWeight: 600, margin: "2px 0 10px", textTransform: "capitalize" }}>{m.view ?? "—"}</div>
+            {nifty ? <div className="r" style={{ gap: 18 }}>{[["Nifty 50", nifty[1]], ["50-day", nifty[2]], ["200-day", nifty[3]]].map(([k, v]) => (
+              <div key={k}><div className="mut" style={{ fontSize: 11.5 }}>{k}</div><div style={{ fontSize: 17, fontWeight: 600 }}>{v}</div></div>))}</div>
+              : <div style={{ fontSize: 12.5 }}>{m.text}</div>}
+            <div className="mut" style={{ fontSize: 12, marginTop: 10 }}>
+              {(m.score ?? 0) < 50 ? "O'Neil's rule is to hold back from new buying until the market recovers. " : ""}{data?.as_of ? `Prices to ${day(data.as_of)}.` : ""}</div>
+          </Card>
+        )}
+        <Card title="The seven letters">
+          {LETTERS.map((l) => (
+            <div key={l.key} className="r" style={{ gap: 12, padding: "6px 0", fontSize: 12.5 }} title={l.rule}>
+              <span className="dl-hc q4" style={{ minWidth: 24 }}>{l.key.toUpperCase()}</span>{MEANING[l.key]}</div>))}
+        </Card>
+        <Card title="How Combined is built">
+          {w ? <>
+            <div className="r" style={{ gap: 4 }}>
+              <Bar pct={100} style={{ flex: w.canslim, height: 10 }} /><Bar pct={100} neutral style={{ flex: w.peer_quality, height: 10 }} />
             </div>
-          )}
-        </>}
-      </div>
-    </div>
+            <div className="r" style={{ justifyContent: "space-between", fontSize: 12, marginTop: 8 }}>
+              <span>CANSLIM {pct(w.canslim)}</span><span className="mut">Peer quality {pct(w.peer_quality)}</span></div>
+          </> : <Note>Weights load with the scores.</Note>}
+          <Note style={{ marginTop: 10 }}>Nothing here feeds the framework's scores.</Note>
+        </Card>
+      </Slot>
+
+      <section className="dl-tbl" aria-label="CANSLIM scores" style={{ flex: "1 0 auto" }}>
+        <div className="head">
+          <div style={{ minWidth: 0, flex: "1 1 300px" }}>
+            <div className="ttl">{data ? `${data.total.toLocaleString("en-IN")} ${data.total === 1 ? "company" : "companies"}` : "Loading…"}, by {sortBy === "canslim" ? "CANSLIM score" : sortBy.replace("_", " ")}</div>
+            <div className="dl-note">Combined is {pct(w?.canslim)} CANSLIM and {pct(w?.peer_quality)} peer quality. A letter with no data is left out, never counted as zero.</div>
+          </div>
+          <div className="r" style={{ gap: 8 }}>
+            <label className="dl-field" style={{ width: 200 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or symbol" aria-label="Search name or symbol" /></label>
+            <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}>
+              <option value="">All sectors</option>{sectors.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+          </div>
+        </div>
+        {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead><tr>
+              <th>Company</th>
+              {LETTERS.map((l) => head(l.key, l.key.toUpperCase(), `${l.name}. ${l.rule}`, true))}
+              {head("canslim", "CANSLIM", "Average of the letters available")}
+              {head("peer_quality", "Peer quality", "Quality percentile among its peers")}
+              {head("combined", "Combined", `${pct(w?.canslim)} CANSLIM + ${pct(w?.peer_quality)} peer quality`)}
+            </tr></thead>
+            <tbody>
+              {(data?.results ?? []).map((r) => (
+                <Fragment key={r.stock_id}>
+                  <tr style={{ cursor: "pointer" }} aria-expanded={open === r.stock_id} onClick={() => setOpen(open === r.stock_id ? null : r.stock_id)} title="Letter-by-letter evidence">
+                    <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+                      <span style={{ minWidth: 0 }}><span className="r" style={{ gap: 4 }}><span className="dl-sym">{r.symbol}</span><span onClick={(e) => e.stopPropagation()}><ChartLink symbol={r.symbol} stockId={r.stock_id} /></span></span>
+                        <span className="dl-nm" style={{ display: "block" }}>{r.company_name}{r.basic_industry ? ` · ${r.basic_industry}` : ""}</span></span></span></td>
+                    {LETTERS.map(({ key }) => <td key={key} style={{ textAlign: "center" }}><ScoreCell value={r[key]} /></td>)}
+                    <td className="dl-r" style={{ fontWeight: 600 }}>{r.canslim === null ? "—" : r.canslim.toFixed(1)}</td>
+                    <td className="dl-r">{cell(r.peer_quality)}</td>
+                    <td><span className="r" style={{ gap: 8, justifyContent: "flex-end" }}><b style={{ fontWeight: 600 }}>{r.combined === null ? "—" : r.combined.toFixed(1)}</b>
+                      {r.combined !== null && <Bar pct={r.combined} style={{ width: 56, height: 5 }} />}</span></td>
+                  </tr>
+                  {open === r.stock_id && r.detail && (
+                    <tr><td colSpan={cols} style={{ height: "auto", padding: 14, background: "var(--panel)", whiteSpace: "normal", fontSize: 12.5 }}>
+                      {LETTERS.map(({ key, name }) => (
+                        <div key={key} style={{ padding: "2px 0" }}><b>{key.toUpperCase()} {cell(r[key])}</b> <span className="mut">{name}:</span> {r.detail![key]?.text ?? "not read"}</div>
+                      ))}
+                      <div className="mut" style={{ paddingTop: 6 }}>
+                        {r.letters} of 7 letters read{r.basis ? ` · Combined: ${r.basis}` : ""}
+                        {r.detail.peer ? ` · Quality ranks #${r.detail.peer.rank} of ${r.detail.peer.of} in ${r.detail.peer.group}` : ""}
+                        {onAnalyse && <button onClick={() => onAnalyse(r.stock_id)} style={{ marginLeft: 12, textDecoration: "underline", color: "var(--sel-fg)" }}>Run full analysis</button>}
+                      </div>
+                      <div style={{ paddingTop: 12 }}><StockGlance stockId={r.stock_id} hide={["canslim"]} onAnalyse={onAnalyse} /></div>
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+              {data && data.results.length === 0 && <tr><td colSpan={cols} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="foot">
+          <span>Click a company for its letter-by-letter evidence. A research screen, not buy or sell calls.</span>
+          {data && <span className="r" style={{ gap: 10, whiteSpace: "nowrap" }}>
+            {data.total ? `${(page * PAGE + 1).toLocaleString("en-IN")}–${Math.min((page + 1) * PAGE, data.total).toLocaleString("en-IN")} of ${data.total.toLocaleString("en-IN")}` : ""}
+            {data.total > PAGE && <Pager page={page} pages={Math.ceil(data.total / PAGE)} onPage={setPage} />}</span>}
+        </div>
+      </section>
+    </>
   );
 }

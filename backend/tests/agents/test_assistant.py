@@ -119,7 +119,8 @@ def _calls(tool, **arguments):
 
 def test_the_loop_runs_a_tool_then_answers():
     out = chat.reply(_Db(), [{"role": "user", "content": "open macro"}], _Model(_calls("open_page", page="macro"), _says("**Done**, opened it.")))
-    assert out == {"reply": "Done, opened it.", "actions": [{"type": "page", "page": "macro", "label": "Market & Macro"}]}
+    assert {k: out[k] for k in ("reply", "actions")} == {"reply": "Done, opened it.", "actions": [{"type": "page", "page": "macro", "label": "Market & Macro"}]}
+    assert [s["tool"] for s in out["steps"]] == ["open_page"] and out["blocks"] == []   # phase 12: the steps that ran, no blocks for a page
 
 
 def test_a_rate_limit_moves_to_the_next_model():

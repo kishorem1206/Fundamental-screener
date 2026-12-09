@@ -13,6 +13,7 @@ backend/cache/nse_bhav_archive (git-ignored), so a second run (bench, then produ
 Run:  cd backend && .venv/bin/python -m app.markets.daily.bhavcopy_archive --download-only     # files only, any time
       cd backend && .venv/bin/python -m app.markets.daily.bhavcopy_archive                     # store every missing day
       cd backend && .venv/bin/python -m app.markets.daily.bhavcopy_archive --from 2015-01-01
+      cd backend && .venv/bin/python -m app.markets.daily.bhavcopy_archive --fill-gaps          # sessions missing between stored ones
 """
 from __future__ import annotations
 
@@ -73,6 +74,28 @@ def parse_old(text_: str, day: date) -> list[dict]:
     return rows
 
 
+def full_is_good(text_: str, day: date) -> bool:
+    """NSE sometimes serves another day's full file under a session's name (30 Sep 2019 holds 27 Jun 2019; 4 Nov 2021,
+    the Muhurat session, holds 3 Nov) or an Excel workbook (8 Aug 2022). Those sessions were lost (8 Dec 2026); the
+    old-format zip for the same day is right, so a full file that is not that day's CSV falls through to it."""
+    try:
+        return bool(bc.parse(text_, day))
+    except (bc.WrongDay, bc.BhavcopyError, csv.Error):
+        return False
+
+
+def old_rows(day: date, client: httpx.Client) -> list[dict] | None:
+    """The old-format zip's rows for the day, or None (no file: a holiday, or after NSE stopped it in mid-2024)."""
+    r = client.get(OLD_URL.format(d=day, mon=day.strftime("%b").upper()))
+    if r.status_code != 200 or r.content[:2] != b"PK":
+        return None
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        try:
+            return parse_old(z.read(z.namelist()[0]).decode("utf-8", "replace"), day)
+        except bc.WrongDay:
+            return None
+
+
 def _download(day: date, client: httpx.Client) -> str:
     """The session's file as text (full format, or the old one extracted), or NONE. Cached either way."""
     path = _cache(day)
@@ -81,7 +104,7 @@ def _download(day: date, client: httpx.Client) -> str:
     out = NONE
     if day >= FULL_FROM:
         r = client.get(bc.URL.format(d=day))
-        if r.status_code == 200 and r.text.strip() and "<html" not in r.text[:200].lower():
+        if r.status_code == 200 and r.text.strip() and "<html" not in r.text[:200].lower() and full_is_good(r.text, day):
             out = "FULL\n" + r.text
         time.sleep(bc._PACE)
     if out == NONE:
@@ -138,11 +161,45 @@ def backfill(db: Session | None, start: date = FIRST_SESSION, end: date | None =
     return {"from": start.isoformat(), "to": end.isoformat(), "sessions_found": sessions, "days_stored": stored, "failed": failed[:50], "failed_count": len(failed)}
 
 
+def missing_sessions(db: Session, since: date = date(2006, 1, 1), share: float = 0.3) -> list[tuple[date, date]]:
+    """(stored session, the next stored session) pairs with a session missing between them: on the later day NSE's
+    own previous close differs from the stored close for more than `share` of the EQ shares trading both days."""
+    from sqlalchemy import text
+    db.execute(text("set local max_parallel_workers_per_gather = 0"))
+    rows = db.execute(text("""
+        with s as (select distinct bar_date from nse_bhavcopy_daily where bar_date >= :since),
+        o as (select bar_date, lag(bar_date) over (order by bar_date) pd from s)
+        select o.pd, o.bar_date, count(*) n, sum(case when abs(b.prev_close / nullif(a.close, 0) - 1) > 0.005 then 1 else 0 end) bad
+        from o join nse_bhavcopy_daily b on b.bar_date = o.bar_date and b.series = 'EQ'
+        join nse_bhavcopy_daily a on a.bar_date = o.pd and a.symbol = b.symbol and a.series = 'EQ'
+        group by 1, 2"""), {"since": since}).all()
+    return [(pd, d) for pd, d, n, bad in rows if pd and n and bad > share * n]
+
+
+def fill_gaps(db: Session, since: date = date(2006, 1, 1)) -> dict:
+    """Fetch every calendar day inside each gap again (the cached answer is ignored: it may be a wrong-day file
+    marked as no session) and store what NSE has. The prices then need `app.prices.runner --years 40` to rebuild."""
+    gaps = missing_sessions(db, since)
+    found = []
+    with httpx.Client(timeout=60, headers=bc._HEADERS, follow_redirects=True) as client:
+        for pd, d in gaps:
+            day = pd + timedelta(days=1)
+            while day < d:
+                _cache(day).unlink(missing_ok=True)
+                rows = rows_for(day, client)
+                if rows:
+                    bc.store(db, day, rows)
+                    found.append((day.isoformat(), len(rows)))
+                day += timedelta(days=1)
+    return {"gaps": [(a.isoformat(), b.isoformat()) for a, b in gaps], "sessions_stored": found}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--from", dest="start", default=FIRST_SESSION.isoformat())
     ap.add_argument("--to", dest="end", default=None)
     ap.add_argument("--download-only", action="store_true")
+    ap.add_argument("--fill-gaps", action="store_true", help="find sessions missing between stored ones and fetch them")
     a = ap.parse_args()
     prog = lambda d, n: print(f"  {d.year}: {n} sessions so far", flush=True)  # noqa: E731
     if a.download_only:
@@ -151,6 +208,12 @@ def main() -> None:
         return
     from app.infrastructure.database.client import get_db
     db = get_db()
+    if a.fill_gaps:
+        try:
+            print("GAPS:", fill_gaps(db, date.fromisoformat(a.start) if a.start != FIRST_SESSION.isoformat() else date(2006, 1, 1)), flush=True)
+        finally:
+            db.close()
+        return
     try:
         print("ARCHIVE:", backfill(db, date.fromisoformat(a.start), date.fromisoformat(a.end) if a.end else None, on_progress=prog), flush=True)
     finally:

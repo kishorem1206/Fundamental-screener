@@ -26,6 +26,16 @@ export function snapPoint(m: Mapper | null, x: number, y: number, prefs: SnapPre
 /** The points of a drawing being dragged. `handle` null moves the whole drawing by (dx, dy) pixels; otherwise that
  *  point goes to `snapped` (a horizontal line keeps its time, a vertical line its price). */
 export function dragPoints(m: Mapper, kind: string, orig: Pt[], handle: number | null, dx: number, dy: number, snapped: Pt | null): Pt[] {
+  // a position with its width handle (D7): target and stop move in price only; the width handle moves the right edge;
+  // the entry moves the left edge and the entry price, and the width handle stays on the entry line
+  if ((kind === "long_position" || kind === "short_position") && orig.length >= 4 && handle !== null && snapped) {
+    const [en, tg, st, wd] = orig;
+    if (handle === 1) return [en, { t: tg.t, p: snapped.p }, st, wd];
+    if (handle === 2) return [en, tg, { t: st.t, p: snapped.p }, wd];
+    if (handle === 3) { const t = snapped.t > en.t ? snapped.t : wd.t; return [en, { ...tg, t }, { ...st, t }, { t, p: en.p }]; }
+    const t = snapped.t < wd.t ? snapped.t : en.t;
+    return [{ t, p: snapped.p }, tg, st, { t: wd.t, p: snapped.p }];
+  }
   const keepT = kind === "hline" || kind === "horizontal_ray", keepP = kind === "vline";
   if (handle !== null) {
     const p = snapped as Pt;

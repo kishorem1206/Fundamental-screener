@@ -762,8 +762,96 @@ def delete_chart_watchlist(wid: int, user: CurrentUser = Depends(current_user)):
 def chart_quotes(symbols: str):
     from app.technical.chart.panels import quotes
     db = get_db()
+    try:   # up to 1,000: an index group (Nifty Total Market) has about 750 members; one query either way
+        return {"quotes": quotes(db, [s.strip() for s in symbols.split(",") if s.strip()][:1000])}
+    finally:
+        db.close()
+
+
+@router.get("/chart/ratios")
+def chart_ratios(user: CurrentUser = Depends(current_user)):
+    """R10: the user's own yearly ratios, the fields they can use and examples."""
+    from app.fundamental.calculations import user_ratios
+    from app.technical.chart import store
+    db = get_db()
     try:
-        return {"quotes": quotes(db, [s.strip() for s in symbols.split(",") if s.strip()][:500])}
+        return {"ratios": store.list_ratios(db, user.id),
+                "fields": [{"name": k, "about": v[1]} for k, v in user_ratios.FIELDS.items()] + [{"name": k, "about": v} for k, v in user_ratios.DERIVED.items()],
+                "examples": [{"name": n, "formula": f} for n, f in user_ratios.EXAMPLES], "max": user_ratios.MAX_RATIOS}
+    finally:
+        db.close()
+
+
+@router.post("/chart/ratios/check")
+def chart_ratio_check(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.fundamental.calculations import user_ratios
+    try:
+        user_ratios.check(str(body.get("formula") or ""))
+        return {"ok": True}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@router.put("/chart/ratios")
+def chart_ratio_save(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_ratio(db, user.id, str(body.get("name") or ""), str(body.get("formula") or ""), body.get("old_name"))
+        db.commit()
+        return {"ratios": out}
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
+@router.delete("/chart/ratios/{name}")
+def chart_ratio_delete(name: str, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.delete_ratio(db, user.id, name)
+        db.commit()
+        return {"ratios": out}
+    finally:
+        db.close()
+
+
+@router.get("/chart/ratios/values")
+def chart_ratio_values(symbol: str, user: CurrentUser = Depends(current_user)):
+    """Every saved ratio worked out on one stock's fiscal years."""
+    from app.fundamental.calculations import user_ratios
+    from app.glance import resolve as resolve_stock
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        stock = resolve_stock(db, symbol)
+        if stock is None or not stock.id.startswith("NSE:"):
+            raise HTTPException(status_code=404, detail="ratios are for stocks")
+        return user_ratios.for_stock(db, stock.id, store.list_ratios(db, user.id))
+    finally:
+        db.close()
+
+
+@router.get("/chart/watchgroups")
+def chart_watch_groups(user: CurrentUser = Depends(current_user)):
+    """R8: the read-only groups the Watchlist panel can show besides the user's own lists."""
+    from app.technical.chart.panels import watch_groups
+    db = get_db()
+    try:
+        return watch_groups(db, user.id)
+    finally:
+        db.close()
+
+
+@router.get("/chart/watchgroups/{kind}")
+def chart_watch_group(kind: str, code: str | None = None, user: CurrentUser = Depends(current_user)):
+    from app.technical.chart.panels import watch_group
+    db = get_db()
+    try:
+        return watch_group(db, user.id, kind, code)
     finally:
         db.close()
 
@@ -860,6 +948,56 @@ def chart_screen(screen: str, symbol: str, expiry: str | None = None):
             return screens.etfs_for(db, stock)
         if screen == "bonds":
             return screens.bonds_for(db, stock)
+        if screen == "industry":                       # R3: industry quartiles and rank (stocks only)
+            from app.fundamental.framework import peer_stats
+            from app.glance import resolve as resolve_stock
+            st = resolve_stock(db, stock.id) if stock.id.startswith("NSE:") else None
+            if st is None:
+                raise HTTPException(status_code=404, detail="industry figures are kept for stocks, not indices")
+            return peer_stats.industry_stats(db, st)
+        if screen == "history":                        # R12: month-by-month score history, point in time (stocks only)
+            from app.fundamental.framework import trajectory
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="score history is kept for stocks, not indices")
+            return trajectory.for_stock(db, stock.id, wait=True)   # about a second per stock; cached for the day
+        if screen == "odds":                           # R13: results-day odds against the base rate, with the test table
+            from app.fundamental.results import odds
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="results odds are for stocks, not indices")
+            return odds.for_stock(db, stock.id)        # {"status": "preparing"} while the daily model builds (~10 s)
+        if screen == "factors":                        # R11: momentum factor percentiles (stocks only)
+            from app.technical import factors
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="factors are for stocks, not indices")
+            return factors.for_stock(db, stock.id)
+        if screen == "plan":                           # R9: facts for the Plan panel (stocks only)
+            from app.technical.chart import research
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="plans are for stocks, not indices")
+            return research.plan_facts(db, stock)
+        if screen == "results":                        # R7: moves on past results days (stocks only)
+            from app.technical.chart import research
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="results are kept for stocks, not indices")
+            return research.results_moves(db, stock)
+        if screen == "bands":                          # R6: own-history P/E and P/B bands (stocks only)
+            from app.technical.chart import research
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="these figures are kept for stocks, not indices")
+            return research.bands(db, stock)
+        if screen == "quality":                        # R5: moat evidence and capital quality (stocks only)
+            from app.technical.chart import research
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="these figures are kept for stocks, not indices")
+            return research.quality(db, stock)
+        if screen == "valuation":                      # R4: reverse DCF and normalized-profit bridge (stocks only)
+            from app.technical.chart import research
+            if not stock.id.startswith("NSE:"):
+                raise HTTPException(status_code=404, detail="valuation is kept for stocks, not indices")
+            return research.valuation(db, stock)
+        if screen == "research":                       # R1: the Research panel's Snapshot
+            from app.technical.chart import research
+            return research.snapshot(db, stock)
         if screen in ("financials", "forecast", "details"):
             from app.technical.chart import fundamentals
             return getattr(fundamentals, screen)(db, stock)
@@ -988,5 +1126,27 @@ def delete_chart_drawing(drawing_id: str, user: CurrentUser = Depends(current_us
         gone = store.delete_drawing(db, user.id, drawing_id)
         db.commit()
         return {"deleted": gone}
+    finally:
+        db.close()
+
+
+# ── Daylight phase 13: the Filings view's "Check NSE again" (read now from NSE's results feed, never stored) ──────────
+@router.get("/chart/filings/check")
+def chart_filings_check(symbol: str):
+    from app.ingestion.nse_filings import NseFilings, ist_date
+    from app.technical.chart.sector import resolve
+    db = get_db()
+    try:
+        stock = resolve(db, symbol)
+        if stock is None or not stock.id.startswith("NSE:"):
+            raise HTTPException(status_code=404, detail="filings are kept for stocks")
+        try:
+            found = NseFilings(pace=0.5).results(stock.id.split(":", 1)[1])[:8]
+        except Exception as exc:  # noqa: BLE001 — NSE being unreachable is an answer, not a crash
+            return {"items": [], "error": f"NSE did not answer ({type(exc).__name__}); try again in a minute."}
+        return {"items": [{"period_end": f.period_end.isoformat(), "basis": f.basis, "audited": f.audited,
+                           "date": (ist_date(f.published_at) or f.period_end).isoformat() if f.published_at else None,
+                           "url": f.readable_url or f.pdf_url or f.xbrl_url} for f in found],
+                "source": "NSE results feed, read now (not stored; the nightly filings job adds them to the app)."}
     finally:
         db.close()

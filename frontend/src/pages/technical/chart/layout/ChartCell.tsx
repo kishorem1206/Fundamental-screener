@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ISeriesApi, MouseEventParams, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
 import { ChartWorkspace, when, type Nav } from "../ChartWorkspace";
-import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type CatalogItem, type CellState, type ChartCandle,
+import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type CandlesResponse, type CatalogItem, type CellState, type ChartCandle,
   type ChartSettings, type IndicatorSpec, type ScaleState, type SourceRef } from "../chartApi";
+import { ToolIcon } from "../../../../daylight/icons";
 import { useChartContext } from "../context/useChartContext";
 import { isConstructed } from "../engine/transforms";
 import { DrawingBar } from "../drawings/DrawingBar";
@@ -24,6 +25,8 @@ import { DataWindow } from "../indicators/DataWindow";
 import { StrategyTester } from "../indicators/StrategyTester";
 import { AIRangePanel } from "../panels/AIRangePanel";
 import { DetailsPanel } from "../screens/FundamentalScreens";
+import { ResearchPanel } from "../panels/ResearchPanel";
+import { PlanPanel } from "../panels/PlanPanel";
 import { ChartMenu } from "./ChartMenu";
 import { snapshot } from "./snapshot";
 import { useAuth } from "../../../../app/auth";
@@ -95,10 +98,12 @@ interface Props {
   onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
   onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void; onScreen?: (s: string) => void;
   onOpenSettings?: () => void;
+  // Daylight: chip-styled controls, the chips at the head of the legend, the OHLC line above the chart, the meta for the top bar
+  daylight?: boolean; ohlcEl?: HTMLElement | null; onMeta?: (m: CandlesResponse | null) => void; researchTab?: string;
 }
 
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, daylight = false, ohlcEl, onMeta, researchTab }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
@@ -257,7 +262,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
             {!cmp.available && <span style={{ color: "var(--text-dim)" }}>(comparison on 1D, 1W, 1M only)</span>}
           </div>
         )}
-        {settings.status?.signals !== false && ctx.chips.length > 0 && (
+        {!daylight && settings.status?.signals !== false && ctx.chips.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-0.5" aria-label="Screener signals" data-snap="skip">
             {ctx.chips.map((c) => <span key={c.text} title={c.title} className="px-1 rounded pointer-events-auto" style={{ color: DIR[c.dir] ?? DIR.neutral, border: `1px solid ${DIR[c.dir] ?? DIR.neutral}` }}>{c.text}</span>)}
           </div>
@@ -268,7 +273,24 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     );
   };
 
-  const controls = active && barEl ? createPortal(<>
+  // Daylight: the screener chips as white chips with a coloured dot, at the head of the legend
+  const DOT: Record<string, string> = { bullish: "var(--dl-chip-bull)", bearish: "var(--dl-chip-bear)", neutral: "var(--dl-chip-neutral)" };
+  const legendTop = daylight && settings.status?.signals !== false && ctx.chips.length > 0 ? (
+    <div className="dl-chips r mb-1.5" aria-label="Screener signals" data-snap="skip">
+      {ctx.chips.map((c) => (
+        <span key={c.text} title={c.title} className="dl-chip" style={{ color: "var(--dl-text)" }}>
+          <i style={{ background: c.text.startsWith("BB ") && c.dir === "neutral" ? "var(--dl-chip-info)" : DOT[c.dir] ?? DOT.neutral }} />{c.text.replace(/^(\w)/, (x) => x.toUpperCase())}
+        </span>
+      ))}
+    </div>
+  ) : null;
+
+  const controls = active && barEl ? createPortal(daylight ? <>
+    <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={intraday} buttonClassName="dl-chip" icon={<ToolIcon.indicators />} />
+    <button className="dl-chip" onClick={() => setCompareOpen(true)} title="Compare with a stock or NSE index (the sector index is offered inside)" aria-label="Compare">
+      <ToolIcon.compare /><span className="lbl">{compare ? `vs ${compare.replace(/^IDX:/, "")}${overlays.length ? ` +${overlays.length}` : ""}` : "Compare"}</span>
+    </button>
+  </> : <>
     <IndicatorMenu specs={specs} onChange={setSpecs} errors={errors} intraday={intraday} />
     <button className="stage-pill flex items-center gap-1" onClick={() => setCompareOpen(true)} title="Compare with a stock or NSE index" aria-label="Compare">
       <Icon.plus />{compare ? `vs ${compare.replace(/^IDX:/, "")}${overlays.length ? ` +${overlays.length}` : ""}` : "Compare"}
@@ -301,6 +323,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "hotlists" ? <HotlistsPanel onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "calendar" ? <CalendarPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
+    : side === "research" ? <ResearchPanel symbol={symbol} initialTab={researchTab} onClose={() => setSide(null)} />
+    : side === "plan" ? <PlanPanel symbol={symbol} selected={dr.selected ?? null} addPosition={dr.addPosition} onClose={() => setSide(null)} />
     : side === "details" ? <DetailsPanel symbol={symbol} onOpen={(x) => onScreen?.(x)} onClose={() => setSide(null)} />
     : side === "ai" ? <AIRangePanel symbol={symbol} tf={tf} handle={handle} selected={dr.selected} onClose={() => setSide(null)} />
     : side === "news" ? <NewsPanel symbol={symbol} onClose={() => setSide(null)} />
@@ -319,7 +343,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                       onScaleChange={(p: Partial<ScaleState>) => onChange({ scale: { ...scale, ...p } })} onScaleMenu={onScaleMenu}
                       replayT={replayT} onCandles={active ? onCandles : undefined}
                       nav={active ? nav : null} legendExtra={legendExtra} typeOpts={cell.typeOpts} onTypeOpts={(o) => onChange({ typeOpts: o })}
-                      onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined} />
+                      onUserHover={syncCrosshair ? (t) => bus.forEach((fn) => fn({ t, from: index })) : undefined}
+                      daylight={daylight} ohlcEl={active && grid === 1 ? ohlcEl : null} legendTop={legendTop} onMeta={active ? onMeta : undefined} />
       {controls}{sub}{sidePanel}
       {active && chartMenu && (
         <ChartMenu anchor={handle?.chart.chartElement() ?? null} at={chartMenu} symbol={symbol} drawings={dr.count} indicators={specs.length}
@@ -338,7 +363,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
           { label: "Remove indicator", icon: Icon.trash, danger: true, disabled: locked, onClick: () => { setSpecs(specs.filter((x) => x.key !== sp.key)); setPicked(null); } },
         ]} />;
       })()}
-      {active && dr.selected && dr.clickAt && drawBarOpen && (
+      {active && dr.selected && dr.clickAt && drawBarOpen && !dr.settingsFor && (   /* never over the drawing's own settings dialog */
         <ItemToolbar anchor={handle?.chart.chartElement() ?? null} x={dr.clickAt.x} y={dr.clickAt.y} title={TOOLS[dr.selected.kind]?.label ?? dr.selected.kind}
                      onClose={() => setDrawBarOpen(false)} actions={[
           { label: "Settings", icon: Icon.settings, onClick: () => { dr.openSettings(dr.selected!.id); setDrawBarOpen(false); } },
@@ -364,7 +389,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       )}
       {alertFor && <AlertDialog symbol={symbol} tf={tf} specs={shownSpecs.filter((x) => x.visible)} drawings={dr.all} labelOf={labelOf} lastClose={alertPrice ?? handle?.candles[handle.candles.length - 1]?.c}
                                 initial={alertFor.initial} drawingId={alertFor.drawingId} onClose={() => { setAlertFor(null); setAlertPrice(null); }} onSaved={() => { setAlertsN((n) => n + 1); setSide("alerts"); }} />}
-      {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })}
+      {compareOpen && <CompareDialog primary={compare} overlays={overlays} onPrimary={(s) => onChange({ compare: s })} sectorIndex={daylight && cmp.available ? sectorIndex : null}
                                      onOverlays={(o) => onChange({ overlays: o })} onClose={() => setCompareOpen(false)} />}
     </div>
   );

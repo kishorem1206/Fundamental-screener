@@ -7,6 +7,8 @@ import {
   Search, Settings, TestTube, TrendingUp, Zap,
 } from "lucide-react";
 import "./pf.css";
+import { Slot } from "../../daylight/AppFrame";
+import { MoreMenu } from "../../daylight/components";
 import type { HoldingsResponse } from "./types";
 import { useLiveTick } from "../../shared/hooks/useLive";
 import {
@@ -85,9 +87,14 @@ export default function PortfolioApp() {
   );
 }
 
+// Daylight (phase 10, 8 Dec 2026): the old 220px sidebar is gone as a sidebar only. Its pages are the frame's tabs row: the
+// Investments pages as tabs, Trading and Analysis as two menus, then Broker settings. The old top bar (period, symbol, trade count,
+// Hide values) sits in the frame's top bar, and the two notices are compact cards above the page.
+const TAB_PAGES = ["overview", "holdings", "holding-analytics", "heatmap", "review", "allocation", "global"];
+const MENU_GROUPS = GROUPS.filter((g) => g.title === "Trading" || g.title === "Analysis");
+
 function Shell() {
   const [page, setPage] = useState(initialPage);
-  const [collapsed, setCollapsed] = useState(false);
   const prices = useLiveTick("prices");
   useEffect(() => { try { localStorage.setItem(KEY, page); } catch { /* private window */ } }, [page]);
   useEffect(() => { if (prices) invalidatePortfolio(); }, [prices]);   // today's live candle moved: reload values
@@ -99,56 +106,28 @@ function Shell() {
   }, []);
   const Current = (PAGES.find((p) => p.id === page) ?? PAGES[0]).component;
   return (
-    <div className="pf-root flex overflow-hidden" style={{ height: "calc(100vh - var(--header-h, 65px))" }}>
-      <aside className="flex h-full flex-col shrink-0 transition-all duration-300" style={{ width: collapsed ? 60 : 220, background: "var(--pf-sidebar)", borderRight: "1px solid var(--pf-border)" }}>
-        <div className="flex items-center justify-between px-3 py-4" style={{ borderBottom: "1px solid var(--pf-border)" }}>
-          {!collapsed && (
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="h-8 w-8 rounded-lg flex items-center justify-center text-xs font-bold shrink-0" style={{ background: tint("green", 0.2), color: "var(--pf-green)" }}>P</div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold truncate" style={{ color: "var(--pf-text)" }}>Portfolio</div>
-                <div className="text-[10px] text-slate-500">Only you can see this</div>
-              </div>
-            </div>
-          )}
-          <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand the menu" : "Collapse the menu"}
-                  className="h-7 w-7 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-300 hover:bg-white/[0.05] transition-colors shrink-0">
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-        </div>
-        <nav className="flex-1 overflow-y-auto py-2 px-2 pf-scroll" aria-label="Portfolio pages">
-          {GROUPS.map((g, gi) => (
-            <div key={gi} className={gi ? "mt-3" : ""}>
-              {g.title && !collapsed && <div className="px-2 pb-1 text-[10px] uppercase tracking-widest text-slate-600">{g.title}</div>}
-              {g.pages.map(({ id, label, icon: Icon }) => {
-                const active = id === page;
-                return (
-                  <button key={id} onClick={() => setPage(id)} title={collapsed ? label : undefined} aria-current={active ? "page" : undefined}
-                          className={`w-full flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors ${collapsed ? "justify-center" : ""} ${active ? "" : "text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]"}`}
-                          style={active ? { background: tint("green", 0.1), color: "var(--pf-green)" } : undefined}>
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{label}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+    <>
+      <Slot name="top"><TopBar /></Slot>
+      <Slot name="tabs">
+        <nav className="dl-presets" aria-label="Portfolio pages" style={{ height: 44 }}>
+          {TAB_PAGES.map((id) => { const pg = PAGES.find((p) => p.id === id)!; return (
+            <button key={id} aria-pressed={page === id} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}>{pg.label}</button>); })}
+          {MENU_GROUPS.map((g) => (
+            <MoreMenu key={g.title} label={g.title!} value={g.pages.some((p) => p.id === page) ? page : ""} onChange={setPage}
+                      options={g.pages.map((p) => ({ id: p.id, label: p.label }))} />))}
+          <button aria-pressed={page === "brokers"} onClick={() => setPage("brokers")}>Broker settings</button>
         </nav>
-      </aside>
-      <div className="flex-1 flex flex-col h-full min-w-0">
-        <TopBar />
-        {kite?.login_needed && <KiteLoginReminder />}
-        <TradeGap onFix={() => setPage("tradebook")} />
-        <main className="flex-1 overflow-y-auto px-5 py-5 pf-scroll" key={page}>
-          <Current />
-        </main>
+      </Slot>
+      <Notices kite={!!kite?.login_needed} onFix={() => setPage("tradebook")} />
+      <div className="pf-root" key={page} style={{ flex: "1 0 auto" }}>
+        <Current />
       </div>
-    </div>
+    </>
   );
 }
 
-const TRIGGER = "flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium bg-white/[0.05] border border-white/[0.08] text-slate-300 hover:bg-white/[0.09] hover:border-white/[0.14] hover:text-slate-100 transition-all cursor-pointer whitespace-nowrap";
-const MENU = { background: "var(--pf-card-2)", border: "1px solid var(--pf-border-strong)", borderRadius: 10, boxShadow: "var(--pf-shadow)", padding: 4, minWidth: 200, zIndex: 60 };
+const TRIGGER = "dl-pill";
+const MENU = { background: "var(--card)", border: 0, borderRadius: 18, boxShadow: "var(--pop)", padding: 6, minWidth: 220, zIndex: 70, color: "var(--text)" };
 
 function useOutside(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -165,23 +144,14 @@ function TopBar() {
   const { hidden, toggle } = usePrivacy();
   const { data } = usePf<{ trades: number; last: string | null }>("/tradebook");
   return (
-    <header className="sticky top-0 z-30 px-5 shrink-0" style={{ height: 44, background: "var(--pf-sidebar)", borderBottom: "1px solid var(--pf-border)" }}>
-      <div className="flex items-center justify-between h-full gap-4">
-        <div className="flex items-center gap-2">
-          <RangeSelect />
-          <div className="h-4 w-px bg-white/[0.07]" />
-          <SymbolSelect />
-          {data?.last && <span className="hidden md:flex items-center gap-1.5 text-[10px] text-slate-600 ml-1" title="The latest trade stored">
-            {data.trades.toLocaleString("en-IN")} trades · last {data.last}</span>}
-        </div>
-        <button onClick={toggle} title={hidden ? "Show values" : "Hide values"} aria-pressed={hidden}
-                className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium transition-all ${hidden ? "" : "bg-white/[0.05] border border-white/[0.08] text-slate-400 hover:text-slate-200 hover:bg-white/[0.09]"}`}
-                style={hidden ? { background: tint("green", 0.1), border: `1px solid ${tint("green", 0.3)}`, color: "var(--pf-green)" } : undefined}>
-          {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          {hidden ? "Show" : "Hide"}
-        </button>
-      </div>
-    </header>
+    <span className="r" style={{ gap: 10 }}>
+      <RangeSelect />
+      <SymbolSelect />
+      {data?.last && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap" }} title="The latest trade stored">{data.trades.toLocaleString("en-IN")} trades · last {data.last}</span>}
+      <button onClick={toggle} title={hidden ? "Show values" : "Hide values"} aria-pressed={hidden} className="dl-pill" style={{ height: 44, fontSize: 12.5, ...(hidden ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : {}) }}>
+        {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}{hidden ? "Show values" : "Hide values"}
+      </button>
+    </span>
   );
 }
 
@@ -191,19 +161,19 @@ function RangeSelect() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const ref = useOutside(open, () => setOpen(false));
-  const field = { background: "rgb(255 255 255 / 0.05)", border: "1px solid var(--pf-border-strong)", color: "var(--pf-text)" };
+  const field = { background: "var(--panel)", border: 0, color: "var(--text)" };
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} className={TRIGGER} aria-haspopup="menu" aria-expanded={open}>
+      <button onClick={() => setOpen(!open)} className={TRIGGER} style={{ height: 44, fontSize: 12.5 }} aria-haspopup="menu" aria-expanded={open}>
         <CalendarDays className="h-3 w-3 shrink-0 text-slate-500" /><span>{range.label}</span>
         <ChevronDown className={`h-3 w-3 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-1" style={{ ...MENU, minWidth: 230 }}>
+        <div role="menu" className="absolute left-0 top-full mt-2" style={{ ...MENU, minWidth: 250 }}>
           {DATE_PRESETS.map((p) => (
             <button key={p.label} role="menuitemradio" aria-checked={range.label === p.label} onClick={() => { setRange(p); setOpen(false); }}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs text-left transition-colors ${range.label === p.label ? "" : "text-slate-400 hover:bg-white/[0.07] hover:text-slate-100"}`}
-                    style={range.label === p.label ? { background: tint("green", 0.08), color: "var(--pf-green)" } : undefined}>
+                    style={range.label === p.label ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : undefined}>
               {p.label}{range.label === p.label && <Check className="h-3 w-3" />}
             </button>
           ))}
@@ -215,7 +185,7 @@ function RangeSelect() {
             </div>
             <button disabled={!from || !to || from > to} onClick={() => { setRange({ from, to, label: `${from} → ${to}` }); setOpen(false); }}
                     className="w-full py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30"
-                    style={{ background: tint("green", 0.15), color: "var(--pf-green)", border: `1px solid ${tint("green", 0.25)}` }}>Apply</button>
+                    style={{ background: "var(--active-bg)", color: "var(--active-fg)" }}>Apply</button>
           </div>
         </div>
       )}
@@ -233,18 +203,18 @@ function SymbolSelect() {
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen(!open)} className={TRIGGER} aria-haspopup="listbox" aria-expanded={open}
-              style={symbol ? { borderColor: tint("green", 0.5), color: "var(--pf-green)" } : undefined}>
+              style={{ height: 44, fontSize: 12.5, ...(symbol ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : {}) }}>
         <Search className="h-3 w-3 shrink-0 text-slate-500" /><span>{symbol ?? "All symbols"}</span><ChevronDown className="h-3 w-3 shrink-0 text-slate-500" />
       </button>
       {open && (
-        <div className="absolute left-0 top-full mt-1" style={MENU}>
+        <div className="absolute left-0 top-full mt-2" style={MENU}>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a symbol" aria-label="Find a symbol"
-                 className="w-full mb-1 rounded-md px-2 py-1 text-xs outline-none" style={{ background: "rgb(255 255 255 / 0.05)", border: "1px solid var(--pf-border-strong)", color: "var(--pf-text)" }} />
+                 className="w-full mb-1 rounded-md px-2 py-1 text-xs outline-none" style={{ background: "var(--panel)", border: 0, color: "var(--text)", height: 34, borderRadius: 10 }} />
           <div role="listbox" className="max-h-72 overflow-y-auto pf-scroll">
             {[null, ...symbols].map((s) => (
               <button key={s ?? "__all"} role="option" aria-selected={symbol === s} onClick={() => { setSymbol(s); setOpen(false); setQ(""); }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs text-left ${symbol === s ? "" : "text-slate-400 hover:bg-white/[0.07] hover:text-slate-100"}`}
-                      style={symbol === s ? { background: tint("green", 0.08), color: "var(--pf-green)" } : undefined}>
+                      style={symbol === s ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : undefined}>
                 {s ?? "All symbols"}{symbol === s && <Check className="h-3 w-3" />}
               </button>
             ))}
@@ -277,26 +247,30 @@ function useKiteFresh(): KiteFresh | null {
   return state;
 }
 
-function KiteLoginReminder() {
-  return (
-    <div className="px-5 py-2 text-xs flex items-center gap-2 shrink-0" role="status" style={{ background: tint("blue", 0.08), borderBottom: `1px solid ${tint("blue", 0.2)}`, color: "var(--pf-blue)" }}>
-      Not logged in to Kite today. Kite gives each day's trades only on that day, so log in once on any day you trade (Zerodha asks for a login every day).
-      <a href="/api/portfolio/broker/kite/login" className="underline font-medium">Log in with Kite</a>
-    </div>
-  );
-}
-
-function TradeGap({ onFix }: { onFix: () => void }) {
+// The two notices, as compact cards side by side; each shows only when it applies, with its full text in the tooltip.
+function Notices({ kite, onFix }: { kite: boolean; onFix: () => void }) {
   const { data: book } = usePf<{ trades: number; missing?: { count: number; days: string[]; first: string | null; last: string | null } }>("/tradebook");
   const m = book?.missing;
-  if (!book?.trades || !m?.count) return null;
+  const gap = !!(book?.trades && m?.count);
+  if (!kite && !gap) return null;
   const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  const which = m.count <= 4 ? m.days.map(fmt).join(", ") : `${fmt(m.first!)} to ${fmt(m.last!)}`;
+  const which = gap ? (m!.count <= 4 ? m!.days.map(fmt).join(", ") : `${fmt(m!.first!)} to ${fmt(m!.last!)}`) : "";
+  const kiteText = "Kite gives each day's trades only on that day, so log in once on any day you trade (Zerodha asks for a login every day).";
+  const gapText = `${which}: not logged in to Kite then, and no tradebook uploaded. P&L, journal, tax and the daily log leave them out. Kite cannot send past days: download Console → Reports → Tradebook (Equity) for those dates and upload it.`;
   return (
-    <div className="px-5 py-2 text-xs flex flex-wrap items-center gap-x-2 gap-y-1 shrink-0" role="status" style={{ background: tint("amber", 0.08), borderBottom: `1px solid ${tint("amber", 0.2)}`, color: "var(--pf-amber)" }}>
-      Trades missing for {m.count} trading day{m.count === 1 ? "" : "s"} ({which}): not logged in to Kite then, and no tradebook uploaded. P&amp;L, journal, tax and
-      the daily log leave them out. Kite cannot send past days: download Console → Reports → Tradebook (Equity) for those dates and upload it.
-      <button onClick={onFix} className="underline font-medium">Import on the Tradebook page</button>
+    <div className="r" style={{ gap: 12, alignItems: "stretch", flex: "none" }}>
+      {kite && (
+        <div className="dl-card dl-banner" role="status" title={kiteText}>
+          <span className="ic" aria-hidden><svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg></span>
+          <span style={{ minWidth: 0, flex: 1 }}><div className="t">Not logged in to Kite today</div><div className="d">{kiteText}</div></span>
+          <a href="/api/portfolio/broker/kite/login" className="dl-btn dark">Log in with Kite</a>
+        </div>)}
+      {gap && (
+        <div className="dl-card dl-banner" role="status" title={gapText}>
+          <span className="ic" aria-hidden><svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17h.01" /></svg></span>
+          <span style={{ minWidth: 0, flex: 1 }}><div className="t">Trades missing for {m!.count} trading day{m!.count === 1 ? "" : "s"}</div><div className="d">{gapText}</div></span>
+          <button onClick={onFix} className="dl-btn panel">Import tradebook</button>
+        </div>)}
     </div>
   );
 }

@@ -2,8 +2,10 @@
 // all ten timeframes from the stored scan (backend app/technical/bollinger/scan.py); filters, views and sorting run in the browser.
 // Phase 4 adds the confluence score (0–100, five parts, backend app/technical/bollinger/confluence.py) and entry readiness.
 import { useEffect, useMemo, useState } from "react";
+import { Slot } from "../../../daylight/AppFrame";
+import { Button, Card, DotText } from "../../../daylight/components";
 import { BollingerDetail, SignalChip } from "./BollingerDetail";
-import { getBollingerMatrix, SIGNAL_LOOK, STATUS_COLOR, TIMEFRAMES, type Cell, type Matrix, type MatrixRow, type Timeframe } from "../bollingerApi";
+import { getBollingerMatrix, SIGNAL_LOOK, TIMEFRAMES, type Cell, type Matrix, type MatrixRow, type Timeframe } from "../bollingerApi";
 
 const UNIVERSES = [
   { id: "ALL", label: "All stocks" },
@@ -187,10 +189,13 @@ export function BollingerPage() {
   const input = "w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200 focus:border-blue-500 focus:outline-none";
   const label = "block text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1";
 
+  // Daylight (phase 11): the filter column is the right column's Filters card; counters, presets and the table fill the main area
   return (
-    <div className="flex flex-1 min-h-0">
-      <aside className="w-64 shrink-0 tech-side overflow-y-auto">
-        <div className="p-4 space-y-4 text-xs">
+    <>
+      <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load}>↻ Reload</Button></Slot>
+      <Slot name="top">{matrix?.scanned_at && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
+      <Slot name="right"><Card className="dl-filters" title="Filters">
+        <div className="space-y-4 text-xs">
           <div>
             <span className={label}>Entry readiness</span>
             <select value={readiness} onChange={(e) => setReadiness(e.target.value)} className={input}>
@@ -247,7 +252,7 @@ export function BollingerPage() {
             <div className="space-y-0.5">{SIGNALS.map((s) => (
               <label key={s} className="flex items-center gap-2 cursor-pointer py-0.5">
                 <input type="checkbox" checked={signals.includes(s)} onChange={() => toggle(signals, setSignals, s)} />
-                <span style={{ color: SIGNAL_LOOK[s].color }}>{SIGNAL_LOOK[s].label}</span>
+                <span>{SIGNAL_LOOK[s].label}</span>
               </label>))}</div>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -279,11 +284,11 @@ export function BollingerPage() {
           <button onClick={() => { setSignals([]); setDirection(""); setPctMax(""); setRvolMin(""); setZone(""); setBreakout(""); setMidDir(""); setHtfMin(0);
             setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all");
             setScoreMin(""); setReadiness(""); setHideLimited(true); }}
-            className="w-full rounded border border-gray-700 px-3 py-1.5 text-gray-400 hover:text-gray-200">Clear filters</button>
+            className="dl-btn panel" style={{ width: "100%", justifyContent: "center" }}>Clear filters</button>
         </div>
-      </aside>
+      </Card></Slot>
 
-      <main className="flex-1 min-w-0 overflow-y-auto p-5 space-y-4">
+      <div className="tech-panel space-y-4" style={{ padding: 20, flex: "1 0 auto" }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1">
             {VIEWS.map((v) => (
@@ -350,7 +355,7 @@ export function BollingerPage() {
                         {r.intraday === false && <span className="ml-1 text-[9px] text-gray-600" title="No intraday candles: scored on 1M/1W/1D only">D</span>}
                       </td>
                       <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        <span style={{ color: STATUS_COLOR[r.status ?? "NEUTRAL"] }}>{r.status_label ?? "—"}</span>
+                        <DotText text={r.status_label ?? "—"} />
                         {r.stage && <div className="text-[10px] text-gray-600">{r.stage}</div>}
                       </td>
                       <td className="px-2 py-1.5 text-right text-gray-200">{fmt(r.price)}</td>
@@ -364,7 +369,7 @@ export function BollingerPage() {
                         </td>;
                       })}
                       <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        {c ? <><span style={{ color: SIGNAL_LOOK[c[SIG]]?.color }}>{SIGNAL_LOOK[c[SIG]]?.label ?? c[SIG]}</span>
+                        {c ? <><span>{SIGNAL_LOOK[c[SIG]]?.label ?? c[SIG]}</span>
                           {c[DET] && <span className="text-gray-500"> · {c[DET]}</span>}</> : "—"}
                       </td>
                       <td className="px-2 py-1.5 text-right">{fmt(c?.[BW])}</td>
@@ -385,8 +390,8 @@ export function BollingerPage() {
             breakdown); SH short history, D daily-only (no intraday candles). A high score is alignment, not a forecast. A research screen, not buy or sell calls.
           </p>
         </>)}
-      </main>
+      </div>
       {open && <BollingerDetail symbol={open} initialTf={tf} onClose={() => setOpen(null)} />}
-    </div>
+    </>
   );
 }

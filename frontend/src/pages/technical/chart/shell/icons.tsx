@@ -67,4 +67,6 @@ export const Icon = {
   bell: () => <S><path {...P} d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13Z" /><path {...P} d="M8.5 17.5a1.6 1.6 0 0 0 3 0" /></S>,
   ai: () => <S><path {...P} d="M10 2l1.6 4.4L16 8l-4.4 1.6L10 14l-1.6-4.4L4 8l4.4-1.6Z" /><path {...P} d="M15 13l.8 2.2L18 16l-2.2.8L15 19l-.8-2.2L12 16l2.2-.8Z" /></S>,
   details: () => <S><circle {...P} cx="10" cy="10" r="7.5" /><path {...P} d="M10 9v5M10 6.2v.1" /></S>,
+  plan: () => <S><circle {...P} cx="10" cy="10" r="7.5" /><circle {...P} cx="10" cy="10" r="3.5" /><path {...P} d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3" /></S>,
+  research: () => <S><rect {...P} x="3" y="2.5" width="11" height="15" rx="1.2" /><path {...P} d="M6 6.5h5M6 9.5h3" /><circle {...P} cx="13" cy="13" r="2.8" /><path {...P} d="M15 15l2.6 2.6" /></S>,
 };

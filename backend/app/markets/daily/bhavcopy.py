@@ -97,19 +97,24 @@ def fetch(day: date, client: httpx.Client | None = None) -> list[dict] | None:
     client = client or httpx.Client(timeout=30, headers=_HEADERS, follow_redirects=True)
     try:
         r = client.get(URL.format(d=day))
+        if r.status_code == 404 or (r.status_code == 200 and not r.text.strip()):
+            return None
+        if r.status_code != 200:
+            raise BhavcopyError(f"NSE answered {r.status_code} for {day}")
+        if "<html" in r.text[:200].lower():
+            return None
+        try:
+            return parse(r.text, day)
+        except BhavcopyError:
+            # another day's file under this day's name (4 Nov 2021, the Muhurat session) or an Excel workbook
+            # (8 Aug 2022): the session was lost (8 Dec 2026). NSE's old-format zip for the day is right; where it
+            # no longer exists (after mid-2024) this is still None, as before.
+            from app.markets.daily.bhavcopy_archive import old_rows
+            time.sleep(_PACE)
+            return old_rows(day, client)
     finally:
         if own:
             client.close()
-    if r.status_code == 404 or (r.status_code == 200 and not r.text.strip()):
-        return None
-    if r.status_code != 200:
-        raise BhavcopyError(f"NSE answered {r.status_code} for {day}")
-    if "<html" in r.text[:200].lower():
-        return None
-    try:
-        return parse(r.text, day)
-    except WrongDay:
-        return None
 
 
 def store(db: Session, day: date, rows: list[dict]) -> int:

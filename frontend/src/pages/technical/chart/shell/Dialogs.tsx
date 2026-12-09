@@ -144,8 +144,10 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function CompareDialog({ primary, overlays, onPrimary, onOverlays, onClose }: {
+export function CompareDialog({ primary, overlays, onPrimary, onOverlays, onClose, sectorIndex }: {
   primary: string | null; overlays: string[]; onPrimary: (s: string | null) => void; onOverlays: (o: string[]) => void; onClose: () => void;
+  /** the stock's NSE sector index, offered as a one-click comparison (it was a separate button on the old bar) */
+  sectorIndex?: string | null;
 }) {
   const name = (s: string) => (s.startsWith("IDX:") ? s.slice(4) : s);
   return (
@@ -153,6 +155,10 @@ export function CompareDialog({ primary, overlays, onPrimary, onOverlays, onClos
       <p className="mb-2" style={{ color: "var(--text-secondary)" }}>Add a stock or NSE index. Each is drawn on the price pane, starting where this chart's first candle starts. The first one also gets a ratio pane (this ÷ that) with the Market Structure page's RS-Ratio. Daily, weekly and monthly charts only.</p>
       <SymbolSearch value="" placeholder="Add a symbol to compare…" autoFocus className="w-full" label="Compare symbol"
                     onPick={(s) => { if (!primary) onPrimary(s); else if (s !== primary && !overlays.includes(s) && overlays.length < 5) onOverlays([...overlays, s]); }} />
+      {sectorIndex && primary !== sectorIndex && !overlays.includes(sectorIndex) && (
+        <button className="stage-pill mt-2" title="Compare with this stock's NSE sector index"
+                onClick={() => { if (!primary) onPrimary(sectorIndex); else if (overlays.length < 5) onOverlays([...overlays, sectorIndex]); }}>vs {sectorIndex.replace(/^IDX:/, "")} (sector index)</button>
+      )}
       <div className="mt-3">
         {primary && <div className="flex items-center justify-between py-1"><span><b>{name(primary)}</b> · ratio pane</span><button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={() => { onPrimary(overlays[0] ?? null); onOverlays(overlays.slice(1)); }}>Remove</button></div>}
         {overlays.map((o) => <div key={o} className="flex items-center justify-between py-1"><span>{name(o)}</span><button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={() => onOverlays(overlays.filter((x) => x !== o))}>Remove</button></div>)}

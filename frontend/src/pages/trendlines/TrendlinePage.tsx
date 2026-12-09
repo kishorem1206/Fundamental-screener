@@ -12,6 +12,9 @@ import SettingsPanel from "../../shared/components/SettingsPanel";
 import { TRENDLINE_STATUS as STATUS } from "../../shared/lib/trendlineStatus";
 import { QUADRANT, marketTitle, type MarketBrief } from "../../shared/lib/marketStatus";
 import { useLiveTick } from "../../shared/hooks/useLive";
+import { Slot } from "../../daylight/AppFrame";
+import { Bar, Button, Card, ColumnsPicker, Pager, ScoreCell, Segmented, StatStrip, Tag } from "../../daylight/components";
+import { NavIcon } from "../../daylight/icons";
 
 export interface TrendlineRow { stock_id: string; symbol: string; company_name: string; sector: string | null; close: number; resistance: number; distance_pct: number; touches: number; quality: number; volume_ratio: number | null;
   dry_up: number | null; dried_up: boolean; accumulation: number | null; accumulating: boolean; improving: boolean; contraction: number | null; tightening: boolean; vcp: boolean; rsi: number | null; rs: number | null; pressure: number | null;
@@ -159,6 +162,7 @@ export default function TrendlinePage({ initialStock = null }: { initialStock?: 
   const [method, setMethod] = useState(false);
   const [evidence, setEvidence] = useState(false);
   const [version, setVersion] = useState(0);
+  const [cols, setCols] = useState<string[]>(() => (window.innerWidth > 1900 ? ["rotation"] : []));
   const screens = useLiveTick("screens");
 
   const scope: Record<string, string> = { timeframe };
@@ -185,120 +189,137 @@ export default function TrendlinePage({ initialStock = null }: { initialStock?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe, nifty, status, search, sector, stages, rotation, minQuality, minTouches, flags, sortBy, order, page, version, screens]);
 
-  if (picked) return <div className="stage-root"><Detail row={picked} timeframe={timeframe} onBack={() => setPicked(null)} /></div>;
+  // the stock's chart and reading open in place, inside the frame
+  if (picked) return <div className="stage-root dl-card" style={{ padding: 0, flex: "1 0 auto" }}><Detail row={picked} timeframe={timeframe} onBack={() => setPicked(null)} /></div>;
 
   const o = overview;
   const count = (k: string) => o?.statuses[k] ?? 0;
   const tiles: [string, number | undefined, string, () => void][] = [
-    ["Lines found", o?.total, "Every stock with a valid line", () => setStatus("ALL")], ["Developing", o ? count("DEVELOPING") : undefined, "Within 8% of the line", () => setStatus("DEVELOPING")],
-    ["Pre-Breakout", o ? count("PRE_BREAKOUT") : undefined, "Every condition met", () => setStatus("PRE_BREAKOUT")], ["Breakouts confirmed", o ? count("CONFIRMED") : undefined, "Close above, on volume", () => setStatus("CONFIRMED")],
-    ["Accumulation improving", o?.improving, "Among active setups", () => setStatus("ACTIVE")], ["Newly near the line", o?.newly_near, "Moved within 5% lately", () => setStatus("ACTIVE")], ["Failed breakouts", o ? count("FAILED") : undefined, "Closed back under", () => setStatus("FAILED")],
+    ["Lines found", o?.total, "every stock with a valid line", () => setStatus("ALL")], ["Developing", o ? count("DEVELOPING") : undefined, "within 8% of the line", () => setStatus("DEVELOPING")],
+    ["Pre-Breakout", o ? count("PRE_BREAKOUT") : undefined, "every condition met", () => setStatus("PRE_BREAKOUT")], ["Breakouts confirmed", o ? count("CONFIRMED") : undefined, "close above, on volume", () => setStatus("CONFIRMED")],
+    ["Accumulation improving", o?.improving, "among active setups", () => setStatus("ACTIVE")], ["Newly near the line", o?.newly_near, "moved within 5% lately", () => setStatus("ACTIVE")], ["Failed breakouts", o ? count("FAILED") : undefined, "closed back under", () => setStatus("FAILED")],
   ];
+  const TILE_STATUS: Record<string, string> = { "Lines found": "ALL", Developing: "DEVELOPING", "Pre-Breakout": "PRE_BREAKOUT", "Breakouts confirmed": "CONFIRMED", "Failed breakouts": "FAILED" };
+  const tileOn = Object.entries(TILE_STATUS).find(([, v]) => v === status)?.[0] ?? null;
   const Icon = order === "desc" ? ArrowDown : ArrowUp;
   const sort = (k: SortKey) => { if (sortBy === k) setOrder((v) => (v === "desc" ? "asc" : "desc")); else { setSortBy(k); setOrder(k === "distance_pct" ? "asc" : "desc"); } };
-  const head = (k: SortKey, label: string, title?: string, left = false) => <th key={k} title={title} onClick={() => sort(k)} className={`${left ? "text-left" : "text-right"} py-2 px-2 font-semibold cursor-pointer select-none whitespace-nowrap`}>{label}{sortBy === k && <Icon size={11} className="inline ml-0.5" />}</th>;
-  const flag = (k: keyof typeof flags, label: string) => <button className="stage-pill" aria-pressed={flags[k]} onClick={() => setFlags({ ...flags, [k]: !flags[k] })}>{label}</button>;
+  const head = (k: SortKey, label: string, title?: string, left = false) => (
+    <th key={k} title={title} onClick={() => sort(k)} className={left ? "" : "dl-r"} aria-sort={sortBy === k ? (order === "desc" ? "descending" : "ascending") : undefined}
+        style={{ cursor: "pointer", userSelect: "none", color: sortBy === k ? "var(--sel-fg)" : undefined }}>{label}{sortBy === k && <Icon size={11} className="inline ml-0.5" />}</th>);
+  const flag = (k: keyof typeof flags, label: string) => <button className="dl-toggle" aria-pressed={flags[k]} onClick={() => setFlags({ ...flags, [k]: !flags[k] })}>{label}</button>;
+  const nFilters = [nifty, sector, stages, rotation, minQuality, minTouches, ...Object.values(flags)].filter(Boolean).length;
+  const day = (t?: string | null) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const clear = () => { setNifty(false); setSector(""); setStages(""); setRotation(""); setMinQuality(""); setMinTouches(""); setFlags({ dried_up: false, accumulating: false, tightening: false, vcp: false }); };
+  const showRot = cols.includes("rotation");
 
   return (
-    <div className="stage-root">
+    <>
       {guide && <TrendlineGuide onClose={() => setGuide(false)} />}
-      <div className="max-w-[1500px] mx-auto px-4 md:px-10 py-8 fade-in">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <p className="eyebrow">Trendline Pressure</p>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{o?.as_of ? `Prices to ${o.as_of}` : ""}</p>
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-4xl font-bold mb-2">Stocks pressing a falling line.</h1>
-            <p className="text-sm max-w-3xl" style={{ color: "var(--text-secondary)" }}>Tightening under resistance, with selling drying up, before the breakout. The score shows how good a setup looks, not the chance it breaks out. So far, setups have not clearly beaten an ordinary stock: see Does it work?</p>
+      <Slot name="top">{o?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Prices to {day(o.as_of)}</span>}</Slot>
+      <Slot name="tabs">
+        <Segmented label="Status" value={status} onChange={setStatus}
+                   options={[["ACTIVE", "Active setups"], ["PRE_BREAKOUT", "Pre-Breakout"], ["DEVELOPING", "Developing"], ["BREAKING_OUT", "Breaking Out"], ["CONFIRMED", "Confirmed"], ["FAILED", "Failed"], ["EARLY", "Early Formation"], ["ALL", "All lines"]].map(([id, label]) => ({ id, label }))} />
+        <Segmented blue label="Line timeframe" value={timeframe} onChange={setTimeframe} options={[{ id: "1W", label: "Weekly lines" }, { id: "1D", label: "Daily lines" }]} />
+      </Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Tightening under resistance, with selling drying up, before the breakout. The score shows how good a setup looks,
+        not the chance it breaks out. So far, setups have not clearly beaten an ordinary stock: see Does it work?</p></Slot>
+      <Slot name="right">
+        <Card hero>
+          <div className="mut" style={{ fontSize: 12 }}>Does it work?</div>
+          <div style={{ fontSize: 19, fontWeight: 600, margin: "2px 0 8px", lineHeight: 1.3 }}>Not clearly better than an ordinary stock, so far</div>
+          <div className="mut" style={{ fontSize: 12, lineHeight: 1.45 }}>The pressure score ranks how good a setup looks, not the chance it breaks out. Read the test before leaning on it.</div>
+          <button className="dl-toggle" aria-pressed={evidence} style={{ marginTop: 12, background: "var(--hero-track)", color: "var(--hero-text)" }} onClick={() => setEvidence(!evidence)}>
+            {evidence ? "Hide the results" : "See the results ›"}</button>
+        </Card>
+        <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear</button>}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <select className="dl-field" aria-label="Stocks" value={nifty ? "500" : ""} onChange={(e) => setNifty(e.target.value === "500")}><option value="">All stocks</option><option value="500">Nifty 500</option></select>
+            <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}><option value="">All sectors</option>{o?.sectors.map((x) => <option key={x}>{x}</option>)}</select>
+            <select className="dl-field" aria-label="Stage" value={stages} onChange={(e) => setStages(e.target.value)}><option value="">Any stage</option><option value="2">Stage 2</option><option value="12">Stage 1 or 2</option><option value="1">Stage 1</option></select>
+            <select className="dl-field" aria-label="Sector rotation" title="From the Market Structure page. It changes no score." value={rotation} onChange={(e) => setRotation(e.target.value)}><option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <option key={q} value={q}>Sector {QUADRANT[q].label.toLowerCase()}</option>)}</select>
+            <select className="dl-field" aria-label="Line quality" value={minQuality} onChange={(e) => setMinQuality(e.target.value)}><option value="">Any quality</option>{[60, 70, 80, 90].map((v) => <option key={v} value={v}>Quality {v}+</option>)}</select>
+            <select className="dl-field" aria-label="Touches" value={minTouches} onChange={(e) => setMinTouches(e.target.value)}><option value="">Any touches</option><option value="3">3+ touches</option><option value="4">4+ touches</option></select>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button className="stage-pill flex items-center gap-1.5" onClick={() => setGuide(true)}><CircleHelp size={13} /> Explain</button>
-            <button className="stage-pill" aria-pressed={evidence} onClick={() => setEvidence(!evidence)}>Does it work?</button>
-            <button className="stage-pill flex items-center gap-1.5" aria-pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={13} /> Method</button>
-            {[["1W", "Weekly lines"], ["1D", "Daily lines"]].map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={timeframe === k} onClick={() => setTimeframe(k)}>{name}</button>)}
+          <div className="dl-label">Setup traits</div>
+          <div className="dl-chips-wrap">{flag("tightening", "Tightening")}{flag("dried_up", "Dried up")}{flag("accumulating", "Accumulating")}{flag("vcp", "VCP")}</div>
+          <div className="r" style={{ gap: 8, marginTop: 16 }}>
+            <Button variant="panel" onClick={() => setGuide(true)}><CircleHelp size={14} /> Explain</Button>
+            <Button variant="panel" pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={14} /> Method</Button>
+          </div>
+        </Card>
+      </Slot>
+
+      {evidence && <div className="stage-root dl-card"><TrendlineEvidence timeframe={timeframe} nifty={nifty} /></div>}
+      {method && <SettingsPanel title="Method" note="Saving rescans every stock, in under a minute. The evidence table stays as it was until the weekly backtest." load={() => api.trendlineSettings().then((r) => r.settings)}
+        save={api.saveTrendlineSettings} onClose={() => setMethod(false)} onSaved={() => { setMethod(false); api.rescanTrendlines().then(() => setVersion((v) => v + 1)).catch((e: Error) => setError(e.message)); }} />}
+      {o?.recalculating && <div className="dl-note r" style={{ gap: 6 }}><RefreshCw size={12} className="animate-spin" /> Rescanning every stock…</div>}
+
+      <StatStrip label="Trendline counts" selected={tileOn} onPick={(label) => tiles.find((t) => t[0] === label)?.[3]()}
+                 stats={tiles.map(([label, value, note]) => ({ id: label, label, value: value?.toLocaleString("en-IN") ?? "—", sub: note }))} />
+
+      <section className="dl-tbl tight" aria-label="Trendline setups" style={{ flex: "1 0 auto" }}>
+        <div className="head">
+          <div style={{ minWidth: 0, flex: "1 1 300px" }}>
+            <div className="ttl">{rows ? `${rows.total.toLocaleString("en-IN")} ${rows.total === 1 ? "stock" : "stocks"}. Click one for its chart.` : "Loading…"}</div>
+            <div className="dl-note">Tightening under resistance, with selling drying up, before the breakout.</div>
+          </div>
+          <div className="r" style={{ gap: 8 }}>
+            <label className="dl-field" style={{ width: 210 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or symbol" aria-label="Search company or symbol" /></label>
+            {nFilters > 0 && <span className="dl-tag blue" title="Filters set in the right column">Filters · {nFilters}</span>}
+            <ColumnsPicker columns={[{ id: "rotation", label: "Sector rotation" }]} shown={cols} onChange={setCols} />
+            <a className="dl-btn panel" href={api.trendlineExportUrl(filters)}><Download size={14} /> CSV</a>
           </div>
         </div>
-        {evidence && <TrendlineEvidence timeframe={timeframe} nifty={nifty} />}
-        {method && <SettingsPanel title="Method" note="Saving rescans every stock, in under a minute. The evidence table stays as it was until the weekly backtest." load={() => api.trendlineSettings().then((r) => r.settings)}
-          save={api.saveTrendlineSettings} onClose={() => setMethod(false)} onSaved={() => { setMethod(false); api.rescanTrendlines().then(() => setVersion((v) => v + 1)).catch((e: Error) => setError(e.message)); }} />}
-        {o?.recalculating && <p className="text-xs mb-3 flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}><RefreshCw size={12} className="animate-spin" /> Rescanning every stock…</p>}
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 py-5 mb-6" style={{ borderTop: "1px solid var(--border-subtle)", borderBottom: "1px solid var(--border-subtle)" }}>
-          {tiles.map(([label, value, note, apply], i) => (
-            <button key={label} onClick={apply} className="text-left px-4 py-1" style={i ? { borderLeft: "1px solid var(--border-subtle)" } : undefined}>
-              <div className="text-xs mb-1.5" style={{ color: "var(--text-secondary)" }}>{label}</div>
-              <div className="text-3xl font-bold tabular-nums" style={{ letterSpacing: "-0.03em" }}>{value?.toLocaleString("en-IN") ?? "—"}</div>
-              <div className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>{note}</div>
-            </button>
-          ))}
+        {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead><tr>
+              {head("symbol", "Stock", "Sort by symbol; the footer sorts by company name or sector", true)}
+              <th>Status</th>
+              {head("pressure", "Pressure", "How good the setup looks, 0 to 100. Not the chance of a breakout.", true)}
+              {head("close", "CMP")}{head("resistance", "Resist.", "Resistance: where the line is today")}{head("distance_pct", "To line", "% from price to the line. Negative means above it.")}
+              {head("touches", "Touches")}{head("quality", "Quality", "Line quality, 0 to 100")}{head("volume_ratio", "Volume", "Latest bar against the 20-bar average")}
+              {head("dry_up", "Dry-up", "Grey pill: volume has dried up")}{head("accumulation", "Accum.", "Grey pill: accumulation is positive")}{head("contraction", "Tight", "Grey pill: price is tightening")}
+              {head("rsi", "RSI")}{head("rs", "RS", "Against the Nifty 500")}
+              <th>Stage</th>
+              {showRot && <th title="From the Market Structure page. Shown only: it changes no score.">Sector</th>}
+            </tr></thead>
+            <tbody>
+              {(rows?.results ?? []).map((r) => {
+                const st = STATUS[r.status];
+                return (
+                <tr key={r.stock_id} style={{ cursor: "pointer" }} onClick={() => setPicked(r)}>
+                  <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+                    <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{r.symbol}</span>
+                      <span className="dl-nm" style={{ display: "block" }} title={r.company_name}>{r.company_name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
+                  <td><Tag tone={r.status === "PRE_BREAKOUT" || r.status === "BREAKING_OUT" ? "blue" : undefined}>{st?.label ?? r.status}</Tag></td>
+                  <td><span className="r" style={{ gap: 8 }}><b style={{ fontWeight: 600, minWidth: 24 }}>{whole(r.pressure)}</b>{r.pressure !== null && <Bar pct={r.pressure} style={{ width: 34, height: 5 }} />}</span></td>
+                  <td className="dl-r">{money(r.close)}</td>
+                  <td className="dl-r">{money(r.resistance)}</td>
+                  <td className="dl-r" style={r.distance_pct <= 0 ? { color: "var(--up-t)" } : undefined}>{r.distance_pct > 0 ? "" : "+"}{(-r.distance_pct).toFixed(1).replace(/^-/, "")}%</td>
+                  <td className="dl-r">{r.touches}</td>
+                  <td className="dl-r"><ScoreCell value={r.quality} /></td>
+                  <td className="dl-r">{r.volume_ratio === null ? "—" : `${r.volume_ratio.toFixed(2)}x`}</td>
+                  <td className="dl-r" title={r.dried_up ? "Volume has dried up" : undefined}><span className={`dl-hc ${r.dried_up ? "q4" : "q2"}`}>{whole(r.dry_up)}</span></td>
+                  <td className="dl-r" title={r.accumulating ? "Accumulation is positive" : undefined}><span className={`dl-hc ${r.accumulating ? "q4" : "q2"}`}>{whole(r.accumulation)}</span></td>
+                  <td className="dl-r" title={r.tightening ? "Price is tightening" : undefined}><span className={`dl-hc ${r.tightening ? "q4" : "q2"}`}>{whole(r.contraction)}</span></td>
+                  <td className="dl-r">{whole(r.rsi)}</td>
+                  <td className="dl-r" style={{ color: r.rs === null ? undefined : r.rs >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{r.rs === null ? "—" : `${r.rs > 0 ? "+" : ""}${r.rs.toFixed(0)}`}</td>
+                  <td className="mut" style={{ whiteSpace: "nowrap", maxWidth: 84, overflow: "hidden", textOverflow: "ellipsis" }} title={r.sub_stage ?? undefined}>{r.sub_stage?.replace(" Stage 2", "").replace("Stage 2 ", "") ?? (r.stage ? `Stage ${r.stage}` : "—")}</td>
+                  {showRot && <td style={{ whiteSpace: "nowrap" }} title={r.market ? marketTitle(r.market) : "No sector index for this stock"}>{r.market ? QUADRANT[r.market.quadrant].label : <span className="mut">—</span>}</td>}
+                </tr>);
+              })}
+              {rows && rows.results.length === 0 && <tr><td colSpan={17} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match.</td></tr>}
+            </tbody>
+          </table>
         </div>
-        <div className="flex flex-wrap gap-2 mb-3">
-          {[["ACTIVE", "Active setups"], ["PRE_BREAKOUT", "Pre-Breakout"], ["DEVELOPING", "Developing"], ["BREAKING_OUT", "Breaking Out"], ["CONFIRMED", "Confirmed"], ["FAILED", "Failed"], ["EARLY", "Early Formation"], ["ALL", "All lines"]].map(([k, name]) => (
-            <button key={k} className="stage-pill" aria-pressed={status === k} onClick={() => setStatus(k)}>{name}</button>
-          ))}
+        <div className="foot">
+          <span>Sector rotation sits under Columns. The score shows how good a setup looks, not the chance it breaks out. Sort by: <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("company_name")}>name</button> · <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("sector")}>sector</button>.</span>
+          {rows && <span className="r" style={{ gap: 10, whiteSpace: "nowrap" }}>
+            {rows.total ? `${(page * PAGE + 1).toLocaleString("en-IN")}–${Math.min((page + 1) * PAGE, rows.total).toLocaleString("en-IN")} of ${rows.total.toLocaleString("en-IN")}` : ""}
+            {rows.total > PAGE && <Pager page={page} pages={Math.ceil(rows.total / PAGE)} onPage={setPage} />}</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or symbol…" className="rounded-lg px-3 py-1.5 text-xs w-56" />
-          <select aria-label="Stocks" value={nifty ? "500" : ""} onChange={(e) => setNifty(e.target.value === "500")} className="rounded-lg px-3 py-1.5 text-xs"><option value="">All stocks</option><option value="500">Nifty 500</option></select>
-          <select aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option value="">All sectors</option>{o?.sectors.map((s) => <option key={s}>{s}</option>)}</select>
-          <select aria-label="Stage" value={stages} onChange={(e) => setStages(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option value="">Any stage</option><option value="2">Stage 2</option><option value="12">Stage 1 or 2</option><option value="1">Stage 1</option></select>
-          <select aria-label="Sector rotation" title="From the Market Structure page. It changes no score." value={rotation} onChange={(e) => setRotation(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option value="">Any sector rotation</option>{["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <option key={q} value={q}>Sector {QUADRANT[q].label.toLowerCase()}</option>)}</select>
-          <select aria-label="Line quality" value={minQuality} onChange={(e) => setMinQuality(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option value="">Any quality</option>{[60, 70, 80, 90].map((v) => <option key={v} value={v}>Quality {v}+</option>)}</select>
-          <select aria-label="Touches" value={minTouches} onChange={(e) => setMinTouches(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option value="">Any touches</option><option value="3">3+ touches</option><option value="4">4+ touches</option></select>
-          {flag("tightening", "Tightening")}{flag("dried_up", "Dried up")}{flag("accumulating", "Accumulating")}{flag("vcp", "VCP")}
-          <span className="flex-1" />
-          <a className="stage-pill flex items-center gap-1.5" href={api.trendlineExportUrl(filters)}><Download size={13} /> CSV</a>
-        </div>
-        {error && <p className="text-sm mb-2" style={{ color: "var(--stage-4)" }}>{error}</p>}
-        {!rows && !error && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>}
-        {rows && <>
-          <p className="text-xs mb-1" style={{ color: "var(--text-dim)" }}>{rows.total.toLocaleString("en-IN")} {rows.total === 1 ? "stock" : "stocks"}. Click one for its chart.</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}>
-                {head("symbol", "Symbol", undefined, true)}{head("company_name", "Company", undefined, true)}{head("sector", "Sector", undefined, true)}
-                <th className="text-left py-2 px-2 font-semibold">Status</th>
-                {head("pressure", "Pressure", "How good the setup looks, 0 to 100. Not the chance of a breakout.")}
-                {head("close", "CMP")}{head("resistance", "Resistance", "Where the line is today")}{head("distance_pct", "To line", "% from price to the line. Negative means above it.")}
-                {head("touches", "Touches")}{head("quality", "Quality", "Line quality, 0 to 100")}{head("volume_ratio", "Volume", "Latest bar against the 20-bar average")}
-                {head("dry_up", "Dry-up", "Tick: volume has dried up")}{head("accumulation", "Accum.", "Tick: accumulation is positive")}{head("contraction", "Tight", "Tick: price is tightening")}{head("rsi", "RSI")}{head("rs", "RS", "Against the Nifty 500")}
-                <th className="text-left py-2 px-2 font-semibold">Stage</th>
-                <th className="text-left py-2 px-2 font-semibold" title="From the Market Structure page. Shown only: it changes no score.">Sector</th>
-              </tr></thead>
-              <tbody>
-                {rows.results.map((r) => (
-                  <tr key={r.stock_id} className="cursor-pointer" onClick={() => setPicked(r)} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                    <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.symbol}</td>
-                    <td className="py-2 px-2 max-w-[170px] truncate" title={r.company_name}>{r.company_name}</td>
-                    <td className="py-2 px-2 max-w-[120px] truncate" style={{ color: "var(--text-secondary)" }}>{r.sector ?? "—"}</td>
-                    <td className="py-2 px-2"><Status status={r.status} /></td>
-                    <td className="py-2 px-2 text-right tabular-nums font-bold">{whole(r.pressure)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{money(r.close)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{money(r.resistance)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.distance_pct > 0 ? "" : "+"}{(-r.distance_pct).toFixed(1).replace(/^-/, "")}%</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.touches}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{whole(r.quality)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.volume_ratio === null ? "—" : `${r.volume_ratio.toFixed(2)}x`}</td>
-                    <td className="py-2 px-2 text-right"><Scored value={r.dry_up} flag={r.dried_up} /></td>
-                    <td className="py-2 px-2 text-right"><Scored value={r.accumulation} flag={r.accumulating} /></td>
-                    <td className="py-2 px-2 text-right"><Scored value={r.contraction} flag={r.tightening} /></td>
-                    <td className="py-2 px-2 text-right tabular-nums">{whole(r.rsi)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.rs === null ? "—" : `${r.rs > 0 ? "+" : ""}${r.rs.toFixed(0)}`}</td>
-                    <td className="py-2 px-2 whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.sub_stage?.replace(" Stage 2", "").replace("Stage 2 ", "") ?? (r.stage ? `Stage ${r.stage}` : "—")}</td>
-                    <td className="py-2 px-2 whitespace-nowrap" title={r.market ? marketTitle(r.market) : "No sector index for this stock"} style={{ color: r.market ? QUADRANT[r.market.quadrant].color : "var(--text-dim)" }}>{r.market ? QUADRANT[r.market.quadrant].label : "—"}</td>
-                  </tr>
-                ))}
-                {rows.results.length === 0 && <tr><td colSpan={18} className="py-6 text-center text-sm" style={{ color: "var(--text-dim)" }}>No stocks match.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          {rows.total > PAGE && <div className="flex items-center justify-end gap-3 mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>
-            <button disabled={page === 0} onClick={() => setPage(page - 1)} className="stage-pill" style={{ opacity: page === 0 ? 0.5 : 1 }}>Previous</button>
-            <span>Page {page + 1} of {Math.ceil(rows.total / PAGE)}</span>
-            <button disabled={(page + 1) * PAGE >= rows.total} onClick={() => setPage(page + 1)} className="stage-pill" style={{ opacity: (page + 1) * PAGE >= rows.total ? 0.5 : 1 }}>Next</button>
-          </div>}
-        </>}
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

@@ -31,6 +31,9 @@ def test_every_token_a_page_reads_exists_in_dark():
                 for s in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)}
     technical = set(re.findall(r"(--[\w-]+):", (ROOT / "pages/technical/technical.css").read_text()))
     technical |= _portfolio()[0].keys()
+    # the Daylight theme's tokens (daylight/theme.css sets both themes' values under html.daylight)
+    for css in ("daylight/theme.css", "daylight/daylight.css"):
+        technical |= set(re.findall(r"(--[\w-]+):", (ROOT / css).read_text()))
     used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
             for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,)", path.read_text())}   # var(--x, fallback): the fallback is checked instead
     assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}

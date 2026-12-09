@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import or_
 
 from app.infrastructure.database.client import get_db
+from app.canslim.score import CANSLIM_SHARE, PEER_SHARE
 from app.infrastructure.database.models import CanslimScore, Stock
 
 router = APIRouter(prefix="/api/canslim")
@@ -36,7 +37,7 @@ def scores(q: str | None = None, sector: str | None = None, sort_by: str = "cans
         column = getattr(CanslimScore, sort_by if sort_by in _SORT else "canslim")
         rows = query.order_by((column.asc() if order == "asc" else column.desc()).nullslast(), Stock.symbol).offset(offset).limit(limit).all()
         first = db.query(CanslimScore).filter(CanslimScore.m.isnot(None)).first()
-        return {"total": total, "as_of": first.as_of.isoformat() if first else None, "market": (first.detail or {}).get("m") if first else None,
+        return {"total": total, "weights": {"canslim": CANSLIM_SHARE, "peer_quality": PEER_SHARE}, "as_of": first.as_of.isoformat() if first else None, "market": (first.detail or {}).get("m") if first else None,
                 "results": [{"stock_id": s.id, "symbol": s.symbol, "company_name": s.company_name, "sector": s.sector, "basic_industry": s.basic_industry,
                              **{k: _num(getattr(c, k)) for k in _SORT}, "letters": c.letters, "basis": c.basis, "detail": c.detail} for c, s in rows]}
     finally:

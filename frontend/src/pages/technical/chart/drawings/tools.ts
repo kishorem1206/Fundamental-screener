@@ -7,6 +7,7 @@ import { distToSegment } from "./geometry";
 import { measure } from "./measure";
 import { bgOf, fontOf, lineEnds, rgba as rgbaS, styleX } from "./settings";
 import { copyBars, forecastStatus, positionStats, regressionOf, type BarsMode, type PositionInputs, type Source } from "./forecast";
+import { arcRadius, gannColor, gannSpec, ratioOf, type GannSpec } from "./gann";
 import { levelColor, levelLabel, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
@@ -22,7 +23,7 @@ export interface Tool {
   text?: string;                // tools that carry text get this default and a text box when selected
   color?: string; width?: number;
   /** Expands the clicked points into the stored ones (positions: entry → entry, target, stop). */
-  build?: (pts: Pt[], e: { candles: ChartCandle[] }) => Pt[];
+  build?: (pts: Pt[], e: { candles: ChartCandle[]; screen?: BuildScreen }) => Pt[];
   geom: (d: Drawing, e: Env, P: XY[]) => Geom;
   render: (ctx: CanvasRenderingContext2D, d: Drawing, e: Env, P: XY[]) => void;
 }
@@ -56,6 +57,17 @@ function tag(ctx: CanvasRenderingContext2D, lines: string[], x: number, y: numbe
   ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(bx, by, w, h);
   ctx.fillStyle = "#e2e8f0"; lines.forEach((l, i) => label(ctx, l, bx + 6, by + 15 + i * 15));
   return [bx, by, w, h] as const;
+}
+/** A rounded, filled label with white centred text (TradingView's position stats); `above` puts it above y. */
+function pill(ctx: CanvasRenderingContext2D, lines: string[], cx: number, y: number, above: boolean, bg: string, W: number, H: number) {
+  ctx.save(); ctx.font = "13px sans-serif";
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, h = 17 * lines.length + 8, r = 5;
+  const x = Math.max(0, Math.min(cx - w / 2, W - w)), top = Math.max(0, Math.min(above ? y - h : y, H - h));
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(x + r, top); ctx.arcTo(x + w, top, x + w, top + h, r); ctx.arcTo(x + w, top + h, x, top + h, r);
+  ctx.arcTo(x, top + h, x, top, r); ctx.arcTo(x, top, x + w, top, r); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff"; lines.forEach((l, i) => label(ctx, l, x + w / 2, top + 17 + i * 17, "center"));
+  ctx.restore();
+  return [top, h] as const;
 }
 function bubble(ctx: CanvasRenderingContext2D, txt: string, x: number, y: number, col: string, fill = true) {
   ctx.font = "12px sans-serif";
@@ -798,30 +810,46 @@ function sine(P: XY[], W: number): XY[] {
 }
 /** Long or short position: entry, target, stop. One click places it with a target 3% and a stop 1.5% away, 20 bars
  *  wide; the handles move each. Risk/reward and, where candles exist after entry, which level was reached first. */
+/** The pane's scale when a drawing is placed: price per pixel, its width and height in pixels, bars across it. */
+export interface BuildScreen { pricePerPx: number; W: number; H: number; barsPerPx: number }
 function position(kind: string, lbl: string, dir: 1 | -1): Tool {
   return {
-    kind, label: lbl, group: "forecast", need: 1, color: dir > 0 ? "#22c55e" : "#ef4444",
+    kind, label: lbl, group: "forecast", need: 1, color: dir > 0 ? "#089981" : "#F23645",
+    // Sized to the chart on screen (TradingView), target 1.5 × the stop's distance (user's default), wide
+    // enough that the stats sit inside and the handles stay clear of them
     build: (pts, e) => {
-      const [a] = pts, end = a.t + barSeconds(e) * 20;
-      return [a, { t: end, p: a.p * (1 + dir * 0.03) }, { t: end, p: a.p * (1 - dir * 0.015) }];
+      const [a] = pts, s = e.screen;
+      // risk/reward 1:1.5 by default (user, 7 Dec 2026)
+      // the stop at least 80 px away, so the P&L label fits inside its box and the handles stay clear
+      const risk = s && s.pricePerPx > 0 ? Math.min(Math.max(s.H * 0.15, 80) * s.pricePerPx, a.p * 0.3) : a.p * 0.02;
+      const bars = s && s.barsPerPx > 0 ? Math.max(5, Math.round(Math.max(110, s.W * 0.1) * s.barsPerPx)) : 10;   // shorter by default (user)
+      const end = a.t + barSeconds(e) * bars;
+      // the 4th point is the width handle at the right end of the entry line (TradingView)
+      return [a, { t: end, p: a.p + dir * risk * 1.5 }, { t: end, p: a.p - dir * risk }, { t: end, p: a.p }];
     },
-    geom: (_d, _e, P) => (P.length >= 3 ? box(box(G(), P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]), P[0][0], P[0][1], P[2][0] - P[0][0], P[2][1] - P[0][1]) : G()),
+    geom: (_d, _e, P) => {
+      if (P.length < 3) return G();
+      const x1 = P[3] ? P[3][0] : null, w1 = (x1 ?? P[1][0]) - P[0][0], w2 = (x1 ?? P[2][0]) - P[0][0];
+      return box(box(G(), P[0][0], P[0][1], w1, P[1][1] - P[0][1]), P[0][0], P[0][1], w2, P[2][1] - P[0][1]);
+    },
+    // TradingView's look (user, 7 Dec): pale target and stop boxes, a green pill above the target, a red one below the
+    // stop, and the P&L pill under the entry line, green or red by its sign
     render: (ctx, d, e, P) => {
       if (P.length < 3) return;
-      const [en, tg, st] = d.points, x1 = Math.max(P[1][0], P[2][0]), w = x1 - P[0][0], o = d.style as Partial<PositionInputs> & { compact?: boolean };
-      ctx.fillStyle = "rgba(34,197,94,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[1][1] - P[0][1]);
-      ctx.fillStyle = "rgba(239,68,68,0.16)"; ctx.fillRect(P[0][0], P[0][1], w, P[2][1] - P[0][1]);
-      ctx.strokeStyle = "#94a3b8"; line(ctx, P[0], [x1, P[0][1]]);
-      const ps = positionStats(dir, en, tg.p, st.p, Math.max(tg.t, st.t), e.candles, o), pc = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`;
-      const leg = (name: string, l: typeof ps.target) => (o.compact ? `${name}: ${fmt(l.price)} (${pc(l.pct)})` : `${name}: ${fmt(l.price)} (${pc(l.pct)}) ${l.ticks} ticks, Amount: ${fmt(l.amount)}`);
-      ctx.font = "11px sans-serif"; ctx.fillStyle = "#e2e8f0";
-      const cx = P[0][0] + w / 2;
-      label(ctx, leg("Target", ps.target), cx, P[1][1] + (P[1][1] < P[0][1] ? -5 : 13), "center");
-      label(ctx, leg("Stop", ps.stop), cx, P[2][1] + (P[2][1] < P[0][1] ? -5 : 13), "center");
-      const rr = `Risk/reward ratio: ${ps.rr === null ? "–" : ps.rr.toFixed(2)}`;
-      const status = ps.status === "target" ? "Closed P&L (target)" : ps.status === "stop" ? "Closed P&L (stop)" : ps.status === "both" ? "Closed P&L (target and stop in one candle; stop assumed)" : "Open P&L";
-      const mid = o.compact ? [rr] : [`${status}: ${fmt(ps.pnl)}, Qty: ${ps.qty}`, rr, "Theoretical · not an order"];
-      tag(ctx, mid, cx - 70, P[0][1] - 8 - 14 * mid.length, d.style.color, e.W, e.H);
+      const [en, tg, st] = d.points, x1 = P[3] ? P[3][0] : Math.max(P[1][0], P[2][0]), w = x1 - P[0][0], o = d.style as Partial<PositionInputs> & { compact?: boolean };
+      ctx.fillStyle = "rgba(8, 153, 129, 0.2)"; ctx.fillRect(P[0][0], P[0][1], w, P[1][1] - P[0][1]);
+      ctx.fillStyle = "rgba(242, 54, 69, 0.2)"; ctx.fillRect(P[0][0], P[0][1], w, P[2][1] - P[0][1]);
+      ctx.save(); ctx.strokeStyle = "#787B86"; ctx.lineWidth = 1; line(ctx, P[0], [x1, P[0][1]]); ctx.restore();
+      const ps = positionStats(dir, en, tg.p, st.p, Math.max(tg.t, st.t), e.candles, o), num = (x: number) => String(Number(x.toFixed(2)));
+      const leg = (name: string, l: typeof ps.target) => (o.compact ? `${name}: ${fmt(l.price)}` : `${name}: ${fmt(l.price)} (${Math.abs(l.pct).toFixed(2)}%) ${l.ticks}, Amount: ${fmt(l.amount)}`);
+      const cx = P[0][0] + w / 2, tUp = P[1][1] < P[0][1], sUp = P[2][1] < P[0][1];
+      pill(ctx, [leg("Target", ps.target)], cx, P[1][1] + (tUp ? -6 : 6), tUp, "#089981", e.W, e.H);
+      const rr = `Risk/reward ratio: ${ps.rr === null ? "–" : num(ps.rr)}`;
+      const pnl = ps.status === "open" ? "Open PnL" : "Closed PnL";
+      const mid = o.compact ? [rr] : [`${pnl}: ${fmt(ps.pnl)}, Qty: ${ps.qty}`, rr, "Theoretical · not an order"];
+      const [mTop, mH] = pill(ctx, mid, cx, P[0][1] + (sUp ? -10 : 10), sUp, ps.pnl < 0 ? "#F23645" : "#089981", e.W, e.H);
+      // the stop's pill sits beyond its box edge, and beyond the P&L pill when the box is too small to hold it
+      pill(ctx, [leg("Stop", ps.stop)], cx, sUp ? Math.min(P[2][1] - 6, mTop - 4) : Math.max(P[2][1] + 6, mTop + mH + 4), sUp, "#F23645", e.W, e.H);
     },
   };
 }
@@ -1140,6 +1168,79 @@ function pitchfanRays(d: Drawing, P: XY[]): { l: Level; q: XY }[] {
   const mid = lerp(P[1], P[2], 0.5), out: { l: Level; q: XY }[] = [];
   for (const l of onLevels(levelSpec(d))) for (const to of [P[1], P[2]]) out.push({ l, q: [mid[0] + (to[0] - mid[0]) * l.v, mid[1] + (to[1] - mid[1]) * l.v] });
   return out;
+}
+// ── D6: Gann tools with their own levels, fans and arcs ───────────────────────────────────────────────────────────
+function gannBox(d: Drawing, e: Env, P: XY[], g: GannSpec, ctx: CanvasRenderingContext2D | null): Geom {
+  const out = G(), [a, b] = P, w = b[0] - a[0], h = b[1] - a[1];
+  box(out, a[0], a[1], w, h);
+  const ps = g.levels.filter((l) => l.on).sort((x, y) => x.v - y.v), ts = g.timeLevels.filter((l) => l.on).sort((x, y) => x.v - y.v);
+  if (ctx) {
+    if (g.fillPrice) ps.forEach((l, i) => { if (!i) return; ctx.fillStyle = rgbaS(gannColor(d, l.color), g.opacity); ctx.fillRect(a[0], a[1] + h * ps[i - 1].v, w, h * (l.v - ps[i - 1].v)); });
+    if (g.fillTime) ts.forEach((l, i) => { if (!i) return; ctx.fillStyle = rgbaS(gannColor(d, l.color), g.opacity); ctx.fillRect(a[0] + w * ts[i - 1].v, a[1], w * (l.v - ts[i - 1].v), h); });
+    ctx.font = "11px sans-serif";
+  }
+  for (const l of ps) {
+    const y = a[1] + h * l.v; seg(out, [a[0], y], [b[0], y]);
+    if (ctx) { ctx.save(); ctx.strokeStyle = gannColor(d, l.color); line(ctx, [a[0], y], [b[0], y]); if (g.showLabels) { ctx.fillStyle = ctx.strokeStyle; label(ctx, `${l.v}`, Math.min(a[0], b[0]) - 4, y + 4, "right"); } ctx.restore(); }
+  }
+  for (const l of ts) {
+    const x = a[0] + w * l.v; seg(out, [x, a[1]], [x, b[1]]);
+    if (ctx) { ctx.save(); ctx.strokeStyle = gannColor(d, l.color); line(ctx, [x, a[1]], [x, b[1]]); if (g.showLabels) { ctx.fillStyle = ctx.strokeStyle; label(ctx, `${l.v}`, x, Math.max(a[1], b[1]) + 12, "center"); } ctx.restore(); }
+  }
+  if (g.angles) { seg(out, a, b); seg(out, [a[0], b[1]], [b[0], a[1]]); if (ctx) { line(ctx, a, b); line(ctx, [a[0], b[1]], [b[0], a[1]]); } }
+  void e;
+  return out;
+}
+function gannSquare(d: Drawing, P: XY[], g: GannSpec, fixed: boolean, ctx: CanvasRenderingContext2D | null): Geom {
+  const out = G(), a = P[0], b = fixed ? square(P) : P[1], w = b[0] - a[0], h = b[1] - a[1], ux = w / 5, uy = h / 5;
+  box(out, a[0], a[1], w, h);
+  if (ctx) {
+    ctx.save(); ctx.beginPath(); ctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(w), Math.abs(h)); ctx.clip();
+    const arcs = g.arcs.filter((x) => x.on).map((x) => ({ x, r: arcRadius(x.name) })).sort((p, q) => p.r - q.r);
+    if (g.fill) arcs.forEach(({ x, r }, i) => {
+      const r0 = i ? arcs[i - 1].r : 0;
+      ctx.beginPath(); ctx.ellipse(a[0], a[1], Math.abs(ux) * r, Math.abs(uy) * r, 0, 0, Math.PI * 2);
+      if (r0 > 0) ctx.ellipse(a[0], a[1], Math.abs(ux) * r0, Math.abs(uy) * r0, 0, Math.PI * 2, 0, true);
+      ctx.fillStyle = rgbaS(gannColor(d, x.color), g.opacity); ctx.fill();
+    });
+    for (const { x, r } of arcs) { ctx.strokeStyle = gannColor(d, x.color); ctx.beginPath(); ctx.ellipse(a[0], a[1], Math.abs(ux) * r, Math.abs(uy) * r, 0, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.restore();
+    ctx.font = "11px sans-serif";
+  }
+  for (const l of g.levels.filter((q) => q.on)) {
+    const x = a[0] + ux * l.v, y = a[1] + uy * l.v;
+    seg(out, [x, a[1]], [x, b[1]]); seg(out, [a[0], y], [b[0], y]);
+    if (ctx) { ctx.save(); ctx.strokeStyle = gannColor(d, l.color); ctx.globalAlpha = 0.7; line(ctx, [x, a[1]], [x, b[1]]); line(ctx, [a[0], y], [b[0], y]); ctx.restore(); }
+  }
+  for (const f of g.fans.filter((q) => q.on)) {
+    const [p, t] = ratioOf(f.name), k = Math.min(5 / t, 5 / p), end: XY = [a[0] + ux * t * k, a[1] + uy * p * k];
+    seg(out, a, end);
+    if (ctx) { ctx.save(); ctx.strokeStyle = gannColor(d, f.color); line(ctx, a, end); if (g.showLabels) { ctx.fillStyle = ctx.strokeStyle; label(ctx, f.name, end[0] + 3, end[1] - 3); } ctx.restore(); }
+  }
+  return out;
+}
+function gannFan(d: Drawing, e: Env, P: XY[], g: GannSpec, ctx: CanvasRenderingContext2D | null): Geom {
+  const out = G(), [a, b] = P, dx = b[0] - a[0], dy = b[1] - a[1];
+  if (ctx) ctx.font = "11px sans-serif";
+  for (const f of g.fans.filter((q) => q.on)) {
+    const [p, t] = ratioOf(f.name), q: XY = [a[0] + dx, a[1] + dy * (p / t)], end = extend(a, q, e.W, e.H);
+    seg(out, a, end);
+    if (ctx) { ctx.save(); ctx.strokeStyle = gannColor(d, f.color); line(ctx, a, end); if (g.showLabels) { ctx.fillStyle = ctx.strokeStyle; label(ctx, f.name, q[0] + 3, q[1] - 3); } ctx.restore(); }
+  }
+  return out;
+}
+const GANN_TOOLS: Record<string, LG> = {
+  gann_box: { geom: (d, e, P) => (two(P) ? gannBox(d, e, P, gannSpec(d), null) : G()), render: (ctx, d, e, P) => { if (two(P)) gannBox(d, e, P, gannSpec(d), ctx); } },
+  gann_square: { geom: (d, _e, P) => (two(P) ? gannSquare(d, P, gannSpec(d), false, null) : G()), render: (ctx, d, _e, P) => { if (two(P)) gannSquare(d, P, gannSpec(d), false, ctx); } },
+  gann_square_fixed: { geom: (d, _e, P) => (two(P) ? gannSquare(d, P, gannSpec(d), true, null) : G()), render: (ctx, d, _e, P) => { if (two(P)) gannSquare(d, P, gannSpec(d), true, ctx); } },
+  gann_fan: { geom: (d, e, P) => (two(P) ? gannFan(d, e, P, gannSpec(d), null) : G()), render: (ctx, d, e, P) => { if (two(P)) gannFan(d, e, P, gannSpec(d), ctx); } },
+};
+for (const t of T) {
+  const ng = GANN_TOOLS[t.kind];
+  if (!ng) continue;
+  const old = { geom: t.geom, render: t.render };
+  t.geom = (d, e, P) => (gannSpec(d).legacy ? old.geom(d, e, P) : ng.geom(d, e, P));
+  t.render = (ctx, d, e, P) => (gannSpec(d).legacy ? old.render(ctx, d, e, P) : ng.render(ctx, d, e, P));
 }
 for (const t of T) {
   const nl = LEVEL_TOOLS[t.kind];

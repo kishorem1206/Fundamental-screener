@@ -222,7 +222,7 @@ export function TVScreenerPage() {
           </div>
         </section>
 
-        <button onClick={run} disabled={loading} className="w-full rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-50 py-2 text-sm font-medium text-white">
+        <button onClick={run} disabled={loading} className="dl-btn dark" style={{ width: "100%", justifyContent: "center" }}>
           {loading ? "Scanning…" : "Run scan"}
         </button>
       </aside>

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { EMOJI, TOOLS, type Drawing } from "./tools";
 import { BARS_MODES, POSITION_DEFAULTS, SOURCES, positionStats, type BarsMode, type PositionInputs, type Source } from "./forecast";
+import { GANN_KINDS, gannSpec, newGannStyle, type Named } from "./gann";
 import { LEVEL_KINDS, PITCHFORKS, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 import { DEFAULT_COLOR, STAT_LABELS, sectionsFor, statKeys, statsOn, styleX, type End, type LineStyle, type StatKey, type StyleX, type TextAlign } from "./settings";
 
@@ -28,7 +29,7 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void; screen?: Screen;
 }) {
   const sec = sectionsFor(drawing.kind);
-  const tabs: Tab[] = ["style", ...(LEVEL_KINDS.has(drawing.kind) ? ["levels" as Tab] : []), ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
+  const tabs: Tab[] = ["style", ...(LEVEL_KINDS.has(drawing.kind) || GANN_KINDS.has(drawing.kind) ? ["levels" as Tab] : []), ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
   const [tab, setTab] = useState<Tab>("style");
   const [d, setD] = useState<Drawing>(drawing);
   const s = styleX(d);
@@ -61,6 +62,30 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
     const next = patch === null ? cur.filter((_, j) => j !== i) : cur.map((l, j) => (j === i ? { ...l, ...patch } : l));
     if (key === "levels") putSpec({ levels: next });
     else setD((x) => ({ ...x, text: null, style: { ...x.style, ...specStyle({ ...spec!, legacy: false }), timeLevels: next } as StyleX }));
+  };
+  const gann = GANN_KINDS.has(d.kind) ? gannSpec(d) : null;
+  /** Change a Gann setting; a drawing from before D6 first takes TradingView's defaults. */
+  const gput = (patch: Record<string, unknown>) => setD((x) => ({ ...x, text: null, style: { ...x.style, ...(gannSpec(x).legacy ? newGannStyle(x.kind) : {}), ...patch } as StyleX }));
+  const gList = <K extends "levels" | "timeLevels" | "fans" | "arcs">(key: K) => (key === "levels" || key === "timeLevels"
+    ? (gann!.legacy ? (newGannStyle(d.kind)?.[key] as Level[] | undefined) : gann![key]) ?? []
+    : (gann!.legacy ? (newGannStyle(d.kind)?.[key] as Named[] | undefined) : gann![key]) ?? []);
+  const gRows = (key: "levels" | "timeLevels" | "fans" | "arcs", title: string) => {
+    const list = gList(key) as (Level | Named)[];
+    if (!list.length) return null;
+    const set = (i: number, patch: Partial<Level & Named>) => gput({ [key]: list.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+    return <>
+      <p className="eyebrow mt-2">{title}</p>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+        {list.map((l, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <input type="checkbox" aria-label={`${title} ${i + 1} on`} checked={l.on} onChange={(e) => set(i, { on: e.target.checked })} />
+            {"name" in l ? <span className="w-12">{l.name}</span>
+              : <input type="number" aria-label={`${title} ${i + 1} value`} step="any" value={l.v} style={box} className="px-1 rounded w-16" onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set(i, { v }); }} />}
+            {!(s as { oneColor?: boolean }).oneColor && color(`${title} ${i + 1} colour`, l.color, (c) => set(i, { color: c }), hex(s.color))}
+          </span>
+        ))}
+      </div>
+    </>;
   };
   const levelRows = (key: "levels" | "timeLevels", list: Level[]) => (
     <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
@@ -158,7 +183,7 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
             </>}
             {sec.has("timeLabel") && check("Date on the time axis", s.timeLabel !== false, (v) => put({ timeLabel: v }))}
             {sec.has("timeLabel") && check("Through every pane", s.extendPanes !== false, (v) => put({ extendPanes: v }))}
-            {sec.has("background") && !(spec && !spec.legacy) && row("Background", <>
+            {sec.has("background") && !(spec && !spec.legacy) && !(gann && !gann.legacy) && row("Background", <>
               <input type="checkbox" aria-label="Background" checked={s.fill !== false} onChange={(e) => put({ fill: e.target.checked })} />
               {color("Background colour", s.bg, (c) => put({ bg: c }), hex(s.color))}
               {pct("Background opacity", s.bgOpacity ?? 0.12, (n) => put({ bgOpacity: n }))}
@@ -197,6 +222,22 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
             </div>
             {["fib_retracement", "fib_extension", "fib_channel"].includes(d.kind) && row("Labels", <select aria-label="Label position" value={spec.labelsAt} onChange={(e) => putSpec({ labelsAt: e.target.value as LevelSpec["labelsAt"] })} style={box} className="px-1 rounded">
               <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
+          </>}
+
+          {tab === "levels" && gann && <>
+            {gann.legacy && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Drawn before these settings: any change here gives it TradingView's default levels{d.kind === "gann_fan" ? "" : ", fans and arcs"} to edit.</p>}
+            {d.kind === "gann_box" && <>{gRows("levels", "Price levels")}{gRows("timeLevels", "Time levels")}
+              <div className="mt-2" />
+              {check("Angles", gann.legacy ? false : gann.angles, (v) => gput({ angles: v }))}
+              {check("Price levels background", gann.legacy ? true : gann.fillPrice, (v) => gput({ fillPrice: v }))}
+              {check("Time levels background", gann.legacy ? true : gann.fillTime, (v) => gput({ fillTime: v }))}</>}
+            {(d.kind === "gann_square" || d.kind === "gann_square_fixed") && <>{gRows("levels", "Levels")}{gRows("fans", "Fans")}{gRows("arcs", "Arcs")}
+              <div className="mt-2" />
+              {check("Arcs background", gann.legacy ? true : gann.fill, (v) => gput({ fill: v }))}</>}
+            {d.kind === "gann_fan" && gRows("fans", "Lines")}
+            {d.kind !== "gann_fan" && row("Background opacity", pct("Gann background opacity", gann.opacity, (n) => gput({ bgOpacity: n })))}
+            {check("Use one colour (the line colour)", !!(s as { oneColor?: boolean }).oneColor, (v) => gput({ oneColor: v }))}
+            {check("Labels", gann.showLabels, (v) => gput({ showLabels: v }))}
           </>}
 
           {tab === "text" && <>

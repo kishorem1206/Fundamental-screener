@@ -42,15 +42,24 @@ const loadFavs = (): string[] => {
   return [...new Set([...BAR_INTERVALS, ...extra])].filter((x) => parseTf(x));
 };
 
-export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: string) => void; indexOnly: boolean }) {
+/** The intervals on the bar: the ten standard ones and the user's own (kept in this browser), shared by every bar. */
+export function useIntervalFavs() {
   const [favs, setFavs] = useState<string[]>(loadFavs);
-  const [custom, setCustom] = useState("");
-  const [unit, setUnit] = useState("m");
   const toggleFav = (x: string) => {
     if (BAR_INTERVALS.includes(x)) return;            // the ten standard intervals always stay on the bar
     const f = favs.includes(x) ? favs.filter((y) => y !== x) : [...favs, x];
     setFavs(f); localStorage.setItem(FAV, JSON.stringify(f.filter((y) => !BAR_INTERVALS.includes(y))));
+    window.dispatchEvent(new Event("chart-interval-favs"));
   };
+  useEffect(() => { const re = () => setFavs(loadFavs()); window.addEventListener("chart-interval-favs", re); return () => window.removeEventListener("chart-interval-favs", re); }, []);
+  return { favs, toggleFav };
+}
+
+/** Every interval by group, with stars for the bar and "your own" (n minutes, hours, days, weeks, months). */
+export function IntervalChoices({ tf, onTf, indexOnly, close }: { tf: string; onTf: (tf: string) => void; indexOnly: boolean; close: () => void }) {
+  const { favs, toggleFav } = useIntervalFavs();
+  const [custom, setCustom] = useState("");
+  const [unit, setUnit] = useState("m");
   const groups: [string, string[]][] = [
     ["Minutes", ["5m", "10m", "15m", "30m", "45m"]], ["Hours", ["1H", "2H", "3H", "4H"]], ["Days", ["1D", "2D", "3D"]],
     ["Weeks and months", ["1W", "2W", "1M", "3M", "6M", "12M"]],
@@ -58,55 +67,68 @@ export function IntervalMenu({ tf, onTf, indexOnly }: { tf: string; onTf: (tf: s
   const customTf = custom ? `${custom}${unit}` : "";
   const parsed = customTf ? parseTf(customTf) : null;
   const ok = !!parsed && (unit !== "M" || parsed.kind === "month") && !(indexOnly && parsed.kind === "min");
-  return (
-    <div className="flex items-center gap-1" role="group" aria-label="Timeframe">
-      {favs.filter((f) => parseTf(f)).map((f) => (
-        <button key={f} className="stage-pill" aria-pressed={f === tf} onClick={() => onTf(f)} disabled={indexOnly && parseTf(f)?.kind === "min"}
-                title={indexOnly && parseTf(f)?.kind === "min" ? "NSE publishes indices once a day" : tfLabel(f)}>{f}</button>
-      ))}
-      <Dropdown label={<>{favs.includes(tf) ? "" : tf} ▾</>} title="Interval" ariaLabel="Interval menu" width="w-64">
-        {(close) => <>
-          {groups.map(([h, xs]) => (
-            <div key={h}>
-              <MenuHead>{h}</MenuHead>
-              {xs.map((x) => (
-                <div key={x} className="flex items-center">
-                  <MenuItem active={x === tf} disabled={indexOnly && parseTf(x)?.kind === "min"} onClick={() => { onTf(x); close(); }}>{tfLabel(x)}</MenuItem>
-                  <button className="px-2" disabled={BAR_INTERVALS.includes(x)} title={BAR_INTERVALS.includes(x) ? "Always on the bar" : favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
-                          style={{ color: favs.includes(x) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{favs.includes(x) ? "★" : "☆"}</button>
-                </div>
-              ))}
-            </div>
-          ))}
-          <MenuHead>Your own</MenuHead>
-          <div className="flex gap-1 px-3 pb-2">
-            <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="n" aria-label="Custom interval number" className="w-14 px-2 py-1 rounded" style={box} />
-            <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Custom interval unit" className="px-1 py-1 rounded" style={box}>
-              <option value="m">minutes (×5)</option><option value="H">hours</option><option value="D">days</option><option value="W">weeks</option><option value="M">months</option>
-            </select>
-            <button className="stage-pill" disabled={!ok} onClick={() => { onTf(customTf); toggleFav(customTf); setCustom(""); close(); }}>Add</button>
-          </div>
-          {!!customTf && !ok && <p className="px-3 pb-2 text-xs" style={{ color: "var(--accent-red)" }}>Minutes: multiples of 5 up to 375 · hours 1–6 · days 1–30 · weeks 1–26 · months 1, 2, 3, 4, 6, 12</p>}
-        </>}
-      </Dropdown>
-    </div>
-  );
-}
-
-export function ChartTypeMenu({ type, onType }: { type: ChartType; onType: (t: ChartType) => void }) {
-  const cur = CHART_TYPES.find((c) => c.id === type);
-  return (
-    <Dropdown label={<>{cur?.label ?? "Candles"} ▾</>} title="Chart type" ariaLabel="Chart type" width="w-72">
-      {(close) => <>
-        {CHART_TYPES.map((c, i) => (
-          <div key={c.id}>
-            {i > 0 && CHART_TYPES[i - 1].group !== c.group && <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />}
-            {c.id === "tpo" && NOT_BUILT.map((n) => <MenuItem key={n.label} disabled title={n.why} onClick={() => {}}>{n.label} <span className="text-xs">(not available)</span></MenuItem>)}
-            <MenuItem active={c.id === type} title={c.note} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>
+  return <>
+    {groups.map(([h, xs]) => (
+      <div key={h}>
+        <MenuHead>{h}</MenuHead>
+        {xs.map((x) => (
+          <div key={x} className="flex items-center">
+            <MenuItem active={x === tf} disabled={indexOnly && parseTf(x)?.kind === "min"} onClick={() => { onTf(x); close(); }}>{tfLabel(x)}</MenuItem>
+            <button className="px-2" disabled={BAR_INTERVALS.includes(x)} title={BAR_INTERVALS.includes(x) ? "Always on the bar" : favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
+                    style={{ color: favs.includes(x) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{favs.includes(x) ? "★" : "☆"}</button>
           </div>
         ))}
-      </>}
-    </Dropdown>
+      </div>
+    ))}
+    <MenuHead>Your own</MenuHead>
+    <div className="flex gap-1 px-3 pb-2">
+      <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="n" aria-label="Custom interval number" className="w-14 px-2 py-1 rounded" style={box} />
+      <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Custom interval unit" className="px-1 py-1 rounded" style={box}>
+        <option value="m">minutes (×5)</option><option value="H">hours</option><option value="D">days</option><option value="W">weeks</option><option value="M">months</option>
+      </select>
+      <button className="stage-pill" disabled={!ok} onClick={() => { onTf(customTf); toggleFav(customTf); setCustom(""); close(); }}>Add</button>
+    </div>
+    {!!customTf && !ok && <p className="px-3 pb-2 text-xs" style={{ color: "var(--accent-red)" }}>Minutes: multiples of 5 up to 375 · hours 1–6 · days 1–30 · weeks 1–26 · months 1, 2, 3, 4, 6, 12</p>}
+  </>;
+}
+
+/** Daylight's "Candles ▾" chip: the chart types, every other interval (the bar keeps the ten standard ones and your own),
+ *  and the chart settings. */
+export function CandlesMenu({ type, onType, tf, onTf, indexOnly, onSettings }: {
+  type: ChartType; onType: (t: ChartType) => void; tf: string; onTf: (tf: string) => void; indexOnly: boolean; onSettings: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", out); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", out); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const cur = CHART_TYPES.find((c) => c.id === type);
+  const close = () => setOpen(false);
+  return (
+    <div className="relative" ref={ref}>
+      <button className="dl-chip" aria-pressed={open} aria-haspopup="menu" aria-label="Chart type, intervals and settings" title="Chart type, every interval, chart settings"
+              onClick={() => setOpen(!open)}>{cur?.label ?? "Candles"} ▾</button>
+      {open && (
+        <div role="menu" className="dl-menu" style={{ left: 0, right: "auto", width: 300 }}>
+          <MenuHead>Chart type</MenuHead>
+          {CHART_TYPES.map((c, i) => (
+            <div key={c.id}>
+              {i > 0 && CHART_TYPES[i - 1].group !== c.group && <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />}
+              {c.id === "tpo" && NOT_BUILT.map((n) => <MenuItem key={n.label} disabled title={n.why} onClick={() => {}}>{n.label} <span className="text-xs">(not available)</span></MenuItem>)}
+              <MenuItem active={c.id === type} title={c.note} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>
+            </div>
+          ))}
+          <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />
+          <IntervalChoices tf={tf} onTf={onTf} indexOnly={indexOnly} close={close} />
+          <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />
+          <MenuItem onClick={() => { onSettings(); close(); }}>Chart settings…</MenuItem>
+        </div>
+      )}
+    </div>
   );
 }
 

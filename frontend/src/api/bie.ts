@@ -3,8 +3,9 @@ import { req } from "./client";
 export const bieApi = {
   bieSummary: (symbol: string) =>
     req<import("../pages/full-analysis/tabs/DeepReportSection").DeepReportSummary>(`/bie/${encodeURIComponent(symbol)}/summary`),
-  researchContext: (symbol: string) =>
-    req<import("../types").ResearchContext>(`/bie/${encodeURIComponent(symbol)}/research-context`),
+  // readOnly (the chart's Research panel): never starts a deep-report build just by being opened
+  researchContext: (symbol: string, readOnly = false) =>
+    req<import("../types").ResearchContext>(`/bie/${encodeURIComponent(symbol)}/research-context${readOnly ? "?start=false" : ""}`),
   bieStatus: (symbol: string) =>
     req<import("../shared/components/DeepReportButton").DeepReportStatus>(`/bie/${encodeURIComponent(symbol)}/status`),
   bieBuild: (symbol: string) =>

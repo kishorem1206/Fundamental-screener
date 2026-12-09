@@ -93,10 +93,65 @@ def test_rights_factor_is_the_theoretical_ex_rights_price_over_the_last_close():
     from app.prices.nse_stocks import factors
     raw = [{"date": date(2008, 1, 25), "open": 2000.0, "close": 2100.0, "prev_close": 2050.0},
            {"date": date(2008, 1, 28), "open": 2000.0, "close": 2010.0, "prev_close": 2100.0}]
-    acts = [SimpleNamespace(ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580"),
-            SimpleNamespace(ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580 ")]
-    f = factors(raw, acts)[date(2008, 1, 28)]
-    assert abs(f - (5 * 2100 + 1 * 1580) / (6 * 2100)) < 1e-12          # counted once although stored twice
+    from app.prices import face_value
+    face_value._loaded = {"SBIN": 1.0}                                   # today's face value; ₹10 before the 2014 split
+    try:
+        acts = [SimpleNamespace(stock_id="NSE:SBIN", ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580"),
+                SimpleNamespace(stock_id="NSE:SBIN", ex_date=date(2008, 1, 28), action_type="OTHER", adjustment_factor=1, purpose="Rights-Eq 1:5@Prem Rs1580 "),
+                SimpleNamespace(stock_id="NSE:SBIN", ex_date=date(2014, 11, 21), action_type="SPLIT", adjustment_factor=0.1,
+                                purpose="Face Value Split (Sub-Division) - From Rs 10/- Per Share To Re 1/- Per Share")]
+        f = factors(raw, acts)[date(2008, 1, 28)]
+        assert abs(f - (5 * 2100 + 1 * 1590) / (6 * 2100)) < 1e-12      # face value + premium; counted once although stored twice
+        face_value._loaded = {}                                          # a symbol with no known face value: left unadjusted
+        assert date(2008, 1, 28) not in factors(raw, acts)
+    finally:
+        face_value._loaded = None
+
+
+def test_premium_only_rights_on_a_low_priced_share():
+    """Adroit Infotech, 19 Jan 2024: "Rights 3:2 @ Premium Rs 5/-" on a ₹20.40 close, face value ₹10: the issue
+    price is ₹15, not ₹5 (which made a false +40% jump on the ex-date)."""
+    from datetime import date
+    from types import SimpleNamespace
+    from app.prices import face_value
+    from app.prices.nse_stocks import factors
+    face_value._loaded = {"ADROITINFO": 10.0}
+    try:
+        raw = [{"date": date(2024, 1, 18), "open": 20.0, "close": 20.4, "prev_close": 20.0},
+               {"date": date(2024, 1, 19), "open": 20.4, "close": 20.65, "prev_close": 20.4}]
+        acts = [SimpleNamespace(stock_id="NSE:ADROITINFO", ex_date=date(2024, 1, 19), action_type="OTHER", adjustment_factor=1,
+                                purpose="Rights 3:2 @ Premium Rs 5/-")]
+        assert abs(factors(raw, acts)[date(2024, 1, 19)] - (2 * 20.4 + 3 * 15) / (5 * 20.4)) < 1e-12
+    finally:
+        face_value._loaded = None
+
+
+def test_old_short_wording_and_non_share_bonuses():
+    from datetime import date
+    from types import SimpleNamespace
+    from app.ingestion.nse_mcp.corporate_actions import classify
+    from app.prices.nse_stocks import factors
+    assert classify("Fv Spl-Rs10tore1/Bon-1:1") == ("BONUS", 0.05)            # Vedanta, 8 Aug 2008
+    assert classify("Fv Split Rs.6/- To Re.1/")[1] == 1 / 6                  # Godrej Industries, 25 Aug 2006
+    assert classify("Fv Splt Frm Rs 10 To Rs 2") == ("SPLIT", 0.2)
+    assert classify("Div-Rs.5.50 Pr Sh/Bon 5:1purpose Revised") == ("BONUS", 1 / 6)
+    assert classify("Bonus Shares In The Ratio Of 1:1") == ("BONUS", 0.5)
+    assert classify("Div-F Re.0.90+Spl Re.1")[0] != "SPLIT"                  # "Spl" there is a special dividend
+    raw = [{"date": date(2010, 3, 5), "open": 3300.0, "close": 3300.0, "prev_close": 3300.0},
+           {"date": date(2010, 3, 8), "open": 1697.7, "close": 1640.1, "prev_close": 3300.0}]
+    stored_as_bonus = SimpleNamespace(stock_id="NSE:BRITANNIA", ex_date=date(2010, 3, 8), action_type="BONUS", adjustment_factor=0.5,
+                                      purpose="Sch Of Agmt- Bonus Deb1:1")
+    assert factors(raw, [stored_as_bonus]) == {}                               # bonus debentures change no share count
+
+
+def test_a_demerger_beyond_the_band_is_sized_by_the_close():
+    from datetime import date
+    from types import SimpleNamespace
+    from app.prices.nse_stocks import factors
+    raw = [{"date": date(2015, 6, 2), "open": 630.0, "close": 637.0, "prev_close": 630.0},
+           {"date": date(2015, 6, 3), "open": 573.3, "close": 109.75, "prev_close": 637.0}]
+    act = SimpleNamespace(stock_id="NSE:ADANIENT", ex_date=date(2015, 6, 3), action_type="OTHER", adjustment_factor=1, purpose="Scheme Of Arrangement")
+    assert abs(factors(raw, [act])[date(2015, 6, 3)] - 109.75 / 637.0) < 1e-12
 
 
 def test_a_listed_split_is_not_inferred_again_from_the_raw_jump():

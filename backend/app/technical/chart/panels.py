@@ -100,3 +100,35 @@ def news(db: Session, symbol: str | None, limit: int = 40) -> dict:
                      for h, s, u, p, pub, sy in db.execute(text("select headline, summary, url, published_at, publisher, symbols from market_news "
                                                                 "order by published_at desc nulls last limit :n"), {"n": limit})]
     return out
+
+
+# ── R8: ready-made watchlist groups (read-only) ──────────────────────────────────────────────────────────────────────
+def watch_groups(db: Session, user_id: int | None) -> dict:
+    """What can be shown as a read-only list besides the user's own: their portfolio's listed shares, every NSE
+    index, and each index's current members."""
+    from app.technical.chart.sector import indices
+    portfolio = db.execute(text("select count(distinct stock_id) from pf_holdings where user_id = :u and stock_id is not null and asset_class = 'EQUITY'"),
+                           {"u": user_id}).scalar() if user_id is not None else 0
+    lists = db.execute(text("""select n.index_code, n.index_name, count(*) from index_constituents c join nifty_indices n on n.index_code = c.index_id
+                               where c.effective_to is null group by 1, 2 order by 3 desc, 2""")).all()
+    return {"portfolio": portfolio or 0, "indices": len(indices(db)),
+            "index_lists": [{"code": c, "name": n, "members": m} for c, n, m in lists]}
+
+
+def watch_group(db: Session, user_id: int | None, kind: str, code: str | None = None) -> dict:
+    """The symbols of one read-only group. Portfolio: the user's listed equity holdings across accounts (read from the
+    app's stored portfolio; nothing is fetched from a broker). Indices: every NSE index the app keeps. Index: that
+    index's current members, largest weight first."""
+    from app.technical.chart.sector import indices
+    if kind == "portfolio":
+        rows = db.execute(text("select distinct s.symbol from pf_holdings h join stocks s on s.id = h.stock_id where h.user_id = :u "
+                               "and h.stock_id is not null and h.asset_class = 'EQUITY' order by 1"), {"u": user_id}).all() if user_id is not None else []
+        return {"name": "My portfolio (read-only)", "items": [r[0] for r in rows], "note": "Listed shares from your stored holdings, all accounts. Read-only."}
+    if kind == "indices":
+        return {"name": "All NSE indices", "items": [x["symbol"] for x in indices(db)], "note": "Every index the app keeps NSE's daily figures for."}
+    if kind == "index" and code:
+        name = db.execute(text("select index_name from nifty_indices where index_code = :c"), {"c": code}).scalar()
+        rows = db.execute(text("""select s.symbol from index_constituents c join stocks s on s.id = c.stock_id where c.index_id = :c and c.effective_to is null
+                                  order by c.weight desc nulls last, s.symbol"""), {"c": code}).all()
+        return {"name": name or code, "items": [r[0] for r in rows], "note": "Current members from NSE's index files, largest weight first."}
+    return {"name": None, "items": [], "note": "Unknown group."}

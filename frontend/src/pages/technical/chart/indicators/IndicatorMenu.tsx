@@ -24,10 +24,12 @@ const LATER: Partial<Record<Sub | Tab, string>> = {
 
 function loadFavs(): string[] { try { return JSON.parse(localStorage.getItem(FAV) ?? "[]"); } catch { return []; } }
 
-export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: {
+export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs, buttonClassName = "stage-pill", icon }: {
   specs: IndicatorSpec[]; onChange: (s: IndicatorSpec[]) => void; errors: Record<string, string>; intraday: boolean;
   /** W6: "My scripts" content (the formula editor) */
   extraTabs?: { scripts?: React.ReactNode };
+  /** the page's own button style and icon (Daylight's chip) */
+  buttonClassName?: string; icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -147,7 +149,7 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs }: 
   const edited = specs.find((s) => s.key === editing);
   return (
     <>
-      <button className="stage-pill" data-indicators-button aria-pressed={open} onClick={() => setOpen(!open)}>Indicators{specs.length ? ` (${specs.length})` : ""}</button>
+      <button className={buttonClassName} data-indicators-button aria-pressed={open} onClick={() => setOpen(!open)}>{icon}<span className="lbl">Indicators{specs.length ? ` (${specs.length})` : ""}</span>{icon && specs.length ? <span className="lbl-n">{specs.length}</span> : null}</button>
       {dialog}
       {edited && <IndicatorSettings spec={edited} item={byId[edited.id]} others={specs.filter((s) => s.key !== edited.key)} labelOf={(id) => byId[id]?.label ?? id}
                                     onChange={(n) => onChange(specs.map((s) => (s.key === n.key ? n : s)))} onClose={() => setEditing(null)} />}

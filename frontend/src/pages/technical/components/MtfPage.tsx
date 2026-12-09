@@ -1,10 +1,16 @@
-// Multi-timeframe screener page shared by RSI and MACD (backend app/technical/mtf, stored scan). One row per stock with all ten
-// timeframes; filters, views and sorting run in the browser, like the Bollinger page. What differs per indicator
-// (signal colours, views, cards, columns, the value filter, the chart pane) comes from mtfConfigs.ts.
+// The oscillator screen shared by RSI and MACD (backend app/technical/mtf, stored scan; Daylight "OscillatorScreen", phases 2–3,
+// 8 Dec 2026). One row per stock with all ten timeframes; filters, views and sorting run in the browser, like the Bollinger page.
+// What differs per indicator (signals, views, cards, columns, the value filter, the chart pane) comes from mtfConfigs.ts.
+// Layout: counters and presets above the table, every filter in the right column's Filters card, the extra columns under Columns.
 import { useEffect, useMemo, useState } from "react";
-import { MtfChip, MtfDetail } from "./MtfDetail";
+import { MtfDetail } from "./MtfDetail";
 import { cellDirection, cellDivergences, cellSignal, type IndicatorConfig } from "../mtfConfigs";
-import { getMtfMatrix, MTF_READINESS, MTF_STATUS_COLOR, TIMEFRAMES, type MtfMatrix, type MtfRow, type Timeframe } from "../mtfApi";
+import { getMtfMatrix, MTF_READINESS, TIMEFRAMES, type MtfCell, type MtfMatrix, type MtfRow, type Timeframe } from "../mtfApi";
+import { Slot } from "../../../daylight/AppFrame";
+import { Button, Card, ColumnsPicker, DotText, MoreMenu, Note, Pager, StatStrip } from "../../../daylight/components";
+import { NavIcon } from "../../../daylight/icons";
+
+export { MtfPage as OscillatorScreen };
 
 const UNIVERSES = [
   { id: "ALL", label: "All stocks" },
@@ -40,6 +46,11 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "score", dir: -1 });
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  // the columns that do not fit go under Columns (on by default on a screen wider than 1700px)
+  const extraCols = useMemo(() => [{ id: "vol", label: "Value ₹Cr" }, { id: "rvol", label: "Rel vol" },
+    ...cfg.columns.map((col, i) => ({ id: `col${i}`, label: col.label })), { id: "htf", label: "HTF ↑" }], [cfg]);
+  const [shownCols, setShownCols] = useState<string[]>(() => (window.innerWidth > 1700 ? extraCols.map((c) => c.id) : []));
+  const on = (id: string) => shownCols.includes(id);
 
   const load = () => {
     setLoading(true); setError(null);
@@ -117,157 +128,130 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const head = (key: SortKey, label: string, right = true, title?: string) => (
-    <th key={key} title={title} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}
-      className={`px-2 py-2 font-medium cursor-pointer select-none whitespace-nowrap hover:text-gray-300 ${right ? "text-right" : "text-left"}`}>
+    <th key={key} title={title} className={right ? "dl-r" : ""} style={{ cursor: "pointer", userSelect: "none" }} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+      onClick={() => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : -1 }))}>
       {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
     </th>
   );
+  const pages = Math.ceil(rows.length / PAGE);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const fmt = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
-  const input = "w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200 focus:border-blue-500 focus:outline-none";
-  const label = "block text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1";
   const signalKeys = Object.keys(cfg.looks).filter((k) => k !== "INSUFFICIENT_DATA");
+  // a timeframe cell: RSI grey pill at or above 60, plain 45–59, muted below; MACD grey pill for a bullish cross, strong or zero code,
+  // plain for the other bullish codes, muted for bearish and neutral
+  const cellClass = (x: MtfCell) => {
+    const sig = cellSignal(x);
+    if (sig === "INSUFFICIENT_DATA") return "qx";
+    if (cfg.pane === "rsi") { const v = cfg.valueFilter.read(x); return v == null ? "qx" : v >= 60 ? "q4" : v >= 45 ? "q2" : "q1"; }
+    if (["BULLISH_CROSS", "STRONG_BULLISH", "ZERO_CROSS_UP"].includes(sig)) return "q4";
+    return cellDirection(x) === "bullish" ? "q2" : "q1";
+  };
+  const legend = `Chips show ${cfg.pane === "rsi" ? "the RSI on each timeframe; ◆ a bullish divergence, ◇ another divergence" : "each timeframe's signal code with the histogram direction (↑ rising, ↓ falling); + MACD above zero"}. `
+    + `Codes: ${Object.entries(cfg.looks).filter(([k]) => k !== "INSUFFICIENT_DATA").map(([, v]) => `${v.short} ${v.label}`).join(" · ")}. "—": timeframe not scanned for this stock.`;
+  const clear = () => { setSignals([]); setDirection(""); setValMin(""); setValMax(""); setDivType(""); setHtfMin(0);
+    setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all");
+    setScoreMin(""); setReadiness(""); setHideLimited(true); };
+  const mainViews = cfg.views.slice(0, -2), moreViews = cfg.views.slice(-2);
+  const selectedCard = cards.find((c) => (c.view ?? "all") === view && (view !== "all" || !signals.length))?.label ?? null;
+  const title = cfg.pane === "rsi" ? "RSI momentum and divergence, every timeframe" : "MACD crosses and momentum, every timeframe";
 
   return (
-    <div className="flex flex-1 min-h-0">
-      <aside className="w-64 shrink-0 tech-side overflow-y-auto">
-        <div className="p-4 space-y-4 text-xs">
-          <div>
-            <span className={label}>Entry readiness</span>
-            <select value={readiness} onChange={(e) => setReadiness(e.target.value)} className={input}>
-              <option value="">Any</option>{MTF_READINESS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+    <>
+      <Slot name="top">{matrix?.scanned_at && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
+      <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load} disabled={loading}>{loading ? "Loading…" : "↻ Reload"}</Button></Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>{cfg.hint}. {cfg.settings}. Score: 0–100 technical alignment (open a stock for the breakdown); a high score is alignment, not a forecast.</p></Slot>
+      <Slot name="right">
+        <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear filters</button>}>
+          <div className="dl-label">Timeframe for filters and setup</div>
+          <div className="dl-tfseg" role="group" aria-label="Timeframe">
+            {TIMEFRAMES.map((t) => <button key={t} aria-pressed={t === tf} onClick={() => setTf(t)}>{t}</button>)}
           </div>
-          <div className="grid grid-cols-2 gap-2 items-end">
-            <div><span className={label}>Score ≥</span><input value={scoreMin} onChange={(e) => setScoreMin(e.target.value)} className={input} inputMode="decimal" placeholder="e.g. 70" /></div>
-            <label className="flex items-center gap-1.5 text-[11px] text-gray-400 pb-1 cursor-pointer" title="Recent listings with too few monthly/weekly candles: their score rests on the daily chart alone">
-              <input type="checkbox" checked={hideLimited} onChange={(e) => setHideLimited(e.target.checked)} /> Hide short history</label>
+          <div className="row2">
+            <div><div className="dl-label">Entry readiness</div>
+              <select className="dl-field" aria-label="Entry readiness" value={readiness} onChange={(e) => setReadiness(e.target.value)}>
+                <option value="">Any</option>{MTF_READINESS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div><div className="dl-label">Score ≥</div><input className="dl-field" aria-label="Score at least" value={scoreMin} onChange={(e) => setScoreMin(e.target.value)} inputMode="decimal" placeholder="e.g. 70" /></div>
           </div>
-          <div className="border-t border-gray-800" />
-          <div>
-            <span className={label}>Timeframe for filters and setup</span>
-            <div className="grid grid-cols-5 gap-1">
-              {TIMEFRAMES.map((t) => (
-                <button key={t} onClick={() => setTf(t)}
-                  className={`rounded px-1 py-1 text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-400 hover:bg-gray-800 border border-transparent"}`}>{t}</button>
-              ))}
+          <div className="row2">
+            <div><div className="dl-label">Stock universe</div>
+              <select className="dl-field" aria-label="Stock universe" value={universe} onChange={(e) => setUniverse(e.target.value)}>{UNIVERSES.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}</select></div>
+            <div><div className="dl-label">Sector</div>
+              <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}><option value="">All sectors</option>{sectors.map((x) => <option key={x}>{x}</option>)}</select></div>
+          </div>
+          <Note style={{ marginTop: 6 }}>Intraday timeframes cover Nifty 500, the shortlisted smaller stocks and any stock you open.</Note>
+          <div className="dl-label">Market cap</div>
+          <div className="dl-chips-wrap" style={{ alignItems: "center" }}>
+            {MCAPS.map((m) => <button key={m} className="dl-toggle" aria-pressed={mcaps.includes(m)} onClick={() => toggle(mcaps, setMcaps, m)}>{m.replace("_CAP", "").replace(/^(.)(.*)$/, (_, a: string, b: string) => a + b.toLowerCase())}</button>)}
+            <label className="r" style={{ gap: 6, fontSize: 12, cursor: "pointer" }} title="Recent listings with too few monthly/weekly candles: their score rests on the daily chart alone">
+              <input type="checkbox" checked={hideLimited} onChange={(e) => setHideLimited(e.target.checked)} style={{ accentColor: "var(--blue)" }} /> Hide short history</label>
+          </div>
+          <div className="dl-label">Signal on {tf}</div>
+          <div className="dl-chips-wrap">{signalKeys.map((x) => (
+            <button key={x} className="dl-toggle" aria-pressed={signals.includes(x)} onClick={() => toggle(signals, setSignals, x)}>{cfg.looks[x].label}</button>))}</div>
+          <div className="row2">
+            <div><div className="dl-label">Direction</div>
+              <select className="dl-field" aria-label="Direction" value={direction} onChange={(e) => setDirection(e.target.value)}>
+                <option value="">Any</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option><option value="neutral">Neutral</option></select></div>
+            <div><div className="dl-label">{cfg.valueFilter.label} ≥ / ≤</div>
+              <div className="row2" style={{ gap: 4 }}>
+                <input className="dl-field" aria-label={`${cfg.valueFilter.label} at least`} placeholder="min" value={valMin} onChange={(e) => setValMin(e.target.value)} inputMode="decimal" />
+                <input className="dl-field" aria-label={`${cfg.valueFilter.label} at most`} placeholder="max" value={valMax} onChange={(e) => setValMax(e.target.value)} inputMode="decimal" /></div></div>
+          </div>
+          {cfg.divergenceFilter && (<>
+            <div className="dl-label">Divergence on {tf}</div>
+            <select className="dl-field" aria-label={`Divergence on ${tf}`} value={divType} onChange={(e) => setDivType(e.target.value)}>
+              <option value="">Any or none</option>{DIV_TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <Note style={{ marginTop: 4 }}>Any divergence found in the last 20 candles, whatever the headline signal.</Note></>)}
+          <div className="dl-label">Higher timeframes bullish (1M/1W/1D)</div>
+          <select className="dl-field" aria-label="Higher timeframes bullish" value={htfMin} onChange={(e) => setHtfMin(Number(e.target.value))}>
+            <option value={0}>Any</option><option value={1}>At least 1</option><option value={2}>At least 2</option><option value={3}>All 3</option></select>
+          <Note style={{ marginTop: 4 }}>{cfg.pane === "rsi" ? "RSI 50 or more, not falling, no bearish signal." : "MACD above its signal line, no bearish signal."}</Note>
+          <div className="dl-label">Price ≥ / ≤ · Min traded value ₹ Cr (1D)</div>
+          <div className="row3">
+            <input className="dl-field" aria-label="Price at least" placeholder="—" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} inputMode="decimal" />
+            <input className="dl-field" aria-label="Price at most" placeholder="—" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="decimal" />
+            <input className="dl-field" aria-label="Min traded value in crore" placeholder="—" value={minValueCr} onChange={(e) => setMinValueCr(e.target.value)} inputMode="decimal" />
+          </div>
+        </Card>
+      </Slot>
+
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)", background: "var(--dn-soft)" }}>{error}</div>}
+      {loading && !matrix && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }}>Loading the scan…</div>}
+
+      {matrix && (<>
+        <StatStrip label="Counters" selected={selectedCard} onPick={(label) => { const c = cards.find((x) => x.label === label); if (c) clickCard(c); }}
+                   stats={cards.map((c) => ({ id: c.label, label: c.label, value: c.value.toLocaleString("en-IN"), sub: c.note }))} />
+        <div className="dl-presets" role="group" aria-label="Presets">
+          {mainViews.map((v) => <button key={v.id} title={v.hint} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>)}
+          <MoreMenu options={moreViews.map((v) => ({ id: v.id, label: v.label, title: v.hint }))} value={view} onChange={setView} />
+        </div>
+
+        <section className="dl-tbl" aria-label={title}>
+          <div className="head">
+            <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+              <div className="ttl">{title}</div>
+              <div className="dl-note">{cfg.settings}</div>
+              <div className="dl-note" style={{ marginTop: 2 }}>{activeView.hint}. Signals on <b>{tf}</b>; completed candles only.</div>
+            </div>
+            <div className="r" style={{ gap: 8, flexWrap: "wrap" }}>
+              <label className="dl-field" style={{ width: 170 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Symbol or name" aria-label="Symbol or name" /></label>
+              <ColumnsPicker columns={extraCols} shown={shownCols} onChange={setShownCols} />
+              <Pager page={page} pages={pages} onPage={setPage} />
             </div>
           </div>
-          <div>
-            <span className={label}>Stock universe</span>
-            <select value={universe} onChange={(e) => setUniverse(e.target.value)} className={input}>
-              {UNIVERSES.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-            </select>
-            <p className="text-[10px] text-gray-600 mt-1">Intraday timeframes cover Nifty 500, the shortlisted smaller stocks and any stock you open.</p>
-          </div>
-          <div>
-            <span className={label}>Search</span>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Symbol or name" className={input} />
-          </div>
-          <div>
-            <span className={label}>Sector</span>
-            <select value={sector} onChange={(e) => setSector(e.target.value)} className={input}>
-              <option value="">All sectors</option>{sectors.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </div>
-          <div>
-            <span className={label}>Market cap</span>
-            <div className="flex gap-1">{MCAPS.map((m) => (
-              <button key={m} onClick={() => toggle(mcaps, setMcaps, m)}
-                className={`flex-1 rounded px-1 py-1 text-[10px] border ${mcaps.includes(m) ? "border-blue-700/60 text-blue-300 bg-blue-600/15" : "border-gray-800 text-gray-400"}`}>
-                {m.replace("_CAP", "").toLowerCase()}</button>))}</div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><span className={label}>Price ≥</span><input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} className={input} inputMode="decimal" /></div>
-            <div><span className={label}>Price ≤</span><input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} className={input} inputMode="decimal" /></div>
-          </div>
-          <div><span className={label}>Min traded value, ₹ Cr (1D)</span><input value={minValueCr} onChange={(e) => setMinValueCr(e.target.value)} className={input} inputMode="decimal" /></div>
-          <div className="border-t border-gray-800" />
-          <div>
-            <span className={label}>Signal on {tf}</span>
-            <div className="space-y-0.5">{signalKeys.map((s) => (
-              <label key={s} className="flex items-center gap-2 cursor-pointer py-0.5">
-                <input type="checkbox" checked={signals.includes(s)} onChange={() => toggle(signals, setSignals, s)} />
-                <span style={{ color: cfg.looks[s].color }}>{cfg.looks[s].label}</span>
-              </label>))}</div>
-          </div>
-          <div><span className={label}>Direction</span>
-            <select value={direction} onChange={(e) => setDirection(e.target.value)} className={input}>
-              <option value="">Any</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option><option value="neutral">Neutral</option>
-            </select></div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><span className={label}>{cfg.valueFilter.label} ≥</span><input value={valMin} onChange={(e) => setValMin(e.target.value)} className={input} inputMode="decimal" /></div>
-            <div><span className={label}>{cfg.valueFilter.label} ≤</span><input value={valMax} onChange={(e) => setValMax(e.target.value)} className={input} inputMode="decimal" /></div>
-          </div>
-          {cfg.divergenceFilter && (
-            <div><span className={label}>Divergence on {tf}</span>
-              <select value={divType} onChange={(e) => setDivType(e.target.value)} className={input}>
-                <option value="">Any or none</option>{DIV_TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-              <p className="text-[10px] text-gray-600 mt-1">Any divergence found in the last 20 candles, whatever the headline signal.</p></div>
-          )}
-          <div><span className={label}>Higher timeframes bullish (1M/1W/1D)</span>
-            <select value={htfMin} onChange={(e) => setHtfMin(Number(e.target.value))} className={input}>
-              <option value={0}>Any</option><option value={1}>At least 1</option><option value={2}>At least 2</option><option value={3}>All 3</option>
-            </select>
-            <p className="text-[10px] text-gray-600 mt-1">{cfg.pane === "rsi" ? "RSI 50 or more, not falling, no bearish signal." : "MACD above its signal line, no bearish signal."}</p></div>
-          <button onClick={() => { setSignals([]); setDirection(""); setValMin(""); setValMax(""); setDivType(""); setHtfMin(0);
-            setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all");
-            setScoreMin(""); setReadiness(""); setHideLimited(true); }}
-            className="w-full rounded border border-gray-700 px-3 py-1.5 text-gray-400 hover:text-gray-200">Clear filters</button>
-        </div>
-      </aside>
-
-      <main className="flex-1 min-w-0 overflow-y-auto p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1">
-            {cfg.views.map((v) => (
-              <button key={v.id} title={v.hint} onClick={() => setView(v.id)}
-                className="stage-pill" aria-pressed={view === v.id}>{v.label}</button>
-            ))}
-          </div>
-          <div className="text-[11px] text-gray-500">
-            {matrix?.scanned_at ? `Scanned ${new Date(matrix.scanned_at).toLocaleString("en-IN")}` : ""}
-            <button onClick={load} className="ml-2 text-blue-400 hover:text-blue-300">Reload</button>
-          </div>
-        </div>
-        <p className="text-[11px] text-gray-500 -mt-2">{activeView.hint}. Signals on <b className="text-gray-300">{tf}</b>; completed candles only. <span className="text-gray-600">{cfg.settings}.</span></p>
-
-        {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
-        {loading && !matrix && <div className="py-16 text-center text-gray-500 text-sm animate-pulse">Loading the scan…</div>}
-
-        {matrix && (<>
-          <div className="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-9 gap-2">
-            {cards.map((c) => (
-              <button key={c.label} onClick={() => clickCard(c)} className="tech-tile px-3 py-2.5 text-left">
-                <div className="text-[11px] text-gray-400">{c.label}</div>
-                <div className="text-2xl font-bold text-gray-100 tabular-nums" style={{ letterSpacing: "-0.03em" }}>{c.value.toLocaleString("en-IN")}</div>
-                <div className="text-[10px] text-gray-600">{c.note}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span><b className="text-gray-300">{rows.length.toLocaleString("en-IN")}</b> stocks</span>
-            <span className="flex items-center gap-2">
-              <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-2 disabled:opacity-30 hover:text-gray-200">‹ Prev</button>
-              {page + 1} / {Math.max(1, Math.ceil(rows.length / PAGE))}
-              <button disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage((p) => p + 1)} className="px-2 disabled:opacity-30 hover:text-gray-200">Next ›</button>
-            </span>
-          </div>
-
-          <div className="tech-panel overflow-x-auto">
-            <table className="w-full text-xs tabular-nums">
-              <thead className="text-gray-500 border-b border-gray-800">
+          <div style={{ overflowX: "auto" }}>
+            <table>
+              <thead>
                 <tr>
                   {head("sym", "Stock", false)}
-                  {head("score", "Score")}
-                  <th className="px-2 py-2 text-left font-medium whitespace-nowrap">Entry readiness</th>
-                  {head("price", "Price")}{head("chg", "Chg %")}{head("vol", "Value ₹Cr")}{head("rvol", "Rel vol")}
-                  {TIMEFRAMES.map((t) => <th key={t} className={`px-1 py-2 text-center font-medium ${t === tf ? "text-blue-300" : ""}`}>{t}</th>)}
+                  {head("score", "Score", false)}
+                  <th>Entry readiness</th>
+                  {head("price", "Price")}{head("chg", "Chg %")}
+                  {on("vol") && head("vol", "Value ₹Cr")}{on("rvol") && head("rvol", "Rel vol")}
+                  {TIMEFRAMES.map((t) => <th key={t} className={`dl-tf${t === tf ? " cur" : ""}`} title={legend} style={t === tf ? { color: "var(--sel-fg)" } : undefined}>{t}</th>)}
                   {head("setup", `Setup (${tf})`, false)}
-                  {cfg.columns.map((col, i) => head(`col${i}`, col.label, i === 0, col.title))}
-                  {head("htf", "HTF ↑")}
+                  {cfg.columns.map((col, i) => on(`col${i}`) && head(`col${i}`, col.label, i === 0, col.title))}
+                  {on("htf") && head("htf", "HTF ↑")}
                 </tr>
               </thead>
               <tbody>
@@ -275,53 +259,48 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
                   const c = r.tf[tf];
                   const look = c ? cfg.looks[cellSignal(c)] : undefined;
                   return (
-                    <tr key={r.id} onClick={() => setOpen(r.sym)} className="border-b border-gray-900 hover:bg-gray-800/40 cursor-pointer">
-                      <td className="px-2 py-1.5 text-left">
-                        <div className="font-mono font-semibold text-gray-100">{r.sym}</div>
-                        <div className="text-[10px] text-gray-500 truncate max-w-[180px]">{r.name}{r.sector ? ` · ${r.sector}` : ""}</div>
+                    <tr key={r.id} onClick={() => setOpen(r.sym)} style={{ cursor: "pointer" }}>
+                      <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.sym.slice(0, 1)}</span>
+                        <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{r.sym}</span>
+                          <span className="dl-nm" style={{ display: "block" }}>{r.name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <span className="dl-hc qb">{r.score != null ? r.score.toFixed(0) : "—"}</span>
+                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 11 }} title="Short history: score rests on the daily chart alone">SH</span>}
+                        {r.intraday === false && <span className="mut" style={{ marginLeft: 4, fontSize: 11 }} title="No intraday candles: scored on 1M/1W/1D only">D</span>}
                       </td>
-                      <td className="px-2 py-1.5 text-right">
-                        <span className="font-semibold text-gray-100">{r.score != null ? r.score.toFixed(0) : "—"}</span>
-                        {r.limited && <span className="ml-1 text-[9px] text-amber-400" title="Short history: score rests on the daily chart alone">SH</span>}
-                        {r.intraday === false && <span className="ml-1 text-[9px] text-gray-600" title="No intraday candles: scored on 1M/1W/1D only">D</span>}
-                      </td>
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        <span style={{ color: MTF_STATUS_COLOR[r.status ?? "NEUTRAL"] }}>{r.status_label ?? "—"}</span>
-                        {r.stage && <div className="text-[10px] text-gray-600">{r.stage}</div>}
-                      </td>
-                      <td className="px-2 py-1.5 text-right text-gray-200">{fmt(r.price)}</td>
-                      <td className="px-2 py-1.5 text-right" style={{ color: (r.chg ?? 0) >= 0 ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>{r.chg != null ? `${r.chg > 0 ? "+" : ""}${r.chg.toFixed(2)}` : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{r.price && r.vol ? fmt((r.price * r.vol) / 1e7, 1) : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{fmt(r.rvol)}</td>
+                      <td><DotText text={r.status_label ?? "—"} sub={r.stage ?? undefined} /></td>
+                      <td className="dl-r">{fmt(r.price)}</td>
+                      <td className="dl-r" style={{ color: r.chg == null || r.chg === 0 ? undefined : r.chg > 0 ? "var(--up-t)" : "var(--dn-t)" }}>{r.chg != null ? `${r.chg > 0 ? "+" : ""}${r.chg.toFixed(2)}%` : "—"}</td>
+                      {on("vol") && <td className="dl-r">{r.price && r.vol ? fmt((r.price * r.vol) / 1e7, 1) : "—"}</td>}
+                      {on("rvol") && <td className="dl-r">{fmt(r.rvol)}</td>}
                       {TIMEFRAMES.map((t) => {
                         const x = r.tf[t];
-                        return <td key={t} className={`px-0.5 py-1.5 text-center ${t === tf ? "bg-blue-600/5" : ""}`}>
-                          {x ? <MtfChip small cfg={cfg} signal={cellSignal(x)} text={cellSignal(x) === "INSUFFICIENT_DATA" ? "n/a" : cfg.chip(x)} marker={cfg.marker?.(x)} />
-                            : <span className="text-gray-700" title="Not scanned on this timeframe">—</span>}
+                        return <td key={t} className={`dl-tf${t === tf ? " cur" : ""}`}>
+                          {x ? <span className={`dl-hc ${cellClass(x)}`} title={`${t}: ${cfg.looks[cellSignal(x)]?.label ?? cellSignal(x)}`}>
+                                 {cellSignal(x) === "INSUFFICIENT_DATA" ? "n/a" : cfg.chip(x)}{cfg.marker?.(x) ?? ""}</span>
+                            : <span className="mut" title="Not scanned on this timeframe">—</span>}
                         </td>;
                       })}
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        {c ? <><span style={{ color: look?.color }}>{look?.label ?? cellSignal(c)}</span>
-                          {c[2] && <span className="text-gray-500"> · {String(c[2])}</span>}</> : "—"}
+                      <td style={{ whiteSpace: "nowrap", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis" }} title={c ? `${look?.label ?? cellSignal(c)}${c[2] ? ` · ${String(c[2])}` : ""}` : undefined}>
+                        {c ? <>{look?.label ?? cellSignal(c)}{c[2] && <span className="mut"> · {String(c[2])}</span>}</> : "—"}
                       </td>
-                      {cfg.columns.map((col, i) => <td key={col.label} className={`px-2 py-1.5 whitespace-nowrap ${i === 0 ? "text-right" : "text-left"}`}>{col.value(c)}</td>)}
-                      <td className="px-2 py-1.5 text-right">{htfBull(r)}/3</td>
+                      {cfg.columns.map((col, i) => on(`col${i}`) && <td key={col.label} className={i === 0 ? "dl-r" : ""} style={{ whiteSpace: "nowrap" }}>{col.value(c)}</td>)}
+                      {on("htf") && <td className="dl-r">{htfBull(r)}/3</td>}
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={20 + cfg.columns.length} className="py-10 text-center text-gray-600">No stocks match these filters.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={20 + cfg.columns.length} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match these filters.</td></tr>}
               </tbody>
             </table>
           </div>
-          <p className="text-[10px] text-gray-600">
-            Chips show {cfg.pane === "rsi" ? "the RSI on each timeframe, coloured by its signal; ◆ a bullish divergence, ◇ another divergence" : "each timeframe's signal code with the histogram direction (↑ rising, ↓ falling), coloured by its signal; + MACD above zero"}.
-            Colours: {Object.entries(cfg.looks).filter(([k]) => k !== "INSUFFICIENT_DATA").map(([, v]) => `${v.short} ${v.label}`).join(" · ")}. "—": timeframe not scanned for this stock.
-            HTF ↑: how many of 1M/1W/1D read bullish. Score: 0–100 technical alignment (open a stock for the breakdown); SH short history, D daily-only
-            (no intraday candles). A high score is alignment, not a forecast. A research screen, not buy or sell calls.
-          </p>
-        </>)}
-      </main>
+          <div className="foot">
+            <span>{legend} HTF ↑: how many of 1M/1W/1D read bullish. Score: 0–100 technical alignment (open a stock for the breakdown); SH short history,
+              D daily-only (no intraday candles). A high score is alignment, not a forecast. Completed candles only. A research screen, not buy or sell calls.</span>
+            <span style={{ whiteSpace: "nowrap" }}>{rows.length.toLocaleString("en-IN")} stocks</span>
+          </div>
+        </section>
+      </>)}
       {open && <MtfDetail cfg={cfg} symbol={open} initialTf={tf} onClose={() => setOpen(null)} />}
-    </div>
+    </>
   );
 }

@@ -6,6 +6,10 @@ import AnalysisDashboard from "./pages/full-analysis/AnalysisDashboard";
 import EditorialReport from "./pages/full-analysis/EditorialReport";
 import type { FullAnalysis } from "./types";
 import "./index.css";
+import "@fontsource/poppins/400.css";
+import "@fontsource/poppins/500.css";
+import "@fontsource/poppins/600.css";
+import "./daylight/theme.css";
 
 // Standalone export build (see frontend/export.html + html_export_service.py):
 // the backend injects a real FullAnalysis object here before the file is

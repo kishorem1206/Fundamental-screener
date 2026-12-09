@@ -281,6 +281,16 @@ export const listWatchlists = () => req<{ watchlists: Watchlist[] }>("/technical
 export const saveWatchlist = (w: { id?: number; name: string; items: WatchItem[] }) => req<Watchlist>("/technical/chart/watchlists", { method: "PUT", body: JSON.stringify(w) });
 export const deleteWatchlist = (id: number) => req<{ deleted: boolean }>(`/technical/chart/watchlists/${id}`, { method: "DELETE" });
 export const getQuotes = (symbols: string[]) => req<{ quotes: Record<string, Quote> }>(`/technical/chart/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
+/** Quotes for any number of symbols, 300 a request (an index group can have about 750 members). */
+export const getQuotesMany = async (symbols: string[]) => {
+  const parts = await Promise.all(Array.from({ length: Math.ceil(symbols.length / 300) }, (_, i) => getQuotes(symbols.slice(i * 300, i * 300 + 300))));
+  return { quotes: Object.assign({}, ...parts.map((p) => p.quotes)) as Record<string, Quote> };
+};
+// R8: read-only watchlist groups (the user's portfolio, every NSE index, each index's members)
+export interface WatchGroups { portfolio: number; indices: number; index_lists: { code: string; name: string; members: number }[] }
+export const getWatchGroups = () => req<WatchGroups>("/technical/chart/watchgroups");
+export const getWatchGroup = (kind: string, code?: string) =>
+  req<{ name: string | null; items: string[]; note: string }>(`/technical/chart/watchgroups/${kind}${code ? `?code=${encodeURIComponent(code)}` : ""}`);
 export const getHotlists = () => req<Hotlists>("/technical/chart/hotlists");
 export const getCalendar = (symbol?: string) => req<{ today: string; next_for_symbol: { date: string; purpose: string } | null; results: { symbol: string; date: string; purpose: string; eps_estimate: number | null; status: string }[]; economic_note: string }>(
   `/technical/chart/calendar${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);

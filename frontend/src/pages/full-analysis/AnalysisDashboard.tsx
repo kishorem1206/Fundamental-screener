@@ -27,6 +27,10 @@ import BankRoeSection from "./tabs/BankRoeSection";
 import EditorialReport from "./EditorialReport";
 import { StockDetail as FrameworkDetail } from "../combined-score/CombinedScore";
 import { ResearchPanel } from "./research/ResearchCards";
+import { CapitalQuality } from "../../shared/components/metrics/CapitalQuality";
+import { ResultsMoves } from "../../shared/components/metrics/ResultsMoves";
+import { ResultsOdds } from "../../shared/components/metrics/ResultsOdds";
+import { YourRatios } from "../../shared/components/metrics/YourRatios";
 
 type Tab = "overview" | "company_kpis" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "ai";
 
@@ -258,11 +262,13 @@ export default function AnalysisDashboard({ analysis }: Props) {
       <div>
         {tab === "overview" && <div className="card-rich p-4 mb-6"><StockGlance stockId={analysis.stock_id} hide={["analysis"]} /></div>}
         {tab === "overview" && <OverviewSection analysis={analysis} />}
+        {tab === "overview" && <div className="mb-6"><CapitalQuality stockId={analysis.stock_id} parts={["moat", "margin"]} twoColumns /></div>}
         {tab === "overview" && <ResearchPanel stockId={analysis.stock_id} kind="overview" />}
         {tab === "editorial" && <EditorialReport analysis={analysis} />}
         {tab === "company_kpis" && company?.symbol && <CompanyKpis symbol={company.symbol} />}
         {tab === "summary" && <SummarySection analysis={analysis} />}
         {tab === "financials" && <FinancialsSection analysis={analysis} />}
+        {tab === "financials" && <div className="mt-6"><YourRatios stockId={analysis.stock_id} /></div>}
         {tab === "deep_report" && <DeepReportSection analysis={analysis} />}
         {tab === "stock_quality" && company?.symbol && (
           <div className="card-rich overflow-hidden"><FrameworkDetail symbol={company.symbol} /></div>
@@ -272,6 +278,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
         {tab === "pl_intelligence" && <PlIntelligenceSection analysis={analysis} />}
         {tab === "balance_sheet_intelligence" && <BalanceSheetIntelligenceSection analysis={analysis} />}
         {tab === "cash_flow_intelligence" && <CashFlowIntelligenceSection analysis={analysis} />}
+        {tab === "cash_flow_intelligence" && <div className="mt-6"><CapitalQuality stockId={analysis.stock_id} parts={["roiic", "capex", "gap"]} /></div>}
         {tab === "scores" && <ResearchPanel stockId={analysis.stock_id} kind="scores" />}
         {tab === "scores" && <ScoresSection analysis={analysis} />}
         {tab === "sector" && <SectorSection analysis={analysis} />}
@@ -280,6 +287,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
         {tab === "risks" && <RisksSection analysis={analysis} />}
         {tab === "risks" && <div className="mt-4"><ResearchPanel stockId={analysis.stock_id} kind="risks" /></div>}
         {tab === "news" && <NewsSection analysis={analysis} />}
+        {tab === "calendar" && <div className="mb-6 space-y-4"><ResultsMoves stockId={analysis.stock_id} /><ResultsOdds stockId={analysis.stock_id} /></div>}
         {tab === "calendar" && <CalendarSection analysis={analysis} />}
         {tab === "concall" && <ConcallSection analysis={analysis} />}
         {tab === "ai" && <AiSection analysis={analysis} />}

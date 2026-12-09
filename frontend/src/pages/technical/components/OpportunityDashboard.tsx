@@ -4,8 +4,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SignalChip } from "./BollingerDetail";
 import { OpportunityDetail } from "./OpportunityDetail";
-import { STATUS_COLOR } from "../bollingerApi";
 import { CATEGORY_INFO, FAMILY_COLOR, getOpportunities, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppDashboard, type OppGroup, type OppItem, type OppSettings, type TopItem } from "../opportunitiesApi";
+
+import { Slot } from "../../../daylight/AppFrame";
+import { Button, Card, Kpis, Note, Segmented, StatusTag, Tag } from "../../../daylight/components";
+import { NavIcon } from "../../../daylight/icons";
 
 const TFS = ["1M", "1W", "1D", "4H", "2H", "1H", "30M", "15M", "10M", "5M"];
 const UNIVERSES = [["ALL", "All stocks"], ["nifty-50", "Nifty 50"], ["nifty-100", "Nifty 100"], ["nifty-200", "Nifty 200"], ["nifty-500", "Nifty 500"], ["nifty-total-market", "Total Market"]];
@@ -19,30 +22,42 @@ const num = (v: unknown, d = 2) => (typeof v === "number" ? v.toLocaleString("en
 const pct = (v: unknown, d = 2) => (typeof v === "number" ? `${v > 0 ? "+" : ""}${v.toFixed(d)}%` : "—");
 const when = (t: string | null | undefined) => (t ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const day = (t: string | null | undefined) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
-const sign = (v: unknown) => ({ color: typeof v === "number" ? (v >= 0 ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))") : undefined });
+// Daylight colour rule: green and red only for direction and for confirmed / weak; everything else grey
+const sign = (v: unknown) => ({ color: typeof v === "number" ? (v > 0 ? "var(--up-t)" : v < 0 ? "var(--dn-t)" : undefined) : undefined });
+const tone = (text: string): "up" | "dn" | undefined => (/confirmed/i.test(text) ? "up" : /weak|invalid|failed|structural down/i.test(text) ? "dn" : undefined);
 
-function Badge({ text, color }: { text: string; color?: string }) {
-  return <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap"
-    style={{ color: color ?? "var(--text-secondary)", border: `1px solid ${color ?? "var(--border-subtle)"}`, background: "rgba(var(--overlay-rgb),0.04)" }}>{text}</span>;
+/** Tags are grey; the old per-label colours (LABEL_COLOR …) are no longer drawn, only confirmed (green) and weak (red). */
+function Badge({ text }: { text: string; color?: string }) {
+  return <Tag tone={tone(text)}>{text}</Tag>;
 }
-const Ext = ({ v }: { v: unknown }) => (v ? <Badge text={String(v)} color={v === "High" ? "rgb(var(--tw-orange-400))" : v === "Moderate" ? "rgb(var(--tw-amber-400))" : "rgb(var(--tw-gray-500))"} /> : <>—</>);
+/** "Low" is quiet; anything more is bold (Daylight: no amber or orange). */
+const Ext = ({ v }: { v: unknown }) => (v ? <span className={v === "Low" ? "mut" : ""} style={{ fontWeight: v === "Low" ? 400 : 600 }}>{String(v)}</span> : <span className="mut">—</span>);
+/** Readiness as a dot and text: green when confirmed, red when weak, grey otherwise. */
+const Ready = ({ text }: { text: string }) => {
+  const t = tone(text);
+  return <span className="r" style={{ gap: 8, whiteSpace: "nowrap", color: t === "up" ? "var(--up-t)" : t === "dn" ? "var(--dn-t)" : undefined }}>
+    <i style={{ width: 7, height: 7, borderRadius: 9, flex: "none", background: t === "up" ? "var(--up)" : t === "dn" ? "var(--dn)" : "var(--neutral)" }} />{text}</span>;
+};
 
 interface Col { h: string; title?: string; right?: boolean; cell: (x: OppItem) => ReactNode; sort?: (x: OppItem) => number | string }
 const c = <T = never,>(x: OppItem, k: string) => x.cols[k] as T;
-const symbolCol: Col = { h: "Symbol", cell: (x) => <><div className="font-mono font-semibold text-gray-100">{x.sym}</div><div className="text-[10px] text-gray-500 truncate max-w-[170px]">{x.name}</div></>, sort: (x) => x.sym };
+const StockName = ({ sym, name }: { sym: string; name: string }) => (
+  <span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{sym.slice(0, 1)}</span>
+    <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{sym}</span><span className="dl-nm" style={{ display: "block" }}>{name}</span></span></span>);
+const symbolCol: Col = { h: "Stock", cell: (x) => <StockName sym={x.sym} name={x.name} />, sort: (x) => x.sym };
 const priceCol: Col = { h: "Price", right: true, cell: (x) => num(x.price), sort: (x) => x.price ?? -1 };
 const chgCol: Col = { h: "Chg %", right: true, cell: (x) => <span style={sign(x.chg)}>{pct(x.chg)}</span>, sort: (x) => x.chg ?? -999 };
 
 // the later screens' tables, from a compact spec: [header, cols key, format, tooltip?]
 type Fmt = "num" | "num0" | "num1" | "pct" | "pct1" | "int" | "text" | "bool" | "list" | "ago";
 const fmtCell = (v: unknown, f: Fmt): ReactNode => {
-  if (v === null || v === undefined || v === "") return <span className="text-gray-600">—</span>;
+  if (v === null || v === undefined || v === "") return <span className="mut">—</span>;
   if (f === "num") return num(v); if (f === "num0") return num(v, 0); if (f === "num1") return num(v, 1);
   if (f === "pct") return <span style={sign(v)}>{pct(v)}</span>; if (f === "pct1") return <span style={sign(v)}>{pct(v, 1)}</span>;
-  if (f === "bool") return v ? <span className="text-green-300">yes</span> : "no";
-  if (f === "list") return Array.isArray(v) && v.length ? <span className="text-gray-400">{v.join(", ")}</span> : <span className="text-gray-600">—</span>;
+  if (f === "bool") return v ? <span className="dl-up">yes</span> : "no";
+  if (f === "list") return Array.isArray(v) && v.length ? <span className="mut">{v.join(", ")}</span> : <span className="mut">—</span>;
   if (f === "ago") return v === 0 ? "last session" : `${v} ago`;
-  return <span className="text-gray-300">{String(v)}</span>;
+  return <span className="">{String(v)}</span>;
 };
 const spec = (rows: [string, string, Fmt, string?][], status = "Status"): Col[] => [symbolCol, priceCol, chgCol,
   ...rows.map(([h, k, f, title]): Col => ({ h, title, right: !["text", "list", "bool"].includes(f), cell: (x) => fmtCell(x.cols[k], f),
@@ -84,7 +99,7 @@ const COLUMNS = {
     { h: "RVOL", right: true, cell: (x) => num(c(x, "rvol")), sort: (x) => c(x, "rvol") ?? 0 },
     { h: "HTF trend", title: "Higher timeframes in a bullish Bollinger structure", right: true, cell: (x) => c(x, "trend"), sort: (x) => String(c(x, "trend")) },
     { h: "Type", cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
-    { h: "Freshness", cell: (x) => (c<number>(x, "run") === 1 ? <span className="text-teal-300">new (last candle)</span> : `${c(x, "run")} candles`), sort: (x) => c(x, "run") ?? 9 },
+    { h: "Freshness", cell: (x) => (c<number>(x, "run") === 1 ? <span className="dl-up">new (last candle)</span> : `${c(x, "run")} candles`), sort: (x) => c(x, "run") ?? 9 },
     { h: "Touch", cell: (x) => (c(x, "touch") === "close_above" ? "close above" : "high only"), sort: (x) => String(c(x, "touch")) },
     { h: "Confluence", right: true, cell: (x) => num(x.conf_score, 0), sort: (x) => x.conf_score ?? 0 },
     { h: "Extension", cell: (x) => <Ext v={c(x, "extension")} />, sort: (x) => String(c(x, "extension")) },
@@ -94,39 +109,39 @@ const COLUMNS = {
     { h: "Distance", right: true, title: "Current price vs the monthly lower band", cell: (x) => pct(c(x, "dist_lower_pct")), sort: (x) => c(x, "dist_lower_pct") ?? 99 },
     { h: "Monthly %B", right: true, cell: (x) => num(c(x, "percent_b")), sort: (x) => c(x, "percent_b") ?? 0 },
     { h: "Monthly RSI", right: true, cell: (x) => num(c(x, "rsi"), 1), sort: (x) => c(x, "rsi") ?? 0 },
-    { h: "Weekly trend", cell: (x) => <span className="text-gray-400">{c(x, "weekly_trend")}</span>, sort: (x) => String(c(x, "weekly_trend")) },
+    { h: "Weekly trend", cell: (x) => <span className="mut">{c(x, "weekly_trend")}</span>, sort: (x) => String(c(x, "weekly_trend")) },
     { h: "12M drawdown", right: true, cell: (x) => pct(c(x, "drawdown"), 1), sort: (x) => c(x, "drawdown") ?? 0 },
     { h: "State", cell: (x) => <Badge text={x.label.replace("Monthly lower band ", "").replace(" monthly lower band", "")} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
-    { h: "Reversal", cell: (x) => <><Badge text={x.reversal ?? "—"} color={LABEL_COLOR[x.reversal ?? ""]} /> <span className="text-[10px] text-gray-500">{c(x, "evidence")} sign{c<number>(x, "evidence") === 1 ? "" : "s"}</span></>, sort: (x) => c(x, "evidence") ?? 0 },
-    { h: "Structure", cell: (x) => <span className={x.structure?.startsWith("Structural") ? "text-rose-300" : "text-gray-400"}>{x.structure}</span>, sort: (x) => x.structure ?? "" },
+    { h: "Reversal", cell: (x) => <><Badge text={x.reversal ?? "—"} color={LABEL_COLOR[x.reversal ?? ""]} /> <span className="dl-nm">{c(x, "evidence")} sign{c<number>(x, "evidence") === 1 ? "" : "s"}</span></>, sort: (x) => c(x, "evidence") ?? 0 },
+    { h: "Structure", cell: (x) => <span className={x.structure?.startsWith("Structural") ? "dl-dn" : "mut"}>{x.structure}</span>, sort: (x) => x.structure ?? "" },
   ],
   div_macd: [symbolCol, priceCol,
     { h: "RSI", right: true, cell: (x) => num(c(x, "rsi"), 1), sort: (x) => c(x, "rsi") ?? 0 },
     { h: "Divergence", cell: (x) => (c(x, "div_type") ? <span>{String(c(x, "div_type")).startsWith("HIDDEN") ? "hidden" : "regular"} · {num(c(x, "div_strength"), 1)}/10 · {c(x, "div_age")} ago</span> : "—"), sort: (x) => c(x, "div_strength") ?? 0 },
-    { h: "Previous low", right: true, cell: (x) => (c(x, "prev_low") != null ? <>{num(c(x, "prev_low"))}<div className="text-[10px] text-gray-500">RSI {num(c(x, "prev_rsi"), 1)}</div></> : "—"), sort: (x) => c(x, "prev_low") ?? 0 },
-    { h: "Latest low", right: true, cell: (x) => (c(x, "latest_low") != null ? <>{num(c(x, "latest_low"))}<div className="text-[10px] text-gray-500">RSI {num(c(x, "latest_rsi"), 1)}</div></> : "—"), sort: (x) => c(x, "latest_low") ?? 0 },
-    { h: "MACD", right: true, cell: (x) => <>{num(c(x, "macd"), 3)}<div className="text-[10px] text-gray-500">signal {num(c(x, "signal_line"), 3)}</div></>, sort: (x) => c(x, "macd") ?? 0 },
+    { h: "Previous low", right: true, cell: (x) => (c(x, "prev_low") != null ? <>{num(c(x, "prev_low"))}<div className="dl-nm">RSI {num(c(x, "prev_rsi"), 1)}</div></> : "—"), sort: (x) => c(x, "prev_low") ?? 0 },
+    { h: "Latest low", right: true, cell: (x) => (c(x, "latest_low") != null ? <>{num(c(x, "latest_low"))}<div className="dl-nm">RSI {num(c(x, "latest_rsi"), 1)}</div></> : "—"), sort: (x) => c(x, "latest_low") ?? 0 },
+    { h: "MACD", right: true, cell: (x) => <>{num(c(x, "macd"), 3)}<div className="dl-nm">signal {num(c(x, "signal_line"), 3)}</div></>, sort: (x) => c(x, "macd") ?? 0 },
     { h: "Histogram", right: true, cell: (x) => <span style={sign(c(x, "histogram"))}>{num(c(x, "histogram"), 3)}</span>, sort: (x) => c(x, "histogram") ?? 0 },
     { h: "Cross age", right: true, cell: (x) => (c(x, "cross_ago") != null ? (c<number>(x, "cross_ago") === 0 ? "last candle" : `${c(x, "cross_ago")} ago`) : "—"), sort: (x) => c(x, "cross_ago") ?? 99 },
     { h: "Volume", right: true, title: "Relative volume on this timeframe", cell: (x) => num(c(x, "rvol")), sort: (x) => c(x, "rvol") ?? 0 },
     { h: "Setup", cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
   ],
   confluence: [symbolCol, priceCol,
-    { h: "Score", right: true, cell: (x) => <b className="text-gray-100">{num(c(x, "score"), 0)}</b>, sort: (x) => c(x, "score") ?? 0 },
-    ...TFS.map((tf): Col => ({ h: tf, cell: (x) => { const ch = (c<Record<string, [string, string, string | null] | null>>(x, "chips") ?? {})[tf]; return ch ? <SignalChip small signal={ch[0]} direction={ch[1]} detail={ch[2]} /> : <span className="text-gray-700">—</span>; } })),
-    { h: "BB setup", cell: (x) => <span className="text-gray-400">{String(c(x, "setup") ?? "—").replace(/_/g, " ").toLowerCase()}{c(x, "setup_detail") ? ` · ${c(x, "setup_detail")}` : ""}</span>, sort: (x) => String(c(x, "setup")) },
+    { h: "Score", right: true, cell: (x) => <span className="dl-hc qb">{num(c(x, "score"), 0)}</span>, sort: (x) => c(x, "score") ?? 0 },
+    ...TFS.map((tf): Col => ({ h: tf, cell: (x) => { const ch = (c<Record<string, [string, string, string | null] | null>>(x, "chips") ?? {})[tf]; return ch ? <SignalChip small signal={ch[0]} direction={ch[1]} detail={ch[2]} /> : <span className="mut">—</span>; } })),
+    { h: "BB setup", cell: (x) => <span className="mut">{String(c(x, "setup") ?? "—").replace(/_/g, " ").toLowerCase()}{c(x, "setup_detail") ? ` · ${c(x, "setup_detail")}` : ""}</span>, sort: (x) => String(c(x, "setup")) },
     { h: "RSI", right: true, cell: (x) => num(c(x, "rsi"), 1), sort: (x) => c(x, "rsi") ?? 0 },
-    { h: "MACD", cell: (x) => <span className="text-gray-400">{String(c(x, "macd") ?? "—").replace(/_/g, " ").toLowerCase()}</span>, sort: (x) => String(c(x, "macd")) },
+    { h: "MACD", cell: (x) => <span className="mut">{String(c(x, "macd") ?? "—").replace(/_/g, " ").toLowerCase()}</span>, sort: (x) => String(c(x, "macd")) },
     { h: "RVOL", right: true, cell: (x) => num(c(x, "rvol")), sort: (x) => c(x, "rvol") ?? 0 },
-    { h: "Entry readiness", cell: (x) => <span style={{ color: STATUS_COLOR[String(c(x, "readiness"))] }}>{x.label}</span>, sort: (x) => x.label },
+    { h: "Entry readiness", cell: (x) => <Ready text={x.label} />, sort: (x) => x.label },
   ],
   refined: [symbolCol, priceCol,
     { h: "HTF trend", right: true, title: "1M/1W/1D in a bullish Bollinger structure", cell: (x) => c(x, "htf") ?? "—", sort: (x) => String(c(x, "htf")) },
-    { h: "Setup", cell: (x) => <span className="text-gray-300">{x.setup_type ?? "—"}</span>, sort: (x) => x.setup_type ?? "" },
-    { h: "LTF confirmation", cell: (x) => { const l = c<string[]>(x, "ltf") ?? []; return l.length ? <span className="text-gray-400">{l.join("; ")}</span> : <span className="text-gray-600">none yet</span>; } },
+    { h: "Setup", cell: (x) => <span className="">{x.setup_type ?? "—"}</span>, sort: (x) => x.setup_type ?? "" },
+    { h: "LTF confirmation", cell: (x) => { const l = c<string[]>(x, "ltf") ?? []; return l.length ? <span className="mut">{l.join("; ")}</span> : <span className="mut">none yet</span>; } },
     { h: "RVOL", right: true, cell: (x) => num(c(x, "rvol")), sort: (x) => c(x, "rvol") ?? 0 },
-    { h: "Reward:risk", right: true, title: "Reference only: reward to the daily (or weekly) upper band, risk to the daily middle band. Not a target or a stop.", cell: (x) => <span className={x.rr_ok ? "" : "text-orange-300"}>{num(c(x, "rr"))}</span>, sort: (x) => c(x, "rr") ?? 0 },
-    { h: "Entry readiness", cell: (x) => <Badge text={x.label} color={TIMING_COLOR[x.timing ?? ""]} />, sort: (x) => x.timing_rank ?? -9 },
+    { h: "Reward:risk", right: true, title: "Reference only: reward to the daily (or weekly) upper band, risk to the daily middle band. Not a target or a stop.", cell: (x) => <span className={x.rr_ok ? "" : "dl-dn"}>{num(c(x, "rr"))}</span>, sort: (x) => c(x, "rr") ?? 0 },
+    { h: "Entry readiness", cell: (x) => <Ready text={x.label} />, sort: (x) => x.timing_rank ?? -9 },
     { h: "Setup quality", right: true, title: "0–100, apart from timing: trend, setup, intermediate momentum, structure, volume, reward:risk, confluence", cell: (x) => num(x.quality, 0), sort: (x) => x.quality ?? -1 },
     { h: "Extension", cell: (x) => <Ext v={c(x, "extension")} />, sort: (x) => String(c(x, "extension")) },
   ],
@@ -138,18 +153,18 @@ const COLUMNS = {
     { h: "Volume trend", right: true, title: "Last 10 sessions vs the 20 before", cell: (x) => num(c(x, "volume_trend")), sort: (x) => c(x, "volume_trend") ?? 0 },
     { h: "Up/down vol", right: true, cell: (x) => num(c(x, "up_down")), sort: (x) => c(x, "up_down") ?? 0 },
     { h: "Compression", right: true, title: "The trendline engine's contraction score, 0–100", cell: (x) => num(c(x, "compression"), 0), sort: (x) => c(x, "compression") ?? 0 },
-    { h: "Higher lows", cell: (x) => (c(x, "higher_lows") ? <span className="text-green-300">yes</span> : "no"), sort: (x) => (c(x, "higher_lows") ? 1 : 0) },
+    { h: "Higher lows", cell: (x) => (c(x, "higher_lows") ? <span className="dl-up">yes</span> : "no"), sort: (x) => (c(x, "higher_lows") ? 1 : 0) },
     { h: "Stage", right: true, cell: (x) => c(x, "stage") ?? "—", sort: (x) => c(x, "stage") ?? 0 },
     { h: "Status", cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
   ],
   volume: [symbolCol, priceCol, chgCol,
-    { h: "Below", cell: (x) => <span className="text-gray-400">{c(x, "kind")} {num(c(x, "level"))}</span>, sort: (x) => String(c(x, "kind")) },
+    { h: "Below", cell: (x) => <span className="mut">{c(x, "kind")} {num(c(x, "level"))}</span>, sort: (x) => String(c(x, "kind")) },
     { h: "Distance", right: true, cell: (x) => `${num(c(x, "dist_pct"))}%`, sort: (x) => c(x, "dist_pct") ?? 99 },
     { h: "Signs", right: true, title: "Independent signs of participation", cell: (x) => c(x, "evidence"), sort: (x) => c(x, "evidence") ?? 0 },
     { h: "Up/down vol", right: true, cell: (x) => num(c(x, "up_down")), sort: (x) => c(x, "up_down") ?? 0 },
     { h: "Volume trend", right: true, cell: (x) => num(c(x, "volume_trend")), sort: (x) => c(x, "volume_trend") ?? 0 },
     { h: "RVOL", right: true, cell: (x) => num(c(x, "rvol")), sort: (x) => c(x, "rvol") ?? 0 },
-    { h: "Delivery", right: true, title: "Delivery % over 10 sessions (change vs the 40 before)", cell: (x) => (c(x, "delivery") != null ? <>{num(c(x, "delivery"), 1)}%<div className="text-[10px] text-gray-500">{pct(c(x, "delivery_trend"), 1).replace("%", " pp")}</div></> : "—"), sort: (x) => c(x, "delivery_trend") ?? -99 },
+    { h: "Delivery", right: true, title: "Delivery % over 10 sessions (change vs the 40 before)", cell: (x) => (c(x, "delivery") != null ? <>{num(c(x, "delivery"), 1)}%<div className="dl-nm">{pct(c(x, "delivery_trend"), 1).replace("%", " pp")}</div></> : "—"), sort: (x) => c(x, "delivery_trend") ?? -99 },
     { h: "ATR change", right: true, cell: (x) => pct(c(x, "atr_change"), 1), sort: (x) => c(x, "atr_change") ?? 0 },
     { h: "State", cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
   ],
@@ -157,7 +172,7 @@ const COLUMNS = {
     { h: "Bandwidth", right: true, cell: (x) => `${num(c(x, "bandwidth"))}%`, sort: (x) => c(x, "bandwidth") ?? 0 },
     { h: "Percentile", right: true, cell: (x) => num(c(x, "percentile"), 0), sort: (x) => c(x, "percentile") ?? 100 },
     { h: "%B", right: true, cell: (x) => num(c(x, "percent_b")), sort: (x) => c(x, "percent_b") ?? 0 },
-    { h: "Middle band", cell: (x) => <span className="text-gray-400">{c(x, "middle") ?? "—"}</span>, sort: (x) => String(c(x, "middle")) },
+    { h: "Middle band", cell: (x) => <span className="mut">{c(x, "middle") ?? "—"}</span>, sort: (x) => String(c(x, "middle")) },
     { h: "HTF trend", right: true, cell: (x) => c(x, "trend"), sort: (x) => String(c(x, "trend")) },
     { h: "20d range", right: true, cell: (x) => `${num(c(x, "range20"), 1)}%`, sort: (x) => c(x, "range20") ?? 99 },
     { h: "Compressed", right: true, title: "Sessions in a row with ATR in the lowest quarter of its year", cell: (x) => c(x, "compressed") ?? "—", sort: (x) => c(x, "compressed") ?? 0 },
@@ -166,19 +181,19 @@ const COLUMNS = {
   ],
   retest: [symbolCol, priceCol, chgCol,
     { h: "Level", right: true, cell: (x) => num(c(x, "level")), sort: (x) => c(x, "level") ?? 0 },
-    { h: "From", cell: (x) => <span className="text-gray-400">{c(x, "source")}</span>, sort: (x) => String(c(x, "source")) },
+    { h: "From", cell: (x) => <span className="mut">{c(x, "source")}</span>, sort: (x) => String(c(x, "source")) },
     { h: "Distance", right: true, title: "Close vs the broken level", cell: (x) => pct(c(x, "dist_pct")), sort: (x) => c(x, "dist_pct") ?? 99 },
     { h: "Broke", right: true, cell: (x) => (c(x, "broken_ago") != null ? `${c(x, "broken_ago")} sessions ago` : "—"), sort: (x) => c(x, "broken_ago") ?? 99 },
     { h: "Break vol", right: true, cell: (x) => num(c(x, "break_volume")), sort: (x) => c(x, "break_volume") ?? 0 },
     { h: "Vol since", right: true, title: "Volume since the break vs the 20 sessions before it (below 1: a quiet retest)", cell: (x) => num(c(x, "post_volume")), sort: (x) => c(x, "post_volume") ?? 9 },
-    { h: "LTF", cell: (x) => { const l = c<string[]>(x, "ltf") ?? []; return l.length ? l.join(", ") : <span className="text-gray-600">—</span>; } },
+    { h: "LTF", cell: (x) => { const l = c<string[]>(x, "ltf") ?? []; return l.length ? l.join(", ") : <span className="mut">—</span>; } },
     { h: "Status", cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label },
   ],
   rs: [symbolCol, priceCol, chgCol,
     ...(["1w", "1m", "3m", "6m"] as const).map((k): Col => ({ h: `vs N500 ${k.toUpperCase()}`, right: true, title: "Excess return over the Nifty 500 on the same dates", cell: (x) => <span style={sign(c(x, `rs_${k}`))}>{pct(c(x, `rs_${k}`), 1)}</span>, sort: (x) => c(x, `rs_${k}`) ?? -99 })),
     { h: "vs N50 3M", right: true, cell: (x) => <span style={sign(c(x, "rs_n50_3m"))}>{pct(c(x, "rs_n50_3m"), 1)}</span>, sort: (x) => c(x, "rs_n50_3m") ?? -99 },
     { h: "vs sector 3M", right: true, title: "Excess over the official NSE sector index", cell: (x) => (c(x, "rs_sector_3m") != null ? <span style={sign(c(x, "rs_sector_3m"))} title={String(c(x, "sector_index"))}>{pct(c(x, "rs_sector_3m"), 1)}</span> : "—"), sort: (x) => c(x, "rs_sector_3m") ?? -99 },
-    { h: "RS line high", cell: (x) => (c(x, "rs_line_high") ? <span className="text-green-300">yes</span> : "no"), sort: (x) => (c(x, "rs_line_high") ? 1 : 0) },
+    { h: "RS line high", cell: (x) => (c(x, "rs_line_high") ? <span className="dl-up">yes</span> : "no"), sort: (x) => (c(x, "rs_line_high") ? 1 : 0) },
     { h: "Kind", cell: (x) => <span className="flex flex-wrap gap-1">{(x.kinds ?? [x.label]).map((k) => <Badge key={k} text={k} color={LABEL_COLOR[k]} />)}</span>, sort: (x) => x.label },
   ],
   ...(GENERIC as Record<string, Col[]>),
@@ -220,6 +235,11 @@ function loadSettings(): Partial<OppSettings> {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<OppSettings>; } catch { return {}; }
 }
 
+const UNIVERSE_SELECT = (value: string, onChange: (v: string) => void) => (
+  <select className="dl-field" aria-label="Universe" value={value} onChange={(e) => onChange(e.target.value)}>{UNIVERSES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>);
+const SEARCH = (value: string, onChange: (v: string) => void) => (
+  <label className="dl-field" style={{ width: 190 }}><NavIcon.search /><input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" /></label>);
+
 function Section({ k, cat, timeframe, collapsible, onOpen }: { k: CategoryKey; cat: OppDashboard["categories"][CategoryKey]; timeframe?: string; collapsible: boolean; onOpen: (x: OppItem, k: CategoryKey) => void }) {
   const [chip, setChip] = useState(DEFAULT_CHIP[k] ?? "ranked");
   const [search, setSearch] = useState("");
@@ -241,58 +261,58 @@ function Section({ k, cat, timeframe, collapsible, onOpen }: { k: CategoryKey; c
     return [...picked].sort((a, b) => { const p = f(a), q2 = f(b); return (typeof p === "string" ? p.localeCompare(String(q2)) : p - (q2 as number)) * sort.dir || a.sym.localeCompare(b.sym); });
   }, [cat.items, active, search, universe, sector, sort, cols]);
   const shown = all ? rows : rows.slice(0, cat.top);
-  const input = "bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200";
   const info = CATEGORY_INFO[k];
   return (
-    <section id={`opp-${k}`} className="tech-panel p-5 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl">
-          <p className="eyebrow mb-1">{info.short}{timeframe ? ` · ${timeframe}` : ""}</p>
-          <h2 className="text-lg font-semibold">{cat.title} <span className="text-sm font-normal text-gray-500">· {cat.qualifying} qualifying</span></h2>
-          <p className="text-xs text-gray-400 mt-1">{info.explain}</p>
+    <section id={`opp-${k}`} className="dl-tbl">
+      <div className="head">
+        <div style={{ minWidth: 0, maxWidth: 760 }}>
+          <div className="ttl">{cat.title} <span className="mut" style={{ fontSize: 12.5 }}>· {info.short}{timeframe ? ` · ${timeframe}` : ""} · {cat.qualifying} qualifying</span></div>
+          <div className="dl-note">{info.explain}</div>
         </div>
-        {collapsible && <button className="stage-pill" onClick={() => setOpen(!open)}>{open ? "Collapse" : "Expand"}</button>}
+        {collapsible && <Button variant="panel" onClick={() => setOpen(!open)}>{open ? "Collapse" : "Expand"}</Button>}
       </div>
       {open && (<>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="r" style={{ gap: 6, flexWrap: "wrap", padding: "0 8px 10px" }} role="group" aria-label="Kinds in this list">
           {chips.map((ch) => { const n = cat.items.filter(ch.test).length; return (
-            <button key={ch.id} className="stage-pill" style={{ padding: "3px 10px", fontSize: 11 }} aria-pressed={chip === ch.id} onClick={() => setChip(ch.id)}>{ch.label} · {n}</button>); })}
+            <button key={ch.id} className="dl-toggle" aria-pressed={chip === ch.id} onClick={() => setChip(ch.id)}>{ch.label} · {n}</button>); })}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search symbol or name" className={`${input} w-48`} />
-          <select value={universe} onChange={(e) => setUniverse(e.target.value)} className={input}>{UNIVERSES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>
-          <select value={sector} onChange={(e) => setSector(e.target.value)} className={input}><option value="">All sectors</option>{sectors.map((s) => <option key={s}>{s}</option>)}</select>
-          <select value={sort ? `${sort.col}:${sort.dir}` : ""} onChange={(e) => { const [a, b] = e.target.value.split(":"); setSort(e.target.value ? { col: Number(a), dir: Number(b) as 1 | -1 } : null); }} className={input}>
+        <div className="r" style={{ gap: 8, flexWrap: "wrap", padding: "0 8px 12px" }}>
+          {SEARCH(search, setSearch)}
+          {UNIVERSE_SELECT(universe, setUniverse)}
+          <select className="dl-field" aria-label="Sector" value={sector} onChange={(e) => setSector(e.target.value)}><option value="">All sectors</option>{sectors.map((x) => <option key={x}>{x}</option>)}</select>
+          <select className="dl-field" aria-label="Sort" value={sort ? `${sort.col}:${sort.dir}` : ""} onChange={(e) => { const [a, b] = e.target.value.split(":"); setSort(e.target.value ? { col: Number(a), dir: Number(b) as 1 | -1 } : null); }}>
             <option value="">Sort: category rank</option>
             {cols.map((col, i) => (col.sort ? [<option key={`${i}d`} value={`${i}:-1`}>{col.h} ↓</option>, <option key={`${i}a`} value={`${i}:1`}>{col.h} ↑</option>] : null))}
           </select>
-          <span className="flex-1" />
-          <span className="text-xs text-gray-500">{shown.length} of {rows.length}</span>
-          {rows.length > cat.top && <button className="stage-pill" onClick={() => setAll(!all)}>{all ? `Top ${cat.top}` : "View all"}</button>}
+          <span style={{ flex: 1 }} />
+          {rows.length > cat.top && <Button variant="dark" onClick={() => setAll(!all)}>{all ? `Top ${cat.top}` : `View all ${rows.length}`}</Button>}
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs tabular-nums">
-            <thead className="text-gray-500 border-b border-gray-800">
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
               <tr>
-                <th className="px-2 py-2 text-right font-medium">#</th>
+                <th className="dl-r">#</th>
                 {cols.map((col, i) => (
-                  <th key={col.h} title={col.title} onClick={() => col.sort && setSort((s) => ({ col: i, dir: s?.col === i && s.dir === -1 ? 1 : -1 }))}
-                    className={`px-2 py-2 font-medium whitespace-nowrap ${col.right ? "text-right" : "text-left"} ${col.sort ? "cursor-pointer hover:text-gray-300" : ""}`}>
+                  <th key={col.h} title={col.title} onClick={() => col.sort && setSort((x) => ({ col: i, dir: x?.col === i && x.dir === -1 ? 1 : -1 }))}
+                    className={col.right ? "dl-r" : ""} style={{ cursor: col.sort ? "pointer" : undefined }}>
                     {col.h}{sort?.col === i ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</th>))}
               </tr>
             </thead>
             <tbody>
               {shown.map((x, i) => (
-                <tr key={x.id} onClick={() => onOpen(x, k)} className="border-b border-gray-900 cursor-pointer">
-                  <td className="px-2 py-1.5 text-right text-gray-500">{sort ? i + 1 : x.rank ?? "—"}</td>
-                  {cols.map((col) => <td key={col.h} className={`px-2 py-1.5 ${col.right ? "text-right" : "text-left"} ${col.h.length <= 3 ? "text-center" : ""}`}>{col.cell(x)}</td>)}
+                <tr key={x.id} onClick={() => onOpen(x, k)} style={{ cursor: "pointer" }}>
+                  <td className="dl-r mut">{sort ? i + 1 : x.rank ?? "—"}</td>
+                  {cols.map((col) => <td key={col.h} className={col.right ? "dl-r" : ""} style={col.h.length <= 3 ? { textAlign: "center" } : undefined}>{col.cell(x)}</td>)}
                 </tr>))}
-              {shown.length === 0 && <tr><td colSpan={cols.length + 1} className="py-8 text-center text-gray-600">No stock meets this category's rules today.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={cols.length + 1} className="mut" style={{ textAlign: "center", height: 80 }}>No stock meets this category's rules today.</td></tr>}
             </tbody>
           </table>
         </div>
-        {k === "refined" && <p className="text-[10px] text-gray-600">Ranked by entry timing first (confirmed, developing, approaching, setup developing), then setup quality. Extended, invalidated and unfavourable reward:risk setups are listed under their own filters, not ranked. Reward:risk uses band levels for reference only.</p>}
-        {k === "div_macd" && <p className="text-[10px] text-gray-600">Only stocks with both signals are ranked; the single-signal lists are for reference.</p>}
+        <div className="foot">
+          <span>{k === "refined" ? "Ranked by entry timing first (confirmed, developing, approaching, setup developing), then setup quality. Extended, invalidated and unfavourable reward:risk setups are listed under their own filters, not ranked. Reward:risk uses band levels for reference only."
+            : k === "div_macd" ? "Only stocks with both signals are ranked; the single-signal lists are for reference." : "Open a row for its reasons and levels."}</span>
+          <span style={{ whiteSpace: "nowrap" }}>{shown.length} of {rows.length}</span>
+        </div>
       </>)}
     </section>
   );
@@ -301,102 +321,103 @@ function Section({ k, cat, timeframe, collapsible, onOpen }: { k: CategoryKey; c
 function SettingsPanel({ value, onApply, onClose }: { value: OppSettings; onApply: (s: Partial<OppSettings>) => void; onClose: () => void }) {
   const [s, setS] = useState<OppSettings>(value);
   const set = (k: keyof OppSettings, v: unknown) => setS((x) => ({ ...x, [k]: v }));
-  const input = "w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200";
   const numField = (k: keyof OppSettings, label: string, step = 1) => (
-    <label className="block"><span className="block text-[10px] uppercase tracking-widest text-gray-500 mb-1">{label}</span>
-      <input type="number" step={step} value={s[k] as number} onChange={(e) => set(k, Number(e.target.value))} className={input} /></label>);
+    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}</div>
+      <input type="number" step={step} value={s[k] as number} onChange={(e) => set(k, Number(e.target.value))} className="dl-field" style={{ width: "100%" }} /></label>);
   const tfField = (k: keyof OppSettings, label: string) => (
-    <label className="block"><span className="block text-[10px] uppercase tracking-widest text-gray-500 mb-1">{label}</span>
-      <select value={s[k] as string} onChange={(e) => set(k, e.target.value)} className={input}>{TFS.map((t) => <option key={t}>{t}</option>)}</select></label>);
+    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}</div>
+      <select value={s[k] as string} onChange={(e) => set(k, e.target.value)} className="dl-field" style={{ width: "100%" }}>{TFS.map((t) => <option key={t}>{t}</option>)}</select></label>);
+  const group = (title: string, body: ReactNode) => <div style={{ display: "grid", gap: 8, alignContent: "start" }}><div style={{ fontWeight: 600, fontSize: 12.5 }}>{title}</div>{body}</div>;
   return (
-    <div className="tech-panel p-5 space-y-4">
-      <div className="flex justify-between"><h2 className="text-base font-semibold">Category rules</h2><button onClick={onClose} className="text-gray-500 hover:text-gray-200">×</button></div>
-      <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5 text-xs">
-        <div className="space-y-2"><p className="eyebrow">All</p>{numField("top", "Stocks per list")}{numField("min_value_cr", "Min traded value ₹ Cr", 0.5)}</div>
-        <div className="space-y-2"><p className="eyebrow">Upper band</p>{tfField("upper_tf", "Timeframe")}{numField("fresh_window", "Fresh within candles")}{numField("ride_touches", "Max touches before (ride)")}</div>
-        <div className="space-y-2"><p className="eyebrow">Monthly lower</p>{numField("monthly_proximity_pct", "Within % of the band", 0.5)}{numField("reversal_evidence", "Signs for reversal")}</div>
-        <div className="space-y-2"><p className="eyebrow">Divergence + MACD</p>{tfField("div_tf", "Timeframe")}{numField("div_max_age", "Divergence within candles")}{numField("cross_max_age", "Cross within candles")}
-          <label className="flex items-center gap-2 text-gray-400"><input type="checkbox" checked={s.hidden_divergence} onChange={(e) => set("hidden_divergence", e.target.checked)} /> Include hidden divergence</label></div>
-        <div className="space-y-2"><p className="eyebrow">Confluence / entry</p>{numField("min_confluence", "Min confluence score")}{numField("min_reward_risk", "Min reward:risk", 0.1)}</div>
-        <div className="space-y-2"><p className="eyebrow">Trendline / volume</p>
-          <label className="block"><span className="block text-[10px] uppercase tracking-widest text-gray-500 mb-1">Trendline timeframe</span>
-            <select value={s.trend_tf} onChange={(e) => set("trend_tf", e.target.value)} className={input}><option>1D</option><option>1W</option></select></label>
-          {numField("trend_max_dist", "Within % of the line", 0.5)}{numField("volume_min_evidence", "Signs of participation")}</div>
-        <div className="space-y-2"><p className="eyebrow">Squeeze</p>{tfField("squeeze_tf", "Timeframe")}{numField("squeeze_max_pct", "Bandwidth percentile ≤")}</div>
-        <div className="space-y-2"><p className="eyebrow">Strength / retest</p>{numField("rs_min_3m", "Min 3M excess vs Nifty 500 %", 0.5)}{numField("retest_max_dist", "Retest within %", 0.5)}</div>
-        <div className="space-y-2"><p className="eyebrow">Top opportunities</p>{numField("top_families", "Families counted")}</div>
-        <div className="space-y-2"><p className="eyebrow">Favourable R:R</p>{numField("min_struct_rr", "Min structural ratio", 0.1)}{numField("max_risk_pct", "Max risk to invalidation %", 0.5)}</div>
+    <Card title="Category rules" right={<button className="dl-ic" aria-label="Close the rules" onClick={onClose}>×</button>}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", fontSize: 12.5 }}>
+        {group("All", <>{numField("top", "Stocks per list")}{numField("min_value_cr", "Min traded value ₹ Cr", 0.5)}</>)}
+        {group("Upper band", <>{tfField("upper_tf", "Timeframe")}{numField("fresh_window", "Fresh within candles")}{numField("ride_touches", "Max touches before (ride)")}</>)}
+        {group("Monthly lower", <>{numField("monthly_proximity_pct", "Within % of the band", 0.5)}{numField("reversal_evidence", "Signs for reversal")}</>)}
+        {group("Divergence + MACD", <>{tfField("div_tf", "Timeframe")}{numField("div_max_age", "Divergence within candles")}{numField("cross_max_age", "Cross within candles")}
+          <label className="r" style={{ gap: 8 }}><input type="checkbox" checked={s.hidden_divergence} onChange={(e) => set("hidden_divergence", e.target.checked)} style={{ accentColor: "var(--blue)" }} /> Include hidden divergence</label></>)}
+        {group("Confluence / entry", <>{numField("min_confluence", "Min confluence score")}{numField("min_reward_risk", "Min reward:risk", 0.1)}</>)}
+        {group("Trendline / volume", <><label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>Trendline timeframe</div>
+            <select value={s.trend_tf} onChange={(e) => set("trend_tf", e.target.value)} className="dl-field" style={{ width: "100%" }}><option>1D</option><option>1W</option></select></label>
+          {numField("trend_max_dist", "Within % of the line", 0.5)}{numField("volume_min_evidence", "Signs of participation")}</>)}
+        {group("Squeeze", <>{tfField("squeeze_tf", "Timeframe")}{numField("squeeze_max_pct", "Bandwidth percentile ≤")}</>)}
+        {group("Strength / retest", <>{numField("rs_min_3m", "Min 3M excess vs Nifty 500 %", 0.5)}{numField("retest_max_dist", "Retest within %", 0.5)}</>)}
+        {group("Top opportunities", numField("top_families", "Families counted"))}
+        {group("Favourable R:R", <>{numField("min_struct_rr", "Min structural ratio", 0.1)}{numField("max_risk_pct", "Max risk to invalidation %", 0.5)}</>)}
       </div>
-      <div className="flex gap-2">
-        <button className="stage-pill" aria-pressed onClick={() => onApply(s)}>Apply</button>
-        <button className="stage-pill" onClick={() => onApply({})}>Reset to defaults</button>
+      <div className="r" style={{ gap: 8, marginTop: 16 }}>
+        <Button variant="dark" onClick={() => onApply(s)}>Apply</Button>
+        <Button variant="panel" onClick={() => onApply({})}>Reset to defaults</Button>
       </div>
-    </div>
+    </Card>
   );
 }
 
 function TopOpportunities({ items, top, onOpen }: { items: TopItem[]; top: number; onOpen: (x: TopItem) => void }) {
-  const [minFam, setMinFam] = useState(1);
+  const [minFam, setMinFam] = useState("1");
   const [search, setSearch] = useState("");
   const [universe, setUniverse] = useState("ALL");
   const [all, setAll] = useState(false);
   const rows = useMemo(() => {
     const q = search.trim().toUpperCase();
-    return items.filter((x) => x.n_families >= minFam && (!q || x.sym.includes(q) || x.name.toUpperCase().includes(q)) && (universe === "ALL" || x.idx.includes(universe)));
+    return items.filter((x) => x.n_families >= Number(minFam) && (!q || x.sym.includes(q) || x.name.toUpperCase().includes(q)) && (universe === "ALL" || x.idx.includes(universe)));
   }, [items, minFam, search, universe]);
   const shown = all ? rows : rows.slice(0, top);
-  const input = "bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200";
+  const famCount = (n: number) => items.filter((x) => x.n_families >= n).length;
   return (
-    <section className="tech-panel p-5 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl">
-          <p className="eyebrow mb-1">Today's top opportunities</p>
-          <h2 className="text-lg font-semibold">Where genuinely different conditions line up</h2>
-          <p className="text-xs text-gray-400 mt-1">One row per stock across every list. Screens that measure the same thing are one family and count once (a squeeze and a tight range are both
-            contraction); the rank weighs a stock's three best families, then entry timing, extension, the structural reward:risk, volume and any bearish conflict.</p>
+    <section className="dl-tbl" aria-label="Today's top opportunities">
+      <div className="head">
+        <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+          <div className="ttl">Today's top opportunities</div>
+          <div className="dl-note" title={"One row per stock across every list. Screens that measure the same thing are one family and count once (a squeeze and a tight range are both contraction); the rank weighs a stock's three best families, then entry timing, extension, the structural reward:risk, volume and any bearish conflict."}>
+            Where different conditions line up, one row per stock</div>
+        </div>
+        <div className="r" style={{ gap: 8, flexWrap: "wrap" }}>
+          <Segmented blue label="Families" value={minFam} onChange={setMinFam}
+                     options={[1, 2, 3].map((n) => ({ id: String(n), label: <>{n === 1 ? "Any" : `${n}+ families`} <span style={{ opacity: .7, fontWeight: 400 }}>{famCount(n)}</span></> }))} />
+          {SEARCH(search, setSearch)}
+          {UNIVERSE_SELECT(universe, setUniverse)}
+          {rows.length > top && <Button variant="dark" onClick={() => setAll(!all)}>{all ? `Top ${top}` : `View all ${rows.length}`}</Button>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {[1, 2, 3].map((n) => <button key={n} className="stage-pill" style={{ padding: "3px 10px", fontSize: 11 }} aria-pressed={minFam === n} onClick={() => setMinFam(n)}>
-          {n === 1 ? "Any" : `${n}+ families`} · {items.filter((x) => x.n_families >= n).length}</button>)}
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search symbol or name" className={`${input} w-48`} />
-        <select value={universe} onChange={(e) => setUniverse(e.target.value)} className={input}>{UNIVERSES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>
-        <span className="flex-1" />
-        <span className="text-xs text-gray-500">{shown.length} of {rows.length}</span>
-        {rows.length > top && <button className="stage-pill" onClick={() => setAll(!all)}>{all ? `Top ${top}` : "View all"}</button>}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs tabular-nums">
-          <thead className="text-gray-500 border-b border-gray-800">
-            <tr>{["#", "Symbol", "Price", "Chg %", "Score", "Families and lists", "Entry readiness", "Extension", "Reward:risk"].map((h, i) =>
-              <th key={h} className={`px-2 py-2 font-medium whitespace-nowrap ${[0, 2, 3, 4, 8].includes(i) ? "text-right" : "text-left"}`}>{h}</th>)}</tr>
+      <div style={{ overflowX: "auto" }}>
+        <table>
+          <thead>
+            <tr>{["#", "Stock", "Price", "Chg %", "Score", "Families and lists", "Entry readiness", "Extension", "Reward:risk"].map((h, i) =>
+              <th key={h} className={[2, 3, 8].includes(i) ? "dl-r" : ""} style={i === 4 ? { textAlign: "center" } : undefined}>{h}</th>)}</tr>
           </thead>
           <tbody>
-            {shown.map((x) => (
-              <tr key={x.id} onClick={() => onOpen(x)} className="border-b border-gray-900 cursor-pointer align-top">
-                <td className="px-2 py-1.5 text-right text-gray-500">{x.rank}</td>
-                <td className="px-2 py-1.5"><div className="font-mono font-semibold text-gray-100">{x.sym}</div><div className="text-[10px] text-gray-500 truncate max-w-[170px]">{x.name}</div></td>
-                <td className="px-2 py-1.5 text-right">{num(x.price)}</td>
-                <td className="px-2 py-1.5 text-right"><span style={sign(x.chg)}>{pct(x.chg)}</span></td>
-                <td className="px-2 py-1.5 text-right" title={x.adjustments.map((a) => `${a.points > 0 ? "+" : ""}${a.points} ${a.why}`).join("\n") || "no adjustments"}>
-                  <b className="text-gray-100">{num(x.score, 0)}</b><div className="text-[10px] text-gray-500">{x.n_families} famil{x.n_families === 1 ? "y" : "ies"}</div></td>
-                <td className="px-2 py-1.5">
-                  <div className="flex flex-wrap gap-1">{x.families.map((f) => (
-                    <span key={f.family} title={f.categories.map((c2) => `${c2.title} #${c2.rank} (${c2.label})`).join("\n")}
-                      className="rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: FAMILY_COLOR[f.family], border: `1px solid ${FAMILY_COLOR[f.family]}` }}>
-                      {f.label}</span>))}</div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">{x.families.flatMap((f) => f.categories.map((c2) => `${CATEGORY_INFO[c2.key]?.short ?? c2.title} #${c2.rank}`)).join(" · ")}</div>
-                </td>
-                <td className="px-2 py-1.5">{x.timing_label ? <Badge text={x.timing_label} color={TIMING_COLOR[x.timing ?? ""]} /> : <span className="text-gray-500">{x.readiness ?? "—"}</span>}</td>
-                <td className="px-2 py-1.5"><Ext v={x.extension} /></td>
-                <td className="px-2 py-1.5 text-right" title={x.rr_text ?? "no structural target: nothing overhead, or no swing low"}>{num(x.rr)}</td>
-              </tr>))}
-            {shown.length === 0 && <tr><td colSpan={9} className="py-8 text-center text-gray-600">No stock meets these filters.</td></tr>}
+            {shown.map((x) => {
+              const lists = x.families.flatMap((f) => f.categories.map((c2) => `${CATEGORY_INFO[c2.key]?.short ?? c2.title} #${c2.rank}`));
+              const more = x.families.slice(2);
+              return (
+                <tr key={x.id} onClick={() => onOpen(x)} style={{ cursor: "pointer" }}>
+                  <td className="mut" style={{ height: 58 }}>{x.rank}</td>
+                  <td><StockName sym={x.sym} name={x.name} /></td>
+                  <td className="dl-r">{num(x.price)}</td>
+                  <td className="dl-r"><span style={sign(x.chg)}>{pct(x.chg)}</span></td>
+                  <td style={{ textAlign: "center" }} title={x.adjustments.map((a) => `${a.points > 0 ? "+" : ""}${a.points} ${a.why}`).join("\n") || "no adjustments"}>
+                    <span className="dl-hc qb">{num(x.score, 0)}</span><div className="dl-nm" style={{ marginTop: 2 }}>{x.n_families} famil{x.n_families === 1 ? "y" : "ies"}</div></td>
+                  <td><div className="dl-fam">
+                    <div className="r" style={{ gap: 4, overflow: "hidden" }}>{x.families.slice(0, 2).map((f) => (
+                      <span key={f.family} title={f.categories.map((c2) => `${c2.title} #${c2.rank} (${c2.label})`).join("\n")}><Tag>{f.label}</Tag></span>))}
+                      {more.length > 0 && <span title={more.map((f) => `${f.label}: ${f.categories.map((c2) => `${c2.title} #${c2.rank}`).join(", ")}`).join("\n")}><Tag>+{more.length}</Tag></span>}</div>
+                    <div className="dl-nm" style={{ maxWidth: "100%", marginTop: 3 }} title={lists.join(" · ")}>{lists.join(" · ")}</div>
+                  </div></td>
+                  <td>{x.timing_label ? <Ready text={x.timing_label} /> : <Ready text={x.readiness ?? "—"} />}</td>
+                  <td><Ext v={x.extension} /></td>
+                  <td className="dl-r" title={x.rr_text ?? "no structural target: nothing overhead, or no swing low"}>{num(x.rr)}</td>
+                </tr>);
+            })}
+            {shown.length === 0 && <tr><td colSpan={9} className="mut" style={{ textAlign: "center", height: 80 }}>No stock meets these filters.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] text-gray-600">Hover a score for its adjustments and a family for the lists behind it. Reward:risk is structural (swing low or broken level to the next resistance) and is
-        left empty when nothing sits overhead. A shortlist for research, not buy or sell calls.</p>
+      <div className="foot">
+        <span>Hover a score for its adjustments and a family for the lists behind it. Reward:risk is structural (swing low or broken level to the next resistance) and is
+          left empty when nothing sits overhead. A shortlist for research, not buy or sell calls.</span>
+        <span style={{ whiteSpace: "nowrap" }}>{shown.length} of {rows.length}</span>
+      </div>
     </section>
   );
 }
@@ -406,16 +427,13 @@ function GroupBlock({ g, data, tfOf, onOpen, initial }: { g: OppGroup; data: Opp
   const [k, setK] = useState<CategoryKey>(initial && g.categories.includes(initial) ? initial : first);
   useEffect(() => { if (initial && g.categories.includes(initial)) setK(initial); }, [initial, g.categories]);
   return (
-    <div id={`grp-${g.id}`} className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="text-base font-semibold">{g.title}</h2>
-      </div>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(g.categories.length, 5)}, minmax(0, 1fr))` }}>
+    <div id={`grp-${g.id}`} style={{ display: "grid", gap: 12, scrollMarginTop: 8 }}>
+      <div className="dl-stats" role="group" aria-label={`${g.title} lists`}>
         {g.categories.map((ck) => (
-          <button key={ck} onClick={() => setK(ck)} className="tech-tile px-3 py-2.5 text-left" style={k === ck ? { borderColor: "var(--border-accent)" } : undefined}>
-            <div className="text-[11px] text-gray-400">{CATEGORY_INFO[ck].short}{tfOf(ck) ? ` · ${tfOf(ck)}` : ""}</div>
-            <div className="text-2xl font-bold text-gray-100 tabular-nums" style={{ letterSpacing: "-0.03em" }}>{data.categories[ck]?.qualifying ?? 0}</div>
-            <div className="text-[10px] text-gray-500 line-clamp-2">{CATEGORY_INFO[ck].explain}</div>
+          <button key={ck} aria-pressed={k === ck} onClick={() => setK(ck)} title={CATEGORY_INFO[ck].explain}>
+            <div className="k">{CATEGORY_INFO[ck].short}{tfOf(ck) ? ` · ${tfOf(ck)}` : ""}</div>
+            <div className="v">{data.categories[ck]?.qualifying ?? 0}</div>
+            <div className="s">{g.title}</div>
           </button>))}
       </div>
       {data.categories[k] && <Section key={k} k={k} cat={data.categories[k]} timeframe={tfOf(k)} collapsible={false} onOpen={onOpen} />}
@@ -450,64 +468,93 @@ export function OpportunityDashboard() {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* per-browser convenience only */ }
     setSettings(s); setShowSettings(false);
   }
+  // a group (or one of its lists) picked in the right column opens below the top table and scrolls into view
   function focusGroup(id: string, k?: CategoryKey) {
     setGroup(id); setJump(k);
-    if (layout === "all") document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
   const tfOf = (k: CategoryKey) => ({ upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
   const ctx = data?.context, b = ctx?.breadth;
   const fresh = data?.freshness;
   const groups = data?.groups ?? [];
+  const lists = groups.reduce((n, g) => n + g.categories.length, 0);
+  const clock = (t: string | null | undefined) => (t ? new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "—");
+  const refreshNote = data ? `Bollinger ${when(data.scanned.bollinger_at)}\nRSI/MACD ${when(data.scanned.mtf_at)}\nLists built ${when(data.computed_at)}` : "";
 
   return (
-    <main className="flex-1 min-w-0 overflow-y-auto p-5 space-y-4">
-      {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
-      {loading && !data && <div className="py-16 text-center text-gray-500 text-sm animate-pulse">Building today's shortlists…</div>}
+    <>
+      <Slot name="tabs">
+        <Button className="tall" pressed={showSettings} onClick={() => setShowSettings(!showSettings)} style={{ order: 1 }} title="The rules behind every list">
+          <NavIcon.assumptions /> Rules</Button>
+        <Button className="tall" onClick={load} disabled={loading} style={{ order: 1 }}>{loading ? "Loading…" : "↻ Reload"}</Button>
+      </Slot>
+      {data && <Slot name="top">
+        <StatusTag live={fresh?.status === "current"} title={fresh?.market_open ? "The market is open; the lists re-read every 5 minutes" : "The last completed daily candle"}>
+          {fresh?.market_open ? "Market open" : "Market closed"} · {day(data.as_of)}</StatusTag>
+      </Slot>}
+      <Slot name="info">
+        <p className="mut" style={{ marginTop: 8 }}>Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
+          These are research shortlists of setups worth studying, not buy or sell calls.</p>
+      </Slot>
+      {data && groups.length > 0 && <Slot name="right">
+        <Card hero>
+          <div className="mut" style={{ fontSize: 12 }}>Setup groups</div>
+          <div style={{ fontSize: 22, fontWeight: 600, margin: "2px 0 6px" }}>{groups.length} groups · {lists} lists</div>
+          <div className="mut" style={{ fontSize: 12, lineHeight: 1.45 }}>Every stock scanned into setups, each ranked its own way. Completed candles only.</div>
+          <div className="r" style={{ gap: 6, flexWrap: "wrap", marginTop: 14 }}>
+            {groups.map((g) => (
+              <button key={g.id} className="dl-toggle" style={{ background: "var(--hero-track)", color: "var(--hero-text)" }} aria-pressed={group === g.id} onClick={() => focusGroup(g.id)}>
+                <i style={{ width: 6, height: 6, borderRadius: 9, background: "var(--hero-mut)" }} />{g.title.split(/ [&/]| and /)[0]}</button>))}
+          </div>
+        </Card>
+        {groups.map((g) => (
+          <Card key={g.id} style={group === g.id ? { boxShadow: "inset 0 0 0 2px var(--sel-bg)" } : undefined}>
+            <div className="r" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+              <div className="r" style={{ gap: 8, fontWeight: 600, fontSize: 14 }}><i style={{ width: 8, height: 8, borderRadius: 9, background: group === g.id ? "var(--blue)" : "var(--neutral)" }} />{g.title}</div>
+              <button className="mut" style={{ fontSize: 11.5 }} onClick={() => focusGroup(g.id)}>Open ›</button>
+            </div>
+            {g.categories.map((k) => (
+              <button key={k} className="r" style={{ width: "100%", justifyContent: "space-between", padding: "6px 0", fontSize: 12.5 }} onClick={() => focusGroup(g.id, k)} title={CATEGORY_INFO[k].explain}>
+                <span className="mut">{CATEGORY_INFO[k].short}{tfOf(k) ? ` · ${tfOf(k)}` : ""}</span><b style={{ fontWeight: 600 }}>{(data.categories[k]?.qualifying ?? 0).toLocaleString("en-IN")}</b></button>))}
+          </Card>))}
+      </Slot>}
+
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)", background: "var(--dn-soft)" }}>{error}</div>}
+      {loading && !data && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }}>Building today's shortlists…</div>}
       {data && (<>
-        <div className="tech-panel p-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5 text-xs">
-          <div><p className="eyebrow mb-1">Market date</p><div className="text-lg font-semibold text-gray-100">{day(data.as_of)}</div>
-            <div className="text-gray-500">last completed daily candle</div></div>
-          <div><p className="eyebrow mb-1">Last refresh</p><div className="text-gray-200">Bollinger {when(data.scanned.bollinger_at)}</div>
-            <div className="text-gray-200">RSI/MACD {when(data.scanned.mtf_at)}</div><div className="text-gray-500">lists built {when(data.computed_at)}</div></div>
-          <div><p className="eyebrow mb-1">Stocks scanned</p><div className="text-lg font-semibold text-gray-100">{data.scanned.stocks.toLocaleString("en-IN")}</div>
-            <div className="text-gray-500">{data.scanned.intraday.toLocaleString("en-IN")} with intraday candles{data.scanned.failed ? ` · ${data.scanned.failed} failed` : ""}</div></div>
-          <div><p className="eyebrow mb-1">Market context</p>
-            {ctx ? <><div className="text-gray-100 font-semibold">{ctx.condition ?? "—"}{ctx.condition_since ? <span className="font-normal text-gray-500"> since {day(ctx.condition_since)}</span> : null}</div>
-              <div className="text-gray-400">{b?.advances != null ? `${b.advances} up / ${b.declines} down` : ""}{b?.above_200 != null ? ` · ${num(b.above_200, 0)}% above 200-day` : ""}</div>
-              <div className="text-gray-500">{b?.new_highs != null ? `${b.new_highs} new highs, ${b.new_lows} new lows` : ""}</div></> : <div className="text-gray-500">not available</div>}</div>
-          <div><p className="eyebrow mb-1">Data freshness</p>
-            <Badge text={fresh?.status === "current" ? "Current" : "Delayed"} color={fresh?.status === "current" ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-amber-400))"} />
-            <div className="text-gray-400 mt-1">intraday to {when(fresh?.intraday_last)}{fresh?.market_open ? " · market open" : ""}</div>
-            {fresh?.notes.map((n) => <div key={n} className="text-amber-300">{n}</div>)}</div>
-        </div>
+        <Kpis items={[
+          { id: "date", label: "Market date", value: day(data.as_of), sub: "last completed daily candle" },
+          { id: "scanned", label: "Stocks scanned", value: data.scanned.stocks.toLocaleString("en-IN"),
+            sub: `${data.scanned.intraday.toLocaleString("en-IN")} intraday${data.scanned.failed ? ` · ${data.scanned.failed} failed` : ""}` },
+          { id: "ctx", label: "Market context", value: ctx?.condition ?? "—",
+            sub: ctx ? `${b?.advances != null ? `${b.advances} up · ${b.declines} down` : ""}${ctx.condition_since ? ` · since ${day(ctx.condition_since)}` : ""}` : "not available" },
+          { id: "breadth", label: "Breadth", value: b?.above_200 != null ? <>{num(b.above_200, 0)}<span style={{ fontSize: 12.5, fontWeight: 400 }}>% above 200-day</span></> : "—",
+            sub: b?.new_highs != null ? `${b.new_highs} highs · ${b.new_lows} lows` : "" },
+          { id: "refresh", label: "Last refresh", value: clock(data.computed_at), sub: `lists built · RSI ${clock(data.scanned.mtf_at)}`, title: refreshNote },
+          { id: "fresh", label: "Data freshness",
+            value: <span className="r" style={{ gap: 8, color: fresh?.status === "current" ? "var(--up-t)" : undefined }}>
+              <i style={{ width: 10, height: 10, borderRadius: 9, background: fresh?.status === "current" ? "var(--up)" : "var(--neutral)" }} />{fresh?.status === "current" ? "Current" : "Delayed"}</span>,
+            sub: `intraday to ${clock(fresh?.intraday_last)}${fresh?.market_open ? " · market open" : ""}${fresh?.notes.length ? ` · ${fresh.notes.length} note${fresh.notes.length === 1 ? "" : "s"}` : ""}`,
+            title: fresh?.notes.join("\n") || undefined },
+        ]} />
+        {fresh?.notes.length ? <div className="dl-note" style={{ padding: "0 6px" }}>{fresh.notes.join(" · ")}</div> : null}
+
+        {showSettings && <SettingsPanel value={data.settings} onApply={apply} onClose={() => setShowSettings(false)} />}
 
         <TopOpportunities items={data.top ?? []} top={data.settings.top} onOpen={(x) => setOpen({ sym: x.sym, k: x.families[0]?.categories.slice().sort((p, q) => q.strength - p.strength)[0]?.key ?? "refined" })} />
 
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-          {groups.map((g) => (
-            <button key={g.id} onClick={() => focusGroup(g.id)} className="tech-tile p-3 text-left" style={layout === "tabs" && group === g.id ? { borderColor: "var(--border-accent)" } : undefined}>
-              <div className="text-[11px] font-semibold text-gray-300 mb-1">{g.title}</div>
-              {g.categories.map((k) => (
-                <div key={k} className="flex justify-between text-[11px] text-gray-400 hover:text-gray-200" onClick={(e) => { e.stopPropagation(); focusGroup(g.id, k); }}>
-                  <span>{CATEGORY_INFO[k].short}</span><span className="tabular-nums text-gray-200">{data.categories[k]?.qualifying ?? 0}</span></div>))}
-            </button>))}
+        <div className="r" style={{ gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+          {layout === "tabs" && <Segmented label="Setup group" value={group} onChange={(id) => focusGroup(id)} options={groups.map((g) => ({ id: g.id, label: g.title }))} />}
+          <span style={{ flex: 1 }} />
+          <Button onClick={() => setLayout(layout === "tabs" ? "all" : "tabs")}>{layout === "tabs" ? "Show all groups" : "One group at a time"}</Button>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {layout === "tabs" && groups.map((g) => <button key={g.id} className="stage-pill" aria-pressed={group === g.id} onClick={() => focusGroup(g.id)}>{g.title}</button>)}
-          <span className="flex-1" />
-          <button className="stage-pill" onClick={() => setLayout(layout === "tabs" ? "all" : "tabs")}>{layout === "tabs" ? "Show all groups" : "One group at a time"}</button>
-          <button className="stage-pill" aria-pressed={showSettings} onClick={() => setShowSettings(!showSettings)}>Rules</button>
-          <button className="stage-pill" onClick={load} disabled={loading}>{loading ? "Loading…" : "Reload"}</button>
-        </div>
-        {showSettings && <SettingsPanel value={data.settings} onApply={apply} onClose={() => setShowSettings(false)} />}
 
         {(layout === "tabs" ? groups.filter((g) => g.id === group) : groups).map((g) => (
           <GroupBlock key={g.id} g={g} data={data} tfOf={tfOf} initial={g.id === group ? jump : undefined} onOpen={(x, k) => setOpen({ sym: x.sym, k })} />))}
-        <p className="text-[10px] text-gray-600">Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
-          These are research shortlists of setups worth studying, not buy or sell calls.</p>
+        <Note>Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
+          These are research shortlists of setups worth studying, not buy or sell calls.</Note>
       </>)}
       {open && <OpportunityDetail symbol={open.sym} category={open.k} settings={settings} onClose={() => setOpen(null)} />}
-    </main>
+    </>
   );
 }

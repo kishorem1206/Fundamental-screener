@@ -10,6 +10,7 @@ import { DrawingsPrimitive, envFor, type DrawKind, type Drawing } from "./Drawin
 import { makeMapper, type Pt } from "./geometry";
 import { TOOLS, type XY } from "./tools";
 import { newLevelStyle } from "./levels";
+import { newGannStyle } from "./gann";
 import { constrain, dragPoints, inScope as scopeOf, pickAt, pickable, snapPoint, visibleDrawings } from "./interaction";
 import { DEFAULT_COLOR, KIND_COLORS } from "./settings";
 
@@ -65,6 +66,19 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     saveDrawing(d).then((saved) => setAll((cur) => cur.map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => { setNote("This drawing changed in another tab; reloaded."); reload(); });
   }, [reload]);
+  /** R9: the Plan panel's "Draw on chart": a long or short position from the last candle, 10 bars wide, with the
+   *  plan's capital and risk in its settings (theoretical, never an order). One undo step. */
+  const addPosition = useCallback((p: { dir: 1 | -1; entry: number; stop: number; target: number; style: Record<string, unknown> }) => {
+    const cs = prim.current.state.candles;
+    if (!cs.length || !stockId.current) return null;
+    const t0 = cs[cs.length - 1].t, step = cs.length > 1 ? cs[cs.length - 1].t - cs[cs.length - 2].t : 86400, end = t0 + step * 10;
+    const kind = p.dir > 0 ? "long_position" : "short_position";
+    const d: Drawing = { id: uuid(), stock_id: stockId.current, tf_scope: "all", kind,
+      points: [{ t: t0, p: p.entry }, { t: end, p: p.target }, { t: end, p: p.stop }, { t: end, p: p.entry }],
+      style: { color: TOOLS[kind]?.color ?? DEFAULT_COLOR, width: 1.5, ...p.style } as Drawing["style"], text: null, locked: false, version: 0 };
+    setAll((cur) => [...cur, d]); setSelectedId(d.id); record(null, d); persist(d);
+    return d.id;
+  }, [persist, record]);
 
   // vertical lines through every pane (D4): the price pane draws its own; the panes below get these overlay lines,
   // placed by the same time → x and refreshed on every scroll, zoom or resize
@@ -141,8 +155,13 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
       draft = null; fixed = [];
       prim.current.update({ draft: null });
       const def = TOOLS[d.kind];
-      if (def?.build) d = { ...d, points: def.build(d.points, { candles: prim.current.state.candles }) };
-      const lv = newLevelStyle(d.kind);   // D5: level tools start with TradingView's level sets, editable in settings
+      if (def?.build) {
+        const m = mapper(), W = chart.timeScale().width(), H = paneH();
+        const p0 = m?.fromY(0), p1 = m?.fromY(100), lr = chart.timeScale().getVisibleLogicalRange();
+        const screen = p0 != null && p1 != null && lr && W > 0 ? { pricePerPx: Math.abs(p0 - p1) / 100, W, H, barsPerPx: (lr.to - lr.from) / W } : undefined;
+        d = { ...d, points: def.build(d.points, { candles: prim.current.state.candles, screen }) };
+      }
+      const lv = newLevelStyle(d.kind) ?? newGannStyle(d.kind);   // D5/D6: level and Gann tools start with TradingView's sets, editable in settings
       if (lv) d = { ...d, text: null, style: { ...d.style, ...lv } };
       if (d.kind === "zoom") {          // Zoom in: the box becomes the visible time range (nothing is saved)
         const [a, b] = [Math.min(d.points[0].t, d.points[1].t), Math.max(d.points[0].t, d.points[1].t)];
@@ -391,7 +410,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
            select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null,
            settingsFor: settingsId ? all.find((d) => d.id === settingsId) ?? null : null,
            openSettings: (id: string | null) => { setSettingsId(id); if (!id) setPreview(null); },
-           preview: setPreview, paneLines,
+           preview: setPreview, paneLines, addPosition,
            /** candle time and price ↔ chart pixels, for the settings dialog (a trend angle typed in degrees) */
            screen: {
              toXY: (t: number, p: number) => { const m = prim.current.state.mapper; const x = m?.toX(t), y = m?.toY(p); return x == null || y == null ? null : [x, y] as [number, number]; },

@@ -37,10 +37,12 @@ def _f(v, d: int = 2):
     return None if v is None else round(float(v), d)
 
 
-def _valuation_and_segments(db: Session, stock: Stock) -> dict:
+def _valuation_and_segments(db: Session, stock: Stock, start_deep: bool = True) -> dict:
     from app.routes.analysis.bie import _built_at
 
     if _built_at(db, stock.id) is None:
+        if not start_deep:   # R2: the chart's Research panel only reads; it never starts a build by being opened
+            return {"deep_report": False, "deep_report_status": "not built"}
         try:   # segments, valuation lenses and the risk register come from the deep report: start one
             from app.fundamental.bie.jobs import start_in_background
             status = start_in_background(stock.symbol, if_older_than=timedelta(days=7))
@@ -267,11 +269,11 @@ def _results_dates(db: Session, stock_id: str) -> dict:
             "next_quarter_end": coming.isoformat(), "due_by": due.isoformat()}
 
 
-def build(db: Session, stock: Stock) -> dict:
+def build(db: Session, stock: Stock, start_deep: bool = True) -> dict:
     from app import glance
 
     out: dict = {"stock_id": stock.id, "symbol": stock.symbol}
-    for name, fn in (("deep", lambda: _valuation_and_segments(db, stock)), ("goodwill", lambda: _goodwill(db, stock.id)),
+    for name, fn in (("deep", lambda: _valuation_and_segments(db, stock, start_deep)), ("goodwill", lambda: _goodwill(db, stock.id)),
                      ("deals", lambda: _deals(db, stock.id)), ("ownership", lambda: _ownership(db, stock.id)),
                      ("index_pe", lambda: _index_pe(db)), ("macro", lambda: _macro(db, stock.sector)),
                      ("results", lambda: _results_dates(db, stock.id))):

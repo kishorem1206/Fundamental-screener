@@ -152,13 +152,14 @@ def filings(db: Session, stock) -> dict:
     if not stock.id.startswith("NSE:"):
         return {"items": [], "note": "Filings are kept for stocks, not indices."}
     rows = db.execute(text("select document_type, title, period_end, published_at, coalesce(human_url, url) from documents where company_id = :s "
-                           "order by coalesce(published_at::date, period_end) desc nulls last limit 600"), {"s": stock.id}).all()
+                           "order by coalesce((published_at at time zone 'Asia/Kolkata')::date, period_end) desc nulls last limit 600"), {"s": stock.id}).all()
     items = []
     for dt, title, pe, pub, url in rows:
         if dt in SKIP:
             continue
         kind, cat = _kind(dt, title or "")
-        when = pub.date() if pub else pe
+        from app.ingestion.nse_filings import ist_date
+        when = ist_date(pub) if pub else pe
         period = pe or when
         if cat == "earnings" and dt == "COMPANY_FILING" and when:     # filed after the quarter it reports on
             from datetime import timedelta

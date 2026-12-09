@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import quote
 
 from app.ingestion import nse_client
@@ -27,10 +28,20 @@ def _parse_date(text: str | None) -> date | None:
     return None
 
 
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def ist_date(when: datetime | None) -> date | None:
+    """The Indian calendar date of a stored time (the database hands timestamps back in UTC)."""
+    return when.astimezone(IST).date() if when is not None else None
+
+
 def _parse_datetime(text: str | None) -> datetime | None:
+    """NSE writes its times on the Indian clock (IST). Until 7 Dec 2026 these were tagged UTC, 5½ hours off; stored
+    rows were corrected by scripts/fix_nse_ist_times.py."""
     for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%d-%b-%Y"):
         try:
-            return datetime.strptime((text or "").strip().title(), fmt).replace(tzinfo=timezone.utc)
+            return datetime.strptime((text or "").strip().title(), fmt).replace(tzinfo=IST)
         except ValueError:
             continue
     return None
