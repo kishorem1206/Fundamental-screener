@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
+import { SETUP_INFO } from "../../pages/technical/elliottView";
 
 export type Glance = {
   stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null;
@@ -20,11 +21,16 @@ export type Glance = {
     distance_pct: number | null; vcp: boolean | null; as_of: string | null }[] | null;
   market: { index_name: string; quadrant: string | null; price_state: string | null; rank: number | null } | null;
   analysis: { id: string; status: string; score: number | null; rating: string | null; on: string } | null;
+  elliott?: { best_tf: string | null; setup: string | null; direction: string | null; state: string | null; total: number | null; as_of: string | null;
+    timeframes: { timeframe: string; setup: string | null; direction: string | null; state: string | null; zone_low: number | null; zone_high: number | null;
+      zone_n: number | null; invalidation: number | null; invalidation_side: string | null; inval_pct: number | null; total: number | null }[] } | null;
   technical: { as_of: string; close: number | null; rsi?: { value?: number; signal?: string }; macd?: { signal?: string; macd?: number; signal_line?: number; histogram?: number;
     bullish_crossover?: number; bearish_crossover?: number }; bollinger?: { signal?: string; percent_b?: number; bandwidth?: number; upper?: number; lower?: number };
     volume_strength?: { signal?: string; volume_ratio?: number } } | null;
 };
-export type GlancePart = "combined" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "market" | "analysis";
+export type GlancePart = "combined" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "market" | "analysis" | "elliott";
+const EW_SETUP: Record<string, string> = Object.fromEntries(Object.entries(SETUP_INFO).map(([k, v]) => [k, v.label]));
+const EW_SHORT: Record<string, string> = Object.fromEntries(Object.entries(SETUP_INFO).map(([k, v]) => [k, v.short]));
 
 const DIM = "var(--text-dim)", INK = "var(--text-secondary)", TEXT = "var(--text-primary)";
 const tone = (v: number | null | undefined) => (v == null ? DIM : v >= 70 ? "var(--accent-green)" : v >= 50 ? "var(--accent-gold)" : "var(--accent-red)");
@@ -120,6 +126,19 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
             <div>Bollinger %B <b style={{ color: TEXT }}>{n(t.bollinger?.percent_b, 2)}</b> <span style={{ color: DIM }}>width {n(t.bollinger?.bandwidth, 2)}</span></div>
             <div>Volume <b style={{ color: signalTone(t.volume_strength?.signal) }}>{n(t.volume_strength?.volume_ratio)}%</b> <span style={{ color: DIM }}>of average</span></div>
           </> : <None text="Not enough stored prices" />}
+        </Tile>}
+        {show("elliott") && <Tile title="Elliott Wave" as_of={g.elliott?.as_of?.slice(0, 10)}>
+          {g.elliott?.timeframes?.length ? (() => {
+            const d = g.elliott.timeframes.find((r) => r.timeframe === "1D") ?? g.elliott.timeframes[0];
+            const arrow = (x: string | null) => (x === "up" ? "↑" : x === "down" ? "↓" : "");
+            return <>
+              <div className="text-sm font-semibold" style={{ color: TEXT }}>{d.timeframe} · {EW_SETUP[d.setup ?? ""] ?? d.setup} {arrow(d.direction)}</div>
+              <div>{d.zone_low != null ? `zone ₹${n(d.zone_low, 2)}–${n(d.zone_high, 2)} · ${d.zone_n ?? 0} relationships` : "no zone"}</div>
+              <div>{d.invalidation != null ? `fails ${d.invalidation_side ?? "beyond"} ₹${n(d.invalidation, 2)} (${n(d.inval_pct, 1)}%)` : ""}</div>
+              <div className="font-mono" style={{ color: DIM }}>{g.elliott.timeframes.map((r) => `${r.timeframe} ${EW_SHORT[r.setup ?? ""] ?? "—"}${arrow(r.direction)}`).join(" · ")}</div>
+              <div style={{ color: DIM }}>One reading of the swings, not a fact.</div>
+            </>;
+          })() : <None text="No count" />}
         </Tile>}
         {show("market") && <Tile title="Sector rotation">
           {g.market ? <>

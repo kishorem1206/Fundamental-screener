@@ -365,9 +365,9 @@ def trendline(dates: list[str], d: st.Daily, tf: str, cfgs: dict) -> list[dict]:
                   f"the close is {abs(r['distance']):.1f}% {'above' if r['distance'] < 0 else 'below'} the line."])]
 
 
-def _more(d, hi, lo, a) -> list[dict]:
+def _more(d, hi, lo, a, tf: str = "1D") -> list[dict]:
     from app.technical.chart.patterns.charts_more import detect_more     # W6: triples, pennants, inverted cup, Elliott
-    return detect_more(d, hi, lo, a)
+    return detect_more(d, hi, lo, a, tf)
 
 
 def detect(dates: list[str], o, h, l, c, v, tf: str, trend_cfgs: dict | None = None) -> list[dict]:
@@ -382,7 +382,7 @@ def detect(dates: list[str], o, h, l, c, v, tf: str, trend_cfgs: dict | None = N
     for fn in (lambda: doubles(d, hi, lo, a), lambda: head_shoulders(d, hi, lo, a), lambda: converging(d, hi, lo, a), lambda: flags(d, a),
                lambda: cup_handle(d, hi, a), lambda: rounding_bottom(d, a), lambda: support_resistance(d, hi, a),
                lambda: support_breakdown(d, lo, a), lambda: trendline(dates, d, tf, trend_cfgs or {}),
-               lambda: _more(d, hi, lo, a)):
+               lambda: _more(d, hi, lo, a, tf)):
         try:
             found += fn()
         except Exception as exc:  # noqa: BLE001 — one rule's failure must not hide the others

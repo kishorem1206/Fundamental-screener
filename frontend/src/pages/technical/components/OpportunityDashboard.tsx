@@ -63,7 +63,12 @@ const spec = (rows: [string, string, Fmt, string?][], status = "Status"): Col[] 
   ...rows.map(([h, k, f, title]): Col => ({ h, title, right: !["text", "list", "bool"].includes(f), cell: (x) => fmtCell(x.cols[k], f),
     sort: f === "list" ? undefined : (x) => { const v = x.cols[k]; return typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : String(v ?? ""); } })),
   { h: status, cell: (x) => <Badge text={x.label} color={LABEL_COLOR[x.label]} />, sort: (x) => x.label }];
+// E5: the Elliott lists share one layout (the daily count, its zone, where it fails)
+const EW_COLS = spec([["Count", "setup", "text"], ["Zone low", "zone_low", "num"], ["Zone high", "zone_high", "num"], ["Rel.", "zone_n", "int", "independent Fibonacci relationships in the zone"],
+  ["To zone", "zone_pct", "pct1", "negative: past the zone's near edge"], ["Fails at", "invalidation", "num"], ["To fail", "inval_pct", "pct1"], ["ATR", "inval_atr", "num1", "distance to where the count fails, in ATRs"],
+  ["Close call", "close_call", "bool", "an alternate count scores within 10 points"]]);
 const GENERIC: Partial<Record<CategoryKey, Col[]>> = {
+  ew_wave2: EW_COLS, ew_wave4: EW_COLS, ew_wave3: EW_COLS, ew_abc: EW_COLS, ew_fib: EW_COLS,
   resistance: spec([["Level", "level", "num"], ["Distance", "dist_pct", "pct"], ["Touches", "touches", "int"], ["Zone age", "age", "int", "sessions"], ["Broke", "broken_ago", "ago"],
     ["Break vol", "break_volume", "num"], ["Higher lows", "higher_lows", "bool"], ["Vol signs", "evidence", "int"]]),
   consolidation: spec([["ATR", "atr", "num"], ["ATR %", "atr_pct", "num"], ["ATR pctl", "atr_percentile", "num0", "percentile of the last year"], ["ATR change", "atr_change", "pct1", "over 20 sessions"],
@@ -473,7 +478,7 @@ export function OpportunityDashboard() {
     setGroup(id); setJump(k);
     window.setTimeout(() => document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
-  const tfOf = (k: CategoryKey) => ({ upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
+  const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
   const ctx = data?.context, b = ctx?.breadth;
   const fresh = data?.freshness;
   const groups = data?.groups ?? [];

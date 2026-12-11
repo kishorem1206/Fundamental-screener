@@ -13,6 +13,7 @@ import { CHART_TYPES } from "./engine/transforms";
 import { ChartCell, type Cmd, type CmdBus, type CrosshairBus, type Side } from "./layout/ChartCell";
 import { LayoutsPill, ReplayPill } from "./layout/LayoutBar";
 import { loadPrefs, savePrefs, type PatternPrefs } from "./patterns/usePatterns";
+import { loadEwPrefs, saveEwPrefs, type EwPrefs } from "./elliott/useElliott";
 import { BottomBar, SIDES, type SideId, RANGES } from "./shell/Bars";
 import { QuickSearch, SettingsDialog, type Command } from "./shell/Dialogs";
 import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
@@ -66,8 +67,10 @@ const ALWAYS = 3;
 /** Alt shortcuts from the tool registry ("⌥T", "⌥⇧R"). */
 const SHORTCUT_TOOLS = RAIL_TOOLS.filter((t) => t.key?.startsWith("⌥")).map((t) => ({ id: t.id, shift: t.key!.includes("⇧"), code: `Key${t.key!.slice(-1)}` }));
 
-export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSection }: {
+export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSection, initialSide }: {
   symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void;
+  /** a panel to open with the chart ("Open in chart" from a screener page, e.g. the Elliott panel); `n` changes on each request */
+  initialSide?: { side: Side; n: number };
   /** the Technical Screener's own tabs (Opportunities … Chart), shown first in the tab row */
   tabs: { id: string; label: string }[]; onTab: (id: string) => void;
   /** the app's pages, from the left menu */
@@ -81,11 +84,14 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   layoutRef.current = layout;
   const setLayout = useCallback((l: LayoutState) => { layoutRef.current = l; setLayoutState(l); }, []);
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(layout)); }, [layout]);
-  const [side, setSideState] = useState<Side>(null);   // a panel over the right column; none shows the four cards
+  const [side, setSideState] = useState<Side>(initialSide?.side ?? null);   // a panel over the right column; none shows the four cards
+  useEffect(() => { if (initialSide?.side) setSideState(initialSide.side); }, [initialSide?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [researchTab, setResearchTab] = useState("snapshot");
   const setSide = (s: Side) => { if (s === "research" && side !== "research") setResearchTab("snapshot"); setSideState(s); };
   const [prefs, setPrefsState] = useState<PatternPrefs>(loadPrefs);
   const setPrefs = (p: PatternPrefs) => { setPrefsState(p); savePrefs(p); };
+  const [ewPrefs, setEwPrefsState] = useState<EwPrefs>(loadEwPrefs);
+  const setEwPrefs = (p: EwPrefs) => { setEwPrefsState(p); saveEwPrefs(p); };
   const [settings, setSettingsState] = useState<ChartSettings>(loadSettings);
   useEffect(() => { getChartSettings().then((r) => { if (r.updated_at) { setSettingsState(r.settings); localStorage.setItem(SETTINGS_KEY, JSON.stringify(r.settings)); } }).catch(() => {}); }, []);
   const setSettings = (s: ChartSettings) => { setSettingsState(s); localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); saveChartSettings(s).catch(() => {}); };
@@ -408,7 +414,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
             {layout.charts.map((cell, i) => (
               <ChartCell key={i} index={i} cell={cell} active={i === layout.active} grid={layout.grid}
                          onActivate={() => setLayout({ ...layoutRef.current, active: i })} onChange={(p) => change(i, p)}
-                         side={side} setSide={setSide} prefs={prefs} setPrefs={setPrefs} barEl={barEl} subEl={subEl} sideEl={sideEl}
+                         side={side} setSide={setSide} prefs={prefs} setPrefs={setPrefs} ewPrefs={ewPrefs} setEwPrefs={setEwPrefs} barEl={barEl} subEl={subEl} sideEl={sideEl}
                          replayT={replayT} onCandles={onCandles} picking={picking} onPick={onPick}
                          bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
                          onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}

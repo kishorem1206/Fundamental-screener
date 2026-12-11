@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.logger import logger
 from app.technical.opportunities import categories as cat
 from app.technical.opportunities import screens as scr
+from app.technical.opportunities import screens_elliott as sew
 from app.technical.opportunities import screens_more as sm
 from app.technical.opportunities import top as top_list
 from app.technical.opportunities.rules import DEFAULT, Settings
@@ -51,6 +52,7 @@ CATEGORIES = {
     "rr": ("Favourable reward:risk", None),             # built after the others: a ratio needs a setup behind it
     "entry_trigger": ("Entry trigger developing", None),  # views of the refined list
     "ltf": ("Lower timeframe confirmation", None),
+    **sew.LISTS,                                          # E5: the Elliott Wave lists, from the stored Elliott scan
 }
 # the dashboard's groups, in order; a category appears in one group
 GROUPS = [
@@ -60,9 +62,11 @@ GROUPS = [
     ("trend", "Trend & structure", ["stage2", "golden", "confluence", "trend"]),
     ("reversal", "Reversal & recovery", ["rsi_div", "macd_rev", "div_macd", "monthly_lower", "oversold"]),
     ("entry", "Entry opportunities", ["refined", "ltf", "rr", "entry_trigger"]),
+    ("elliott", "Elliott & Fibonacci", list(sew.LISTS)),
 ]
 CONSTRUCTIVE_LISTS = ("upper", "trendline", "squeeze", "retest", "volume", "resistance", "consolidation", "breakouts", "high52", "expansion", "pullback",
-                      "reclaim", "middle", "stage2", "golden", "trend", "rsi_div", "macd_rev", "oversold", "div_macd", "refined", "confluence")
+                      "reclaim", "middle", "stage2", "golden", "trend", "rsi_div", "macd_rev", "oversold", "div_macd", "refined", "confluence",
+                      *sew.LISTS)
 INDICES = ("nifty-50", "nifty-100", "nifty-200", "nifty-500", "nifty-total-market")
 
 
@@ -70,7 +74,19 @@ def stamps(db: Session) -> dict:
     row = db.execute(text("select (select max(computed_at) from bb_scan), (select max(computed_at) from mtf_scan), "
                           "(select max(as_of) from opportunity_snapshot), (select max(computed_at) from daily_structure), "
                           "(select max(computed_at) from trendline_scores), (select max(computed_at) from stage_scores)")).one()
-    return {"bollinger": row[0], "mtf": row[1], "snapshot": row[2], "structure": row[3], "trendlines": row[4], "stages": row[5]}
+    out = {"bollinger": row[0], "mtf": row[1], "snapshot": row[2], "structure": row[3], "trendlines": row[4], "stages": row[5], "elliott": None}
+    if _has_elliott(db):                  # (a new Elliott scan refreshes the cached dashboard too)
+        out["elliott"] = db.execute(text("select max(computed_at) from elliott_scan")).scalar()
+    return out
+
+
+def _has_elliott(db: Session) -> bool:
+    return db.execute(text("select to_regclass('elliott_scan') is not null")).scalar()
+
+
+# the stored Elliott columns the lists read (the full reading stays in the table)
+EW_COLS = ("timeframe", "status", "setup", "pattern", "direction", "state", "implication", "zone_low", "zone_high", "zone_n", "zone_pct",
+           "invalidation", "invalidation_side", "inval_pct", "inval_atr", "total", "parts", "close_call", "alt_setup", "alt_direction")
 
 
 def load(db: Session, stock_id: str | None = None) -> dict[str, dict]:
@@ -109,6 +125,10 @@ def load(db: Session, stock_id: str | None = None) -> dict[str, dict]:
     for r in db.execute(text("select stock_id, stage, sub_stage, confidence, rs, high_52w, high_distance_pct, weeks_in_stage, stage_since, next_stage, prev_stage from stage_scores where true" + one), p).mappings().all():
         if r["stock_id"] in stocks:
             stocks[r["stock_id"]]["stage"] = dict(r)
+    if _has_elliott(db):
+        for r in db.execute(text(f"select stock_id, {', '.join(EW_COLS)} from elliott_scan where timeframe in ('1D', '1W')" + one), p).mappings().all():
+            if r["stock_id"] in stocks:
+                stocks[r["stock_id"]].setdefault("ew", {})[r["timeframe"]] = dict(r)
     return stocks
 
 

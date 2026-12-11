@@ -6,7 +6,7 @@ import { ToolIcon } from "../../../../daylight/icons";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 
-export type SideId = "research" | "plan" | "mtf" | "sector" | "patterns" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "ai" | "details" | "help";
+export type SideId = "research" | "plan" | "mtf" | "sector" | "patterns" | "elliott" | "objects" | "data" | "tester" | "alerts" | "watchlist" | "hotlists" | "calendar" | "news" | "notifications" | "ai" | "details" | "help";
 export const SIDES: { id: SideId; label: string; name: string; icon: () => JSX.Element }[] = [
   { id: "watchlist", name: "Watchlist", label: "Watchlist", icon: Icon.watchlist },
   { id: "research", name: "Research", label: "Research: key figures, 52-week range, every page's reading, vs Nifty, worth knowing now", icon: Icon.research },
@@ -16,6 +16,7 @@ export const SIDES: { id: SideId; label: string; name: string; icon: () => JSX.E
   { id: "mtf", name: "Timeframes", label: "Timeframes (multi-timeframe matrix)", icon: Icon.timeframes },
   { id: "sector", name: "Sector and peers", label: "Sector, index and peers", icon: Icon.sector },
   { id: "patterns", name: "Patterns", label: "Candlestick and chart patterns", icon: Icon.patterns },
+  { id: "elliott", name: "Elliott Wave", label: "Elliott Wave: the count, its Fibonacci zone and where it fails (one reading, not a fact)", icon: Icon.elliott },
   { id: "objects", name: "Object tree", label: "Object tree: drawings and indicators", icon: Icon.tree },
   { id: "data", name: "Data window", label: "Data window: every value under the crosshair", icon: Icon.dataWindow },
   { id: "alerts", name: "Alerts", label: "Alerts manager and log", icon: Icon.alert },

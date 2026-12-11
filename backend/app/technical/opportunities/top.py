@@ -16,10 +16,11 @@ FAMILY = {"trendline": "pre_breakout", "resistance": "pre_breakout", "volume": "
           "confluence": "trend", "stage2": "trend", "golden": "trend", "trend": "trend",
           "retest": "pullback", "pullback": "pullback", "middle": "pullback",
           "div_macd": "reversal", "monthly_lower": "reversal", "rsi_div": "reversal", "macd_rev": "reversal", "oversold": "reversal", "reclaim": "reversal",
-          "refined": "entry", "entry_trigger": "entry", "ltf": "entry", "rr": "entry"}
+          "refined": "entry", "entry_trigger": "entry", "ltf": "entry", "rr": "entry",
+          "ew_wave2": "elliott", "ew_wave4": "elliott", "ew_wave3": "elliott", "ew_abc": "elliott", "ew_fib": "elliott"}
 FAMILY_LABEL = {"pre_breakout": "Pre-breakout", "participation": "Volume buildup", "contraction": "Contraction", "breakout": "Breakout / momentum",
                 "strength": "Relative strength", "trend": "Trend / alignment", "pullback": "Pullback / retest", "reversal": "Reversal / recovery",
-                "entry": "Entry timing"}
+                "entry": "Entry timing", "elliott": "Elliott wave position"}
 WEIGHTS = (0.5, 0.3, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
 

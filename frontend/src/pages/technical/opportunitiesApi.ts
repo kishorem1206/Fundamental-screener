@@ -1,10 +1,11 @@
 // Daily Technical Opportunity Dashboard (backend app/technical/opportunities, /api/technical/opportunities).
 export type CategoryKey = "upper" | "monthly_lower" | "div_macd" | "confluence" | "refined" | "trendline" | "volume" | "squeeze" | "retest" | "rs"
   | "resistance" | "consolidation" | "breakouts" | "high52" | "expansion" | "pullback" | "reclaim" | "middle" | "stage2" | "golden" | "trend"
-  | "rsi_div" | "macd_rev" | "oversold" | "rr" | "entry_trigger" | "ltf";
+  | "rsi_div" | "macd_rev" | "oversold" | "rr" | "entry_trigger" | "ltf"
+  | "ew_wave2" | "ew_wave4" | "ew_wave3" | "ew_abc" | "ew_fib";
 export const CATEGORY_KEYS: CategoryKey[] = ["trendline", "resistance", "volume", "squeeze", "consolidation", "breakouts", "rs", "high52", "upper", "expansion",
   "pullback", "retest", "reclaim", "middle", "stage2", "golden", "confluence", "trend", "rsi_div", "macd_rev", "div_macd", "monthly_lower", "oversold",
-  "refined", "ltf", "rr", "entry_trigger"];
+  "refined", "ltf", "rr", "entry_trigger", "ew_wave2", "ew_wave4", "ew_wave3", "ew_abc", "ew_fib"];
 
 type Cols = Record<string, unknown>;
 export interface OppItem {
@@ -99,10 +100,17 @@ export const CATEGORY_INFO: Record<CategoryKey, { short: string; explain: string
   entry_trigger: { short: "Trigger developing", explain: "Refined candidates whose 15M/10M/5M charts are approaching a trigger while 4H/2H momentum improves." },
   ltf: { short: "LTF confirmation", explain: "Refined candidates with 1H/30M structure favourable and a 15M/10M/5M signal in place." },
   rs: { short: "RS leaders", explain: "Return over the Nifty 500, Nifty 50 and the official sector index on the same dates (1W/1M/3M/6M), so rising with the market is not counted." },
+  // E5: from the stored Elliott Wave scan (daily counts, rising structures only); one reading of the swings, not a fact
+  ew_wave2: { short: "Wave 2 in zone", explain: "A daily count with wave 2 at, nearing or turning from its Fibonacci zone (50–85.4% of wave 1 with other relationships). One reading of the swings; the zone is a reference area, not a target or stop." },
+  ew_wave4: { short: "Wave 4 in zone", explain: "A daily count with wave 4 at, nearing or turning from its Fibonacci zone (14.6–38.2% of wave 3, the prior fourth wave). One reading of the swings, not a fact." },
+  ew_wave3: { short: "Early wave 3", explain: "A daily count with wave 3 developing and still before its first projection (161.8% of wave 1 and other relationships). The count can be wrong: it fails below the end of wave 2." },
+  ew_abc: { short: "Correction completing", explain: "A falling correction completing: an ABC's C or a double three's Y at or turning from its zone, a triangle's E at its zone, or the correction just complete. A correction ends only once price confirms it." },
+  ew_fib: { short: "Fib confluence 3+", explain: "A rising daily count testing a zone where 3 or more independent Fibonacci relationships meet (ratios of different swings, not one swing's ratios twice)." },
 };
 export const FAMILY_COLOR: Record<string, string> = {
   pre_breakout: "rgb(var(--tw-teal-400))", participation: "rgb(var(--tw-cyan-400))", contraction: "rgb(var(--tw-violet-400))", breakout: "rgb(var(--tw-green-400))",
   strength: "rgb(var(--tw-amber-400))", trend: "rgb(var(--tw-sky-400))", pullback: "rgb(var(--tw-emerald-300))", reversal: "rgb(var(--tw-rose-300))", entry: "rgb(var(--tw-blue-400))",
+  elliott: "rgb(var(--tw-indigo-300))",
 };
 export const TIMING_COLOR: Record<string, string> = {
   ENTRY_TRIGGER_CONFIRMED: "rgb(var(--tw-green-400))", ENTRY_TRIGGER_DEVELOPING: "rgb(var(--tw-teal-400))", APPROACHING_ENTRY: "rgb(var(--tw-sky-400))",

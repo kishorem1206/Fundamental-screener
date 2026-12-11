@@ -23,6 +23,7 @@ $PY -m app.technical.bollinger.gapfill   # 5-minute days missed while the backen
 $PY -m app.technical.bollinger.yahoo_bars   # completed 5-minute candles of the last 5 sessions from Yahoo (real OHLCV)
 $PY -m app.technical.bollinger.scan
 $PY -m app.technical.mtf.scan
+$PY -m app.technical.elliott.scan
 $PY -m app.markets.structure.runner
 $PY -m app.technical.opportunities.structure_job
 $PY -m app.technical.opportunities.build --snapshot

@@ -79,6 +79,16 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
     setAll((cur) => [...cur, d]); setSelectedId(d.id); record(null, d); persist(d);
     return d.id;
   }, [persist, record]);
+  /** E4: the Elliott panel's "Draw on chart": an ordinary drawing of any kind from given points (the wave pattern and
+   *  its Fibonacci tool), with the tool's default colour and level set. One undo step each; null while loading. */
+  const addDrawing = useCallback((p: { kind: string; points: Pt[]; text?: string | null }) => {
+    if (!stockId.current || !TOOLS[p.kind] || p.points.length < 2) return null;
+    const lv = newLevelStyle(p.kind) ?? newGannStyle(p.kind);
+    const d: Drawing = { id: uuid(), stock_id: stockId.current, tf_scope: "all", kind: p.kind, points: p.points,
+      style: { color: TOOLS[p.kind]?.color ?? DEFAULT_COLOR, width: 1.5, ...(lv ?? {}) } as Drawing["style"], text: p.text ?? null, locked: false, version: 0 };
+    setAll((cur) => [...cur, d]); setSelectedId(d.id); record(null, d); persist(d);
+    return d.id;
+  }, [persist, record]);
 
   // vertical lines through every pane (D4): the price pane draws its own; the panes below get these overlay lines,
   // placed by the same time → x and refreshed on every scroll, zoom or resize
@@ -410,7 +420,7 @@ export function useDrawings(handle: ChartHandle | null, symbol: string, tf: Char
            select: setSelectedId, patchOne, removeAll, removeOne, reorder, clickAt: selectedId ? clickAt : null,
            settingsFor: settingsId ? all.find((d) => d.id === settingsId) ?? null : null,
            openSettings: (id: string | null) => { setSettingsId(id); if (!id) setPreview(null); },
-           preview: setPreview, paneLines, addPosition,
+           preview: setPreview, paneLines, addPosition, addDrawing,
            /** candle time and price ↔ chart pixels, for the settings dialog (a trend angle typed in degrees) */
            screen: {
              toXY: (t: number, p: number) => { const m = prim.current.state.mapper; const x = m?.toX(t), y = m?.toY(p); return x == null || y == null ? null : [x, y] as [number, number]; },

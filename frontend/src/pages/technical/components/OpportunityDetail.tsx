@@ -18,6 +18,8 @@ import type { ChartTf } from "../chart/chartApi";
 type ChartKind = "bb" | "rsi" | "macd" | "tl";
 
 const PART_LABEL: Record<string, string> = {
+  count_fit: "Count fit (structure)", fib_confluence: "Fibonacci confluence", ew_confirmation: "EWO, RSI, MACD, volume, lower timeframe", tf_agreement: "Higher timeframes agreeing",
+  room: "Room to invalidation",
   freshness: "Freshness", breakout: "Close above vs touch", volume: "Relative volume", bandwidth: "Bandwidth expansion", higher_trend: "Higher timeframe trend",
   confluence: "Confluence score", near_level: "Close to the band", extension: "Extension (penalty)",
   proximity: "Closeness", reversal: "Reversal evidence", stabilising: "Stabilising", long_term_trend: "Long-term trend", rsi: "RSI",
@@ -65,6 +67,8 @@ const PART_MAX: Partial<Record<CategoryKey, Record<string, number>>> = {
   rr: { ratio: 40, tight_risk: 25, higher_trend: 20, confluence: 15 },
 };
 PART_MAX.entry_trigger = PART_MAX.refined;
+const EW_MAX = { count_fit: 30, fib_confluence: 25, ew_confirmation: 20, tf_agreement: 15, room: 10 };
+PART_MAX.ew_wave2 = EW_MAX; PART_MAX.ew_wave4 = EW_MAX; PART_MAX.ew_wave3 = EW_MAX; PART_MAX.ew_abc = EW_MAX; PART_MAX.ew_fib = EW_MAX;
 PART_MAX.ltf = PART_MAX.refined;
 const CHART_DEFAULT: Partial<Record<CategoryKey, ChartKind>> = { upper: "bb", monthly_lower: "bb", div_macd: "rsi", confluence: "bb", refined: "bb",
   trendline: "tl", volume: "bb", squeeze: "bb", retest: "bb", rs: "bb", rsi_div: "rsi", macd_rev: "macd", oversold: "rsi" };

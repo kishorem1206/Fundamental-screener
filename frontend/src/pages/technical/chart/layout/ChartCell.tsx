@@ -39,6 +39,8 @@ import { useIndicatorLayer } from "../indicators/useIndicatorLayer";
 import { MtfPanel } from "../MtfPanel";
 import { PatternsPanel } from "../patterns/PatternsPanel";
 import { usePatterns, type PatternPrefs } from "../patterns/usePatterns";
+import { ElliottPanel } from "../elliott/ElliottPanel";
+import { useElliott, type EwPrefs } from "../elliott/useElliott";
 import { SectorPanel } from "../sector/SectorPanel";
 import { useCompare, useOverlays } from "../sector/useCompare";
 import type { SideId } from "../shell/Bars";
@@ -92,6 +94,7 @@ interface Props {
   index: number; cell: CellState; active: boolean; grid: number;
   onActivate: () => void; onChange: (patch: Partial<CellState>) => void;
   side: Side; setSide: (s: Side) => void; prefs: PatternPrefs; setPrefs: (p: PatternPrefs) => void;
+  ewPrefs: EwPrefs; setEwPrefs: (p: EwPrefs) => void;
   barEl: HTMLElement | null; subEl: HTMLElement | null; sideEl: HTMLElement | null;
   replayT: number | null; onCandles: (c: ChartCandle[]) => void; picking: boolean; onPick: (t: number) => void;
   bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
@@ -102,7 +105,7 @@ interface Props {
   daylight?: boolean; ohlcEl?: HTMLElement | null; onMeta?: (m: CandlesResponse | null) => void; researchTab?: string;
 }
 
-export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, barEl, subEl, sideEl,
+export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, ewPrefs, setEwPrefs, barEl, subEl, sideEl,
                             replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, daylight = false, ohlcEl, onMeta, researchTab }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
@@ -133,6 +136,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const cmp = useCompare(handle, symbol, tf, built ? null : compare);
   const ov = useOverlays(handle, symbol, tf, built ? [] : overlays);
   const pat = usePatterns(handle, symbol, tf, active && side === "patterns" && !built, prefs, adj);
+  const ew = useElliott(handle, symbol, tf, (active && side === "elliott") || ewPrefs.pinned, ewPrefs, { replay: replaying, adj, built });
   const ctx = useChartContext(handle, symbol, tf, built ? { ...settings, events: { earnings: false, dividends: false, splits: false, trendlines: false } } : settings);
   const intraday = isIntraday(tf);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -316,6 +320,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     : side === "patterns" ? <PatternsPanel tf={tf} intraday={intraday} prefs={prefs} setPrefs={setPrefs} onClose={() => setSide(null)}
                                            all={pat.data?.candlestick ?? []} candles={pat.candles} charts={pat.charts} note={pat.data?.note ?? ""}
                                            error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
+    : side === "elliott" ? <ElliottPanel symbol={symbol} tf={tf} onTf={(t) => onChange({ tf: t })} onClose={() => setSide(null)} data={ew.data} error={ew.error}
+                                         hidden={ew.hidden} prefs={ewPrefs} setPrefs={setEwPrefs} focus={ew.focus} addDrawing={dr.addDrawing} />
     : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
                                        onSettings={(id) => dr.openSettings(id)}
                                        remove={dr.removeOne} lockAll={drawPrefs.lockAll}

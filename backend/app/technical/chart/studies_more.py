@@ -536,6 +536,12 @@ def _ao(b, p):
     return {"histogram": {"ao": sma(hl2, 5) - sma(hl2, 34)}}
 
 
+def _ewo(b, p):
+    """The Elliott Wave Oscillator, from the Elliott engine so the chart and the screener read the same numbers."""
+    from app.technical.elliott.momentum import ewo
+    return {"histogram": {"ewo": ewo(b.h, b.l, int(p["fast"]), int(p["slow"]))}}
+
+
 def _uo(b, p):
     bp = b.c - np.minimum(b.l, _shift(b.c, 1))
     tr = np.maximum(b.h, _shift(b.c, 1)) - np.minimum(b.l, _shift(b.c, 1))
@@ -1186,6 +1192,8 @@ MORE: list[Study] = [
     # momentum
     Study("momentum", "Momentum", "Momentum", "own", {"length": 10, **SRC}, _momentum, levels=[0]),
     Study("ao", "Awesome oscillator", "Momentum", "own", {}, _ao),
+    Study("ewo", "Elliott wave oscillator", "Momentum", "own", {"fast": 5, "slow": 35}, _ewo,
+          "SMA 5 − SMA 35 of the median price (high + low) / 2; the Elliott Wave screener reads the same numbers.", levels=[0]),
     Study("uo", "Ultimate oscillator", "Momentum", "own", {"fast": 7, "middle": 14, "slow": 28}, _uo, levels=[70, 30]),
     Study("tsi", "True strength index", "Momentum", "own", {"long": 25, "short": 13, "signal": 13}, _tsi, levels=[0]),
     Study("trix", "TRIX", "Momentum", "own", {"length": 18}, _trix, levels=[0]),

@@ -44,6 +44,7 @@ HOUR = 3600
 # (module and arguments as in the shell script, depends on, time limit with more than one worker)
 _PRICE_CHAIN = ["app.prices.runner", "app.fundamental.results.runner", "app.fundamental.results.estimates", "scripts.refresh_price_scores",
                 "app.canslim.runner", "app.technical.stages.runner", "app.technical.trendlines.runner", "app.technical.bollinger.gapfill", "app.technical.bollinger.yahoo_bars", "app.technical.bollinger.scan", "app.technical.mtf.scan",
+                "app.technical.elliott.scan",
                 "app.markets.structure.runner", "app.technical.opportunities.structure_job", "app.technical.opportunities.build --snapshot",
                 "app.markets.daily.runner", "app.convergence.runner"]
 _INDEPENDENT = {"app.portfolio.nightly": 2 * HOUR, "app.markets.macro.runner": HOUR, "app.fundamental.company_kpis.runner": 4 * HOUR}
@@ -68,7 +69,8 @@ DAILY = _daily()
 # weekly.sh, one after another as written (Sunday 09:00)
 _WEEKLY = ["app.fundamental.risk.runner --sebi --read-orders --credit --months 2 --refresh-decisions",
            "app.ingestion.estimate_revisions_client", "app.ingestion.nse_mcp.runner --actions", "app.prices.runner --shares",
-           "scripts.update_ipo_universe", "scripts.refresh_nifty_lists", "app.technical.trendlines.backtest", "app.technical.bollinger.maintain"]
+           "scripts.update_ipo_universe", "scripts.refresh_nifty_lists", "app.technical.trendlines.backtest", "app.technical.elliott.backtest",
+           "app.technical.bollinger.maintain"]
 WEEKLY = [(name, (_WEEKLY[i - 1],) if i else (), 4 * HOUR) for i, name in enumerate(_WEEKLY)]
 CHAINS = {"daily": DAILY, "weekly": WEEKLY}
 

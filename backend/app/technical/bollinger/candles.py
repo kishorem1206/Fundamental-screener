@@ -49,9 +49,10 @@ def daily_rows(db: Session, stock_id: str, since: date):
         "order by bar_date"), {"s": stock_id, "d": since}).all()
 
 
-def daily(db: Session, stock_id: str, tf: str, today: date | None = None, rows=None) -> list[Candle]:
-    """`rows` (from daily_rows, oldest first) lets one read serve 1D, 1W and 1M."""
-    since = (today or date.today()) - timedelta(days=_DAILY_DAYS[tf])
+def daily(db: Session, stock_id: str, tf: str, today: date | None = None, rows=None, days: int | None = None) -> list[Candle]:
+    """`rows` (from daily_rows, oldest first) lets one read serve 1D, 1W and 1M. `days`: a longer (or shorter) window
+    than the default for this timeframe (the Elliott scan reads about six years of daily candles)."""
+    since = (today or date.today()) - timedelta(days=days or _DAILY_DAYS[tf])
     rows = [r for r in rows if r.bar_date >= since] if rows is not None else daily_rows(db, stock_id, since)
     groups: dict[date, list] = {}
     for r in rows:
@@ -194,16 +195,18 @@ def intraday_all(db: Session, stock_id: str, now: datetime | None = None, tfs: s
 
 
 def all_timeframes(db: Session, stock_id: str, now: datetime | None = None, with_intraday: bool = True,
-                   tfs: set[str] | None = None, lean: bool = False) -> dict[str, list[Candle]]:
-    """`tfs`: only these timeframes (the live scan asks only for those that just completed a candle)."""
+                   tfs: set[str] | None = None, lean: bool = False, days: dict[str, int] | None = None) -> dict[str, list[Candle]]:
+    """`tfs`: only these timeframes (the live scan asks only for those that just completed a candle). `days`: per
+    daily timeframe, a window other than the default (e.g. {"1D": 1500})."""
     now = now or datetime.now(IST)
     today = now.date()
     want = set(tfs) if tfs else {"1M", "1W", "1D", *MINUTES}
+    days = days or {}
     out: dict[str, list[Candle]] = {}
     daily_tfs = [t for t in ("1M", "1W", "1D") if t in want]
     if daily_tfs:
-        rows = daily_rows(db, stock_id, today - timedelta(days=max(_DAILY_DAYS[t] for t in daily_tfs)))
-        out.update({tf: daily(db, stock_id, tf, today, rows) for tf in daily_tfs})
+        rows = daily_rows(db, stock_id, today - timedelta(days=max(days.get(t) or _DAILY_DAYS[t] for t in daily_tfs)))
+        out.update({tf: daily(db, stock_id, tf, today, rows, days.get(tf)) for tf in daily_tfs})
     intraday_tfs = want & set(MINUTES)
     if with_intraday and intraday_tfs:
         out.update(intraday_all(db, stock_id, now, intraday_tfs, lean))

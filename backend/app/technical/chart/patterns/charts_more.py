@@ -100,37 +100,34 @@ def inverted_cup(d: st.Daily, lo, a) -> list[dict]:
     return []
 
 
-def elliott(d: st.Daily, hi, lo, a) -> list[dict]:
-    """A five-wave impulse in the last alternating swings: wave 2 stays above the start, wave 3 is not the shortest of
-    1, 3 and 5, and wave 4 stays out of wave 1's range (the mirror for a falling impulse). Wave counts are subjective;
-    this is one count, marked for manual confirmation."""
-    piv = sorted([(i, p, "H") for i, p in hi] + [(i, p, "L") for i, p in lo])
-    alt: list[tuple[int, float, str]] = []
-    for x in piv:
-        if alt and alt[-1][2] == x[2]:
-            if (x[2] == "H" and x[1] > alt[-1][1]) or (x[2] == "L" and x[1] < alt[-1][1]):
-                alt[-1] = x
-            continue
-        alt.append(x)
+def elliott(d: st.Daily, hi, lo, a, tf: str = "1D") -> list[dict]:
+    """A five-wave impulse from the Elliott engine (app/technical/elliott), the one source of wave counts in the app:
+    the primary reading when it is an impulse with waves 0–5 (wave 5 running or done), else the first such alternate.
+    The engine checks the hard rules (wave 2 inside the start, wave 3 not the shortest, wave 4 clear of wave 1 except
+    in a contracting diagonal) and measures the Fibonacci fit. Wave counts are subjective; this is one reading, marked
+    for manual confirmation, with the price beyond which it fails."""
+    from app.technical.elliott.engine import analyse_arrays
+    r = analyse_arrays(d.dates, d.open, d.high, d.low, d.close, d.volume, tf, min_history=60)
+    counts = [x for x in [r.get("primary"), *(r.get("alternates") or [])] if x]
     n = len(d)
-    for k in range(len(alt) - 6, -1, -1):
-        w = alt[k:k + 6]
-        if w[-1][0] < n - SEARCH:
-            break
-        p = [x[1] for x in w]
-        up = w[0][2] == "L"
-        s = 1 if up else -1
-        w1, w3, w5 = s * (p[1] - p[0]), s * (p[3] - p[2]), s * (p[5] - p[4])
-        if min(w1, w3, w5) <= 0:
+    for k, x in enumerate(counts):
+        if x["family"] != "impulse" or x["setup"] not in ("W5", "W5_DONE"):
             continue
-        if s * (p[2] - p[0]) <= 0 or w3 < min(w1, w5) or s * (p[4] - p[1]) <= 0:
+        pts = [[q["i"], q["price"]] for q in x["points"][:6]]
+        if pts[-1][0] < n - SEARCH:
             continue
-        return [_pat("elliott_impulse", "Elliott impulse (one count)", "bullish" if up else "bearish", [[i, v] for i, v, _ in w],
-                     [[[i, v] for i, v, _ in w]], "forming", None, "lower",
-                     ["Waves 0–5 from the latest alternating swings; wave 3 not the shortest, wave 4 clear of wave 1.",
-                      "Elliott counts are subjective: other counts fit the same candles."], manual=True)]
+        inv = x["invalidation"]
+        others = ", ".join(f"{y['name'].lower()} ({y['pattern_name']})" for y in counts if y is not x)
+        ratios = "; ".join(f"{q['name']} {q['value']:.2f}" for q in x["ratios"] if q.get("best", True))
+        return [_pat("elliott_impulse", "Elliott impulse (one reading)" if k == 0 else "Elliott impulse (alternate reading)",
+                     "bullish" if x["direction"] == "up" else "bearish", pts, [pts], "forming", None, "lower",
+                     [f"{x['pattern_name'].capitalize()}, {x['degree']} degree: {sum(c['ok'] for c in x['rules'])} of {len(x['rules'])} rules hold"
+                      + (f"; {ratios}" if ratios else "") + ".",
+                      f"The count fails {inv['side']} {inv['price']:,.2f} ({inv['rule']}).",
+                      "Elliott counts are subjective: other counts fit the same candles" + (f" (also read: {others})." if others else ".")],
+                     manual=True, levels=[{"price": inv["price"], "label": "count fails beyond", "from": pts[-1][0]}])]
     return []
 
 
-def detect_more(d: st.Daily, hi, lo, a) -> list[dict]:
-    return triples(d, hi, lo, a) + pennants(d, a) + inverted_cup(d, lo, a) + elliott(d, hi, lo, a)
+def detect_more(d: st.Daily, hi, lo, a, tf: str = "1D") -> list[dict]:
+    return triples(d, hi, lo, a) + pennants(d, a) + inverted_cup(d, lo, a) + elliott(d, hi, lo, a, tf)
