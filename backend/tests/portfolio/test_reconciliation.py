@@ -153,6 +153,37 @@ INFY,INE009A01021,2026-07-30,NSE,EQ,EQ,sell,false,9,1155.1,7003,8003,2026-07-30T
     assert ta.realised(db, uid).matches[0].buy_price == pytest.approx(1035.5)
 
 
+def test_shares_moved_to_the_secondary_demat_are_still_held_and_listed_apart(db):
+    """INFY 43 moved to the person's own secondary demat (uploaded from Console at Zerodha's cost): no
+    exception, the Holdings page shows it as a row of its own, every other page one row per stock."""
+    from datetime import datetime, timezone
+
+    from app.infrastructure.database.models import PortfolioHolding
+
+    uid = person(db)
+    ti.commit(db, uid, f(HEAD + """INFY,INE009A01021,2025-10-03,NSE,EQ,EQ,buy,false,43,1400,7001,8001,2025-10-03T10:00:00
+INFY,INE009A01021,2026-07-06,NSE,EQ,EQ,buy,false,19,1035.5,7002,8002,2026-07-06T12:47:47
+INFY,INE009A01021,2026-07-30,NSE,EQ,EQ,sell,false,9,1155.1,7003,8003,2026-07-30T15:19:47
+"""))
+    rc.create_lot(db, uid, lot(symbol="INFY", isin="INE009A01021", source_type="TRANSFER_OUT", quantity=43, price=None, acquired_on="2026-07-06"))
+    now = datetime.now(timezone.utc)
+    for src, qty, avg in (("KITE", 10, 1035.5), (ta.SECONDARY, 43, 1411.83)):
+        db.add(PortfolioHolding(id=str(uuid.uuid4()), user_id=uid, source=src, symbol="INFY", name="INFY", asset_class="EQUITY", isin="INE009A01021",
+                                quantity=qty, avg_price=avg, value=qty * 1164.1, as_of=now))
+    db.flush()
+    assert not [e for e in rc.overview(db, uid)["exceptions"] if e["symbol"] == "INFY"]
+    split = {r["account"]: r for r in ta.holdings(db, uid, by_account=True)["holdings"] if r["symbol"] == "INFY"}
+    assert (split[None]["quantity"], split["SECONDARY"]["quantity"]) == (10, 43)
+    assert split["SECONDARY"]["avg_cost"] == pytest.approx(1411.83)            # Zerodha's cost, not the tradebook's
+    assert split["SECONDARY"]["buy_date"] == "2025-10-03" and split["SECONDARY"]["accounts"] == {ta.SECONDARY: 43}
+    merged = [r for r in ta.holdings(db, uid)["holdings"] if r["symbol"] == "INFY"]
+    assert len(merged) == 1 and merged[0]["quantity"] == 53
+    # without the secondary upload, the moved shares are not counted as held
+    db.query(PortfolioHolding).filter_by(user_id=uid, source=ta.SECONDARY).delete()
+    db.flush()
+    assert ta.moved_to_secondary(db, uid, ta.te.fifo(ta.load(db, uid))) == {}
+
+
 def test_a_renamed_stock_follows_the_brokers_symbol_once_approved(db):
     """SETFGOLD is now SBIGOLD: same ISIN, the broker holds the new symbol. The rename is proposed (review.py)
     and applies only once approved; tests/portfolio/test_review.py covers it in full."""

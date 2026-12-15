@@ -97,8 +97,13 @@ def overview(db: Session, user_id: int) -> dict:
     from app.portfolio import trade_engine as te
     from app.portfolio.trade_analytics import load
 
+    from app.portfolio.trade_analytics import moved_to_secondary
+
     trades = load(db, user_id, pending=True)
-    held = {s: sum(q for _, q in v) for s, v in te.fifo(trades).held.items()}
+    result = te.fifo(trades)
+    held = {s: sum(q for _, q in v) for s, v in result.held.items()}
+    for s, q in moved_to_secondary(db, user_id, result).items():   # transferred to the person's own secondary demat: still theirs
+        held[s] = held.get(s, 0.0) + q
     broker: dict[str, float] = defaultdict(float)
     as_of = None
     for sym, qty, at in db.query(PortfolioHolding.symbol, PortfolioHolding.quantity, PortfolioHolding.as_of).filter(
@@ -165,7 +170,16 @@ def overview(db: Session, user_id: int) -> dict:
                 by_symbol.setdefault(sym, item["id"])
     for e in exceptions:
         e["proposal"] = by_symbol.get(e["symbol"])
+    # held back from the review while trading days are missing (review.upload_gap): a trade on one of them,
+    # a purchase (held, never bought; sold, no purchase) or a sale (not at the broker), probably explains it
+    waiting = {w["symbol"]: w["why"] for w in queue.get("waiting", [])}
+    for e in exceptions:
+        if e["kind"] in ("UNMATCHED_SELL", "HELD_NOT_BOUGHT") and e["symbol"] in waiting:
+            e["waiting"] = waiting[e["symbol"]]
+        elif e["kind"] == "NOT_AT_BROKER" and queue.get("missing_days"):
+            e["waiting"] = review.waiting_note({"days": queue["missing_days"]}).replace("a trade", "a sale")
     summary["to_review"] = queue["total"]
+    summary["waiting_for_upload"] = sum(1 for e in exceptions if e.get("waiting"))
     audit = db.query(PortfolioOpeningLotAudit).filter(PortfolioOpeningLotAudit.user_id == user_id).order_by(PortfolioOpeningLotAudit.at.desc()).limit(100).all()
     return {"summary": summary, "exceptions": exceptions, "lots": [_view(lot) for lot in lots], "source_types": SOURCE_TYPES, "review": queue,
             "audit": [{"lot_id": a.lot_id, "action": a.action, "before": a.before, "after": a.after, "at": a.at.isoformat()} for a in audit]}

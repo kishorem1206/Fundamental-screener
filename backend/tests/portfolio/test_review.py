@@ -230,6 +230,39 @@ def test_a_holding_not_in_the_stock_list_is_never_proposed_as_delisted(db):
     assert [(i["symbol"], i["price"]) for i in gone] == [("ZZGONE", 0.0)]
 
 
+def test_while_trade_days_are_missing_a_shortfall_after_them_waits_for_the_upload(db):
+    """Monthly uploads: a holding bought on a day the app has no trades for is not proposed as an older holding
+    (approving it would count the purchase twice once the file arrives); a sale with nothing behind it from
+    before the missing days still is. Once those days are covered, the proposal is offered."""
+    from app.infrastructure.database.models import PortfolioKiteDay
+
+    uid = person(db)
+    ti.commit(db, uid, f(HEAD + "ZZSOLD,INE0ZZ201011,2026-09-01,NSE,EQ,EQ,sell,false,4,100,9991,9992,2026-09-01T10:00:00\n"
+                         "ITC,INE154A01025,2026-11-02,NSE,EQ,EQ,buy,false,1,400,9993,9994,2026-11-02T10:00:00\n"))
+    db.add(PortfolioHolding(id=str(uuid.uuid4()), user_id=uid, source="KITE", symbol="ZZNEW", name="ZZNEW", asset_class="EQUITY", isin="INE0ZZ301011",
+                            quantity=7, avg_price=50, value=350, as_of=datetime.now(timezone.utc)))
+    db.add(PortfolioHolding(id=str(uuid.uuid4()), user_id=uid, source="KITE", symbol="ITC", name="ITC", asset_class="EQUITY", isin="INE154A01025",
+                            quantity=1, avg_price=400, value=400, as_of=datetime.now(timezone.utc)))
+    db.flush()
+    gap = review.upload_gap(db, uid)
+    assert gap and gap["first"] > date(2026, 11, 2)
+    queue = review.proposals(db, uid)
+    assert [i["symbol"] for i in queue["items"] if i["kind"] in ("IPO", "EXISTING")] == ["ZZSOLD"]     # sold before the missing days
+    assert [(w["symbol"], w["held_beyond_trades"]) for w in queue["waiting"]] == [("ZZNEW", 7)]
+    assert "not uploaded yet" in queue["waiting"][0]["why"] and queue["total"] == 1
+    with pytest.raises(review.ReviewError, match="no longer open"):
+        review.approve(db, uid, "EXISTING:ZZNEW", {"price": 50})
+    view = rc.overview(db, uid)
+    held = [e for e in view["exceptions"] if e["symbol"] == "ZZNEW"]
+    assert held[0]["kind"] == "HELD_NOT_BOUGHT" and "not uploaded yet" in held[0]["waiting"] and view["summary"]["waiting_for_upload"] == 1
+    # the missing days are covered (read from Kite, or a file uploaded): the shortfall is offered for a decision
+    for d in gap["days"]:
+        db.add(PortfolioKiteDay(user_id=uid, day=date.fromisoformat(d), trades=0, read_at=datetime.now(timezone.utc)))
+    db.flush()
+    queue = review.proposals(db, uid)
+    assert not queue["waiting"] and "EXISTING:ZZNEW" in [i["id"] for i in queue["items"]]
+
+
 def test_a_missing_isin_takes_the_symbols_own(db):
     uid = person(db)
     ti.commit(db, uid, f(HEAD + "DEVYANI,INE872J01023,2025-02-03,NSE,EQ,EQ,buy,false,5,170,9951,9961,2025-02-03T10:00:00\n"

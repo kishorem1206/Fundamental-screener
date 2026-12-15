@@ -35,8 +35,8 @@ def overview(start: str | None = Query(None, alias="from"), end: str | None = Qu
 
 
 @router.get("/holdings")
-def holdings(sector: str | None = None, show: str | None = None, user: CurrentUser = Depends(current_user)):
-    return _run(tr.holdings, user.id, sector, show)
+def holdings(sector: str | None = None, show: str | None = None, by: str | None = None, user: CurrentUser = Depends(current_user)):
+    return _run(tr.holdings, user.id, sector, show, by)
 
 
 @router.get("/journal")

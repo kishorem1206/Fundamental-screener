@@ -104,6 +104,23 @@ def _held_on(trades: list[te.Trade], symbol: str, day: date) -> float:
     return max(qty, 0.0)
 
 
+def upload_gap(db: Session, user_id: int) -> dict | None:
+    """The trading days since the last uploaded tradebook that the app has no trades for (not read from Kite
+    either), when there are any: {"first": date, "days": [iso, …]}. A purchase or sale on one of them explains
+    a holding or a sale the trades cannot, so the review does not propose an allotment or older holding for it
+    until the tradebook covering those days is uploaded."""
+    from app.portfolio import connections
+
+    gap = connections.missing_trade_days(db, user_id)
+    return {"first": date.fromisoformat(gap["first"]), "days": gap["days"]} if gap["count"] else None
+
+
+def waiting_note(gap: dict) -> str:
+    days = gap["days"]
+    shown = ", ".join(date.fromisoformat(d).strftime("%d %b") for d in days[:6]) + (f" and {len(days) - 6} more" if len(days) > 6 else "")
+    return f"Probably a trade on a day not uploaded yet ({shown}): upload the tradebook covering those days first"
+
+
 def _decided(db: Session, user_id: int) -> dict[tuple, Ev]:
     out = {}
     for e in db.query(Ev).filter(Ev.user_id == user_id):
@@ -120,6 +137,8 @@ def proposals(db: Session, user_id: int) -> dict:
     result = te.fifo(trades)
     broker, broker_isin = _broker(db, user_id)
     held = {s: sum(q for _, q in v) for s, v in result.held.items()}
+    for s, q in ta.moved_to_secondary(db, user_id, result).items():   # transferred to the person's own secondary demat
+        held[s] = held.get(s, 0.0) + q
     decided = _decided(db, user_id)
     stocks = {s.symbol: s for s in db.query(Stock)}
     by_isin = {s.isin.upper(): s for s in stocks.values() if s.isin and s.is_active}
@@ -228,11 +247,20 @@ def proposals(db: Session, user_id: int) -> dict:
                           "why": "Approve at ₹0 to write it off as a loss, or at the exit-offer price; reject if the shares are still held.",
                           "evidence": {"listed": bool(st and st.is_active), "last_close": last_close.isoformat() if last_close else None}})
 
-    # IPO and EXISTING: whatever shortfall no rename or event explains
+    # IPO and EXISTING: whatever shortfall no rename or event explains. While trading days since the last
+    # uploaded tradebook are missing, a shortfall that starts on or after the first of them (held beyond the
+    # trades, or sold with nothing before it) is held back: a trade on one of those days probably explains it,
+    # and approving it now would count that purchase twice once the file arrives
+    gap = upload_gap(db, user_id)
+    waiting: list[dict] = []
     for sym, s in sorted(short.items()):
         if sym in claimed or ("IPO", sym) in decided or ("EXISTING", sym) in decided:
             continue
         qty = round(s["sold"] + s["held"], 4)
+        if gap and (not s["sold"] or s["first"] >= gap["first"]):
+            waiting.append({"symbol": sym, "isin": s["isin"], "quantity": qty, "sold_without_purchase": s["sold"], "held_beyond_trades": s["held"],
+                            "first_sale": s["first"] and s["first"].isoformat(), "why": waiting_note(gap)})
+            continue
         ref = s["first"] or ta.today()
         issue = (db.query(IPOIssue).filter(IPOIssue.symbol == sym, IPOIssue.listing_date.isnot(None), IPOIssue.listing_date <= ref)
                  .order_by(IPOIssue.listing_date.desc()).first())
@@ -259,7 +287,8 @@ def proposals(db: Session, user_id: int) -> dict:
     counts: dict[str, int] = defaultdict(int)
     for i in items:
         counts[i["kind"]] += 1
-    return {"items": items, "counts": dict(counts), "total": len(items), "events": events_view(db, user_id)}
+    return {"items": items, "counts": dict(counts), "total": len(items), "events": events_view(db, user_id),
+            "waiting": waiting, "missing_days": gap["days"] if gap else []}
 
 
 def _follow_raw(renamed: dict[str, str], symbol: str) -> str:

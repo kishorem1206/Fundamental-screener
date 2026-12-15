@@ -81,8 +81,9 @@ def _own(trades: list[te.Trade], symbol: str | None) -> list[te.Trade]:
     return [t for t in trades if not te.is_marker(t) and (s is None or t.symbol == s)]
 
 
-def holdings(db: Session, user_id: int, sector: str | None = None, show: str | None = None) -> dict:
-    out = ta.holdings(db, user_id)
+def holdings(db: Session, user_id: int, sector: str | None = None, show: str | None = None, by: str | None = None) -> dict:
+    """`by="account"`: the secondary demat's shares in rows of their own (the Holdings page)."""
+    out = ta.holdings(db, user_id, by_account=by == "account")
     rows = out["holdings"]
     if sector:
         rows = [r for r in rows if r["sector"].lower() == sector.lower()]

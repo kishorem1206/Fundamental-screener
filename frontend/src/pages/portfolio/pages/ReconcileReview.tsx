@@ -16,7 +16,9 @@ export type CorporateEvent = {
   cost_share: number | null; price: number | null; quantity: number | null; status: "PROPOSED" | "APPROVED" | "REJECTED"; source: "AUTO" | "USER";
   notes: string | null; decided_at: string | null;
 };
-export type ReviewQueue = { items: Proposal[]; counts: Record<string, number>; total: number; events: CorporateEvent[] };
+/** Held back while trading days since the last uploaded tradebook are missing: a trade on one of them probably explains it. */
+export type Waiting = { symbol: string; isin: string | null; quantity: number; sold_without_purchase: number; held_beyond_trades: number; first_sale: string | null; why: string };
+export type ReviewQueue = { items: Proposal[]; counts: Record<string, number>; total: number; events: CorporateEvent[]; waiting?: Waiting[]; missing_days?: string[] };
 
 const TONE: Record<Proposal["kind"], "blue" | "amber" | "red" | "green"> = { IPO: "blue", EXISTING: "amber", RENAME: "blue", DEMERGER: "amber", MERGER: "amber",
   DELISTING: "red", BUYBACK: "blue" };
@@ -210,6 +212,14 @@ export default function ReconcileReview({ queue, reload, onMessage }: { queue: R
         {adding && <EventForm busy={busy} onSave={addEvent} onCancel={() => setAdding(false)} />}
         {!queue.items.length ? <div className="text-sm" style={{ color: GREEN }}>Nothing waiting for a decision.</div>
           : queue.items.map((p) => <ProposalCard key={p.id} p={p} busy={busy} act={act} fetchIpo={fetchIpo} />)}
+        {!!queue.waiting?.length && <div className="rounded-lg px-4 py-3 text-xs" style={{ border: `1px dashed ${tint("amber", 0.4)}`, background: tint("amber", 0.05) }}>
+          <div className="font-semibold" style={{ color: AMBER }}>Waiting for the tradebook upload · {queue.waiting.length}</div>
+          <div className="mt-1 text-slate-400">{queue.waiting[0].why}. These are not offered for approval until then: approving one now could count a purchase twice.</div>
+          <ul className="mt-2 space-y-1">{queue.waiting.map((w) => (
+            <li key={w.symbol} className="flex flex-wrap gap-x-3"><span className="font-mono font-semibold" style={{ color: "var(--pf-text)" }}>{w.symbol}</span>
+              <span className="text-slate-400">{w.held_beyond_trades ? `${w.held_beyond_trades} held beyond the trades` : ""}{w.held_beyond_trades && w.sold_without_purchase ? " · " : ""}
+                {w.sold_without_purchase ? `${w.sold_without_purchase} sold without a purchase from ${day(w.first_sale)}` : ""}</span></li>))}</ul>
+        </div>}
         {!!decided.length && <div>
           <button onClick={() => setShowDecided(!showDecided)} className="text-xs underline text-slate-500">{showDecided ? "Hide" : "Show"} decided events ({decided.length})</button>
           {showDecided && <table className="w-full text-xs tabular-nums mt-2">

@@ -31,11 +31,34 @@ from app.portfolio import trade_engine as te
 IST = ZoneInfo("Asia/Kolkata")
 BENCHMARKS = ["Nifty 50", "Nifty Next 50", "Nifty Midcap 150", "Nifty Smallcap 250"]
 _CAP = {"LARGE_CAP": "Large Cap", "MID_CAP": "Mid Cap", "SMALL_CAP": "Small Cap"}
-BROKER_HOLDINGS = ("KITE", "ZERODHA_SECONDARY", "DHAN", "UPSTOX", "GROWW", "DHAN_CSV", "ZERODHA_CSV", "CSV")
+SECONDARY = "ZERODHA_SECONDARY"   # the person's own Zerodha secondary demat, uploaded from Console (importers.SECONDARY)
+BROKER_HOLDINGS = ("KITE", SECONDARY, "DHAN", "UPSTOX", "GROWW", "DHAN_CSV", "ZERODHA_CSV", "CSV")
 
 
 def today() -> date:
     return datetime.now(IST).date()
+
+
+def broker_symbol(sym: str) -> str:
+    return sym.upper().replace("-EQ", "").replace("-BE", "")
+
+
+def moved_to_secondary(db: Session, user_id: int, result: te.FifoResult) -> dict[str, float]:
+    """Shares that left the primary demat by off-market transfer and now sit in the person's own secondary
+    demat: per symbol, the smaller of what the transfers took and what the secondary demat holds. They are
+    still the person's, so a check of the trades against the broker counts them as held. The transfer itself
+    stays: FIFO runs per demat, so later sales in the primary demat never draw on these lots."""
+    there: dict[str, float] = defaultdict(float)
+    for sym, qty in db.query(PortfolioHolding.symbol, PortfolioHolding.quantity).filter(
+            PortfolioHolding.user_id == user_id, PortfolioHolding.source == SECONDARY, PortfolioHolding.symbol.isnot(None)):
+        there[broker_symbol(sym)] += float(qty or 0)
+    if not there:
+        return {}
+    moved: dict[str, float] = defaultdict(float)
+    for lot in result.lots:
+        if lot.transfer:
+            moved[lot.symbol] += lot.qty
+    return {s: min(q, there[s]) for s, q in moved.items() if there.get(s, 0) > 0}
 
 
 # ── Trades ────────────────────────────────────────────────────────────────────
@@ -279,57 +302,71 @@ def quotes(db: Session, cls: dict[str, dict], held: dict[str, PortfolioHolding] 
 
 # ── Holdings ──────────────────────────────────────────────────────────────────
 
-def holdings(db: Session, user_id: int) -> dict:
+def holdings(db: Session, user_id: int, by_account: bool = False) -> dict:
     """What is held now: the broker's holdings say which stocks, how many and at what average cost (the
-    tradebook's cost only where the broker gives none)."""
+    tradebook's cost only where the broker gives none). One row per stock; with `by_account`, a stock also
+    held in the secondary demat gets a second row for it (account "SECONDARY"), as Kite lists them."""
     trades = load(db, user_id)
     wac = realised(db, user_id)
     book = {lot.symbol: lot for lot in wac.open_lots}
     broker_rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS),
                                                     PortfolioHolding.symbol.isnot(None), PortfolioHolding.quantity.isnot(None)).all()
+    Key = tuple[str, str]                               # (symbol, "SECONDARY" or "")
     held: dict[str, PortfolioHolding] = {}
-    broker_qty: dict[str, float] = defaultdict(float)
-    broker_cost: dict[str, float] = defaultdict(float)
-    costed_qty: dict[str, float] = defaultdict(float)   # quantity whose average cost the broker gave
-    accounts: dict[str, dict[str, float]] = defaultdict(dict)   # symbol -> {source: quantity}: which account holds it
+    keys: dict[Key, None] = {}
+    broker_qty: dict[Key, float] = defaultdict(float)
+    broker_cost: dict[Key, float] = defaultdict(float)
+    costed_qty: dict[Key, float] = defaultdict(float)   # quantity whose average cost the broker gave
+    accounts: dict[Key, dict[str, float]] = defaultdict(dict)   # -> {source: quantity}: which account holds it
     for h in broker_rows:
-        sym = h.symbol.upper().replace("-EQ", "").replace("-BE", "")
+        sym = broker_symbol(h.symbol)
+        k = (sym, "SECONDARY" if by_account and h.source == SECONDARY else "")
         held.setdefault(sym, h)
-        broker_qty[sym] += float(h.quantity)
+        keys.setdefault(k, None)
+        broker_qty[k] += float(h.quantity)
         if h.avg_price:
-            broker_cost[sym] += float(h.quantity) * float(h.avg_price)
-            costed_qty[sym] += float(h.quantity)
-        accounts[sym][h.source] = accounts[sym].get(h.source, 0.0) + float(h.quantity)
+            broker_cost[k] += float(h.quantity) * float(h.avg_price)
+            costed_qty[k] += float(h.quantity)
+        accounts[k][h.source] = accounts[k].get(h.source, 0.0) + float(h.quantity)
     from_broker = bool(held)
+    moved_since: dict[str, date] = {}                   # the oldest lot the transfers out took: when the secondary demat's shares were bought
+    moved_cost: dict[str, tuple[float, float]] = {}     # (quantity, cost) the transfers out took: the cost where Console gives none
+    if by_account and any(k[1] for k in keys):
+        for lot in te.fifo(trades).lots:
+            if lot.transfer:
+                moved_since[lot.symbol] = min(moved_since.get(lot.symbol, lot.buy_date), lot.buy_date)
+                q, c = moved_cost.get(lot.symbol, (0.0, 0.0))
+                moved_cost[lot.symbol] = (q + lot.qty, c + lot.buy_value)
     cls = classify(db, trades, [(s, h.stock_id, h.isin) for s, h in held.items()])
     prices = quotes(db, cls, held)
     rows = []
-    symbols = list(held) if from_broker else list(book)
-    for sym in symbols:
-        lot = book.get(sym)
+    for k in (list(keys) if from_broker else [(s, "") for s in book]):
+        sym, account = k
+        lot = None if account else book.get(sym)
         if from_broker:
-            qty_b = broker_qty[sym]
+            qty_b = broker_qty[k]
             # the broker's quantity is what is held, at the broker's own average cost: its records cover every
             # trade and keep demats apart, where the tradebook can have gaps (sells or buys it has not seen)
             # and mixes demats. The tradebook's average is used only when the broker gives none (a CSV
             # without a cost column); realised P&L, the journal and tax still come from the tradebook.
             qty = qty_b
-            uncosted = qty_b - costed_qty[sym]
-            fill = lot.avg_price if lot is not None and lot.qty > 0 else 0.0
-            avg = (broker_cost[sym] + uncosted * fill) / qty_b if qty_b else 0.0
+            uncosted = qty_b - costed_qty[k]
+            fill = moved_cost[sym][1] / moved_cost[sym][0] if account and moved_cost.get(sym, (0, 0))[0] else \
+                lot.avg_price if lot is not None and lot.qty > 0 else 0.0
+            avg = (broker_cost[k] + uncosted * fill) / qty_b if qty_b else 0.0
         else:
             qty, avg = lot.qty, lot.avg_price
         q = prices.get(sym) or {}
         ltp, prev = q.get("ltp"), q.get("previous")
         cost = qty * avg
         value = qty * ltp if ltp else cost
-        buy_date = lot.buy_date if lot else None
+        buy_date = moved_since.get(sym) if account else lot.buy_date if lot else None
         years = (today() - buy_date).days / 365 if buy_date else 0
         c = cls.get(sym, {})
         rows.append({
-            "symbol": sym, "name": c.get("name", sym), "isin": held[sym].isin if sym in held else None, "stock_id": c.get("stock_id"),
-            "accounts": accounts.get(sym) or None,
-            "opening_qty": lot.opening_qty if lot else 0.0, "pending_cost_qty": wac.pending_held.get(sym, 0.0),
+            "symbol": sym, "account": account or None, "name": c.get("name", sym), "isin": held[sym].isin if sym in held else None,
+            "stock_id": c.get("stock_id"), "accounts": accounts.get(k) or None,
+            "opening_qty": lot.opening_qty if lot else 0.0, "pending_cost_qty": 0.0 if account else wac.pending_held.get(sym, 0.0),
             "quantity": qty, "avg_cost": avg, "invested_value": cost, "current_value": value, "ltp": ltp,
             "day_change_pct": (ltp - prev) / prev * 100 if ltp and prev else None, "today_pnl": qty * (ltp - prev) if ltp and prev else None,
             "total_pnl": value - cost, "pnl_pct": (value - cost) / cost * 100 if cost else 0.0,

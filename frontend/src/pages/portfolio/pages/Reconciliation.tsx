@@ -9,7 +9,7 @@ import ReconcileReview, { reviewAnchor, type ReviewQueue } from "./ReconcileRevi
 
 type Exception = { kind: "UNMATCHED_SELL" | "HELD_NOT_BOUGHT" | "PENDING_COST" | "NOT_AT_BROKER" | "TRANSFER_UNCOVERED"; symbol: string; isin: string | null; name: string; quantity: number;
   first_date: string | null; first_price?: number; proceeds?: number; sales?: number; partial_sales?: number; suggested?: string; listing_date?: string | null;
-  default_date?: string; held_at_broker?: number; held_by_trades?: number; lot_id?: number; source_type?: string; proposal?: string | null };
+  default_date?: string; held_at_broker?: number; held_by_trades?: number; lot_id?: number; source_type?: string; proposal?: string | null; waiting?: string };
 type Lot = { id: number; symbol: string; isin: string | null; source_type: string; source_label: string; quantity: number; price: number | null; cost: number | null;
   pending_cost: boolean; acquired_on: string; credited_on: string | null; notes: string | null; created_at: string; updated_at: string; deleted_at: string | null };
 type Data = { summary: { pending: number; unmatched_sell_qty: number; ipo_to_enter: number; opening_to_enter: number; missing_cost: number; pending_cost_sold_qty: number;
@@ -157,6 +157,7 @@ export default function Reconciliation() {
                     {e.kind === "PENDING_COST" && <span className="text-slate-300">{q(e.quantity)} in an opening lot of unknown cost</span>}
                     {e.kind === "NOT_AT_BROKER" && <span className="text-slate-300">the trades leave {q(e.held_by_trades ?? 0)}, the broker holds {q(e.held_at_broker ?? 0)}: {q(e.quantity)} transferred out, or sold in a trade the ledger lacks</span>}
                     {e.kind === "TRANSFER_UNCOVERED" && <span className="text-slate-300">a transfer out of {q(e.quantity)} more than was held: check its quantity and date</span>}
+                    {e.waiting && <span className="basis-full" style={{ color: AMBER }}>{e.waiting}.</span>}
                     {e.proposal ? <button className="underline" style={{ color: BLUE }} onClick={() => document.getElementById(reviewAnchor(e.proposal!))?.scrollIntoView({ behavior: "smooth", block: "center" })}>
                       proposed in the review above</button>
                       : e.suggested && <span className="text-slate-500">likely: {data.source_types[e.suggested]}{e.listing_date ? ` (listed ${day(e.listing_date)})` : ""}</span>}

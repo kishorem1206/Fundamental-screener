@@ -8,7 +8,7 @@ export type OverviewData = {
 };
 
 export type Holding = {
-  symbol: string; name: string; isin: string | null; stock_id: string | null; accounts?: Record<string, number> | null; quantity: number; avg_cost: number; invested_value: number;
+  symbol: string; account?: "SECONDARY" | null; name: string; isin: string | null; stock_id: string | null; accounts?: Record<string, number> | null; quantity: number; avg_cost: number; invested_value: number;
   current_value: number; ltp: number | null; day_change_pct: number | null; today_pnl: number | null; total_pnl: number; pnl_pct: number;
   cagr: number | null; sector: string; industry: string | null; market_cap: string; kind: string | null; buy_date: string | null; priced: boolean;
   weight: number; weight_now: number; opening_qty?: number; pending_cost_qty?: number;

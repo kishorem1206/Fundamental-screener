@@ -184,7 +184,7 @@ def _report(db: Session, user_id: int, rows: list[dict], new: list[dict], simula
     """Per stock in the file: its buys and sells there, and whether the whole ledger for it (with the new
     trades added) reconciles: every sale matched to a purchase (FIFO), and the quantity left equal to the
     broker's holding."""
-    from app.portfolio.trade_analytics import BROKER_HOLDINGS, load
+    from app.portfolio.trade_analytics import BROKER_HOLDINGS, load, moved_to_secondary
 
     by_isin = {s.isin: s.id for s in db.query(Stock.isin, Stock.id).filter(Stock.isin.isnot(None))}
     by_symbol = {s.symbol: s.id for s in db.query(Stock.symbol, Stock.id).filter(Stock.is_active.is_(True))}
@@ -197,6 +197,8 @@ def _report(db: Session, user_id: int, rows: list[dict], new: list[dict], simula
     for t, q in result.unmatched:
         unmatched[t.symbol] += q
     held_by_trades = {s: sum(q for _, q in lots) for s, lots in result.held.items()}
+    for s, q in moved_to_secondary(db, user_id, result).items():   # transferred to the person's own secondary demat
+        held_by_trades[s] = held_by_trades.get(s, 0.0) + q
     opening = defaultdict(int)
     for t in trades:
         if t.kind == "OPENING":

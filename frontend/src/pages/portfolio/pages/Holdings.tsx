@@ -39,7 +39,7 @@ export default function Holdings() {
   const { hidden, mask } = usePrivacy();
   const { symbol } = useSymbolFilter();
   const live = useLive();
-  const { data, loading } = usePf<HoldingsResponse>("/analytics/holdings");
+  const { data, loading } = usePf<HoldingsResponse>("/analytics/holdings?by=account");   // the secondary demat in rows of its own, as Kite lists it
   const [tab, setTab] = useState<"all" | "gainers" | "losers">("all");
   const [sector, setSector] = useState("");
   const [cap, setCap] = useState("");
@@ -86,7 +86,7 @@ export default function Holdings() {
   };
 
   const exportCsv = () => downloadCsv("holdings", sorted.map((h) => ({
-    Symbol: h.symbol, Name: h.name, Sector: h.sector, MarketCap: h.market_cap, Quantity: h.quantity, AvgCost: h.avg_cost.toFixed(2), LTP: h.ltp?.toFixed(2) ?? "",
+    Symbol: h.symbol, Demat: h.account === "SECONDARY" ? "Secondary" : "Primary", Name: h.name, Sector: h.sector, MarketCap: h.market_cap, Quantity: h.quantity, AvgCost: h.avg_cost.toFixed(2), LTP: h.ltp?.toFixed(2) ?? "",
     Invested: h.invested_value.toFixed(2), CurrentValue: h.current_value.toFixed(2), PnL: h.total_pnl.toFixed(2), "PnL%": h.pnl_pct.toFixed(2),
     "Today PnL": h.today_pnl?.toFixed(2) ?? "", "Weight%": h.weight.toFixed(2), FirstBuy: h.buy_date ?? "",
   })));
@@ -162,7 +162,7 @@ export default function Holdings() {
               </tr></thead>
               <tbody>
                 {sorted.map((h) => (
-                  <tr key={h.symbol} className="transition-colors hover:bg-white/[0.02]" style={{ borderBottom: "1px solid var(--pf-line)" }}>
+                  <tr key={`${h.symbol}:${h.account ?? ""}`} className="transition-colors hover:bg-white/[0.02]" style={{ borderBottom: "1px solid var(--pf-line)" }}>
                     <td className="px-2 py-2 whitespace-nowrap" title={h.name}><SymbolBadge symbol={h.symbol} /><AccountMark accounts={h.accounts} /><OpeningMark qty={h.opening_qty} pending={h.pending_cost_qty} /></td>
                     <td className="px-2 py-2 whitespace-nowrap max-w-[120px] truncate text-slate-400" title={h.industry ?? h.sector}>{h.sector}</td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-300">{h.quantity.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>

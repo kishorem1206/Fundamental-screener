@@ -1,6 +1,7 @@
 // What every portfolio page shares: the earlier dashboard's colours (as theme tokens), number
 // formats, the privacy mask, the date range and symbol filters, and one cached data hook.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Users } from "lucide-react";
 
 export const GREEN = "var(--pf-green)";
 export const RED = "var(--pf-red)";
@@ -72,7 +73,7 @@ export function SymbolProvider({ children }: { children: ReactNode }) {
 }
 export const useSymbolFilter = () => useContext(SymbolContext);
 
-/** The small "S" on anything held in the Zerodha secondary demat (uploaded from Console). `accounts`: {source: quantity}. */
+/** The small people icon (as Kite shows it) on anything held in the Zerodha secondary demat (uploaded from Console). `accounts`: {source: quantity}. */
 export const SECONDARY = "ZERODHA_SECONDARY";
 export function AccountMark({ accounts, source }: { accounts?: Record<string, number> | null; source?: string | null }) {
   const inSecondary = source ? source === SECONDARY : !!accounts && SECONDARY in accounts;
@@ -80,9 +81,10 @@ export function AccountMark({ accounts, source }: { accounts?: Record<string, nu
   const there = accounts?.[SECONDARY];
   const both = !!accounts && Object.keys(accounts).some((k) => k !== SECONDARY);
   return (
-    <span className="ml-1 inline-flex items-center justify-center rounded px-1 text-[9px] font-bold leading-[14px] align-middle"
-          style={{ background: tint("blue", 0.15), color: BLUE }}
-          title={`Secondary demat${there != null ? `: ${there} ${both ? "of the shares here (the rest in the primary demat)" : "shares"}` : ""}`}>S</span>
+    <span className="ml-1.5 inline-flex items-center align-middle" style={{ color: BLUE }} aria-label="Secondary demat"
+          title={`Secondary demat${there != null ? `: ${there} ${both ? "of the shares here (the rest in the primary demat)" : "shares"}` : ""}`}>
+      <Users className="h-3.5 w-3.5" strokeWidth={2} />
+    </span>
   );
 }
 
