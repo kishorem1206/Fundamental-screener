@@ -56,8 +56,9 @@ def overview(db: Session, user_id: int, start: date | None = None, end: date | N
         held = [h for h in held if h["symbol"] == symbol.upper()]
     realised = sum(m.profit for m in matches)
     unreal = ta.unrealised(held) if end is None or end >= ta.today() else 0.0
-    x = te.windowed_xirr(trades, start, end or ta.today(), prices)
-    period_trades = [t for t in trades if ta.in_range(t.day, start, end) and t.kind == "TRADE"]
+    x = te.windowed_xirr(trades, start, end or ta.today(), prices, symbol)
+    own = _own(trades, symbol)
+    period_trades = [t for t in own if ta.in_range(t.day, start, end) and t.kind == "TRADE"]
     wins = [m for m in matches if m.profit > 0]
     return {
         "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal,
@@ -65,12 +66,19 @@ def overview(db: Session, user_id: int, start: date | None = None, end: date | N
         "current_value": sum(h["current_value"] for h in held), "today_pnl": sum(h["today_pnl"] or 0 for h in held),
         "win_rate": len(wins) / len(matches) * 100 if matches else 0.0, "profit_factor": te.profit_factor(matches),
         "xirr": None if x["na"] else x["xirr"], "xirr_left_out": {} if x["na"] else x["left_out"],
-        "opening_lots": sum(1 for t in trades if t.kind == "OPENING"), "pending_cost_sales": len(wac.pending_cost),
+        "opening_lots": sum(1 for t in own if t.kind == "OPENING"), "pending_cost_sales": len(wac.pending_cost),
         "total_trades": len(period_trades), "total_symbols": len({t.symbol for t in period_trades}),
         "avg_holding_days": sum(m.holding_days for m in matches) / len(matches) if matches else 0.0,
         "largest_win": max((m.profit for m in matches), default=0.0), "largest_loss": min(min((m.profit for m in matches), default=0.0), 0.0),
-        "first_trade": trades[0].day.isoformat(), "last_trade": trades[-1].day.isoformat(),
+        "first_trade": own[0].day.isoformat() if own else None, "last_trade": own[-1].day.isoformat() if own else None,
     }
+
+
+def _own(trades: list[te.Trade], symbol: str | None) -> list[te.Trade]:
+    """The trades themselves (no event markers), of `symbol` only when given: a per-stock load also carries the
+    companies the stock's lots came from (trade_analytics.load)."""
+    s = symbol.upper() if symbol else None
+    return [t for t in trades if not te.is_marker(t) and (s is None or t.symbol == s)]
 
 
 def holdings(db: Session, user_id: int, sector: str | None = None, show: str | None = None) -> dict:
@@ -108,7 +116,7 @@ def journal(db: Session, user_id: int, start: date | None = None, end: date | No
     totals = [_match(m, dp=m.sell_trade_id in dp) for m in matches]
     # the period's charges as the contract notes add them: on the trades made in the period (an entry's own
     # figure is that sale's share, including its purchase's charges whenever the purchase was)
-    breakdown = te.period_charges(ta.load(db, user_id, symbol), start, end)
+    breakdown = te.period_charges(_own(ta.load(db, user_id, symbol), symbol), start, end)
     gross = sum(r["profit"] for r in totals)
     return {"entries": rows, "total": len(matches), "page": page, "limit": limit,
             "gross_profit": gross, "charges": breakdown, "net_profit": gross - breakdown["total"],
@@ -117,7 +125,7 @@ def journal(db: Session, user_id: int, start: date | None = None, end: date | No
 
 def performance(db: Session, user_id: int, start: date | None = None, end: date | None = None, symbol: str | None = None) -> dict:
     trades = ta.load(db, user_id, symbol)
-    period_trades = [t for t in trades if ta.in_range(t.day, start, end)]
+    period_trades = [t for t in _own(trades, symbol) if ta.in_range(t.day, start, end)]
     if not period_trades:
         return {"empty": True}
     wac = ta.realised(db, user_id, symbol)
@@ -140,9 +148,9 @@ def performance(db: Session, user_id: int, start: date | None = None, end: date 
     if symbol:
         held = [h for h in held if h["symbol"] == symbol.upper()]
     unreal = 0.0 if past else ta.unrealised(held)
-    x = te.windowed_xirr(trades, start, end or ta.today(), prices)
+    x = te.windowed_xirr(trades, start, end or ta.today(), prices, symbol)
     xirr = None if x["na"] or x["xirr"] is None or abs(x["xirr"]) >= 100000 else x["xirr"]
-    cagr = te.portfolio_cagr(trades, sum(m.profit for m in wac.matches), unreal, ta.today())
+    cagr = te.portfolio_cagr(trades, sum(m.profit for m in wac.matches), unreal, ta.today(), symbol)
     rate = len(wins) / len(matches) if matches else 0.0
     stake = (sum(m.invested for m in matches) / len(matches)) / (sum(h["invested_value"] for h in held) or sum(lot.cost for lot in wac.open_lots) or 1) if matches else 0
     return {
@@ -157,21 +165,39 @@ def performance(db: Session, user_id: int, start: date | None = None, end: date 
     }
 
 
+_BUYBACK_AS_DIVIDEND = date(2024, 10, 1)
+
+
 def tax(db: Session, user_id: int, fy: str | None = None) -> dict:
     """Capital gains on listed shares by financial year: each sale matched to its purchases first
     in, first out; long term when held more than twelve months; at the rate in force on the
     sale date; losses set off against gains of the same kind, a net short-term loss also against
-    long-term gains; the long-term exemption once a year. An estimate, not tax advice."""
+    long-term gains; the long-term exemption once a year. An estimate, not tax advice.
+    Approved events (review.py): a delisting is a disposal at its exit price (a loss when written off at ₹0).
+    A buyback from 1 Oct 2024 is taxed as a dividend on the whole amount received, and the shares' cost
+    becomes a capital loss (Finance (No. 2) Act 2024); before that the company paid the tax and the shareholder
+    had no gain (s.10(34A)), so it is left out."""
     matched = te.fifo(ta.load(db, user_id, pending=True))
     lots = [lot for lot in matched.lots if not lot.pending and not lot.transfer]   # unknown cost: no gain yet; a transfer: no sale
     pending = [lot for lot in matched.lots if lot.pending and not lot.transfer]
-    entries = [{"symbol": lot.symbol, "buy_date": lot.buy_date.isoformat(), "sell_date": lot.sell_date.isoformat(), "holding_days": lot.holding_days,
-                "quantity": lot.qty, "buy_value": lot.buy_value, "sell_value": lot.sell_value, "profit": lot.profit,
-                "tax_type": te.tax_kind(lot.holding_days, lot.buy_date, lot.sell_date), "financial_year": te.financial_year(lot.sell_date),
-                "rate": None} for lot in lots]
+    buyback_dividend: dict[str, float] = defaultdict(float)
+    entries = []
+    for lot in lots:
+        sell_value, note = lot.sell_value, None
+        if lot.sale_kind == "BUYBACK":
+            if lot.sell_date < _BUYBACK_AS_DIVIDEND:
+                continue
+            buyback_dividend[te.financial_year(lot.sell_date)] += lot.sell_value
+            sell_value, note = 0.0, "buyback: the amount received is taxed as a dividend; the cost is a capital loss"
+        elif lot.sale_kind == "DELISTING":
+            note = "delisting: disposed at the exit price" if lot.sell_value else "delisting: written off"
+        entries.append({"symbol": lot.symbol, "buy_date": lot.buy_date.isoformat(), "sell_date": lot.sell_date.isoformat(), "holding_days": lot.holding_days,
+                        "quantity": lot.qty, "buy_value": lot.buy_value, "sell_value": sell_value, "profit": sell_value - lot.buy_value,
+                        "tax_type": te.tax_kind(lot.holding_days, lot.buy_date, lot.sell_date), "financial_year": te.financial_year(lot.sell_date),
+                        "rate": None, "kind": lot.sale_kind, "note": note})
     for e in entries:
         e["rate"] = te.tax_rate(e["tax_type"], date.fromisoformat(e["sell_date"]))
-    years = sorted({e["financial_year"] for e in entries})
+    years = sorted({e["financial_year"] for e in entries} | set(buyback_dividend))
     fy = fy or (years[-1] if years else None)
     chosen = [e for e in entries if e["financial_year"] == fy]
     st = [e for e in chosen if e["tax_type"] == "STCG"]
@@ -200,6 +226,8 @@ def tax(db: Session, user_id: int, fy: str | None = None) -> dict:
             "pending_cost": [{"symbol": lot.symbol, "sell_date": lot.sell_date.isoformat(), "quantity": lot.qty, "sell_value": lot.sell_value}
                              for lot in pending if te.financial_year(lot.sell_date) == fy],
             "carried_forward_loss": {"short_term": max(0.0, -net_st - set_off), "long_term": max(0.0, -net_lt)},
+            "buyback_dividend": round(buyback_dividend.get(fy, 0.0), 2),
+            "event_disposals": {k: sum(1 for e in chosen if e["kind"] == k) for k in ("DELISTING", "BUYBACK")},
             "entries": sorted(chosen, key=lambda e: e["sell_date"], reverse=True)}
 
 
@@ -292,7 +320,7 @@ def stocks(db: Session, user_id: int, sort: str = "profit", limit: int | None = 
     held_by = {h["symbol"]: h for h in held}
     cls = ta.classify(db, trades)
     agg: dict[str, dict] = {}
-    for t in trades:
+    for t in _own(trades, None):
         a = agg.setdefault(t.symbol, {"bought": 0.0, "opening": 0.0, "opening_value": 0.0, "sold": 0.0, "buy_value": 0.0, "sell_value": 0.0, "trades": 0,
                                       "isin": t.isin, "first": t.day, "last": t.day})
         a["first"], a["last"] = min(a["first"], t.day), max(a["last"], t.day)

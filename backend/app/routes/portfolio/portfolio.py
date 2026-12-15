@@ -376,6 +376,124 @@ def opening_lot_remove(lot_id: int, user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+# ── Review queue: IPOs and corporate events, approved by the person (app/portfolio/review.py) ──
+
+class ReviewDecision(BaseModel):
+    """Values the person edited on a proposal (any left out keep the proposal's)."""
+    quantity: float | None = None
+    price: float | None = None
+    acquired_on: str | None = Field(None, max_length=10)
+    credited_on: str | None = Field(None, max_length=10)
+    effective_on: str | None = Field(None, max_length=10)
+    new_symbol: str | None = Field(None, max_length=40)
+    new_isin: str | None = Field(None, max_length=20)
+    ratio: float | None = None
+    cost_share: float | None = None          # the parent's share of cost: 0-1, or a percentage
+    notes: str | None = Field(None, max_length=1000)
+
+
+class ReviewReject(BaseModel):
+    notes: str | None = Field(None, max_length=1000)
+
+
+class CorporateEventIn(BaseModel):
+    event_type: str = Field(..., max_length=20)
+    symbol: str = Field(..., max_length=40)
+    isin: str | None = Field(None, max_length=20)
+    effective_on: str = Field(..., max_length=10)
+    new_symbol: str | None = Field(None, max_length=40)
+    new_isin: str | None = Field(None, max_length=20)
+    ratio: float | None = None
+    cost_share: float | None = None
+    price: float | None = None
+    quantity: float | None = None
+    notes: str | None = Field(None, max_length=1000)
+
+
+class CorporateEventEdit(BaseModel):
+    status: str | None = Field(None, max_length=12)
+    effective_on: str | None = Field(None, max_length=10)
+    new_symbol: str | None = Field(None, max_length=40)
+    new_isin: str | None = Field(None, max_length=20)
+    ratio: float | None = None
+    cost_share: float | None = None
+    price: float | None = None
+    quantity: float | None = None
+    notes: str | None = Field(None, max_length=1000)
+
+
+def _review(fn, *args, missing: int = 400):
+    from app.portfolio import reconcile, review
+
+    db = get_db()
+    try:
+        return fn(db, *args)
+    except (review.ReviewError, reconcile.ReconcileError) as exc:
+        raise HTTPException(missing if "no such" in str(exc) else 400, str(exc))
+    finally:
+        db.close()
+
+
+@router.get("/reconcile/review")
+def review_queue(user: CurrentUser = Depends(current_user)):
+    """Proposals waiting for a decision (IPO allotments, renames, demergers, mergers, delistings, buybacks) with
+    their evidence, and the events already decided. Nothing here changes any figure until approved."""
+    from app.portfolio import review
+
+    return _review(review.proposals, user.id)
+
+
+@router.post("/reconcile/review/{key}/approve")
+def review_approve(key: str, body: ReviewDecision, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import review
+
+    return _review(review.approve, user.id, key, body.model_dump(exclude_unset=True))
+
+
+@router.post("/reconcile/review/{key}/reject")
+def review_reject(key: str, body: ReviewReject, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import review
+
+    return _review(review.reject, user.id, key, body.notes)
+
+
+@router.post("/reconcile/review/ipo/{symbol}/fetch")
+def review_fetch_ipo(symbol: str, user: CurrentUser = Depends(current_user)):
+    """Re-read NSE's past issues (NSE's website, no login) for an IPO whose issue price is not stored."""
+    from app.portfolio import review
+
+    return _review(review.fetch_ipo, user.id, symbol)
+
+
+@router.post("/reconcile/events")
+def corporate_event_add(body: CorporateEventIn, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import review
+
+    return _review(review.create_event, user.id, body.model_dump())
+
+
+@router.patch("/reconcile/events/{event_id}")
+def corporate_event_edit(event_id: int, body: CorporateEventEdit, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import review
+
+    return _review(review.update_event, user.id, event_id, body.model_dump(exclude_unset=True), missing=404)
+
+
+@router.delete("/reconcile/events/{event_id}")
+def corporate_event_remove(event_id: int, user: CurrentUser = Depends(current_user)):
+    from app.portfolio import review
+
+    return _review(review.delete_event, user.id, event_id, missing=404)
+
+
+@router.post("/reconcile/events/{event_id}/reopen")
+def corporate_event_reopen(event_id: int, user: CurrentUser = Depends(current_user)):
+    """Offer a rejected automatic proposal again."""
+    from app.portfolio import review
+
+    return _review(review.reopen, user.id, event_id, missing=404)
+
+
 @router.get("/fifo/{symbol}")
 def fifo_for_stock(symbol: str, user: CurrentUser = Depends(current_user)):
     """How each sale of this stock was matched, first in, first out (the stored ledger)."""

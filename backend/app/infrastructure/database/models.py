@@ -1890,6 +1890,47 @@ class PortfolioOpeningLot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    proposal: Mapped[dict | None] = mapped_column(JSON, nullable=True)   # where an approved proposal's values came from (review.py)
+
+
+class PortfolioCorporateEvent(Base):
+    """A rename, demerger, merger, delisting or buyback that changed a person's holdings outside the tradebook.
+    AUTO rows are proposals (review.py); only APPROVED ones reach FIFO, P&L and tax (trade_analytics.load)."""
+
+    __tablename__ = "pf_corporate_events"
+    __table_args__ = (UniqueConstraint("user_id", "event_type", "symbol", "effective_on", name="uq_pf_event"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)          # RENAME | DEMERGER | MERGER | DELISTING | BUYBACK
+    symbol: Mapped[str] = mapped_column(String, nullable=False)
+    isin: Mapped[str | None] = mapped_column(String, nullable=True)
+    new_symbol: Mapped[str | None] = mapped_column(String, nullable=True)
+    new_isin: Mapped[str | None] = mapped_column(String, nullable=True)
+    effective_on: Mapped[date] = mapped_column(Date, nullable=False)
+    ratio: Mapped[float | None] = mapped_column(Numeric(20, 6), nullable=True)
+    cost_share: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    price: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    quantity: Mapped[float | None] = mapped_column(Numeric(20, 4), nullable=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="PROPOSED", server_default="PROPOSED")
+    source: Mapped[str] = mapped_column(String, nullable=False, default="USER", server_default="USER")
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    notes: Mapped[str | None] = mapped_column(String, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortfolioEventAudit(Base):
+    __tablename__ = "pf_event_audit"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(Integer, ForeignKey("pf_corporate_events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    action: Mapped[str] = mapped_column(String, nullable=False)              # CREATE | UPDATE | APPROVE | REJECT | DELETE
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class PortfolioOpeningLotAudit(Base):
@@ -1914,7 +1955,7 @@ class PortfolioFifoAllocation(Base):
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
     symbol: Mapped[str] = mapped_column(String, nullable=False)
     sell_trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
-    sale_kind: Mapped[str] = mapped_column(String, nullable=False, default="SALE", server_default="SALE")   # SALE | TRANSFER_OUT
+    sale_kind: Mapped[str] = mapped_column(String, nullable=False, default="SALE", server_default="SALE")   # SALE | TRANSFER_OUT | DELISTING | BUYBACK (an approved event's disposal)
     transfer_lot_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_opening_lots.id", ondelete="CASCADE"), nullable=True)
     lot_kind: Mapped[str] = mapped_column(String, nullable=False)           # TRADE | OPENING | UNMATCHED
     buy_trade_pk: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pf_trades.id", ondelete="CASCADE"), nullable=True)
@@ -1929,6 +1970,7 @@ class PortfolioFifoAllocation(Base):
     realised: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
     holding_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    event_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("pf_corporate_events.id", ondelete="CASCADE"), nullable=True)   # 0089
 
 
 class PortfolioFifoRebuild(Base):

@@ -45,7 +45,11 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
     Opening lots (IPO allotments, older holdings, transfers: app/portfolio/reconcile.py) come in as
     purchases of kind OPENING, never as trades. One of unknown cost comes in only with `pending`, for
     the matching (realised): everything that uses prices or cash flows leaves it out.
-    `extra`: rows not stored yet (an import's preview), in the same shape, added before restating."""
+    `extra`: rows not stored yet (an import's preview), in the same shape, added before restating.
+    Approved corporate events (pf_corporate_events): a RENAME moves the old symbol's rows to the new one; the
+    others come in as markers that trade_engine applies on their date. With `symbol`, the companies it came
+    from (a demerger's parent, a merged company) stay in, because its lots are built from theirs: callers
+    keep only the stock's own results (realised(), covered(symbol))."""
     from app.infrastructure.database.models import PortfolioOpeningLot
 
     q = db.query(PortfolioTrade).filter(PortfolioTrade.user_id == user_id)   # every stock: a rename joins symbols, so `symbol` filters at the end
@@ -61,7 +65,11 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
     rows += [SimpleNamespace(id=-lot.id, symbol=lot.symbol, trade_date=lot.acquired_on, trade_type="SELL", quantity=lot.quantity, price=0,
                              isin=lot.isin, stock_id=lot.stock_id, executed_at=None, trade_id=None, kind="TRANSFER", pending=False)
              for lot in lots if lot.source_type == "TRANSFER_OUT"]
-    renamed = _renames(db, user_id, rows)
+    renamed, events = approved_events(db, user_id)
+    isin_of: dict[str, str] = {}
+    for r in rows:                       # a row with no ISIN takes its symbol's (one DEVYANI row in Zerodha's file has none)
+        if r.isin and r.symbol not in isin_of:
+            isin_of[r.symbol] = r.isin
     ids = sorted({r.stock_id for r in rows if r.stock_id})
     actions: dict[str, list[tuple[date, float, str]]] = defaultdict(list)
     if ids:
@@ -71,7 +79,7 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
             actions[sid].append((ex, float(factor), purpose))
     out = []
     for r in rows:
-        t = te.Trade(r.id, renamed.get(r.symbol, r.symbol), r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin, r.stock_id,
+        t = te.Trade(r.id, _follow(renamed, r.symbol), r.trade_date, r.trade_type, float(r.quantity), float(r.price), r.isin or isin_of.get(r.symbol), r.stock_id,
                      at=r.executed_at, ref=r.trade_id, kind=getattr(r, "kind", "TRADE"), pending=getattr(r, "pending", False),
                      exchange=(getattr(r, "exchange", None) or None))
         later = [a for a in actions.get(r.stock_id, []) if a[0] > r.trade_date]
@@ -81,37 +89,67 @@ def load(db: Session, user_id: int, symbol: str | None = None, extra: list | Non
                 factor *= f
             t = replace(t, qty=t.qty / factor, price=t.price * factor, adjusted=", ".join(f"{p} ({ex})" for ex, _, p in later))
         out.append(t)
+    events = [replace(e, symbol=_follow(renamed, e.symbol), new_symbol=e.new_symbol and _follow(renamed, e.new_symbol)) for e in events]
+    out += [te.marker(e) for e in events]
     if symbol:
-        out = [t for t in out if t.symbol == symbol.upper()]
-    return te.chronological(out)    # opening lots in date order with the trades, not after them
+        group = linked(symbol.upper(), events)
+        out = [t for t in out if t.symbol in group]
+    return te.chronological(out)    # opening lots and events in date order with the trades, not after them
 
 
-def _renames(db: Session, user_id: int, rows: list) -> dict[str, str]:
-    """{old symbol: current symbol} for a stock renamed since it was traded (SETFGOLD is now SBIGOLD): the
-    broker holds it under a new symbol with the same ISIN, the old symbol is not held, and every row
-    of the old symbol carries that ISIN. Two companies sharing an ISIN after a demerger (TMCV and TMPV)
-    are left alone, because the old symbol's rows carry more than one ISIN or it is still held."""
-    held = {(h.symbol or "").upper().replace("-EQ", "").replace("-BE", ""): (h.isin or "").upper()
-            for h in db.query(PortfolioHolding.symbol, PortfolioHolding.isin).filter(
-                PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(BROKER_HOLDINGS), PortfolioHolding.isin.isnot(None))}
-    by_isin = {isin: sym for sym, isin in held.items() if isin}
-    isins: dict[str, set[str]] = defaultdict(set)
-    for r in rows:
-        isins[r.symbol].add((r.isin or "").upper())
-    out = {}
-    for sym, seen in isins.items():
-        if sym in held or len(seen) != 1:
+def _follow(renamed: dict[str, str], symbol: str) -> str:
+    seen = set()
+    while symbol in renamed and symbol not in seen:      # a chain of renames, never a loop
+        seen.add(symbol)
+        symbol = renamed[symbol]
+    return symbol
+
+
+def approved_events(db: Session, user_id: int) -> tuple[dict[str, str], list[te.Event]]:
+    """The person's approved corporate events: ({old symbol: new symbol} for renames, the others for the engine)."""
+    from app.infrastructure.database.models import PortfolioCorporateEvent as Ev
+
+    renamed: dict[str, str] = {}
+    events: list[te.Event] = []
+    for e in db.query(Ev).filter(Ev.user_id == user_id, Ev.status == "APPROVED").order_by(Ev.effective_on, Ev.id):
+        if e.event_type == "RENAME":
+            if e.new_symbol and e.new_symbol != e.symbol:
+                renamed[e.symbol] = e.new_symbol
             continue
-        new = by_isin.get(next(iter(seen)))
-        if new and new != sym:
-            out[sym] = new
-    return out
+        if e.event_type not in ("DEMERGER", "MERGER", "DELISTING", "BUYBACK"):
+            continue                         # IPO and EXISTING rows only record a rejected proposal
+        events.append(te.Event(e.id, e.event_type, e.symbol, e.effective_on, e.new_symbol, float(e.ratio) if e.ratio is not None else 1.0,
+                               float(e.cost_share) if e.cost_share is not None else 1.0, float(e.price) if e.price is not None else 0.0,
+                               float(e.quantity) if e.quantity is not None else None))
+    return renamed, events
+
+
+def linked(symbol: str, events: list[te.Event]) -> set[str]:
+    """The stock and every company its lots came from through a demerger or merger."""
+    group = {symbol}
+    grew = True
+    while grew:
+        grew = False
+        for e in events:
+            if e.type in ("DEMERGER", "MERGER") and e.new_symbol in group and e.symbol not in group:
+                group.add(e.symbol)
+                grew = True
+    return group
 
 
 def realised(db: Session, user_id: int, symbol: str | None = None) -> te.Realised:
     """Realised P&L, first in, first out, over trades and every opening lot (those of unknown cost too,
-    so a sale they cover is pending rather than unmatched)."""
-    return te.realise(load(db, user_id, symbol, pending=True))
+    so a sale they cover is pending rather than unmatched). With `symbol`, that stock's results only."""
+    r = te.realise(load(db, user_id, symbol, pending=True))
+    if symbol:
+        s = symbol.upper()
+        r.matches = [m for m in r.matches if m.symbol == s]
+        r.open_lots = [x for x in r.open_lots if x.symbol == s]
+        r.unmatched_sells = [t for t in r.unmatched_sells if t.symbol == s]
+        r.negative_inventory = [x for x in r.negative_inventory if x == s]
+        r.pending_cost = [(t, q) for t, q in r.pending_cost if t.symbol == s]
+        r.pending_held = {k: v for k, v in r.pending_held.items() if k == s}
+    return r
 
 
 def in_range(d: date, start: date | None, end: date | None) -> bool:
@@ -398,6 +436,8 @@ def _price_basis(trades: list[te.Trade], prices: dict[str, tuple[list[date], lis
     scaled to the trade's own price, so the daily value stays on the trades' basis."""
     out: dict[str, list[tuple[date, float]]] = defaultdict(list)
     for t in te.chronological(trades):
+        if t.kind not in ("TRADE", "OPENING"):      # an event's cost move or disposal is not a price paid that day
+            continue
         close = close_on(prices.get(t.symbol), t.day)
         if not close or not t.price:
             continue
@@ -478,6 +518,8 @@ def benchmarks(db: Session, trades: list[te.Trade], portfolio_xirr: float | None
             continue
         units, flows = 0.0, []
         for t in te.covered(trades)[0]:
+            if t.kind == "EVENT":                  # a demerger or merger's cost move: no money in or out
+                continue
             px = close_on(s, t.day)
             if not px:
                 continue

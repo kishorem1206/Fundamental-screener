@@ -2,18 +2,21 @@
 // tradebook, and opening lots of unknown cost; each resolved with an opening lot (IPO allotment,
 // pre-existing holding, transfer, corporate action, other). An opening lot is never a trade; every
 // change is audited and the FIFO ledger is rebuilt. Backend: app/portfolio/reconcile.py, fifo_ledger.py.
+// At the top, the review queue (ReconcileReview): IPOs and corporate events proposed for approval (review.py).
 import { Fragment, useState } from "react";
 import { AMBER, BLUE, Card, GREEN, PageHeader, RED, ThemedPage, fmtCurrency, invalidatePortfolio, pfPost, tint, usePf, usePrivacy } from "../shared";
+import ReconcileReview, { reviewAnchor, type ReviewQueue } from "./ReconcileReview";
 
 type Exception = { kind: "UNMATCHED_SELL" | "HELD_NOT_BOUGHT" | "PENDING_COST" | "NOT_AT_BROKER" | "TRANSFER_UNCOVERED"; symbol: string; isin: string | null; name: string; quantity: number;
   first_date: string | null; first_price?: number; proceeds?: number; sales?: number; partial_sales?: number; suggested?: string; listing_date?: string | null;
-  default_date?: string; held_at_broker?: number; held_by_trades?: number; lot_id?: number; source_type?: string };
+  default_date?: string; held_at_broker?: number; held_by_trades?: number; lot_id?: number; source_type?: string; proposal?: string | null };
 type Lot = { id: number; symbol: string; isin: string | null; source_type: string; source_label: string; quantity: number; price: number | null; cost: number | null;
   pending_cost: boolean; acquired_on: string; credited_on: string | null; notes: string | null; created_at: string; updated_at: string; deleted_at: string | null };
 type Data = { summary: { pending: number; unmatched_sell_qty: number; ipo_to_enter: number; opening_to_enter: number; missing_cost: number; pending_cost_sold_qty: number;
-  partial_sales: number; completed: number; transfers_to_enter?: number }; exceptions: Exception[]; lots: Lot[]; source_types: Record<string, string>;
+  partial_sales: number; completed: number; transfers_to_enter?: number; to_review?: number }; exceptions: Exception[]; lots: Lot[]; source_types: Record<string, string>;
+  review?: ReviewQueue;
   audit: { lot_id: number; action: string; before: Lot | null; after: Lot | null; at: string }[] };
-type Alloc = { sell_trade_pk: number | null; sale_kind?: string; transfer_lot_id?: number | null; lot_kind: string; opening_lot_id: number | null; sell_date: string; buy_date: string | null; quantity: number;
+type Alloc = { sell_trade_pk: number | null; sale_kind?: string; event_id?: number | null; transfer_lot_id?: number | null; lot_kind: string; opening_lot_id: number | null; sell_date: string; buy_date: string | null; quantity: number;
   buy_price: number | null; sell_price: number; cost: number | null; proceeds: number; realised: number | null; holding_days: number | null };
 
 const KIND = { UNMATCHED_SELL: { label: "Sold, no purchase", color: RED }, HELD_NOT_BOUGHT: { label: "Held, never bought", color: AMBER },
@@ -72,9 +75,10 @@ function Matching({ symbol }: { symbol: string }) {
         <th className="font-medium">Bought</th><th className="font-medium">Buy price</th><th className="font-medium">Sell price</th><th className="font-medium">Realised</th><th className="font-medium">Days</th></tr></thead>
       <tbody>{data.allocations.map((a, i) => (
         <tr key={i} className="text-right" style={{ borderTop: "1px solid var(--pf-line)" }}>
-          <td className="py-1 text-left">{day(a.sell_date)}{a.sale_kind === "TRANSFER_OUT" && <span className="ml-1 text-[10px]" style={{ color: BLUE }}>transfer out</span>}</td><td>{q(a.quantity)}</td>
+          <td className="py-1 text-left">{day(a.sell_date)}{a.sale_kind && a.sale_kind !== "SALE" && <span className="ml-1 text-[10px]" style={{ color: BLUE }}>{a.sale_kind === "TRANSFER_OUT" ? "transfer out" : a.sale_kind.toLowerCase()}</span>}</td><td>{q(a.quantity)}</td>
           <td className="pl-3 text-left" style={{ color: a.lot_kind === "UNMATCHED" ? RED : a.lot_kind === "OPENING" ? BLUE : undefined }}>
-            {a.lot_kind === "UNMATCHED" ? "nothing (unmatched)" : a.lot_kind === "OPENING" ? `opening lot #${a.opening_lot_id}` : "purchase"}</td>
+            {a.lot_kind === "UNMATCHED" ? "nothing (unmatched)" : a.lot_kind === "OPENING" ? `opening lot #${a.opening_lot_id}` : "purchase"}
+            {a.event_id != null && a.lot_kind !== "UNMATCHED" && <span className="ml-1 text-[10px] text-slate-500">via event #{a.event_id}</span>}</td>
           <td>{day(a.buy_date)}</td><td>{a.buy_price == null ? (a.lot_kind === "OPENING" ? "pending" : "—") : a.buy_price.toFixed(2)}</td><td>{a.sell_price.toFixed(2)}</td>
           <td style={{ color: a.realised == null ? undefined : a.realised >= 0 ? GREEN : RED }}>{a.realised == null ? "—" : mask(fmtCurrency(a.realised))}</td>
           <td>{a.holding_days ?? "—"}</td>
@@ -120,7 +124,8 @@ export default function Reconciliation() {
       <PageHeader eyebrow="Portfolio · Tradebook" title="Trade reconciliation"
         description="Sales with no purchase behind them, shares held but never bought in the tradebook, and lots whose cost is not known. Resolve each with an opening lot: it is kept apart from your Kite trades, audited, and matched first in, first out." />
       {msg && <div role={msg.ok ? "status" : "alert"} className="rounded-lg px-4 py-2.5 text-xs" style={{ background: tint(msg.ok ? "green" : "red", 0.08), border: `1px solid ${tint(msg.ok ? "green" : "red", 0.25)}`, color: msg.ok ? GREEN : RED }}>{msg.text}</div>}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
+        {stat("To review", s.to_review ?? 0, s.to_review ? BLUE : GREEN)}
         {stat("Pending", s.pending, s.pending ? AMBER : GREEN)}
         {stat("Unmatched sell qty", q(s.unmatched_sell_qty), s.unmatched_sell_qty ? RED : undefined)}
         {stat("IPO allotments to enter", s.ipo_to_enter)}
@@ -130,6 +135,7 @@ export default function Reconciliation() {
         {stat("Partly matched sales", s.partial_sales)}
         {stat("Completed", s.completed, GREEN)}
       </div>
+      {data.review && <ReconcileReview queue={data.review} reload={reload} onMessage={setMsg} />}
       <div className="flex flex-wrap gap-2">
         {FILTERS.map(([k, label]) => <button key={k} onClick={() => setFilter(k)} className="px-3 py-1.5 rounded-lg text-xs font-medium"
           style={{ background: filter === k ? tint("green", 0.15) : "transparent", color: filter === k ? GREEN : "var(--pf-text-2)", border: `1px solid ${filter === k ? tint("green", 0.3) : "var(--pf-border)"}` }}>{label}</button>)}
@@ -151,7 +157,9 @@ export default function Reconciliation() {
                     {e.kind === "PENDING_COST" && <span className="text-slate-300">{q(e.quantity)} in an opening lot of unknown cost</span>}
                     {e.kind === "NOT_AT_BROKER" && <span className="text-slate-300">the trades leave {q(e.held_by_trades ?? 0)}, the broker holds {q(e.held_at_broker ?? 0)}: {q(e.quantity)} transferred out, or sold in a trade the ledger lacks</span>}
                     {e.kind === "TRANSFER_UNCOVERED" && <span className="text-slate-300">a transfer out of {q(e.quantity)} more than was held: check its quantity and date</span>}
-                    {e.suggested && <span className="text-slate-500">likely: {data.source_types[e.suggested]}{e.listing_date ? ` (listed ${day(e.listing_date)})` : ""}</span>}
+                    {e.proposal ? <button className="underline" style={{ color: BLUE }} onClick={() => document.getElementById(reviewAnchor(e.proposal!))?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                      proposed in the review above</button>
+                      : e.suggested && <span className="text-slate-500">likely: {data.source_types[e.suggested]}{e.listing_date ? ` (listed ${day(e.listing_date)})` : ""}</span>}
                     {e.kind === "TRANSFER_UNCOVERED" ? null : e.kind !== "PENDING_COST" ? <button onClick={() => setEditing(editing === key ? null : key)} className="ml-auto px-3 py-1 rounded-md text-xs font-medium"
                       style={{ background: tint("green", 0.12), color: GREEN, border: `1px solid ${tint("green", 0.25)}` }}>Resolve</button>
                       : <button onClick={() => setEditing(`lot:${e.lot_id}`)} className="ml-auto px-3 py-1 rounded-md text-xs font-medium" style={{ background: tint("amber", 0.12), color: AMBER }}>Enter cost</button>}

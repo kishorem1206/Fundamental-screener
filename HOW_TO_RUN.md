@@ -542,6 +542,18 @@ compare whole sectors. A full analysis writes its own framework row when it fini
   - **Rebuilds:** the FIFO ledger is rebuilt after every import, undo, Kite read or lot change.
     Each rebuild is logged with the stocks whose matching changed (`pf_fifo_rebuilds`).
     `GET /api/portfolio/fifo/{symbol}` shows a stock's sale-by-sale matching.
+  - **Review queue** (top of the page, `review.py`): what the files cannot show is proposed from NSE's
+    records and your trades, and changes nothing until you approve it. IPO allotments come with NSE's issue
+    price, band and dates; renames (one ISIN under two symbols); demergers (you type the cost share from the
+    company's notice); mergers, delistings and buybacks ("did you tender?"). Approved events live in
+    `pf_corporate_events` (audit `pf_event_audit`): a demerger splits each lot's cost and keeps its original
+    buy date and trade, so tax holding periods run from the purchase; a delisting or buyback is a disposal
+    (a buyback from 1 Oct 2024 is a dividend plus a capital loss in the tax view). A rejection is kept so it
+    is not proposed again. Renames are never applied without approval.
+  - **Starting the tradebook again:** `cd backend && uv run python -m app.portfolio.reset_trades --user N --dry-run`
+    (counts), then `--confirm`: a JSON backup in `backend/data/backups/portfolio/` first, then one transaction that
+    removes every trade but Kite's own capture, the import records and the IPO and corporate-action lots (soft).
+    Then import the Console files and work through the review. Bench browser check: `scripts/e2e_review.sh`.
 - **Realised P&L is first in, first out everywhere:** the overview, performance, journal, P&L report and
   tax all use `trade_engine.fifo`. It replaced the earlier weighted-average matching on 13 Nov 2026.
   The figures are gross: brokerage and taxes are shown separately as estimates.

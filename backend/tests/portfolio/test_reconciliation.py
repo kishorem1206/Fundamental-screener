@@ -153,16 +153,19 @@ INFY,INE009A01021,2026-07-30,NSE,EQ,EQ,sell,false,9,1155.1,7003,8003,2026-07-30T
     assert ta.realised(db, uid).matches[0].buy_price == pytest.approx(1035.5)
 
 
-def test_a_renamed_stock_follows_the_brokers_symbol(db):
-    """SETFGOLD is now SBIGOLD: same ISIN, the broker holds the new symbol, so the old purchase is its lot."""
+def test_a_renamed_stock_follows_the_brokers_symbol_once_approved(db):
+    """SETFGOLD is now SBIGOLD: same ISIN, the broker holds the new symbol. The rename is proposed (review.py)
+    and applies only once approved; tests/portfolio/test_review.py covers it in full."""
     from datetime import datetime, timezone
 
     from app.infrastructure.database.models import PortfolioHolding
+    from app.portfolio import review
 
     uid = person(db)
     ti.commit(db, uid, f(HEAD + "SETFGOLD,INF200KA16D8,2025-01-17,NSE,EQ,EQ,buy,false,8,68.7,7101,8101,2025-01-17T10:00:00\n"))
     db.add(PortfolioHolding(id=str(uuid.uuid4()), user_id=uid, source="KITE", symbol="SBIGOLD", name="SBI Gold ETF", asset_class="EQUITY", isin="INF200KA16D8", quantity=8, avg_price=68.7, value=920,
                             as_of=datetime.now(timezone.utc)))
     db.flush()
+    review.approve(db, uid, "RENAME:SETFGOLD")
     assert {lot.symbol: lot.qty for lot in ta.realised(db, uid).open_lots} == {"SBIGOLD": 8}
     assert rc.overview(db, uid)["exceptions"] == []

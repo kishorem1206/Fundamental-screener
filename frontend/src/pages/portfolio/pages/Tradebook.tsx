@@ -27,6 +27,10 @@ const day = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 
 const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 const n = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 4 });
 
+const REVIEW_NAMES: Record<string, [string, string]> = { IPO: ["IPO allotment", "IPO allotments"], EXISTING: ["older holding", "older holdings"],
+  RENAME: ["symbol change", "symbol changes"], DEMERGER: ["demerger", "demergers"], MERGER: ["merger", "mergers"], DELISTING: ["delisting", "delistings"],
+  BUYBACK: ["buyback", "buybacks"] };
+
 export default function Tradebook() {
   const [files, setFiles] = useState<{ name: string; size: number; text: string }[]>([]);
   const [preview, setPreview] = useState<Summary | null>(null);
@@ -36,6 +40,7 @@ export default function Tradebook() {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { data: hist, reload } = usePf<{ imports: Hist[]; latest_trade_date: string | null }>("/tradebook/imports");
+  const { data: queue } = usePf<{ total: number; counts: Record<string, number> }>("/reconcile/review");
 
   const look = useCallback(async (list: File[]) => {
     const csv = list.filter((f) => /\.csv$/i.test(f.name) || f.type === "text/csv");
@@ -66,6 +71,10 @@ export default function Tradebook() {
       <PageHeader eyebrow="Portfolio · Tradebook" title="Import tradebook CSV"
         description="Kite's tradebook CSV exactly as it downloads (Console → Reports → Tradebook → Equity). Only trades not already stored are added, so a file can be uploaded again or overlap an earlier one. Nothing is written until you confirm." />
       {err && <div role="alert" className="rounded-xl px-4 py-3 text-sm" style={{ background: tint("red", 0.08), border: `1px solid ${tint("red", 0.25)}`, color: RED }}>{err}</div>}
+      {!!queue?.total && <div role="status" className="rounded-xl px-4 py-3 text-sm flex flex-wrap items-center gap-2" style={{ background: tint("blue", 0.06), border: `1px solid ${tint("blue", 0.25)}` }}>
+        <span style={{ color: "var(--pf-text)" }}>{queue.total} item{queue.total === 1 ? "" : "s"} to review</span>
+        <span className="text-xs text-slate-500">({Object.entries(queue.counts).map(([k, n]) => `${n} ${(REVIEW_NAMES[k] ?? [k.toLowerCase(), k.toLowerCase()])[n === 1 ? 0 : 1]}`).join(", ")}): IPO allotments and corporate events the files cannot show, waiting for your approval.</span>
+        <button onClick={() => openPfPage("reconciliation")} className="ml-auto text-xs underline" style={{ color: BLUE }}>Open the review</button></div>}
 
       <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
            className="pf-card p-8 flex flex-col items-center justify-center gap-3 text-center cursor-pointer" onClick={() => input.current?.click()}

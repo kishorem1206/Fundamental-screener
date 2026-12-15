@@ -27,7 +27,7 @@ from app.portfolio import fifo_ledger
 from app.portfolio.tradebook import match
 
 SOURCE_TYPES = {"IPO": "IPO allotment", "EXISTING": "Pre-existing demat holding", "TRANSFER": "Transferred from another broker",
-                "CORPORATE_ACTION": "Corporate action", "OTHER": "Other opening position",
+                "CORPORATE_ACTION": "Corporate action", "RIGHTS": "Rights issue allotment", "OTHER": "Other opening position",
                 "TRANSFER_OUT": "Transferred out (off-market, to another demat or a person)"}
 OUT = "TRANSFER_OUT"   # shares leaving, not arriving: they take lots first in, first out at cost, with no gain or loss
 _ISIN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
@@ -68,6 +68,8 @@ def overview(db: Session, user_id: int) -> dict:
     by_sale: dict[int, set] = defaultdict(set)
     uncovered_transfers: dict[str, float] = defaultdict(float)
     for r in rows:
+        if r.sale_kind in ("DELISTING", "BUYBACK"):      # an approved event's disposal (review.py), not a trade
+            continue
         if r.sale_kind == OUT:
             if r.lot_kind == "UNMATCHED":
                 uncovered_transfers[r.symbol] += float(r.quantity)
@@ -124,6 +126,8 @@ def overview(db: Session, user_id: int) -> dict:
         fresh: dict[str, float] = defaultdict(float)
         last_trade: dict[str, date] = {}
         for t in trades:
+            if te.is_marker(t):
+                continue
             if t.side == "BUY" and t.kind == "TRADE" and t.day >= last_day:
                 fresh[t.symbol] += t.qty
             last_trade[t.symbol] = max(last_trade.get(t.symbol, t.day), t.day)
@@ -150,8 +154,20 @@ def overview(db: Session, user_id: int) -> dict:
         "partial_sales": len(partial), "completed": sum(1 for lot in live if lot.price is not None or lot.source_type == OUT),
         "transfers_to_enter": sum(1 for e in exceptions if e["kind"] == "NOT_AT_BROKER"),
     }
+    # the review queue (review.py): proposals that would resolve these, each waiting for the person's decision
+    from app.portfolio import review
+
+    queue = review.proposals(db, user_id)
+    by_symbol: dict[str, str] = {}
+    for item in queue["items"]:
+        for sym in (item["symbol"], item.get("new_symbol")):
+            if sym:
+                by_symbol.setdefault(sym, item["id"])
+    for e in exceptions:
+        e["proposal"] = by_symbol.get(e["symbol"])
+    summary["to_review"] = queue["total"]
     audit = db.query(PortfolioOpeningLotAudit).filter(PortfolioOpeningLotAudit.user_id == user_id).order_by(PortfolioOpeningLotAudit.at.desc()).limit(100).all()
-    return {"summary": summary, "exceptions": exceptions, "lots": [_view(lot) for lot in lots], "source_types": SOURCE_TYPES,
+    return {"summary": summary, "exceptions": exceptions, "lots": [_view(lot) for lot in lots], "source_types": SOURCE_TYPES, "review": queue,
             "audit": [{"lot_id": a.lot_id, "action": a.action, "before": a.before, "after": a.after, "at": a.at.isoformat()} for a in audit]}
 
 

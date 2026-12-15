@@ -9,6 +9,11 @@ FIFO ledger all come from it, so they cannot disagree. Its inputs are genuine tr
 (IPO allotments, holdings from before the tradebook, transfers), kept apart by Trade.kind. A sale with
 no lot left is reported as unmatched, never as profit; a lot of unknown cost is matched but its gain is
 left out until the cost is entered. A holding's average cost comes from the broker (trade_analytics).
+
+Corporate events the person approved (app/portfolio/review.py) come in as markers (side EVENT, Trade.event):
+fifo applies them to the lots held on their date (a demerger splits each lot's cost and keeps its buy date
+and trade, a merger moves the lots, a delisting or buyback disposes of them), and covered turns them into
+the equivalent cash-neutral moves for XIRR and the daily value. A rename is applied earlier, by symbol.
 """
 from __future__ import annotations
 
@@ -20,6 +25,23 @@ from datetime import date, datetime
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 PERIODS = ["<7 Days", "7-30 Days", "30-90 Days", "90-180 Days", "180-365 Days", ">365 Days"]
+
+
+EVENT_ID_BASE = 1_000_000_000    # a marker's id is minus (this + the event's id): apart from opening lots (minus the lot's id)
+
+
+@dataclass(frozen=True)
+class Event:
+    """An approved corporate event (pf_corporate_events). RENAME never reaches the engine (load renames the rows)."""
+    id: int
+    type: str                     # DEMERGER | MERGER | DELISTING | BUYBACK
+    symbol: str                   # the stock held before it
+    day: date                     # effective (ex) date: applied before that day's trades
+    new_symbol: str | None = None  # DEMERGER: the new company; MERGER: the company merged into
+    ratio: float = 1.0            # new shares per share held
+    cost_share: float = 1.0       # DEMERGER: the fraction of each lot's cost the parent keeps
+    price: float = 0.0            # DELISTING: exit price (0 = written off); BUYBACK: the price paid
+    qty: float | None = None      # BUYBACK: shares accepted; DELISTING: None = everything held
 
 
 @dataclass(frozen=True)
@@ -39,6 +61,16 @@ class Trade:
                                   # TRANSFER: shares that left by off-market transfer (side SELL), at cost, never a sale
     pending: bool = False         # an opening lot whose cost is not known yet: matched, but left out of realised P&L and tax
     exchange: str | None = None   # NSE | BSE, when the source gives it (the transaction charge differs)
+    event: Event | None = None    # a marker (side EVENT); or a lot or disposal that came through this event
+
+
+def marker(e: Event) -> Trade:
+    """The trade-list form of an approved event."""
+    return Trade(-(EVENT_ID_BASE + e.id), e.symbol, e.day, "EVENT", 0.0, 0.0, kind=e.type, event=e)
+
+
+def is_marker(t: Trade) -> bool:
+    return t.side == "EVENT"
 
 
 @dataclass
@@ -85,7 +117,10 @@ class Realised:
 def chronological(trades: list[Trade]) -> list[Trade]:
     """By date, buys before sells on the same day (an intraday pair then closes cleanly), then by
     execution time and trade ID, so the order is the same on every run."""
-    return sorted(trades, key=lambda t: (t.day, 0 if t.side == "BUY" else 1, t.at.timestamp() if t.at else 0.0, t.ref or "", t.id))
+    return sorted(trades, key=lambda t: (t.day, _SIDE_ORDER.get(t.side, 1), t.at.timestamp() if t.at else 0.0, t.ref or "", t.id))
+
+
+_SIDE_ORDER = {"EVENT": -1, "BUY": 0}   # an event applies at the start of its day
 
 
 def realise(trades: list[Trade]) -> Realised:
@@ -98,7 +133,7 @@ def realise(trades: list[Trade]) -> Realised:
     for lot in r.lots:
         if not lot.transfer:                 # a transfer out is not a sale: no realised gain or loss
             by_sale[lot.sell_id].append(lot)
-    sales = {t.id: t for t in trades if t.side == "SELL"}
+    sales = {t.id: t for t in trades if t.side == "SELL"} | r.sales
     for sell_id, slices in by_sale.items():
         t = sales[sell_id]
         pending = sum(x.qty for x in slices if x.pending)
@@ -148,6 +183,8 @@ class TaxLot:
     pending: bool = False         # matched to an opening lot of unknown cost: no gain can be stated
     transfer: bool = False        # taken by a transfer out, not a sale: no gain or loss, not taxed
     intraday: bool = False        # a sale matched to a purchase of the same day
+    sale_kind: str = "SALE"       # SALE | TRANSFER | DELISTING | BUYBACK (a disposal through an approved event)
+    event_id: int | None = None   # the event the lot came through (a demerger, a merger) or, for a disposal, the event itself
 
     @property
     def holding_days(self) -> int:
@@ -164,10 +201,13 @@ class FifoResult:
     open: dict[str, list[list]] = field(default_factory=dict)        # {symbol: [[buy_date, qty, price], …]} still held (costed lots)
     unmatched: list[tuple[Trade, float]] = field(default_factory=list)   # sells (and the quantity) with no lot left to match
     held: dict[str, list[tuple[Trade, float]]] = field(default_factory=dict)   # {symbol: [(buy or opening lot, quantity left)]}
+    sales: dict[int, Trade] = field(default_factory=dict)            # the disposals made by events (delisting, buyback), by id
 
 
 def fifo(trades: list[Trade]) -> FifoResult:
-    """Sales matched lot by lot, as Zerodha's P&L matches them. Day by day, for each stock:
+    """Sales matched lot by lot, as Zerodha's P&L matches them. Day by day:
+      0. the day's approved events apply to the lots held (apply_event), before any trade of the day;
+    then for each stock:
       1. opening lots of the day join the queue (an allotment credited that day);
       2. each sale is matched first to that day's purchases (intraday), then to the earliest lot held;
       3. transfers out take the earliest lots held, at cost (no gain or loss);
@@ -178,11 +218,14 @@ def fifo(trades: list[Trade]) -> FifoResult:
     out = FifoResult()
 
     def take(t: Trade, left: float, queue: list[list], intraday: bool = False) -> float:
+        disposal = t.kind in ("DELISTING", "BUYBACK")
         while left > 1e-9 and queue:
             qty, buy = queue[0]
             used = min(qty, left)
             out.lots.append(TaxLot(t.symbol, buy.day, t.day, used, used * buy.price, used * (buy.price if t.kind == "TRANSFER" else t.price),
-                                   t.id, buy.id, buy.kind, buy.pending, t.kind == "TRANSFER", intraday))
+                                   t.id, buy.id, buy.kind, buy.pending, t.kind == "TRANSFER", intraday,
+                                   t.kind if disposal or t.kind == "TRANSFER" else "SALE",
+                                   t.event.id if disposal and t.event else buy.event.id if buy.event else None))
             left -= used
             if qty - used <= 1e-9:
                 queue.pop(0)
@@ -191,9 +234,23 @@ def fifo(trades: list[Trade]) -> FifoResult:
         return left
 
     days: dict[tuple[date, str], list[Trade]] = defaultdict(list)
+    events = [t for t in chronological(trades) if is_marker(t)]
     for t in chronological(trades):
-        days[(t.day, t.symbol)].append(t)
-    for (_, symbol), rows in sorted(days.items(), key=lambda kv: kv[0]):
+        if not is_marker(t):
+            days[(t.day, t.symbol)].append(t)
+    keys = sorted(days)
+    k = 0
+    for day, symbol in keys + [(date.max, "")]:
+        while k < len(events) and events[k].day <= day:     # every stock's events of the day before any of its trades
+            for sale in apply_event(events[k], lots):
+                out.sales[sale.id] = sale
+                left = take(sale, sale.qty, lots[sale.symbol])
+                if left > 1e-6:
+                    out.unmatched.append((sale, left))
+            k += 1
+        if day == date.max:
+            break
+        rows = days[(day, symbol)]
         queue = lots[symbol]
         queue.extend([abs(t.qty), t] for t in rows if t.side == "BUY" and t.kind != "TRADE")
         today = [[abs(t.qty), t] for t in rows if t.side == "BUY" and t.kind == "TRADE"]
@@ -212,6 +269,38 @@ def fifo(trades: list[Trade]) -> FifoResult:
     out.open = {s: [[b.day, q, b.price] for b, q in held if not b.pending] for s, held in out.held.items()}
     out.open = {s: v for s, v in out.open.items() if v}
     return out
+
+
+def apply_event(m: Trade, lots: dict[str, list[list]]) -> list[Trade]:
+    """Apply an approved event to the lots held ({symbol: [[quantity, buy or opening lot], …]}, oldest first).
+    DEMERGER: each lot of the parent keeps `cost_share` of its cost, and a lot of the new company is added at
+      quantity x ratio for the rest of the cost, with the same buy date and trade (holding period and cost of
+      acquisition run from the original purchase: Income Tax Act s.2(42A), s.49(2C)/(2D)).
+    MERGER: the lots move to the company merged into at quantity x ratio, cost and dates kept.
+    DELISTING, BUYBACK: returned as a sale (side SELL) for the caller to match, first in, first out."""
+    e = m.event
+    held = lots.get(e.symbol, [])
+    if e.type == "DEMERGER" and e.new_symbol and e.ratio > 0:
+        child = lots[e.new_symbol]
+        for entry in held:
+            q, buy = entry
+            child.append([q * e.ratio, replace(buy, symbol=e.new_symbol, qty=buy.qty * e.ratio, price=buy.price * (1 - e.cost_share) / e.ratio, event=e)])
+            entry[1] = replace(buy, price=buy.price * e.cost_share, event=e)
+        child.sort(key=lambda x: x[1].day)
+        return []
+    if e.type == "MERGER" and e.new_symbol and e.ratio > 0:
+        target = lots[e.new_symbol]
+        target.extend([q * e.ratio, replace(buy, symbol=e.new_symbol, qty=buy.qty * e.ratio, price=buy.price / e.ratio, event=e)] for q, buy in held)
+        target.sort(key=lambda x: x[1].day)
+        lots[e.symbol] = []
+        return []
+    if e.type in ("DELISTING", "BUYBACK"):
+        total = sum(q for q, _ in held)
+        qty = total if e.qty is None else e.qty
+        if qty <= 1e-9:
+            return []
+        return [Trade(m.id, e.symbol, e.day, "SELL", qty, e.price, kind=e.type, event=e)]
+    return []
 
 
 def run_fifo(trades: list[Trade]) -> tuple[list[TaxLot], dict[str, list[list]]]:
@@ -272,6 +361,13 @@ class _Lots:
 
     def take(self, symbol: str, qty: float) -> None:
         queue = self.by_symbol.get(symbol)
+        if queue is not None:
+            self.consume(queue, qty)
+        if queue == []:
+            self.by_symbol.pop(symbol, None)
+
+    @staticmethod
+    def consume(queue: list[list[float]], qty: float) -> None:
         while queue and qty > 1e-9:
             if queue[0][0] <= qty + 1e-9:
                 qty -= queue[0][0]
@@ -279,8 +375,6 @@ class _Lots:
             else:
                 queue[0][0] -= qty
                 qty = 0
-        if queue == []:
-            self.by_symbol.pop(symbol, None)
 
     def cost(self) -> float:
         return sum(q * p for lots in self.by_symbol.values() for q, p in lots)
@@ -289,37 +383,75 @@ class _Lots:
         return sum(q * prices.get(s, p) for s, lots in self.by_symbol.items() for q, p in lots)
 
 
-def covered(trades: list[Trade]) -> tuple[list[Trade], dict[str, float]]:
+def covered(trades: list[Trade], symbol: str | None = None) -> tuple[list[Trade], dict[str, float]]:
     """The trades as cash flows: each sale cut to the quantity a costed purchase or opening lot covers.
     A sale of shares with no known cost (nothing bought, or an opening lot of unknown cost, which callers
     leave out) would be money in with no money out, so it is left out of XIRR, CAGR and the daily value
-    until it is reconciled, rather than counted as pure gain. Returns the trades and {symbol: quantity left out}."""
-    held: dict[str, float] = defaultdict(float)
+    until it is reconciled, rather than counted as pure gain. Approved events become trades (event_moves).
+    With `symbol`, only that stock's rows are returned (its linked companies are still needed to compute them).
+    Returns the trades and {symbol: quantity left out}."""
+    lots: dict[str, list[list]] = defaultdict(list)   # [quantity, price], oldest first: what an event acts on
     out: list[Trade] = []
     left_out: dict[str, float] = defaultdict(float)
-    for t in chronological(trades):
-        if t.kind == "TRANSFER":
-            continue                         # shares moved to another demat are still owned: not money in
-        if t.side == "BUY":
-            held[t.symbol] += t.qty
-            out.append(t)
-            continue
-        take = min(t.qty, max(held[t.symbol], 0.0))
+
+    def sell(t: Trade) -> None:
+        queue = lots[t.symbol]
+        take = min(t.qty, max(sum(q for q, _ in queue), 0.0))
         if t.qty - take > 1e-9:
             left_out[t.symbol] += t.qty - take
         if take > 1e-9:
-            held[t.symbol] -= take
+            _Lots.consume(queue, take)
             out.append(t if take >= t.qty - 1e-9 else replace(t, qty=take))
+
+    for t in chronological(trades):
+        if t.kind == "TRANSFER":
+            continue                         # shares moved to another demat are still owned: not money in
+        if is_marker(t):
+            for row in event_moves(t, lots[t.symbol]):
+                sell(row) if row.side == "SELL" else (lots[row.symbol].append([row.qty, row.price]), out.append(row))
+            continue
+        if t.side == "BUY":
+            lots[t.symbol].append([t.qty, t.price])
+            out.append(t)
+            continue
+        sell(t)
+    if symbol:
+        s = symbol.upper()
+        return [t for t in out if t.symbol == s], {k: v for k, v in left_out.items() if k == s}
     return out, dict(left_out)
 
 
-def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: dict[str, float] | None = None) -> dict:
+def event_moves(m: Trade, held: list[list]) -> list[Trade]:
+    """An approved event as trades for the cash-flow measures (covered): a demerger or merger is each lot sold
+    at its own cost and bought back across the companies at the same total cost (kind EVENT, no money in or
+    out on the day, no gain or loss); a delisting or buyback is a sale at its price (money in)."""
+    e = m.event
+    rows: list[Trade] = []
+    if e.type in ("DEMERGER", "MERGER") and e.new_symbol and e.ratio > 0:
+        snapshot = [(q, p) for q, p in held if q > 1e-9]
+        rows += [Trade(m.id, e.symbol, e.day, "SELL", q, p, kind="EVENT", event=e) for q, p in snapshot]
+        if e.type == "DEMERGER":
+            rows += [Trade(m.id, e.symbol, e.day, "BUY", q, p * e.cost_share, kind="EVENT", event=e) for q, p in snapshot]
+            rows += [Trade(m.id, e.new_symbol, e.day, "BUY", q * e.ratio, p * (1 - e.cost_share) / e.ratio, kind="EVENT", event=e) for q, p in snapshot]
+        else:
+            rows += [Trade(m.id, e.new_symbol, e.day, "BUY", q * e.ratio, p / e.ratio, kind="EVENT", event=e) for q, p in snapshot]
+    elif e.type in ("DELISTING", "BUYBACK"):
+        total = sum(q for q, _ in held)
+        qty = total if e.qty is None else e.qty
+        if qty > 1e-9:
+            rows.append(Trade(m.id, e.symbol, e.day, "SELL", qty, e.price, kind=e.type, event=e))
+    return rows
+
+
+def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: dict[str, float] | None = None, symbol: str | None = None) -> dict:
     """XIRR, CAGR and gain for a period. Positions open at the start are one outflow at their
     cost on the start date; buys (and opening lots, at their cost on their date: the one time that
     money went in) are outflows and sells inflows on their dates; what is still held at the end is one
-    inflow at the end date's price (cost when no price is known). Sales with no known cost are left out (covered)."""
+    inflow at the end date's price (cost when no price is known). Sales with no known cost are left out (covered).
+    An event's cost moves (kind EVENT) carry no money; with `symbol`, only that stock's rows count (a demerged
+    company's cost then comes in on the demerger date, and leaves the parent the same day)."""
     prices = prices or {}
-    rows, left_out = covered(trades)
+    rows, left_out = covered(trades, symbol)
     if not rows:
         return {"na": True}
     start = start or rows[0].day
@@ -335,13 +467,16 @@ def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: di
         if t.day < start or t.day > end:
             continue
         value = t.qty * t.price
+        cash = t.kind != "EVENT" or symbol is not None
         if t.side == "BUY":
             lots.add(t.symbol, t.qty, t.price)
-            new_capital += value
-            flows.append((t.day, -value))
+            if cash:
+                new_capital += value
+                flows.append((t.day, -value))
         else:
             lots.take(t.symbol, t.qty)
-            flows.append((t.day, value))
+            if cash:
+                flows.append((t.day, value))
     end_value = lots.value(prices)
     if end_value > 1e-6:
         flows.append((end, end_value))
@@ -354,10 +489,12 @@ def windowed_xirr(trades: list[Trade], start: date | None, end: date, prices: di
             "left_out": left_out}
 
 
-def portfolio_cagr(trades: list[Trade], realised: float, unrealised: float, today: date) -> float:
+def portfolio_cagr(trades: list[Trade], realised: float, unrealised: float, today: date, symbol: str | None = None) -> float:
     """Net cash put in (buys less sale proceeds) grown to that cash plus every profit, from the first trade to today.
     Sales with no known cost are left out, as in XIRR."""
-    trades, _ = covered(trades)
+    trades, _ = covered(trades, symbol)
+    if symbol is None:
+        trades = [t for t in trades if t.kind != "EVENT"]
     buys = sum(t.qty * t.price for t in trades if t.side == "BUY")
     sells = sum(t.qty * t.price for t in trades if t.side == "SELL")
     net = buys - sells
@@ -608,7 +745,8 @@ def anomalies(trades: list[Trade], wac: Realised) -> list[dict]:
                     "action": "Load the older tradebook year, or add an opening lot (IPO allotment, older holding, transfer) on the Reconciliation page"})
     by_symbol: dict[str, list[Trade]] = defaultdict(list)
     for t in trades:
-        by_symbol[t.symbol].append(t)
+        if t.side in ("BUY", "SELL") and t.kind in ("TRADE", "OPENING"):
+            by_symbol[t.symbol].append(t)
     for symbol, rows in by_symbol.items():
         rows = sorted(rows, key=lambda t: t.day)
         for prev, cur in zip(rows, rows[1:]):
