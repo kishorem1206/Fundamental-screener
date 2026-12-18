@@ -6,12 +6,26 @@ import { ChevronDown, ChevronUp, ChevronsUpDown, Download, Radio, Search } from 
 import { liveTime, useLive } from "../../../shared/hooks/useLive";
 import {
   AMBER, AccountMark, BORDER, OpeningMark, CARD_BG, GREEN, LoadingDot, MUTED, PALETTE, PageHeader, RED, SymbolBadge, ThemedPage, axisTick, downloadCsv,
-  fmtCurrency, fmtRupees, tint, usePf, usePrivacy, useSymbolFilter,
+  fmtCurrency, fmtRupees, tint, useKiteLive, usePf, usePrivacy, useSymbolFilter, type KiteLive,
 } from "../shared";
 import type { Holding, HoldingsResponse } from "../types";
 
 type Row = Holding & { group_weight: number };
 type Key = keyof Row;
+
+/** Each holding at Kite's own last price (and day change against Kite's previous close) when Kite has it. */
+function withKitePrices(rows: Holding[], kite: KiteLive | null): Holding[] {
+  const prices = kite?.prices;
+  if (!prices) return rows;
+  return rows.map((h) => {
+    const p = prices[h.symbol];
+    if (!p?.ltp) return h;
+    const value = h.quantity * p.ltp;
+    const pnl = value - h.invested_value;
+    return { ...h, ltp: p.ltp, current_value: value, total_pnl: pnl, pnl_pct: h.invested_value ? (pnl / h.invested_value) * 100 : 0, priced: true,
+             today_pnl: p.close ? h.quantity * (p.ltp - p.close) : h.today_pnl, day_change_pct: p.close ? (p.ltp / p.close - 1) * 100 : h.day_change_pct };
+  });
+}
 
 export function Money({ value, signed }: { value: number | null; signed?: boolean }) {
   const { hidden } = usePrivacy();
@@ -46,7 +60,8 @@ export default function Holdings() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: "weight", desc: true });
 
-  const all = data?.holdings ?? [];
+  const kite = useKiteLive();
+  const all = useMemo(() => withKitePrices(data?.holdings ?? [], kite), [data, kite]);
   const filtered = useMemo(() => {
     let rows = all;
     if (symbol) rows = rows.filter((h) => h.symbol === symbol);
@@ -104,7 +119,11 @@ export default function Holdings() {
         actions={<button onClick={exportCsv} disabled={!sorted.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition hover:text-slate-100 disabled:opacity-40"
                          style={{ background: CARD_BG, border: `1px solid ${BORDER}` }}><Download className="h-3.5 w-3.5" />Export CSV</button>} />
 
-      {live && (live.market_open ? (
+      {kite && live?.market_open ? (
+        <div className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium" style={{ background: tint("green", 0.08), border: `1px solid ${tint("green", 0.2)}`, color: GREEN }}>
+          <Radio className="h-3.5 w-3.5 animate-pulse" />Live prices from Kite: values and today's P&amp;L follow Kite, which refreshes them about every 30 seconds (last read {kite.at?.slice(11, 19)})
+        </div>
+      ) : live && (live.market_open ? (
         <div className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium" style={{ background: tint("green", 0.08), border: `1px solid ${tint("green", 0.2)}`, color: GREEN }}>
           <Radio className="h-3.5 w-3.5 animate-pulse" />Live prices: values and today's P&amp;L follow NSE every minute (last {liveTime(live.updated_at)})
         </div>

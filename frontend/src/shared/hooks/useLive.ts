@@ -7,7 +7,7 @@ export type LiveState = {
   stocks: number; indices: number; mismatched: number; recalculated_at: string | null; recalculating: boolean; error: string | null;
 };
 
-const POLL_MS = 20000;
+const POLL_MS = 5000;   // a small status read; pages reload only when `updated_at` moves (about once a minute, as NSE refreshes)
 let state: LiveState | null = null;
 let timer: number | undefined;
 const listeners = new Set<() => void>();

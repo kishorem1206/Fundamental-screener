@@ -169,3 +169,27 @@ def test_11_a_missing_acquisition_cost_stays_pending(db):
     assert xirr(db, uid, {}) == {"na": True}                                         # proceeds with no known cost are not a return
     t = tr.tax(db, uid, "FY 2025-26")
     assert t["entries"] == [] and t["pending_cost"][0]["quantity"] == 15
+
+
+def test_12_realised_and_unrealised_each_have_their_own_pnl_and_xirr(db):
+    """The Performance page: realised is the shares sold in the range (by sale date), with each sold lot's cost
+    out on its purchase date and the sale in on the sale date; unrealised is what is held at the range's end.
+    A past range's unrealised is at that day's close. ITC has real NSE closes."""
+    uid = person(db)
+    ti.commit(db, uid, csv(row("ITC", "2025-05-02", "buy", 10, 430, isin="INE154A01025"), row("ITC", "2025-12-01", "sell", 4, 405, isin="INE154A01025"),
+                           row("ITC", "2026-06-01", "sell", 2, 420, isin="INE154A01025"), row("ZDAY", "2026-06-02", "buy", 5, 100),
+                           row("ZDAY", "2026-06-02", "sell", 5, 90)))
+    fy = tr.performance(db, uid, date(2025, 4, 1), date(2026, 3, 31))
+    assert fy["realised_pnl"] == pytest.approx(4 * (405 - 430)) and fy["realised_cost"] == pytest.approx(4 * 430)
+    assert fy["realised_xirr"] == pytest.approx(te.xirr_solve([(date(2025, 5, 2), -1720.0), (date(2025, 12, 1), 1620.0)]), rel=1e-6)
+    days = [d for d in ta.daily(db, uid)["days"] if d["date"] <= "2026-03-31"]
+    assert fy["unrealised_as_of"] == days[-1]["date"] and fy["unrealised_cost"] == pytest.approx(6 * 430)
+    assert fy["unrealised_pnl"] == pytest.approx(days[-1]["portfolio_value"] - 6 * 430)
+    assert fy["xirr"] is None and fy["cagr"] is None                                  # the whole portfolio's rates are for all time only
+    now = tr.performance(db, uid, date(2026, 4, 1), date(2027, 3, 31))
+    assert now["realised_pnl"] == pytest.approx(2 * (420 - 430) - 50) and now["realised_pnl_delivery"] == pytest.approx(2 * (420 - 430))
+    assert now["unrealised_as_of"] == ta.today().isoformat() and now["unrealised_cost"] == pytest.approx(4 * 430)
+    assert now["total_pnl"] == pytest.approx(now["realised_pnl"] + now["unrealised_pnl"])
+    whole = tr.performance(db, uid)
+    assert whole["realised_pnl"] == pytest.approx(fy["realised_pnl"] + now["realised_pnl"]) and whole["xirr"] is not None
+    assert tr.overview(db, uid, date(2026, 4, 1), date(2027, 3, 31))["realised_xirr"] == now["realised_xirr"]

@@ -5,11 +5,13 @@ import { ChartTooltip, GREEN, LoadingDot, RED, ThemedPage, axisTick, clr, fmtCur
 import type { CurvePoint, MonthRow, OverviewData, PerformanceData } from "../types";
 
 const TEXT = "var(--pf-text)";
-function Tile({ label, value, color, hint }: { label: string; value: string; color?: string; hint?: string }) {
+const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+function Tile({ label, value, color, hint, sub }: { label: string; value: string; color?: string; hint?: string; sub?: string }) {
   return (
     <div className="pf-card p-4 flex flex-col gap-1" title={hint}>
       <div className="text-xs uppercase tracking-widest text-slate-500">{label}</div>
       <div className="text-xl font-mono font-semibold tabular-nums" style={{ color: color ?? TEXT }}>{value}</div>
+      {sub && <div className="text-xs text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -27,13 +29,20 @@ export default function Performance() {
   if (!p || p.empty) return <ThemedPage><h1 className="text-2xl font-semibold" style={{ color: TEXT }}>Performance</h1><p className="text-sm text-slate-500">No trades in {range.label}.</p></ThemedPage>;
 
   const ratioColor = (v: number | null | undefined) => (v == null ? TEXT : v >= 1 ? GREEN : v >= 0 ? TEXT : RED);
+  const asOf = day(p.unrealised_as_of);
+  const noRate = "No annual rate: the losses are larger than the money that was held overnight (intraday losses on little delivery capital)";
+  const xirrTile = (v: number | null, hint: string) => ({ value: v == null ? "—" : fmtPct(v), color: v == null ? TEXT : clr(v), hint: v == null ? noRate : hint });
   const tiles = [
-    { label: "Total P&L", value: mask(fmtCurrency(p.total_pnl)), color: clr(p.total_pnl), hint: "Realised in the period, plus unrealised on what is held now" },
-    { label: "XIRR", value: fmtPct(p.xirr), color: clr(p.xirr), hint: "Annual return on your actual cash flows" },
-    { label: "CAGR", value: fmtPct(p.cagr), color: clr(p.cagr), hint: "Net cash put in grown to what it is worth, from your first trade" },
-    { label: "Win Rate", value: `${p.win_rate.toFixed(1)}%`, color: p.win_rate >= 50 ? GREEN : RED },
+    { label: "Realised P&L", value: mask(fmtCurrency(p.realised_pnl)), color: clr(p.realised_pnl), sub: `${fmtPct(p.realised_return_pct)} on ${mask(fmtCurrency(p.realised_cost))} cost`,
+      hint: "The shares sold in the range (by sale date), matched first in, first out, as Zerodha's P&L" },
+    { label: "Realised XIRR", ...xirrTile(p.realised_xirr, "Annual return on the shares sold: each lot's cost out on its purchase date, the sale's money in on the sale date"),
+      sub: `Without intraday ${p.realised_xirr_delivery == null ? "—" : fmtPct(p.realised_xirr_delivery)} · ${mask(fmtCurrency(p.realised_pnl_delivery))}` },
+    { label: "Unrealised P&L", value: mask(fmtCurrency(p.unrealised_pnl)), color: clr(p.unrealised_pnl), sub: `${fmtPct(p.unrealised_return_pct)} · held on ${asOf}`,
+      hint: "What is held at the end of the range: worth against its cost (today: the Holdings page, at the broker's cost; a past end: that day's close)" },
+    { label: "Unrealised XIRR", ...xirrTile(p.unrealised_xirr, "Annual return on what is held: each open purchase's cost out on its date, today's value in"),
+      sub: `${mask(fmtCurrency(p.unrealised_value))} worth, ${mask(fmtCurrency(p.unrealised_cost))} cost` },
+    { label: "Win Rate", value: `${p.win_rate.toFixed(1)}%`, color: p.win_rate >= 50 ? GREEN : RED, sub: `${p.closed_trades} closed trades` },
     { label: "Profit Factor", value: p.profit_factor.toFixed(2), color: p.profit_factor >= 1 ? GREEN : RED },
-    { label: "Sharpe Ratio", value: p.sharpe.toFixed(3), color: ratioColor(p.sharpe), hint: "From your portfolio's daily returns, 6.5% risk-free" },
     { label: "Max Drawdown", value: `-${Math.abs(p.max_drawdown).toFixed(2)}%`, color: p.max_drawdown > 20 ? RED : TEXT, hint: `Largest fall of the portfolio's value from a peak, over ${p.max_drawdown_days} trading days` },
     { label: "Expectancy", value: mask(fmtCurrency(p.expectancy)), color: clr(p.expectancy), hint: "Average profit per closed trade" },
   ];
@@ -44,7 +53,14 @@ export default function Performance() {
     { label: "Avg Loser", value: mask(fmtCurrency(p.avg_loser)), color: RED },
     { label: "Profit Factor", value: p.profit_factor.toFixed(2), color: p.profit_factor >= 1 ? GREEN : RED },
     { label: "Realised P&L", value: mask(fmtCurrency(p.realised_pnl)), color: clr(p.realised_pnl) },
-    { label: "Unrealised P&L", value: mask(fmtCurrency(p.unrealised_pnl)), color: clr(p.unrealised_pnl) },
+    { label: "Realised P&L without intraday", value: mask(fmtCurrency(p.realised_pnl_delivery)), color: clr(p.realised_pnl_delivery) },
+    { label: `Unrealised P&L (held on ${asOf})`, value: mask(fmtCurrency(p.unrealised_pnl)), color: clr(p.unrealised_pnl) },
+    { label: "Realised + unrealised", value: mask(fmtCurrency(p.total_pnl)), color: clr(p.total_pnl),
+      hint: "The two added together: realised in the range, unrealised on what is held at its end" },
+    ...(p.xirr != null || p.cagr != null ? [
+      { label: "Portfolio XIRR (all cash flows)", value: fmtPct(p.xirr), color: clr(p.xirr), hint: "Every purchase and sale since the first trade, with what is held now valued today" },
+      { label: "Portfolio CAGR", value: fmtPct(p.cagr), color: clr(p.cagr), hint: "Net cash put in grown to what it is worth, from your first trade" }] : []),
+    { label: "Sharpe Ratio", value: p.sharpe.toFixed(3), color: ratioColor(p.sharpe), hint: "From your portfolio's daily returns, 6.5% risk-free" },
     { label: "Time-weighted return", value: `${fmtPct(p.time_weighted_return)} (${fmtPct(p.time_weighted_annual)} a year)`, color: clr(p.time_weighted_return), hint: "Your portfolio's daily returns chained, leaving aside when money went in or out" },
     { label: "Sortino Ratio", value: p.sortino.toFixed(3), color: ratioColor(p.sortino) },
     { label: "Calmar Ratio", value: p.calmar == null ? "—" : p.calmar.toFixed(3), color: ratioColor(p.calmar) },

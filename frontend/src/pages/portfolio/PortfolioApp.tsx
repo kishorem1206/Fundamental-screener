@@ -12,7 +12,7 @@ import { MoreMenu } from "../../daylight/components";
 import type { HoldingsResponse } from "./types";
 import { useLiveTick } from "../../shared/hooks/useLive";
 import {
-  DATE_PRESETS, DateRangeProvider, PrivacyProvider, SymbolProvider, invalidatePortfolio, tint, useDateRange, usePf, usePrivacy, useSymbolFilter,
+  DateRangeProvider, customRange, datePresets, rangeDates, PrivacyProvider, SymbolProvider, invalidatePortfolio, tint, useDateRange, usePf, usePrivacy, useSymbolFilter,
 } from "./shared";
 import Overview from "./pages/Overview";
 import Holdings from "./pages/Holdings";
@@ -162,28 +162,38 @@ function RangeSelect() {
   const [to, setTo] = useState("");
   const ref = useOutside(open, () => setOpen(false));
   const field = { background: "var(--panel)", border: 0, color: "var(--text)" };
+  const presets = open ? datePresets() : [];
+  const toggle = () => {
+    if (!open) { setFrom(range.label === "All Time" ? "" : range.from); setTo(range.label === "All Time" ? "" : range.to); }   // start from what is shown
+    setOpen(!open);
+  };
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} className={TRIGGER} style={{ height: 44, fontSize: 12.5 }} aria-haspopup="menu" aria-expanded={open}>
+      <button onClick={toggle} className={TRIGGER} style={{ height: 44, fontSize: 12.5 }} aria-haspopup="menu" aria-expanded={open} title={rangeDates(range)}>
         <CalendarDays className="h-3 w-3 shrink-0 text-slate-500" /><span>{range.label}</span>
         <ChevronDown className={`h-3 w-3 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-2" style={{ ...MENU, minWidth: 250 }}>
-          {DATE_PRESETS.map((p) => (
-            <button key={p.label} role="menuitemradio" aria-checked={range.label === p.label} onClick={() => { setRange(p); setOpen(false); }}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs text-left transition-colors ${range.label === p.label ? "" : "text-slate-400 hover:bg-white/[0.07] hover:text-slate-100"}`}
-                    style={range.label === p.label ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : undefined}>
-              {p.label}{range.label === p.label && <Check className="h-3 w-3" />}
-            </button>
-          ))}
+        <div role="menu" className="absolute left-0 top-full mt-2" style={{ ...MENU, minWidth: 300 }}>
+          {presets.map((p) => {
+            const on = range.label === p.label;
+            return (
+              <button key={p.label} role="menuitemradio" aria-checked={on} onClick={() => { setRange(p); setOpen(false); }}
+                      className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-md text-xs text-left transition-colors ${on ? "" : "text-slate-400 hover:bg-white/[0.07] hover:text-slate-100"}`}
+                      style={on ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : undefined}>
+                <span>{p.label}</span>
+                <span className="flex items-center gap-1.5 text-[10.5px] opacity-70 tabular-nums">{rangeDates(p)}{on && <Check className="h-3 w-3" />}</span>
+              </button>
+            );
+          })}
           <div className="p-2.5 space-y-2 mt-1" style={{ borderTop: "1px solid var(--pf-border)" }}>
             <p className="text-[10px] uppercase tracking-widest text-slate-600 font-medium">Custom range</p>
-            <div className="flex gap-1.5">
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" className="flex-1 min-w-0 rounded-md px-2 py-1 text-xs outline-none" style={field} />
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" className="flex-1 min-w-0 rounded-md px-2 py-1 text-xs outline-none" style={field} />
+            <div className="flex items-center gap-1.5">
+              <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From" className="flex-1 min-w-0 rounded-md px-2 py-1 text-xs outline-none" style={field} />
+              <span className="text-slate-500 text-xs">to</span>
+              <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To" className="flex-1 min-w-0 rounded-md px-2 py-1 text-xs outline-none" style={field} />
             </div>
-            <button disabled={!from || !to || from > to} onClick={() => { setRange({ from, to, label: `${from} → ${to}` }); setOpen(false); }}
+            <button disabled={!from || !to || from > to} onClick={() => { setRange(customRange(from, to)); setOpen(false); }}
                     className="w-full py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30"
                     style={{ background: "var(--active-bg)", color: "var(--active-fg)" }}>Apply</button>
           </div>

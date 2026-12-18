@@ -41,8 +41,13 @@ export default function Overview() {
                  subtitle={todayPct != null ? fmtPct(todayPct) : "No price change yet today"} subtitleColor={todayPnl != null ? clr(todayPnl) : MUTED} />
         <KpiCard label="Overall Gain / Loss" value={<span style={{ color: clr(overall) }}>{mask(fmtCurrency(overall))}</span>}
                  subtitle={invested > 0 ? fmtPct((overall / invested) * 100) : undefined} subtitleColor={clr(overall)} />
-        <KpiCard label="Portfolio XIRR" value={ov?.xirr != null ? <span style={{ color: clr(ov.xirr) }}>{fmtPct(ov.xirr)}</span> : <span className="text-slate-500">—</span>}
-                 subtitle={`Annualised return · ${range.label}${ov?.xirr_left_out && Object.keys(ov.xirr_left_out).length ? ` · leaves out unreconciled sales of ${Object.keys(ov.xirr_left_out).join(", ")}` : ""}`} />
+        {range.label === "All Time" ? (
+          <KpiCard label="Portfolio XIRR" value={ov?.xirr != null ? <span style={{ color: clr(ov.xirr) }}>{fmtPct(ov.xirr)}</span> : <span className="text-slate-500">—</span>}
+                   subtitle={`Annualised return · all cash flows${ov?.xirr_left_out && Object.keys(ov.xirr_left_out).length ? ` · leaves out unreconciled sales of ${Object.keys(ov.xirr_left_out).join(", ")}` : ""}`} />
+        ) : (
+          <KpiCard label="Realised XIRR" value={ov?.realised_xirr != null ? <span style={{ color: clr(ov.realised_xirr) }}>{fmtPct(ov.realised_xirr)}</span> : <span className="text-slate-500">—</span>}
+                   subtitle={`Shares sold in ${range.label} · unrealised ${ov?.unrealised_xirr != null ? fmtPct(ov.unrealised_xirr) : "—"}`} />
+        )}
       </div>
 
       {todayPct != null && niftyPct != null && <BeatNifty mine={todayPct} nifty={niftyPct} />}

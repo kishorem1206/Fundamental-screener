@@ -1,6 +1,11 @@
 // Shapes of /api/portfolio/analytics/* (backend app/portfolio/trade_reports.py).
 
-export type OverviewData = {
+/** Realised (the shares sold in the range) and unrealised (what is held at its end), each with its own P&L and XIRR (trade_reports.split). */
+export type SplitFields = {
+  realised_xirr: number | null; realised_cost: number; realised_return_pct: number; realised_pnl_delivery: number; realised_xirr_delivery: number | null;
+  unrealised_xirr: number | null; unrealised_cost: number; unrealised_value: number; unrealised_return_pct: number; unrealised_as_of: string;
+};
+export type OverviewData = SplitFields & {
   empty: boolean; realised_pnl: number; unrealised_pnl: number; total_pnl: number; open_positions: number; invested: number;
   current_value: number; today_pnl: number; win_rate: number; profit_factor: number; xirr: number | null; total_trades: number;
   total_symbols: number; avg_holding_days: number; largest_win: number; largest_loss: number; first_trade: string; last_trade: string;
@@ -31,10 +36,10 @@ export type Charges = { brokerage: number; stt: number; transaction: number; seb
 export type Journal = { entries: JournalEntry[]; total: number; page: number; limit: number; gross_profit: number; charges: Charges; net_profit: number;
   intraday_count: number; delivery_count: number };
 
-export type PerformanceData = {
+export type PerformanceData = SplitFields & {
   empty: boolean; realised_pnl: number; unrealised_pnl: number; total_pnl: number; profit_factor: number; sharpe: number; sortino: number;
   calmar: number | null; max_drawdown: number; max_drawdown_days: number; time_weighted_return: number | null; time_weighted_annual: number | null;
-  win_rate: number; avg_winner: number; avg_loser: number; expectancy: number; cagr: number; xirr: number | null; kelly: number;
+  win_rate: number; avg_winner: number; avg_loser: number; expectancy: number; cagr: number | null; xirr: number | null; kelly: number;
   risk_of_ruin: number | null; average_stake_pct: number; closed_trades: number;
 };
 

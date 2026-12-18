@@ -270,10 +270,25 @@ def close_on(series: tuple[list[date], list[float]] | None, d: date) -> float | 
     return series[1][i - 1] if i else None
 
 
+_NSE_MINUTE_AGE = timedelta(minutes=10)   # the live feed reads NSE every minute while open, every 5 minutes otherwise
+
+
+def _nse_minute() -> dict[str, dict]:
+    """{symbol: {last, previous}} from the live price feed's latest NSE reading (app/prices/live.py), when it is
+    recent; {} when the feed is not running in this process or its reading is old."""
+    from app.prices.live import feed
+
+    snap, at = feed.snap, feed.snap_at
+    if not snap or at is None or datetime.now(ZoneInfo("Asia/Kolkata")) - at > _NSE_MINUTE_AGE:
+        return {}
+    return snap.get("stocks") or {}
+
+
 def quotes(db: Session, cls: dict[str, dict], held: dict[str, PortfolioHolding] | None = None) -> dict[str, dict]:
     """{symbol: {ltp, previous}}: the price store's latest close and the one before it (previous only
-    when both are the market's last two sessions); a broker's own last price for anything the store does
-    not have."""
+    when both are the market's last two sessions; the live feed keeps today's row moving every minute);
+    for what the store does not have (ETFs, gold funds), NSE's latest minute reading from the live feed,
+    else a broker's own last price, else Yahoo's daily close."""
     out: dict[str, dict] = {}
     ids = {v["stock_id"]: s for s, v in cls.items() if v["stock_id"]}
     # the market's last two sessions (Nifty 50's stored days): a stock's day change counts only when its two
@@ -285,8 +300,13 @@ def quotes(db: Session, cls: dict[str, dict], held: dict[str, PortfolioHolding] 
                 "from price_bars_daily where stock_id = any(:ids) and bar_date >= current_date - 20 group by stock_id"), {"ids": list(ids)}):
             current = len(sessions) == 2 and len(days) == 2 and days[0] == sessions[0] and days[1] == sessions[1]
             out[ids[sid]] = {"ltp": float(closes[0]), "previous": float(closes[1]) if current else None, "as_of": days[0]}
+    nse = _nse_minute()
     for s, v in cls.items():
         if s in out:
+            continue
+        q = nse.get(s)
+        if q and q.get("last"):          # ETFs and gold funds: not in the price store, but in NSE's minute reading
+            out[s] = {"ltp": q["last"], "previous": q.get("previous")}
             continue
         h = (held or {}).get(s)
         raw = (h.raw or {}) if h is not None else {}

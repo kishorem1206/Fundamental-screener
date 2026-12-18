@@ -53,6 +53,7 @@ def _price_jobs_lock(job: str):
 LIVE_NSE, LIVE_KITE = LIVE
 _GAP = 0.02
 POLL_SECONDS = 60
+CHECK_SECONDS = 10     # while open: how often NSE's minute reading is checked for a refresh (one small request)
 IDLE_SECONDS = 300
 OHLC_SECONDS = 300
 RECALC_SECONDS = 300
@@ -278,6 +279,7 @@ class LiveFeed:
         self._final_for: date | None = None
         self.snap: dict | None = None          # the latest NSE minute reading, for the live Daily Market Intelligence session
         self.snap_at: datetime | None = None
+        self._sig: tuple | None = None         # the last prices stored, to skip a reading NSE has not refreshed yet
         self._opened_on: date | None = None   # the day the feed saw the market open (a holiday or pre-open never sets it)
         self._catch_up_at = 0.0
         self._catch_up_lock = threading.Lock()
@@ -318,6 +320,11 @@ class LiveFeed:
             self.catch_up()
         if day is None or (not is_open and self._final_for == day):
             return IDLE_SECONDS
+        # NSE refreshes this reading about once a minute: look every few seconds so a new minute is stored soon after
+        # NSE publishes it, but store (and run the minute's recorders) only when the prices changed
+        sig = (day, tuple(sorted((s, q["last"]) for s, q in snap["stocks"].items())))
+        if is_open and sig == self._sig:
+            return CHECK_SECONDS
         db = get_db()
         try:
             final = db.execute(text("select max(bar_date) from index_bars_daily where index_name = 'Nifty 50' and source_url <> all(:live)"),
@@ -345,6 +352,7 @@ class LiveFeed:
                 check_safely(db)
         finally:
             db.close()
+        self._sig = sig
         now = datetime.now(ZoneInfo("Asia/Kolkata"))
         self.state.update(updated_at=now.isoformat(timespec="seconds"), source="Kite" if kite else "NSE", stocks=got["stocks"],
                           indices=got["indices"], mismatched=got["mismatched"])
@@ -352,7 +360,7 @@ class LiveFeed:
         if settled:
             self._final_for = day
         self.recalculate(force=settled)
-        return POLL_SECONDS if is_open else IDLE_SECONDS
+        return CHECK_SECONDS if is_open else IDLE_SECONDS
 
     def live_session(self) -> dict | None:
         """Today's provisional rows for the Daily Market Intelligence page, from the latest NSE minute reading:

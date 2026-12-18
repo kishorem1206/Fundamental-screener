@@ -2,6 +2,7 @@
 // formats, the privacy mask, the date range and symbol filters, and one cached data hook.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Users } from "lucide-react";
+import { useLive } from "../../shared/hooks/useLive";
 
 export const GREEN = "var(--pf-green)";
 export const RED = "var(--pf-red)";
@@ -41,18 +42,51 @@ export const usePrivacy = () => useContext(PrivacyContext);
 
 // ── Date range (financial years, calendar year, recent days) ──────────────────
 export type DateRange = { from: string; to: string; label: string };
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** A local calendar date as YYYY-MM-DD (not toISOString: that is UTC, a day behind in India before 5:30 am). */
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fy = (y: number): DateRange => ({ from: `${y}-04-01`, to: `${y + 1}-03-31`, label: `FY ${y}-${String(y + 1).slice(2)}` });
-function lastDays(n: number): DateRange { const from = new Date(); from.setDate(from.getDate() - n); return { from: iso(from), to: iso(new Date()), label: `Last ${n} days` }; }
-const now = new Date();
-const currentFY = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-export const DATE_PRESETS: DateRange[] = [
-  { from: "2000-01-01", to: iso(now), label: "All Time" }, fy(currentFY), fy(currentFY - 1), fy(currentFY - 2), fy(currentFY - 3),
-  lastDays(90), lastDays(30), { from: `${now.getFullYear()}-01-01`, to: `${now.getFullYear()}-12-31`, label: `CY ${now.getFullYear()}` },
-];
+/** The presets, worked out now (so "Last 30 days" and "This month" never go stale). */
+export function datePresets(now = new Date()): DateRange[] {
+  const today = iso(now);
+  const currentFY = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const back = (n: number): DateRange => { const d = new Date(now); d.setDate(d.getDate() - n); return { from: iso(d), to: today, label: `Last ${n} days` }; };
+  const month = (offset: number, label: string): DateRange => {
+    const a = new Date(now.getFullYear(), now.getMonth() + offset, 1), b = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0);
+    return { from: iso(a), to: iso(b), label };
+  };
+  return [
+    { from: "2000-01-01", to: today, label: "All Time" }, fy(currentFY), fy(currentFY - 1), fy(currentFY - 2), fy(currentFY - 3),
+    { from: `${now.getFullYear()}-01-01`, to: `${now.getFullYear()}-12-31`, label: `CY ${now.getFullYear()}` },
+    month(0, "This month"), month(-1, "Last month"), back(90), back(30),
+  ];
+}
+export const DATE_PRESETS = datePresets();
+/** "1 Apr 2026 – 31 Mar 2027"; a range running past today reads "to today". */
+export function rangeDates(r: DateRange): string {
+  const f = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  if (r.label === "All Time") return "every trade";
+  return `${f(r.from)} – ${r.to >= iso(new Date()) ? "today" : f(r.to)}`;
+}
+export const customRange = (from: string, to: string): DateRange => ({ from, to, label: rangeDates({ from, to, label: "" }) });
+const RANGE_KEY = "pf-range";
+/** The range chosen last time: a preset by its name (so it is worked out again today), a custom range as it was. */
+function savedRange(): DateRange {
+  try {
+    const v = JSON.parse(localStorage.getItem(RANGE_KEY) ?? "null") as (DateRange & { custom?: boolean }) | null;
+    if (v?.custom && v.from && v.to) return customRange(v.from, v.to);
+    const preset = v && datePresets().find((p) => p.label === v.label);
+    if (preset) return preset;
+  } catch { /* nothing saved */ }
+  return datePresets()[1];
+}
 const RangeContext = createContext<{ range: DateRange; setRange: (r: DateRange) => void }>({ range: DATE_PRESETS[0], setRange: () => {} });
 export function DateRangeProvider({ children }: { children: ReactNode }) {
-  const [range, setRange] = useState<DateRange>(DATE_PRESETS[1]);
+  const [range, setRangeState] = useState<DateRange>(savedRange);
+  const setRange = useCallback((r: DateRange) => {
+    const custom = !datePresets().some((p) => p.label === r.label);
+    try { localStorage.setItem(RANGE_KEY, JSON.stringify({ ...r, custom })); } catch { /* private mode */ }
+    setRangeState(r);
+  }, []);
   return <RangeContext.Provider value={{ range, setRange }}>{children}</RangeContext.Provider>;
 }
 export const useDateRange = () => useContext(RangeContext);
@@ -152,6 +186,33 @@ export function usePf<T>(path: string | null): { data: T | undefined; loading: b
   }, [url, tick]);
   const reload = useCallback(() => { if (url) cache.delete(url); setTick((t) => t + 1); }, [url]);
   return { data: state.url === url ? state.data : (hit?.data as T | undefined), loading: state.loading, error: state.error, reload };
+}
+
+export type KiteLive = {
+  source: "Kite" | null; at?: string;
+  prices?: Record<string, { ltp: number | null; close: number | null }>;
+  positions?: Record<string, { last_price: number | null; close_price: number | null; pnl: number | null; unrealised: number | null; realised: number | null; quantity: number | null }>;
+};
+const KITE_LIVE_MS = 10_000;   // Kite refreshes its holdings and positions prices about every 30 seconds
+
+/** Kite's own last prices for the holdings and open positions (backend app/portfolio/kite_live.py): read every
+ *  10 seconds while NSE is open, once otherwise; null when not logged in to Kite. */
+export function useKiteLive(): KiteLive | null {
+  const live = useLive();
+  const open = !!live?.market_open;
+  const [state, setState] = useState<KiteLive | null>(null);
+  useEffect(() => {
+    let on = true;
+    const read = () => {
+      if (document.hidden) return;
+      fetch("/api/portfolio/broker/kite/live").then((r) => (r.ok ? r.json() : null))
+        .then((d: KiteLive | null) => { if (on && d) setState(d); }).catch(() => undefined);
+    };
+    read();
+    const t = open ? window.setInterval(read, KITE_LIVE_MS) : undefined;
+    return () => { on = false; window.clearInterval(t); };
+  }, [open]);
+  return state?.source ? state : null;
 }
 
 export async function pfPost<T>(path: string, body?: unknown, method = "POST"): Promise<T> {

@@ -55,13 +55,14 @@ def overview(db: Session, user_id: int, start: date | None = None, end: date | N
     if symbol:
         held = [h for h in held if h["symbol"] == symbol.upper()]
     realised = sum(m.profit for m in matches)
-    unreal = ta.unrealised(held) if end is None or end >= ta.today() else 0.0
-    x = te.windowed_xirr(trades, start, end or ta.today(), prices, symbol)
+    parts = split(db, user_id, trades, start, end, symbol, held)
+    unreal = parts["unrealised"]["pnl"]
+    x = {"na": True} if (start or end) else te.windowed_xirr(trades, None, ta.today(), prices, symbol)   # the whole portfolio: all time only
     own = _own(trades, symbol)
     period_trades = [t for t in own if ta.in_range(t.day, start, end) and t.kind == "TRADE"]
     wins = [m for m in matches if m.profit > 0]
     return {
-        "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal,
+        "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal, **_split_fields(parts),
         "open_positions": len(held) if held else len(wac.open_lots), "invested": sum(h["invested_value"] for h in held),
         "current_value": sum(h["current_value"] for h in held), "today_pnl": sum(h["today_pnl"] or 0 for h in held),
         "win_rate": len(wins) / len(matches) * 100 if matches else 0.0, "profit_factor": te.profit_factor(matches),
@@ -72,6 +73,102 @@ def overview(db: Session, user_id: int, start: date | None = None, end: date | N
         "largest_win": max((m.profit for m in matches), default=0.0), "largest_loss": min(min((m.profit for m in matches), default=0.0), 0.0),
         "first_trade": own[0].day.isoformat() if own else None, "last_trade": own[-1].day.isoformat() if own else None,
     }
+
+
+def _xirr(flows: dict[date, float]) -> float | None:
+    f = sorted((d, a) for d, a in flows.items() if abs(a) > 1e-9)
+    if not any(a > 0 for _, a in f) or not any(a < 0 for _, a in f):
+        return None
+    x = te.xirr_solve(f)
+    return None if x is None or abs(x) >= 100000 else x
+
+
+def _open_lots(trades: list[te.Trade], end: date) -> dict[str, list[list]]:
+    """What was held at the close of `end`: each purchase still open, first in, first out (as the daily value
+    and Zerodha match them): {symbol: [[buy date, quantity, price], …]}. Shares moved to another demat stay
+    (still owned); an event's cost move opens its lot on the event date."""
+    rows, _ = te.covered(trades)
+    held: dict[str, list[list]] = defaultdict(list)
+    for t in rows:
+        if t.day > end:
+            break
+        if t.side == "BUY":
+            held[t.symbol].append([t.day, t.qty, t.price])
+            continue
+        lots, left = held[t.symbol], t.qty
+        while lots and left > 1e-9:
+            take = min(lots[0][1], left)
+            lots[0][1] -= take
+            left -= take
+            if lots[0][1] <= 1e-9:
+                lots.pop(0)
+    return {s: lots for s, lots in held.items() if lots}
+
+
+def split(db: Session, user_id: int, trades: list[te.Trade], start: date | None, end: date | None, symbol: str | None,
+          held_now: list[dict]) -> dict:
+    """Realised and unrealised, each with its own P&L and XIRR.
+      Realised    the shares sold in the range (sale date), first in, first out: each slice's cost goes out on
+                  its purchase date and the sale's money comes in on the sale date. Also without intraday.
+      Unrealised  what is held at the range's end. To today: the Holdings page (the broker's quantity, cost and
+                  today's price), each stock's cost spread over its open purchases by date for the XIRR. A past
+                  end: the open purchases at that day's close (the daily value)."""
+    today = ta.today()
+    s = symbol.upper() if symbol else None
+    slices = [x for x in te.fifo(trades).lots if not x.transfer and not x.pending and ta.in_range(x.sell_date, start, end)
+              and (s is None or x.symbol == s)]
+    out: dict = {}
+    for key, part in (("realised", slices), ("realised_delivery", [x for x in slices if not x.intraday])):
+        flows: dict[date, float] = defaultdict(float)
+        for x in part:
+            flows[x.buy_date] -= x.buy_value
+            flows[x.sell_date] += x.sell_value
+        cost = sum(x.buy_value for x in part)
+        pnl = sum(x.sell_value for x in part) - cost
+        out[key] = {"pnl": pnl, "cost": cost, "return_pct": pnl / cost * 100 if cost else 0.0, "xirr": _xirr(flows), "slices": len(part)}
+    to_today = end is None or end >= today
+    as_of = today if to_today else end
+    lots = _open_lots(trades, as_of)
+    if s:
+        lots = {k: v for k, v in lots.items() if k == s}
+    flows = defaultdict(float)
+    if to_today:
+        rows = [h for h in held_now if s is None or h["symbol"] == s]
+        cost = sum(h["invested_value"] for h in rows)
+        value = sum(h["current_value"] for h in rows)
+        for h in rows:                       # the broker's cost, on the dates of the purchases still open
+            open_lots = lots.get(h["symbol"], [])
+            book = sum(q * p for _, q, p in open_lots)
+            if book > 0:
+                for d, q, p in open_lots:
+                    flows[d] -= h["invested_value"] * (q * p / book)
+            elif h["buy_date"]:
+                flows[date.fromisoformat(h["buy_date"])] -= h["invested_value"]
+        pnl = sum(h["total_pnl"] for h in rows if h["priced"])
+        positions = len(rows)
+    else:
+        days = [d for d in ta.daily(db, user_id, trades)["days"] if d["date"] <= end.isoformat()]
+        last = days[-1] if days else None
+        value, cost = (last["portfolio_value"], last["invested_value"]) if last else (0.0, 0.0)
+        pnl = value - cost
+        as_of = date.fromisoformat(last["date"]) if last else end
+        for open_lots in lots.values():
+            for d, q, p in open_lots:
+                flows[d] -= q * p
+        positions = len(lots)
+    if value > 0:
+        flows[as_of] += value
+    out["unrealised"] = {"pnl": pnl, "cost": cost, "value": value, "return_pct": pnl / cost * 100 if cost else 0.0,
+                         "xirr": _xirr(flows), "as_of": as_of.isoformat(), "positions": positions}
+    return out
+
+
+def _split_fields(parts: dict) -> dict:
+    r, d, u = parts["realised"], parts["realised_delivery"], parts["unrealised"]
+    return {"realised_xirr": r["xirr"], "realised_cost": r["cost"], "realised_return_pct": r["return_pct"],
+            "realised_pnl_delivery": d["pnl"], "realised_xirr_delivery": d["xirr"],
+            "unrealised_xirr": u["xirr"], "unrealised_cost": u["cost"], "unrealised_value": u["value"], "unrealised_return_pct": u["return_pct"],
+            "unrealised_as_of": u["as_of"]}
 
 
 def _own(trades: list[te.Trade], symbol: str | None) -> list[te.Trade]:
@@ -144,18 +241,20 @@ def performance(db: Session, user_id: int, start: date | None = None, end: date 
     dd, dd_len = te.max_drawdown([1.0, *wealth])
     span = (date.fromisoformat(days[-1]["date"]) - date.fromisoformat(days[0]["date"])).days if len(days) > 1 else 0
     twr, twr_annual = te.time_weighted(daily_returns, span)
-    past = end is not None and end < ta.today()
-    prices, held = ({}, []) if past else ta.current_prices(db, user_id)
+    prices, held = ta.current_prices(db, user_id)
     if symbol:
         held = [h for h in held if h["symbol"] == symbol.upper()]
-    unreal = 0.0 if past else ta.unrealised(held)
-    x = te.windowed_xirr(trades, start, end or ta.today(), prices, symbol)
+    parts = split(db, user_id, trades, start, end, symbol, held)
+    unreal = parts["unrealised"]["pnl"]
+    # the whole portfolio's XIRR and CAGR run from the first trade, so they are for all time only
+    ranged = bool(start or end)
+    x = {"na": True} if ranged else te.windowed_xirr(trades, None, ta.today(), prices, symbol)
     xirr = None if x["na"] or x["xirr"] is None or abs(x["xirr"]) >= 100000 else x["xirr"]
-    cagr = te.portfolio_cagr(trades, sum(m.profit for m in wac.matches), unreal, ta.today(), symbol)
+    cagr = None if ranged else te.portfolio_cagr(trades, sum(m.profit for m in wac.matches), unreal, ta.today(), symbol)
     rate = len(wins) / len(matches) if matches else 0.0
     stake = (sum(m.invested for m in matches) / len(matches)) / (sum(h["invested_value"] for h in held) or sum(lot.cost for lot in wac.open_lots) or 1) if matches else 0
     return {
-        "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal,
+        "empty": False, "realised_pnl": realised, "unrealised_pnl": unreal, "total_pnl": realised + unreal, **_split_fields(parts),
         "profit_factor": te.profit_factor(matches), "sharpe": te.sharpe([r / 100 for r in daily_returns]), "sortino": te.sortino([r / 100 for r in daily_returns]),
         "calmar": twr_annual / dd if dd > 0 and twr_annual is not None else None, "max_drawdown": dd, "max_drawdown_days": dd_len,
         "time_weighted_return": twr, "time_weighted_annual": twr_annual, "win_rate": rate * 100,

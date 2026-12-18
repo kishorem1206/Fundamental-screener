@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { RefreshCw } from "lucide-react";
-import { AMBER, BLUE, BORDER, CARD_BG, ChartTooltip, GREEN, LoadingDot, MUTED, RED, axisTick, invalidatePortfolio, pfPost, tint, usePf, usePrivacy } from "../shared";
+import { AMBER, BLUE, BORDER, CARD_BG, ChartTooltip, GREEN, LoadingDot, MUTED, RED, axisTick, invalidatePortfolio, pfPost, tint, useKiteLive, usePf, usePrivacy } from "../shared";
 
 type Position = { symbol: string; exchange: string | null; product: string | null; quantity: number; average_price: number | null; last_price: number | null;
   close_price: number | null; day_change_pct: number | null; pnl: number | null; realised: number | null; unrealised: number | null;
@@ -23,7 +23,14 @@ export default function Positions() {
   const [tab, setTab] = useState<"net" | "day">("net");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const positions = data?.positions ?? [];
+  const kite = useKiteLive();
+  // Kite's own last price and P&L for each open position (about every 30 seconds) over the last import's
+  const positions = useMemo(() => (data?.positions ?? []).map((p) => {
+    const k = kite?.positions?.[`${p.symbol}:${p.product ?? ""}`];
+    if (!k?.last_price) return p;
+    return { ...p, last_price: k.last_price, close_price: k.close_price ?? p.close_price, pnl: k.pnl ?? p.pnl, unrealised: k.unrealised ?? p.unrealised,
+             realised: k.realised ?? p.realised, day_change_pct: k.close_price ? (k.last_price / k.close_price - 1) * 100 : p.day_change_pct };
+  }), [data, kite]);
   const shown = useMemo(() => (tab === "day" ? positions.filter((p) => (p.day_buy_quantity ?? 0) > 0 || (p.day_sell_quantity ?? 0) > 0) : positions), [positions, tab]);
   const total = shown.reduce((s, p) => s + (p.pnl ?? 0), 0);
   const chart = shown.filter((p) => p.pnl).sort((a, b) => (b.pnl ?? 0) - (a.pnl ?? 0)).map((p) => ({ name: `${p.symbol} (${p.product})`, pnl: p.pnl }));
@@ -37,7 +44,8 @@ export default function Positions() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">Positions ({shown.length})</h1>
-          <p className="text-xs text-slate-500 mt-0.5">From your last Kite import{positions[0] ? ` · ${new Date(positions[0].as_of).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{kite?.at ? <>Live from Kite: prices and P&amp;L as Kite refreshes them, about every 30 seconds (last read {kite.at.slice(11, 19)})</>
+            : <>From your last Kite import{positions[0] ? ` · ${new Date(positions[0].as_of).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</>}</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex gap-0.5 rounded-lg p-0.5" style={{ background: CARD_BG, border: `1px solid ${BORDER}` }}>

@@ -138,6 +138,19 @@ def kite_import(user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+@router.get("/broker/kite/live")
+def kite_live_prices(user: CurrentUser = Depends(current_user)):
+    """Kite's own last prices for the holdings and open positions (about every 30 seconds at Kite's end);
+    source null when not logged in to Kite."""
+    from app.portfolio import kite_live
+
+    db = get_db()
+    try:
+        return kite_live.prices(db, user.id)
+    finally:
+        db.close()
+
+
 @router.post("/broker/kite/refresh")
 def kite_refresh(user: CurrentUser = Depends(current_user)):
     """While the portfolio is open: import again if logged in to Kite and the last import is over 30 minutes old."""
