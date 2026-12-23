@@ -391,7 +391,7 @@ Only the first admin account can open it, because it shows that person's positio
   - If NSE stops answering, the page says so; after three minutes closing prices stand in, and NSE is tried again every minute.
 - **Learn → Option strategies:** a lesson for each strategy, with an example made from the latest prices and the builder's five views. The text and
   formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; the page lists every strategy that has a lesson. Bullish
-  is done. Write Bearish, Neutral and Others there, then give the list in `Learn.tsx` its headings. Tests: `frontend/tests/ui/learn.test.ts`.
+  and Bearish are done. Write Neutral and Others there in the order of `strategies.tsx`; their button appears by itself. Tests: `frontend/tests/ui/learn.test.ts`.
 - **Kite:** the same keys and daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within the day and hourly
   signals need the paid plan; F&O notices by itself when the key has it.
 - **On a new computer:** fetch the data once.

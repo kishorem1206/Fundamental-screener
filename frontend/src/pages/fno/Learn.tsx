@@ -6,10 +6,15 @@ import { useWidth } from './charts'
 import { clock, DASH, day, exposure, num, rupees, shortDay, signedPct, signedRupees, strike, tone } from './format'
 import { atExpiry, holds, LESSONS, netOf, WORDS, type Lesson, type Sum } from './lessons'
 import { contractName, type Held } from './portfolios'
-import { fromPlan, lower, PLANS, Shape } from './strategies'
-import { Card, Confirm } from './ui'
+import { fromPlan, lower, PLANS, Shape, type Outlook } from './strategies'
+import { Card, Confirm, Seg } from './ui'
 
 export const LESSON_IDS = Object.keys(PLANS).filter(id => id in LESSONS)
+const GROUP: Record<Outlook, { name: string; when: string; tone: string }> = {
+  bullish: { name: 'Bullish', when: 'For when you expect a rise', tone: 'up' }, bearish: { name: 'Bearish', when: 'For when you expect a fall', tone: 'dn' },
+  neutral: { name: 'Neutral', when: 'For when you expect little movement', tone: '' }, others: { name: 'Others', when: 'For a big move either way, and other views', tone: '' },
+}
+const GROUPS = (Object.keys(GROUP) as Outlook[]).filter(k => LESSON_IDS.some(id => PLANS[id].kind === k)) // a group shows once it has a lesson
 const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))) / 86_400_000)
 const SOON = 3 // days. An option about to expire teaches little.
 
@@ -21,6 +26,9 @@ const priceAt = (r: Payoff, price: number) => {
   return a.at_expiry + ((price - a.underlying) / (b.underlying - a.underlying)) * (b.at_expiry - a.at_expiry)
 }
 const list = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`)
+
+/** What one share of the trades gains for each point of a deep fall. Not zero means it goes on until the price is zero. */
+const inFall = (legs: Leg[]) => legs.reduce((a, l) => a + (l.right === 'CE' ? 0 : (l.right === 'PE' ? 1 : -1) * (l.side === 'BUY' ? 1 : -1) * l.lots), 0)
 
 /** The payoff at expiry with its parts named. */
 function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
@@ -36,7 +44,7 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
   const middle = (level: number) => { const on = (p: { v: number }) => Math.abs(p.v - level) < (top - low) * 0.004, from = curve.findIndex(on), to = curve.findIndex((p, i) => i > from && !on(p)); return (curve[from].x + curve[to < 0 ? curve.length - 1 : to - 1].x) / 2 }
   const label = (text: string, at: number, yy: number, kind: string) => { const w = text.length * 6.7, px = Math.min(Math.max(x(at), 8 + w / 2), width - 8 - w / 2); return <text x={px} y={yy} textAnchor="middle" className={kind}>{text}</text> }
   const strikes = [...new Set(options.map(l => l.strike))].sort((a, b) => a - b), named = (s: number) => options.filter(l => l.strike === s).map(l => `${l.side === 'BUY' ? 'Buy' : 'Sell'} ${l.lots > 1 ? `${l.lots} ` : ''}${l.right}`)
-  const far = r.max_loss == null || r.max_loss < 3 * low // the line runs on far below the drawing
+  const far = r.max_loss == null || inFall(legs) < 0, keeps = r.max_profit == null || inFall(legs) > 0 // the line runs on beyond the drawing: without end on the right, or down to a price of zero on the left
   return <div className="chart diagram" ref={ref}>{width > 0 && <svg width={width} height={286} role="img" aria-label="Profit or loss at expiry, with the strikes and break-even named">
     <path d={part(true).area} fill="var(--up)" opacity={0.14} /><path d={part(false).area} fill="var(--dn)" opacity={0.14} />
     <line x1={6} x2={width - 6} y1={zero} y2={zero} className="axis" />
@@ -46,8 +54,8 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
     {label(`Price now ${num(spot, 0)}`, spot, 14, 'said')}
     {evens.map((b, i) => { const falling = priceAt(r, b + room / 20) < 0, text = `Break-even ${num(b, 0)}`, long = text.length * 6.8 + 14, flip = x(b) + long > width, below = falling === flip, tight = i > 0 && flip && x(b) - x(evens[i - 1]) < 2 * long ? 14 : 0; return <g key={b}><circle cx={x(b)} cy={zero} r={5} fill="var(--card)" stroke="var(--text)" strokeWidth={2} />
       <text x={x(b) + (flip ? -8 : 8)} y={zero + (below ? 18 + tight : -9 - tight)} textAnchor={flip ? 'end' : 'start'} className="said strong">{text}</text></g> })}
-    {r.max_profit == null ? label('Profit keeps growing', hi, y(top) - 8, 'said up') : label(`Most you can make ${rupees(r.max_profit)}`, middle(top), y(top) - 9, 'said up')}
-    {far ? label('Loss keeps growing', lo, y(low) + 17, 'said dn') : label(`Most you can lose ${rupees(-r.max_loss!)}`, middle(low), y(low) + 17, 'said dn')}
+    {keeps ? label('Profit keeps growing', r.max_profit == null ? hi : lo, y(top) - 8, 'said up') : label(`Most you can make ${rupees(r.max_profit!)}`, middle(top), y(top) - 9, 'said up')}
+    {far ? label('Loss keeps growing', r.max_loss == null ? hi : lo, y(low) + 17, 'said dn') : label(`Most you can lose ${rupees(-r.max_loss!)}`, middle(low), y(low) + 17, 'said dn')}
     {strikes.map(s => <g key={s}>{named(s).map((t, i) => <text key={t + i} x={x(s)} y={BOTTOM + 34 + i * 13} textAnchor="middle" className="said">{t}</text>)}<text x={x(s)} y={BOTTOM + 34 + named(s).length * 13} textAnchor="middle" className="said strong">{strike(s)}</text></g>)}
   </svg>}</div>
 }
@@ -68,7 +76,7 @@ const lotOf = (c: Chain) => c.rows.flatMap(r => r.call ?? r.put ?? [])[0]?.lot_s
 /** What the example costs, as a sum anyone can follow. */
 function InWords({ legs, symbol }: { legs: Leg[]; symbol: string }) {
   const net = netOf(legs), lot = legs[0].lot_size, options = legs.filter(l => l.right !== 'FUT')
-  if (!options.length) return <p>There is no premium. You buy one lot of {lot} at {num(legs[0].entry)}, which is {rupees(legs[0].entry * lot)} worth of {symbol}. Each point it moves is ₹{lot} gained or lost. Your broker holds a part of the amount as margin.</p>
+  if (!options.length) { const buys = legs[0].side === 'BUY'; return <p>There is no premium. You {buys ? 'buy' : 'sell'} one lot of {lot} at {num(legs[0].entry)}, which is {rupees(legs[0].entry * lot)} worth of {symbol}. Each point it {buys ? 'rises' : 'falls'} is ₹{lot} gained, and each point it {buys ? 'falls' : 'rises'} is ₹{lot} lost. Your broker holds a part of the amount as margin.</p> }
   const said = (side: Leg['side']) => list(options.filter(l => l.side === side).map(l => `${l.lots > 1 ? `${l.lots} × ` : ''}${num(l.entry)}`)), paid = said('BUY'), got = said('SELL')
   if (options.some(l => l.lot_size !== lot)) return <p>{list(options.map(l => `${l.side === 'BUY' ? 'pay' : 'receive'} ${num(l.entry)} × ${l.lot_size}`)).replace(/^./, x => 'You ' + x)}, so in all you <b>{cost(legs) >= 0 ? 'pay' : 'receive'} {rupees(Math.abs(cost(legs)))}</b>. The lot size changes between the two expiries, so these trades do not cover each other fully and the figures differ from the usual ones. Choose a later expiry for a true example.</p>
   const each = paid && got ? <>For each share, you pay {paid} and receive {got}. That leaves {num(Math.abs(net))} {net >= 0 ? 'to pay' : 'to receive'}.</> : <>You {paid ? 'pay' : 'receive'} {paid || got} a share.</>
@@ -107,13 +115,14 @@ function Works({ lesson, legs, r, c, margin }: { lesson: Lesson; legs: Leg[]; r:
 }
 
 /** One line above each of the five views on how to read it, with this example's figures. */
-function reading(tab: Tab, c: Chain, legs: Leg[], r: Payoff): ReactNode {
+function reading(tab: Tab, c: Chain, legs: Leg[], r: Payoff, falls: boolean): ReactNode {
   const evens = list(r.breakevens.map(b => num(b, 0))), effect = (v: number) => (Math.abs(v) < 0.5 ? 'hardly changes it' : `${v > 0 ? 'gains' : 'loses'} you about ${rupees(Math.abs(v))}`)
   if (tab === 'chart') return <>Read it from left to right. Green is profit and red is loss for each price {c.symbol} could end at on {shortDay(r.horizon)}. {evens && `It crosses zero at ${evens}. `}The thin line is your profit or loss on the day you pick below, before expiry.</>
-  if (tab === 'table') { const goal = c.spot + 0.6 * r.sd, row = r.table.filter(p => p.underlying % 1 === 0 && p.underlying !== c.spot).reduce((a, b) => (Math.abs(b.underlying - goal) < Math.abs(a.underlying - goal) ? b : a), r.table[0]), v = Math.round(row.at_expiry)
+  if (tab === 'table') { const goal = c.spot + (falls ? -0.6 : 0.6) * r.sd, row = r.table.filter(p => p.underlying % 1 === 0 && p.underlying !== c.spot).reduce((a, b) => (Math.abs(b.underlying - goal) < Math.abs(a.underlying - goal) ? b : a), r.table[0]), v = row.at_expiry
     return <>The same figures as numbers. If {c.symbol} ends at {num(row.underlying, 0)}, you {v >= 0 ? 'make' : 'lose'} {rupees(Math.abs(v))}. Press a price to use it as the target.</> }
   if (tab === 'pnl') return <>What each trade adds. Entry price is what you dealt at. Target price is what it should be worth at the price and day you pick below. {legs.length > 1 ? 'Move the price slider to see one trade gain while another loses.' : 'Move the price slider to see it change.'}</>
   if (tab === 'greeks') return <>On one lot now: a 1-point rise in {c.symbol} {effect(r.delta)}, one day passing {effect(r.theta)}, and a 1-point rise in volatility {effect(r.vega)}. The table shows what each trade adds.</>
+  if (legs.every(l => l.right === 'FUT')) return <>What this future cost on past days. {legs[0].side === 'BUY' ? 'After you buy, you gain when this line rises.' : 'After you sell, you gain when this line falls.'}</>
   return <>What these trades together cost on past days, with the future below. {netOf(legs) >= 0 ? 'After you buy, you gain when this line rises.' : 'You receive this amount, so after you deal you gain when the line falls.'}</>
 }
 
@@ -142,8 +151,8 @@ function Example({ snap, id, again, busy, why, p, expiry, onExpiry }: { snap: Sn
       <Card title="The shape of it" sub={r ? `Profit or loss for one lot if you hold until ${shortDay(r.horizon)}` : undefined}>{r ? <Diagram r={r} legs={legs} spot={c.spot} /> : <p className="empty">{w.error || (legs.length ? 'Working it out…' : 'Nothing to draw yet.')}</p>}</Card>
     </div>
     {r && <>
-      <Card title="Summary" right={<label className="check" title="Brokerage, STT, exchange fees, GST and stamp duty, in and out"><input type="checkbox" checked={w.tune.charged} onChange={e => w.set({ charged: e.target.checked })} />Take off charges</label>}><PanelFacts c={c} w={w} r={r} margin={margin} kite={p.kite} /></Card>
-      <Card title="See it work" sub="Move the price, the day and the volatility under each view" right={moved && <button className="btn" onClick={() => w.set({ ahead: 0, shift: 0, target: null })}>Reset</button>}><Tabs c={c} w={w} r={r} margin={margin} height={330} about={tab => reading(tab, c, legs, r)} /></Card>
+      <Card title="Summary" right={<label className="check" title="Brokerage, STT, exchange fees, GST and stamp duty, in and out"><input type="checkbox" checked={w.tune.charged} onChange={e => w.set({ charged: e.target.checked })} />Take off charges</label>}><PanelFacts c={c} w={w} r={r} margin={margin} kite={p.kite} />{inFall(legs) !== 0 && <p className="note">The max {inFall(legs) > 0 ? 'profit' : 'loss'} here would need {c.symbol} to fall to zero, so do not plan with it, or with the reward / risk worked out from it.</p>}</Card>
+      <Card title="See it work" sub="Move the price, the day and the volatility under each view" right={moved && <button className="btn" onClick={() => w.set({ ahead: 0, shift: 0, target: null })}>Reset</button>}><Tabs c={c} w={w} r={r} margin={margin} height={330} about={tab => reading(tab, c, legs, r, plan.kind === 'bearish')} /></Card>
       <Card title={`If ${c.symbol} ends at…`}><Endings c={c} legs={legs} r={r} gap={w.gap} /></Card>
       <Card title="How it works" sub="The rule on the left, today’s example on the right, before charges"><Works lesson={lesson} legs={legs} r={r} c={c} margin={margin} /></Card></>}
     <div className="pair">
@@ -172,14 +181,15 @@ export default function Learn(p: Props) {
     }).catch(e => { if (!abort.signal.aborted) setError((e as Error).message) }).finally(() => { if (!abort.signal.aborted) setBusy(false) })
     return () => abort.abort()
   }, [symbol, wanted, own, expiries, id, turn])
-  useEffect(() => { document.querySelector('.fno main')?.scrollTo({ top: 0 }); document.querySelector('.lesson-list [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [id])
-  const shown = snap?.key === [id, symbol, wanted].join() ? snap : null, expiry = shown?.chain.expiry ?? wanted
+  useEffect(() => { document.querySelector('.fno main')?.scrollTo({ top: 0 }) }, [id])
+  const shown = snap?.key === [id, symbol, wanted].join() ? snap : null, expiry = shown?.chain.expiry ?? wanted, ready = !!shown
+  useEffect(() => { document.querySelector('.lesson-list [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [id, ready]) // again once the page has settled
   return <main className="full lessons">
-    <Card label="Strategies" className="lesson-list"><h2>Bullish</h2><p className="note">For when you expect a rise</p>
-      <ul>{LESSON_IDS.map(x => <li key={x}><button aria-current={x === id ? 'page' : undefined} onClick={() => p.onLesson(x)}><Shape id={x} /><span>{PLANS[x].name}<small>{PLANS[x].view}</small></span></button></li>)}</ul></Card>
+    <Card label="Strategies" className="lesson-list"><Seg blue label="Market view" value={plan.kind} onChange={k => p.onLesson(LESSON_IDS.find(x => PLANS[x].kind === k)!)} options={GROUPS.map(id => ({ id, label: GROUP[id].name }))} /><p className="note">{GROUP[plan.kind].when}</p>
+      <ul>{LESSON_IDS.filter(x => PLANS[x].kind === plan.kind).map(x =><li key={x}><button aria-current={x === id ? 'page' : undefined} onClick={() => p.onLesson(x)}><Shape id={x} /><span>{PLANS[x].name}<small>{PLANS[x].view}</small></span></button></li>)}</ul></Card>
     <article className="stack lesson" key={id}>
       {p.notice}
-      <Card className="lesson-top"><div className="r wrap"><h2>{plan.name}</h2><span className="tag up">{plan.view}</span><span className="mut">Also called {lesson.also.charAt(0).toLowerCase() + lesson.also.slice(1)}</span></div><p className="lead">{lesson.idea}</p><p className="lead mut"><b>Use it when:</b> {lesson.view.charAt(0).toLowerCase() + lesson.view.slice(1)}</p></Card>
+      <Card className="lesson-top"><div className="r wrap"><h2>{plan.name}</h2><span className={`tag ${GROUP[plan.kind].tone}`}>{plan.view}</span><span className="mut">Also called {lesson.also.charAt(0).toLowerCase() + lesson.also.slice(1)}</span></div><p className="lead">{lesson.idea}</p><p className="lead mut"><b>Use it when:</b> {lesson.view.charAt(0).toLowerCase() + lesson.view.slice(1)}</p></Card>
       {error && <div className="notice bad" role="alert"><span>{error}</span><button className="btn" onClick={() => setTurn(turn + 1)}>Try again</button></div>}
       {shown ? <Example key={`${id} ${symbol} ${expiry}`} snap={shown} id={id} again={() => setTurn(turn + 1)} busy={busy} why={expiry === wanted ? '' : ` It starts from ${shortDay(expiry)}, because ${shortDay(wanted)} has no later expiry with the same lot size and a price at the same strike.`} p={p} expiry={expiry} onExpiry={setOwn} /> : !error && <Card><p className="empty">Reading today’s prices…</p></Card>}
       <Card label="Words used here"><details className="glossary"><summary>Words used here</summary><dl>{WORDS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details></Card>

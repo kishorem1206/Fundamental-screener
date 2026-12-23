@@ -239,9 +239,15 @@ def analyse_payoff(
     call_slope = sum(leg.sign * leg.shares for leg in legs if leg.right != "PE")  # above every strike
     put_slope = sum((1 if leg.right == "PE" else -1) * leg.sign * leg.shares for leg in legs if leg.right != "CE")  # below
     path = [(p.underlying, p.at_expiry) for p in curve]
-    # A calendar is not flat there yet: it loses all that was paid only once both options are worthless.
+    # A calendar is not flat there yet: the later option still has time value just outside the plotted range, and in a
+    # deep fall a later PE is worth less than the near one. So look on to where the later option has none left, and to zero.
     calendar, rights = len({leg.expiry for leg in legs}) > 1, {leg.right for leg in legs}
-    if put_slope or (calendar and rights == {"CE"}):
+    if calendar:
+        far = 4 * spot * (vol or 0.0) * math.sqrt(max(pos.years0.values()))
+        beyond = [lo + (spot - far - lo) * i / 8 for i in range(1, 9)] if spot - far < lo else []
+        beyond += [hi + (spot + far - hi) * i / 8 for i in range(1, 9)] if spot + far > hi else []
+        path = sorted(path + [(s, pos.pnl(s, close)) for s in beyond if s > 0.01])
+    if put_slope or calendar:
         path.insert(0, (0.01, pos.pnl(0.01, close)))
     if call_slope or (calendar and rights == {"PE"}):
         path.append((hi * 4, pos.pnl(hi * 4, close)))

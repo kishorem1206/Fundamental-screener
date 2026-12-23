@@ -190,7 +190,18 @@ def test_a_calendar_can_lose_all_that_was_paid(right):
     if right == "CE":
         assert r.max_loss == pytest.approx(-400 * 65, abs=1)
     else:  # deep in the money the later PE is worth a little less than the near one, by the interest on the strike
-        assert -520 * 65 < r.max_loss <= -400 * 65 + 1
+        assert -580 * 65 < r.max_loss <= -400 * 65 + 1
+
+
+def test_a_put_calendar_counts_the_loss_below_the_chart():
+    legs = [leg("PE", "SELL", 25_400, 89.4, 0.1015), leg("PE", "BUY", 25_400, 269.7, 0.1015, expiry=date(2027, 1, 25))]
+    forwards = {date(2026, 12, 29): 25_502.2, date(2027, 1, 25): 25_667.2}
+    now = datetime(2026, 12, 23, 15, 30, tzinfo=IST)
+    r = analyse_payoff(legs, 25_526.0, now, atm_iv=0.1015, charged=False, forwards=forwards)
+    deep = analyse_payoff(legs, 25_526.0, now, atm_iv=0.1015, charged=False, forwards=forwards, days_ahead=6, target=23_000.0)
+    assert r.max_loss < r.curve[0].at_expiry  # worse than at the lowest price drawn
+    assert r.max_loss <= deep.target_expiry_pnl < -r.net_premium  # and more than was paid
+    assert len(r.breakevens) == 2
 
 
 # The lessons of the Learn page (frontend/tests/ui/learn.test.ts) state these figures, from NIFTY's close of 23 Dec 2026.
@@ -206,6 +217,17 @@ LESSONS = {
     "range_forward": ([("PE", "SELL", 25300, 58.9, 1), ("CE", "BUY", 25700, 54.1, 1)], None, -1644188, [25295.2]),
     "long_future": ([("FUT", "BUY", 0, 25502.2, 1)], None, -1657643, [25502.2]),
     "long_synthetic": ([("CE", "BUY", 25500, 133.8, 1), ("PE", "SELL", 25500, 130.7, 1)], None, -1657701.5, [25503.1]),
+    "long_puts": ([("PE", "BUY", 25500, 130.7, 1)], 1649004.5, -8495.5, [25369.3]),
+    "short_calls": ([("CE", "SELL", 25500, 133.8, 1)], 8697, None, [25633.8]),
+    "long_put_spread": ([("PE", "BUY", 25500, 130.7, 1), ("PE", "SELL", 25200, 37.95, 1)], 13471.25, -6028.75, [25407.25]),
+    "short_call_spread": ([("CE", "SELL", 25700, 54.1, 1), ("CE", "BUY", 25900, 18.45, 1)], 2317.25, -10682.75, [25735.65]),
+    "put_back_spread": ([("PE", "SELL", 25500, 130.7, 1), ("PE", "BUY", 25300, 58.9, 2)], 1632338.5, -12161.5, [25112.9, 25487.1]),
+    "bear_condor": ([("PE", "BUY", 25400, 89.4, 1), ("PE", "SELL", 25200, 37.95, 1), ("PE", "SELL", 25000, 15.9, 1), ("PE", "BUY", 24800, 7.05, 1)],
+                    10231, -2769, [24842.6, 25357.4]),
+    "bear_butterfly": ([("PE", "BUY", 25500, 130.7, 1), ("PE", "SELL", 25300, 58.9, 2), ("PE", "BUY", 25100, 24.15, 1)], 10591.75, -2408.25, [25137.05, 25462.95]),
+    "risk_reversal": ([("PE", "BUY", 25300, 58.9, 1), ("CE", "SELL", 25700, 54.1, 1)], 1644188, None, [25295.2]),
+    "short_future": ([("FUT", "SELL", 0, 25502.2, 1)], 1657643, None, [25502.2]),
+    "short_synthetic": ([("PE", "BUY", 25500, 130.7, 1), ("CE", "SELL", 25500, 133.8, 1)], 1657701.5, None, [25503.1]),
 }
 
 
@@ -214,6 +236,7 @@ def test_the_figures_the_lessons_state(name):
     trades, most, least, evens = LESSONS[name]
     r = analyse_payoff([leg(right, side, k, entry, 0.1, lots) for right, side, k, entry, lots in trades], 25_526.0,
                        datetime(2026, 12, 23, 15, 30, tzinfo=IST), atm_iv=0.1015, charged=False)
-    assert r.max_profit == (None if most is None else pytest.approx(most, abs=0.01))
-    assert r.max_loss == pytest.approx(least, abs=1)  # the price is followed to one paisa, not to zero
+    # the price is followed to one paisa, not to zero
+    assert r.max_profit == (None if most is None else pytest.approx(most, abs=1))
+    assert r.max_loss == (None if least is None else pytest.approx(least, abs=1))
     assert r.breakevens == pytest.approx(evens, abs=0.01)
