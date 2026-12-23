@@ -3,7 +3,7 @@
 Every path needs a signed-in, approved account except the few PUBLIC ones.
 On top of that:
 - ADMIN: shared settings, recalculations and data ingests (they change what
-  everyone sees), the admin pages, the MCP endpoint and the API docs.
+  everyone sees), the admin pages, the F&O pages (one person's positions and drafts), the MCP endpoint and the API docs.
 - AI: anything that spends LLM credits (full analyses, deep reports,
   explanations, the assistant, voice); the admin switches it on or off per person.
 Portfolio routes need only an account: each person sees and changes only their own.
@@ -17,7 +17,7 @@ PUBLIC = re.compile(r"^/(health|api/auth/(config|me|signin|signup|signout|google
 # Paths outside /api that still need an account (everything else is the frontend's business).
 GUARDED_ROOTS = ("/api/", "/mcp", "/docs", "/redoc", "/openapi.json")
 
-ADMIN_ANY_METHOD = re.compile(r"^/(mcp|docs|redoc|openapi\.json)(/|$)|^/api/admin(/|$)")
+ADMIN_ANY_METHOD = re.compile(r"^/(mcp|docs|redoc|openapi\.json)(/|$)|^/api/(admin|fno)(/|$)")
 
 _ADMIN_WRITES = [
     r"/api/market/(universe|settings|recalculate)",

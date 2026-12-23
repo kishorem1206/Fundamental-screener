@@ -12,6 +12,7 @@ from app.routes.markets import market_movers, ipo_issues, prices, nse, macro, ma
 from app.routes.portfolio import portfolio, portfolio_analytics
 from app.routes.technical import stages, trendlines
 from app.auth.middleware import AuthMiddleware
+from app.fno.mount import fno_app, updates as fno_updates
 from app.mcp.server import mcp_asgi_app, mcp_server
 from app.infrastructure.database.client import close_database
 from app.infrastructure.redis.client import close_redis
@@ -32,6 +33,8 @@ async def lifespan(app: FastAPI):
 
     if config.live_prices:
         feed.start()
+    if config.fno_updates:
+        fno_updates.start()
     # The MCP session manager runs its own task group for the life of the
     # process — app.mount() does NOT auto-start a mounted sub-app's lifespan,
     # so without this every MCP request fails with "Task group is not
@@ -40,6 +43,7 @@ async def lifespan(app: FastAPI):
         yield
     logger.info("Shutting down")
     feed.stop()
+    fno_updates.stop()
     close_database()
     close_redis()
     close_technical_redis()
@@ -135,6 +139,9 @@ app.include_router(trendlines.router)
 app.include_router(voice.router)
 app.include_router(market.router)
 app.include_router(technical_router)
+
+# The F&O pages (app/fno), an app of their own behind the same sign-in
+app.mount("/api/fno", fno_app())
 
 # Architecture v2 Stage 1: MCP interface layer, mounted here rather than run
 # as a separate process — see app/mcp/server.py's module docstring.

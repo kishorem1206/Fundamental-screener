@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     # A Fernet key; losing it means everyone re-enters their broker keys. Never sent to the browser.
     app_encryption_key: str = ""
     live_prices: bool = True   # today's candle every minute while NSE is open (app/prices/live.py)
+    fno_updates: bool = True   # the exchanges' files for the F&O pages, every half hour while the backend runs (app/fno/mount.py)
 
     # Chart alert emails (W7, user 2026-12-07): a Gmail account with an app password, added to backend/.env by the
     # user. Sent to smtp_to, or to smtp_user when blank. Blank = alerts are shown in the app only.

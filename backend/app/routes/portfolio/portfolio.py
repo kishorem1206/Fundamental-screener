@@ -4,7 +4,7 @@ holdings CSV, manual entries, settings. Read only towards every broker."""
 import secrets
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,7 @@ from app.portfolio.brokers import BROKERS
 router = APIRouter(prefix="/api/portfolio")
 
 _KITE_STATE = "kss_kite_state"
+_KITE_BACK = "kss_kite_back"   # the F&O page the login was started from
 _INDMONEY_STATE = "kss_indmoney_state"
 
 
@@ -82,8 +83,8 @@ def save_kite_keys(body: KiteKeys, user: CurrentUser = Depends(current_user)):
 
 
 @router.get("/broker/kite/login")
-def kite_login(user: CurrentUser = Depends(current_user)):
-    """Sends the browser to Zerodha's own login page for the person's app."""
+def kite_login(back: str | None = Query(None, max_length=300), user: CurrentUser = Depends(current_user)):
+    """Sends the browser to Zerodha's own login page for the person's app. `back`: the F&O page to return to, as its query."""
     state = secrets.token_urlsafe(24)
     db = get_db()
     try:
@@ -95,12 +96,27 @@ def kite_login(user: CurrentUser = Depends(current_user)):
     response = RedirectResponse(url, status_code=303)
     response.set_cookie(_KITE_STATE, state, max_age=600, httponly=True, secure=config.public_url.startswith("https://"),
                         samesite="lax", path="/api/portfolio/broker/kite")
+    if back and _fno_page(back):
+        response.set_cookie(_KITE_BACK, _fno_page(back), max_age=600, httponly=True, secure=config.public_url.startswith("https://"),
+                            samesite="lax", path="/api/portfolio/broker/kite")
+    else:
+        response.delete_cookie(_KITE_BACK, path="/api/portfolio/broker/kite")
     return response
 
 
-def _back(outcome: str, message: str | None = None) -> RedirectResponse:
+def _fno_page(query: str) -> str | None:
+    """Only the names the F&O pages use, so the address cannot lead anywhere else."""
+    from urllib.parse import parse_qsl, urlencode
+
+    kept = {k: v for k, v in parse_qsl(query) if k == "fno" or k.startswith("fno_")}
+    return urlencode({"section": "fno", **kept}) if kept else None
+
+
+def _back(outcome: str, message: str | None = None, page: str | None = None) -> RedirectResponse:
     from urllib.parse import urlencode
 
+    if page and (page := _fno_page(page)):
+        return RedirectResponse(f"{config.public_url.rstrip('/')}/?{page}&{urlencode({'broker': outcome, **({'message': message[:200]} if message else {})})}", status_code=303)
     query = {"section": "portfolio", "broker": outcome, **({"message": message[:200]} if message else {})}
     return RedirectResponse(f"{config.public_url.rstrip('/')}/?{urlencode(query)}", status_code=303)
 
@@ -109,21 +125,22 @@ def _back(outcome: str, message: str | None = None) -> RedirectResponse:
 def kite_callback(request: Request, request_token: str | None = None, status: str | None = None, state: str | None = None,
                   user: CurrentUser = Depends(current_user)):
     """Zerodha sends the person back here after they log in: swap the one-time token for the day's session, then import."""
-    expected = request.cookies.get(_KITE_STATE)
+    expected, page = request.cookies.get(_KITE_STATE), request.cookies.get(_KITE_BACK)
     if status != "success" or not request_token:
-        return _back("kite_failed", "Zerodha did not complete the login")
+        return _back("kite_failed", "Zerodha did not complete the login", page)
     if not state or not expected or not secrets.compare_digest(state, expected):
-        return _back("kite_failed", "That login link expired; press Login with Kite again")
+        return _back("kite_failed", "That login link expired; press Login with Kite again", page)
     db = get_db()
     try:
         summary = connections.finish_kite_login(db, user.id, request_token)
     except Exception as exc:  # noqa: BLE001 — every failure goes back to the page with its reason
-        return _back("kite_failed", str(exc))
+        return _back("kite_failed", str(exc), page)
     finally:
         db.close()
     response = _back("kite_ok", f"Imported {summary['holdings']} holdings, {summary['funds']} funds, {summary['positions']} positions "
-                                f"and {summary['trades_today']} of today's trades")
+                                f"and {summary['trades_today']} of today's trades", page)
     response.delete_cookie(_KITE_STATE, path="/api/portfolio/broker/kite")
+    response.delete_cookie(_KITE_BACK, path="/api/portfolio/broker/kite")
     return response
 
 
