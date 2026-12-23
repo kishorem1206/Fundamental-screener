@@ -239,9 +239,11 @@ def analyse_payoff(
     call_slope = sum(leg.sign * leg.shares for leg in legs if leg.right != "PE")  # above every strike
     put_slope = sum((1 if leg.right == "PE" else -1) * leg.sign * leg.shares for leg in legs if leg.right != "CE")  # below
     path = [(p.underlying, p.at_expiry) for p in curve]
-    if put_slope:
+    # A calendar is not flat there yet: it loses all that was paid only once both options are worthless.
+    calendar, rights = len({leg.expiry for leg in legs}) > 1, {leg.right for leg in legs}
+    if put_slope or (calendar and rights == {"CE"}):
         path.insert(0, (0.01, pos.pnl(0.01, close)))
-    if call_slope:
+    if call_slope or (calendar and rights == {"PE"}):
         path.append((hi * 4, pos.pnl(hi * 4, close)))
     max_profit = None if call_slope > 0 else max(v for _, v in path)
     max_loss = None if call_slope < 0 else min(v for _, v in path)

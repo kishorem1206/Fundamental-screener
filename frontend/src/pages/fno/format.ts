@@ -15,7 +15,8 @@ export const signed = (v: N, d = 2) => (v == null ? DASH : Math.abs(v) < 0.5 / 1
 export const strike = (v: N) => (v == null ? DASH : nf({ maximumFractionDigits: 2 }).format(v))
 export const pct = (v: N, d = 1) => (v == null ? DASH : num(v * 100, d) + '%')
 export const signedPct = (v: N, d = 1) => (v == null ? DASH : signed(v * 100, d) + '%')
-export const rupees = (v: N, d = 0) => (v == null ? DASH : (v < 0 ? '−' : '') + '₹' + nf({ minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.abs(v)))
+/** Rounded to the paisa first, so the same half rupee never shows as two different figures. */
+export const rupees = (v: N, d = 0) => (v == null ? DASH : (v < 0 ? '−' : '') + '₹' + nf({ minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.round(Math.abs(v) * 100) / 100))
 /** Colour of a rupee figure as it is shown: a rounded zero is neither profit nor loss. */
 export const tone = (v: number) => { const n = Math.round(v); return n > 0 ? 'up' : n < 0 ? 'dn' : undefined }
 export const signedRupees = (v: number) => (v > 0 ? '+' : '') + rupees(v)

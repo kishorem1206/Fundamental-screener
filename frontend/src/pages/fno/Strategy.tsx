@@ -6,6 +6,7 @@ import { Extras, LegTables, PanelFacts, Ranges, StrikeIvs, Tabs, useMargin, useS
 import { clock, day, exposure, num, shortDay, signedCompact, signedPct, signedRupees, tone } from './format'
 import { icons } from './icons'
 import { contractName, editPortfolio, isOpen, makePortfolio, makeStrategy, ordersFromLegs, type Drafts, type Held } from './portfolios'
+import { LESSONS } from './lessons'
 import { Levels } from './side'
 import { fromPlan, lower, PLANS, Shape, type Draft, type Outlook } from './strategies'
 import { LegsEditor } from './TradePanel'
@@ -36,11 +37,11 @@ const SAVED = 'Saved strategies' // kept as a portfolio on the Drafts page, so b
 type From = 'ready' | 'positions' | 'saved' | 'drafts'
 
 const tradesOf = (id: string) => PLANS[id].legs.map(([right, side, m, lots = 1, later]) => `${side === 'BUY' ? 'Buy' : 'Sell'} ${lots > 1 ? `${lots} ` : ''}${right === 'FUT' ? 'the future' : `${right} ${m === 0 ? 'at the money' : `${Math.abs(m) <= 0.25 ? 'just ' : Math.abs(m) <= 0.75 ? '' : Math.abs(m) <= 1.25 ? 'further ' : 'far '}${m > 0 ? 'above' : 'below'}`}`}${later ? ', next expiry' : ''}`).join('; ')
-function Learn({ onClose }: { onClose: () => void }) {
+function Learn({ onClose, onLesson }: { onClose: () => void; onLesson: (id: string) => void }) {
   const [kind, setKind] = useState<Outlook>('bullish')
   return <Dialog wide title="Options strategies" onClose={onClose}>
     <Seg blue label="Outlook" value={kind} onChange={setKind} options={(Object.keys(KINDS) as Outlook[]).map(id => ({ id, label: KINDS[id] }))} />
-    <ul className="learn">{Object.entries(PLANS).filter(([, p]) => p.kind === kind).map(([id, p]) => <li key={id}><Shape id={id} wide /><div><b>{p.name}</b> <span className="tag">{p.view}</span><p className="mut">{tradesOf(id)}.</p></div></li>)}</ul>
+    <ul className="learn">{Object.entries(PLANS).filter(([, p]) => p.kind === kind).map(([id, p]) => <li key={id}><Shape id={id} wide /><div><b>{p.name}</b> <span className="tag">{p.view}</span><p className="mut">{tradesOf(id)}.</p></div>{id in LESSONS && <button className="btn mini" onClick={() => onLesson(id)} aria-label={`Read the lesson on ${lower(p.name)}`}>Read the lesson</button>}</li>)}</ul>
     <p className="note">Green is profit and red is loss at expiry, from low prices on the left to high prices on the right. When the red line runs off the edge, the loss keeps growing.</p></Dialog>
 }
 
@@ -98,12 +99,12 @@ function Settings() {
 
 interface Props {
   c: Chain; w: Work; kite: boolean; names: Underlying[]; drafts: Drafts; save: ReactNode; info: ReactNode; onExpiry: (e: string) => void
-  onAdd: (l: Draft[], replace: boolean) => void; onChange: (l: Leg[]) => void; onTest: (id: string) => void; onLoad: (symbol: string, rows: Held[], u: Underlier | undefined) => void
+  onAdd: (l: Draft[], replace: boolean) => void; onChange: (l: Leg[]) => void; onTest: (id: string) => void; onLoad: (symbol: string, rows: Held[], u: Underlier | undefined) => void; onLesson: (id: string) => void
 }
 
 let tabs: { kind: Outlook; from: From } = { kind: 'bullish', from: 'ready' } // kept while another expiry or symbol loads
 
-export default function Strategy({ c, w, kite, names, drafts, save, info, onExpiry, onAdd, onChange, onTest, onLoad }: Props) {
+export default function Strategy({ c, w, kite, names, drafts, save, info, onExpiry, onAdd, onChange, onTest, onLoad, onLesson }: Props) {
   const [plan, setPlan] = useState(''), [problem, setProblem] = useState('')
   const [{ kind, from }, setTabs] = useState(tabs), setKind = (k: Outlook) => setTabs(tabs = { ...tabs, kind: k }), setFrom = (f: From) => setTabs(tabs = { ...tabs, from: f })
   const [adding, setAdding] = useState(false), [naming, setNaming] = useState(false), [learn, setLearn] = useState(false), [note, setNote] = useState('')
@@ -163,6 +164,6 @@ export default function Strategy({ c, w, kite, names, drafts, save, info, onExpi
     {adding && <AddOrders start={c.symbol} names={names.filter(n => n.symbol === c.symbol)} title={`Add trades in ${c.symbol}`} onClose={() => setAdding(false)}
       onAdd={o => { setAdding(false); onAdd(o.map(x => ({ right: x.right, side: x.side, strike: x.strike, expiry: x.expiry, lots: x.lots, lot_size: x.lot_size, entry: x.price, iv: null })), false) }} />}
     {naming && <AskName title="Save strategy" initial={plan ? `${c.symbol} ${lower(PLANS[plan].name)}` : `${c.symbol} ${shortDay(w.legs[0].expiry)}`} action="Save" onSave={keep} onClose={() => setNaming(false)} />}
-    {learn && <Learn onClose={() => setLearn(false)} />}
+    {learn && <Learn onClose={() => setLearn(false)} onLesson={onLesson} />}
   </div>
 }

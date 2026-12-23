@@ -49,5 +49,6 @@ export const icons = {
   down: <Icon><path d="M12 4v16M5 13l7 7 7-7" /></Icon>,
   folder: <Icon><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></Icon>,
   brokers: <Icon><path d="M15 7a4 4 0 1 1-3.6 5.7L9 15v2H7v2H4v-3l6.3-6.3A4 4 0 0 1 15 7Z" /><path d="M16 10h.01" /></Icon>,
+  learn: <Icon><path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2ZM12 6v14" /></Icon>,
   search: <Icon><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></Icon>,
 }

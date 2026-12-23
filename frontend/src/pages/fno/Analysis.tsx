@@ -9,6 +9,8 @@ import { Seg } from './ui'
 
 export interface Tune { ahead: number; shift: number; target: number | null; interval: number | null; charged: boolean; booked: number; ivs: Record<string, number> /* points added to one strike's volatility */ }
 const STILL: Tune = { ivs: {}, ahead: 0, shift: 0, target: null, interval: null, charged: true, booked: 0 }
+/** A lesson starts before charges, so its formulas give the same figures, and its prices stay as they were. */
+const LESSON: Tune = { ...STILL, charged: false }
 export interface Work {
   all: Leg[] // with the ones left out
   legs: Leg[]; result: Payoff | null; error: string; tune: Tune; set: (change: Partial<Tune>) => void
@@ -44,7 +46,7 @@ export const priceNow = (w: Work, l: Leg): number | null => {
 }
 
 /** Chains of every expiry the legs use. The one on screen is refreshed by the page itself. */
-function useChains(chain: Chain | null, symbol: string, legs: Leg[]) {
+function useChains(chain: Chain | null, symbol: string, legs: Leg[], once: boolean) {
   const [held, setHeld] = useState<{ symbol: string; by: Record<string, Chain> }>({ symbol, by: {} })
   const others = [...new Set(legs.filter(l => l.right !== 'FUT').map(l => l.expiry))].filter(e => e !== chain?.expiry).sort().join()
   const keep = useCallback((c: Chain) => setHeld(h => ({ symbol: c.symbol, by: { ...(h.symbol === c.symbol ? h.by : {}), [c.expiry]: c } })), [])
@@ -60,11 +62,11 @@ function useChains(chain: Chain | null, symbol: string, legs: Leg[]) {
         got.forEach(c => c && keep(c))
         live = got.some(c => c?.live)
       }
-      if (live) timer = window.setTimeout(load, REFRESH_MS)
+      if (live && !once) timer = window.setTimeout(load, REFRESH_MS)
     }
     load()
     return () => { abort.abort(); clearTimeout(timer) }
-  }, [symbol, others, keep])
+  }, [symbol, others, keep, once])
   const chains = useMemo(() => ({ ...(held.symbol === symbol ? held.by : {}), ...(chain && { [chain.expiry]: chain }) }), [held, symbol, chain])
   const latest = useRef(chains)
   latest.current = chains
@@ -80,18 +82,19 @@ type Contract = Pick<Leg, 'right' | 'strike' | 'expiry' | 'iv'>
 const strikeKey = (l: Contract) => `${l.expiry} ${l.strike}`
 const ivNow = (chains: Record<string, Chain>, l: Contract) => chains[l.expiry]?.rows.find(r => r.strike === l.strike)?.iv || l.iv || chains[l.expiry]?.atm_iv || null
 
-export function usePayoff(chain: Chain | null, symbol: string, all: Leg[], forwards: Record<string, number>): Work {
+export function usePayoff(chain: Chain | null, symbol: string, all: Leg[], forwards: Record<string, number>, lesson = false): Work {
+  const START = lesson ? LESSON : STILL
   const legs = useMemo(() => all.filter(l => !l.off), [all])
   const [result, setResult] = useState<Payoff | null>(null)
   const [error, setError] = useState('')
-  const [held, setHeld] = useState({ symbol, tune: STILL })
-  const tune = held.symbol === symbol && all.length ? held.tune : STILL
-  const set = useCallback((change: Partial<Tune>) => setHeld(h => ({ symbol, tune: { ...(h.symbol === symbol ? h.tune : STILL), ...change } })), [symbol])
-  const { chains, chainFor } = useChains(chain, symbol, legs)
+  const [held, setHeld] = useState({ symbol, tune: START })
+  const tune = held.symbol === symbol && all.length ? held.tune : START
+  const set = useCallback((change: Partial<Tune>) => setHeld(h => ({ symbol, tune: { ...(h.symbol === symbol ? h.tune : START), ...change } })), [symbol, START])
+  const { chains, chainFor } = useChains(chain, symbol, legs, lesson)
   const gap = chain ? strikeGap(chain) : 0
   const valid = legs.every(l => Number.isInteger(l.lots) && l.lots >= 1 && l.entry >= 0)
   const empty = !all.length
-  useEffect(() => { if (empty) setHeld({ symbol, tune: STILL }) }, [empty, symbol])
+  useEffect(() => { if (empty) setHeld({ symbol, tune: START }) }, [empty, symbol, START])
   useEffect(() => {
     if (!legs.length || !chain) { setResult(null); setError(''); return }
     if (!valid) { setError('Lots must be a whole number of at least 1, and prices cannot be negative.'); return }
@@ -235,8 +238,8 @@ function Switches({ by, set }: { by: [boolean, boolean]; set: (v: [boolean, bool
 const sideTag = (l: Leg) => <span className={`tag ${l.side === 'BUY' ? 'buy' : 'sell'}`} title={l.side === 'BUY' ? 'Bought' : 'Sold'}>{l.side === 'BUY' ? 'B' : 'S'}</span>
 const legName = (l: Leg) => <span className="r">{sideTag(l)}<span>{l.lots} × {contractName(l)}</span></span>
 
-export function LegTables({ w, r, kind, total }: { w: Work; r: Payoff; kind: 'pnl' | 'greeks'; total?: boolean /* only the sums, for a narrow place */ }) {
-  const [by, setBy] = useState<[boolean, boolean]>([false, false])
+export function LegTables({ w, r, kind, total, whole = false }: { w: Work; r: Payoff; kind: 'pnl' | 'greeks'; total?: boolean /* only the sums, for a narrow place */; whole?: boolean /* starts with whole lots */ }) {
+  const [by, setBy] = useState<[boolean, boolean]>([whole, whole])
   const times = (l: Leg) => (by[0] ? l.lot_size : 1) * (by[1] ? l.lots : 1), sign = (l: Leg) => (l.side === 'BUY' ? 1 : -1)
   // While a changed set of trades is being worked out, the figures still belong to the old one.
   if (r.legs.length !== w.legs.length) return <p className="empty">Working it out…</p>
@@ -305,13 +308,14 @@ export function Ranges({ c, r }: { c: Chain; r: Payoff }) {
     <p className="note">If prices spread as the at-the-money volatility says, about 68 in 100 end within 1 SD and 95 in 100 within 2.</p></>
 }
 
-type Tab = 'chart' | 'table' | 'pnl' | 'greeks' | 'past'
+export type Tab = 'chart' | 'table' | 'pnl' | 'greeks' | 'past'
 const TABS: Record<Tab, string> = { chart: 'Payoff chart', table: 'Payoff table', pnl: 'P&L table', greeks: 'Greeks', past: 'Strategy chart' }
 
-export function Tabs({ c, w, r, margin, height }: { c: Chain; w: Work; r: Payoff; margin: Margin | string | null; height: number }) {
+export function Tabs({ c, w, r, margin, height, about }: { c: Chain; w: Work; r: Payoff; margin: Margin | string | null; height: number; about?: (tab: Tab) => ReactNode /* said above the view, for a lesson */ }) {
   const [tab, setTab] = useState<Tab>('chart'), need = funds(margin)
   return <><Seg blue label="Analysis" value={tab} onChange={setTab} options={(Object.keys(TABS) as Tab[]).map(id => ({ id, label: TABS[id] }))} />
-    <div className="tab-body">{tab === 'chart' ? <PayoffChart c={c} w={w} r={r} height={height} /> : tab === 'table' ? <PayoffTable c={c} w={w} r={r} need={need} /> : tab === 'past' ? <PastChart c={c} w={w} /> : <LegTables w={w} r={r} kind={tab} />}</div>
+    {about && <p className="about">{about(tab)}</p>}
+    <div className="tab-body">{tab === 'chart' ? <PayoffChart c={c} w={w} r={r} height={height} /> : tab === 'table' ? <PayoffTable c={c} w={w} r={r} need={need} /> : tab === 'past' ? <PastChart c={c} w={w} /> : <LegTables key={about ? tab : 'legs'} w={w} r={r} kind={tab} whole={!!about && tab === 'greeks'} />}</div>
     {tab !== 'past' && <><Projected c={c} w={w} r={r} need={need} /><Tuner c={c} w={w} r={r} /></>}</>
 }
 

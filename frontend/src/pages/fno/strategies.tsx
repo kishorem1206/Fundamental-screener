@@ -95,7 +95,8 @@ export function draft(chain: Chain, row: Row, right: Right, side: Side): Draft |
 }
 
 /** Legs of a ready-made strategy at today's prices. `next` is the chain of the following expiry, for calendars.
- * Distances are whole multiples of one step, so both sides of a butterfly or condor are equally wide. */
+ * Distances are whole multiples of one step, so both sides of a butterfly or condor are equally wide.
+ * A calendar needs one strike with a price in both expiries, near the one wanted. */
 export function fromPlan(chain: Chain, plan: Part[], next: Chain | null): Draft[] | null {
   const move = chain.expected_move ?? chain.spot * 0.02, i = chain.rows.findIndex(r => r.strike === chain.atm_strike)
   const gap = Math.abs((chain.rows[i + 1] ?? chain.rows[i - 1])?.strike - chain.atm_strike) || chain.spot * 0.01, unit = Math.max(1, Math.round((move * 0.25) / gap)) * gap
@@ -107,7 +108,9 @@ export function fromPlan(chain: Chain, plan: Part[], next: Chain | null): Draft[
       return c.future && lot ? { right, side, strike: 0, expiry: c.future.expiry, lots, lot_size: lot, entry: c.future.ltp, iv: null } : null
     }
     const target = chain.atm_strike + (m / 0.25) * unit
-    const row = c.rows.filter(r => (right === 'CE' ? r.call : r.put)?.price != null).reduce<Row | null>((a, b) => (!a || Math.abs(b.strike - target) < Math.abs(a.strike - target) ? b : a), null)
+    const priced = (x: Chain | null) => x?.rows.filter(r => (right === 'CE' ? r.call : r.put)?.price != null) ?? []
+    const pair = plan.some(p => p[0] === right && p[2] === m && !!p[4] !== !!later), other = pair && new Set(priced(later ? chain : next).map(r => r.strike))
+    const row = priced(c).filter(r => !other || (other.has(r.strike) && Math.abs(r.strike - target) <= 3 * unit)).reduce<Row | null>((a, b) => (!a || Math.abs(b.strike - target) < Math.abs(a.strike - target) ? b : a), null)
     const d = row && draft(c, row, right, side)
     return d && { ...d, lots }
   })

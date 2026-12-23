@@ -22,6 +22,7 @@ import { NotificationsPanel } from '../technical/chart/panels/MarketPanels'
 import './styles.css'
 import { icons } from './icons'
 import IvChart from './IvChart'
+import Learn, { LESSON_IDS } from './Learn'
 import LiveCharts from './LiveCharts'
 import { useDesk, type Place } from './desk'
 import MarketAnalysis from './MarketAnalysis'
@@ -44,13 +45,14 @@ import Volatility from './Volatility'
 import Wizard from './Wizard'
 
 const PAGES = {
-  overview: 'Overview', screener: 'Screener', stockdata: 'Stock data', technical: 'Technical signals', chain: 'Chain', oi: 'Open interest', volatility: 'Volatility', ivchart: 'IV chart', livecharts: 'Live charts', straddles: 'Straddles', strategy: 'Strategy', wizard: 'Strategy wizard', positions: 'Positions', orders: 'Orders', expirytrades: 'Expiry trades', drafts: 'Drafts', flows: 'FII / DII', calendar: 'Calendar', backtest: 'Backtest', study: 'Big moves', watchlist: 'Watchlist', market: 'Market analysis', brokers: 'Broker settings',
+  overview: 'Overview', screener: 'Screener', stockdata: 'Stock data', technical: 'Technical signals', chain: 'Chain', oi: 'Open interest', volatility: 'Volatility', ivchart: 'IV chart', livecharts: 'Live charts', straddles: 'Straddles', strategy: 'Strategy', wizard: 'Strategy wizard', positions: 'Positions', orders: 'Orders', expirytrades: 'Expiry trades', drafts: 'Drafts', flows: 'FII / DII', calendar: 'Calendar', backtest: 'Backtest', study: 'Big moves', watchlist: 'Watchlist', market: 'Market analysis', brokers: 'Broker settings', learn: 'Option strategies',
 } as const
 type Page = keyof typeof PAGES
 const GROUPS: { name: string; pages: Page[] }[] = [
   { name: 'Trade', pages: ['chain', 'wizard', 'strategy', 'expirytrades', 'backtest'] },
   { name: 'Analyse', pages: ['overview', 'market', 'screener', 'stockdata', 'technical', 'oi', 'volatility', 'ivchart', 'livecharts', 'straddles', 'flows', 'calendar', 'study'] },
   { name: 'My desk', pages: ['watchlist', 'positions', 'orders', 'drafts', 'brokers'] },
+  { name: 'Learn', pages: ['learn'] },
 ]
 const groupOf = (p: Page) => GROUPS.find(g => g.pages.includes(p))!.name
 const NOT_ONE_SYMBOL: Page[] = ['market', 'watchlist', 'screener', 'technical', 'positions', 'orders', 'drafts', 'expirytrades', 'flows', 'calendar', 'brokers'] // these cover the whole market
@@ -59,7 +61,7 @@ const EXPIRIES_SHOWN = 4
 const MAX_LEGS = 20
 
 /** Where the user is, in the address bar as fno (the page), fno_symbol and so on, and kept for the next visit. */
-const NAMES = ['fno', 'fno_symbol', 'fno_expiry', 'fno_tab', 'fno_strategy', 'fno_portfolio'], PLACE = 'fno:place'
+const NAMES = ['fno', 'fno_symbol', 'fno_expiry', 'fno_tab', 'fno_strategy', 'fno_portfolio', 'fno_learn'], PLACE = 'fno:place'
 function whereItWas(): (name: string) => string | null {
   if (readParam('fno')) return name => readParam(name)
   try { const kept = new URLSearchParams(localStorage.getItem(PLACE) ?? ''); return name => readParam(name) ?? kept.get(name) } catch { return readParam }
@@ -68,7 +70,7 @@ function whereItWas(): (name: string) => string | null {
 const kept: { positions: Record<string, Leg[]>; forwards: Record<string, Record<string, number>>; id: number } = { positions: {}, forwards: {}, id: 1 }
 
 export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string, to: 'analysis' | 'chart') => void; onAdmin: () => void }) {
-  const [start] = useState(() => { const at = whereItWas(); return { page: ((at('fno') ?? '') in PAGES ? at('fno') : 'overview') as Page, symbol: at('fno_symbol') ?? 'NIFTY', expiry: at('fno_expiry'), tab: at('fno_tab') ?? '', strategy: at('fno_strategy'), portfolio: at('fno_portfolio') } })
+  const [start] = useState(() => { const at = whereItWas(); return { page: ((at('fno') ?? '') in PAGES ? at('fno') : 'overview') as Page, symbol: at('fno_symbol') ?? 'NIFTY', expiry: at('fno_expiry'), tab: at('fno_tab') ?? '', strategy: at('fno_strategy'), portfolio: at('fno_portfolio'), lesson: at('fno_learn') ?? '' } })
   const [status, setStatus] = useState<Status | null>(null)
   const [names, setNames] = useState<Underlying[]>([])
   const [page, setPage] = useState<Page>(start.page), [opened, setOpened] = useState(groupOf(start.page)) // one group of the menu at a time
@@ -81,6 +83,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   const [positions, setPositions] = useState(kept.positions)
   const [forwards, setForwards] = useState(kept.forwards)
   const [tested, setTested] = useState(start.strategy ?? 'iron_condor')
+  const [lesson, setLesson] = useState(LESSON_IDS.includes(start.lesson) ? start.lesson : LESSON_IDS[0])
   const [theme, flip] = useTheme(), [bell, setBell] = useState(false), bellBox = useDismiss(bell, () => setBell(false))
   const [folder, setFolder] = useState(start.portfolio ?? '')
   const [flowTab, setFlowTab] = useState<FlowTab>(start.tab in FLOW_TABS ? (start.tab as FlowTab) : 'summary')
@@ -139,11 +142,11 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   }, [symbol, expiry])
 
   useEffect(() => {
-    const at: Record<string, string | null> = { fno: page, fno_symbol: symbol, fno_expiry: expiry || null, fno_strategy: page === 'backtest' ? tested : null, fno_portfolio: page === 'drafts' ? folder : null,
+    const at: Record<string, string | null> = { fno: page, fno_symbol: symbol, fno_expiry: expiry || null, fno_strategy: page === 'backtest' ? tested : null, fno_portfolio: page === 'drafts' ? folder : null, fno_learn: page === 'learn' ? lesson : null,
       fno_tab: page === 'flows' ? flowTab : page === 'calendar' ? calendarTab : page === 'oi' ? oiTab : null }
     writeParams(at)
     try { localStorage.setItem(PLACE, new URLSearchParams(NAMES.flatMap(n => at[n] ? [[n, at[n]!]] : [])).toString()) } catch { /* private window */ }
-  }, [page, symbol, expiry, tested, folder, flowTab, calendarTab, oiTab])
+  }, [page, symbol, expiry, tested, folder, lesson, flowTab, calendarTab, oiTab])
 
   useEffect(() => setOpened(groupOf(page)), [page])
   useEffect(() => { document.querySelector('.nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [page])
@@ -225,7 +228,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
       side: legs.length ? <TradePanel key={symbol} c={c} w={work} kite={account} size={panel} onSize={setPanel} onClose={() => setLegs([])} onChange={setLegs} onBuilder={() => setPage('strategy')} save={save} /> : null }),
     stockdata: c => ({ main: <StockData c={c} h={h} desk={desk} onGo={goTo} onScreener={() => go('screener')} onSignals={() => go('technical')} onWizard={() => go('wizard')} />, side: null }),
     volatility: c => ({ main: <Volatility c={c} h={h} />, side: <><VolHero h={h} /><VolBars h={h} /><Returns c={c} h={h} /></> }),
-    strategy: c => ({ main: <Strategy key={symbol} c={c} w={work} kite={account} names={names} drafts={drafts} save={save} info={infoButton} onExpiry={setExpiry} onAdd={add} onChange={setLegs} onTest={id => { setTested(id); setPage('backtest') }} onLoad={openInBuilder} />, side: null }),
+    strategy: c => ({ main: <Strategy key={symbol} c={c} w={work} kite={account} names={names} drafts={drafts} save={save} info={infoButton} onExpiry={setExpiry} onAdd={add} onChange={setLegs} onTest={id => { setTested(id); setPage('backtest') }} onLoad={openInBuilder} onLesson={id => { setLesson(id); setPage('learn') }} />, side: null }),
   }
   const view = views[page], shown = view && c && view(c)
   const usesChain = !!view
@@ -256,6 +259,8 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
     {page === 'backtest' ? <Backtest key={symbol} symbol={symbol} index={isIndex} strategy={tested} onStrategy={setTested} />
       : page === 'wizard' ? <Wizard key={symbol} symbol={symbol} index={isIndex} c={c} expiries={expiries} kite={account} desk={desk} notice={<Notice status={status} chain={c} />} onBuilder={rows => openInBuilder(symbol, rows, undefined)} onCalendar={() => go('calendar')}
           draftMenu={rows => draftMenu(symbol, legsFromPositions(rows).map((l, id) => ({ ...l, id })))} />
+      : page === 'learn' ? <Learn key={symbol} symbol={symbol} c={c} expiries={expiries} kite={account} id={lesson} building={legs.length > 0} notice={<Notice status={status} chain={c} />} onLesson={setLesson}
+          onBuilder={rows => openInBuilder(symbol, rows, undefined)} onTest={id => { setTested(id); setPage('backtest') }} />
       : page === 'ivchart' ? <IvChart key={symbol} symbol={symbol} index={isIndex} h={h} onOverview={() => setPage('overview')} />
       : page === 'oi' || page === 'livecharts' || page === 'straddles' ? <main className="full charts-page">
         {error && <div className="notice bad" role="alert"><span>{error}</span></div>}

@@ -182,3 +182,38 @@ def test_volatility_of_one_leg_and_figures_at_the_target_day():
 def test_no_leg_volatility_below_one_percent():
     r = analyse_payoff([dataclasses.replace(leg("CE", "BUY", 25_550, 113.4), iv_shift=-1)], 25_526, NOW)
     assert r.legs[0].price >= 0
+
+
+@pytest.mark.parametrize("right", ["CE", "PE"])
+def test_a_calendar_can_lose_all_that_was_paid(right):
+    r = analyse_payoff([leg(right, "SELL", 25_600, 100), leg(right, "BUY", 25_600, 500, expiry=date(2027, 1, 25))], SPOT, NOW, atm_iv=0.12, charged=False)
+    if right == "CE":
+        assert r.max_loss == pytest.approx(-400 * 65, abs=1)
+    else:  # deep in the money the later PE is worth a little less than the near one, by the interest on the strike
+        assert -520 * 65 < r.max_loss <= -400 * 65 + 1
+
+
+# The lessons of the Learn page (frontend/tests/ui/learn.test.ts) state these figures, from NIFTY's close of 23 Dec 2026.
+LESSONS = {
+    "long_calls": ([("CE", "BUY", 25500, 133.8, 1)], None, -8697, [25633.8]),
+    "short_puts": ([("PE", "SELL", 25500, 130.7, 1)], 8495.5, -1649004.5, [25369.3]),
+    "long_call_spread": ([("CE", "BUY", 25500, 133.8, 1), ("CE", "SELL", 25800, 32.1, 1)], 12889.5, -6610.5, [25601.7]),
+    "short_put_spread": ([("PE", "BUY", 25100, 24.15, 1), ("PE", "SELL", 25300, 58.9, 1)], 2258.75, -10741.25, [25265.25]),
+    "call_back_spread": ([("CE", "SELL", 25500, 133.8, 1), ("CE", "BUY", 25700, 54.1, 2)], None, -11336, [25525.6, 25874.4]),
+    "bull_condor": ([("CE", "BUY", 25600, 87.8, 1), ("CE", "SELL", 25800, 32.1, 1), ("CE", "SELL", 26000, 11.05, 1), ("CE", "BUY", 26200, 4.45, 1)],
+                    9808.5, -3191.5, [25649.1, 26150.9]),
+    "bull_butterfly": ([("CE", "BUY", 25500, 133.8, 1), ("CE", "SELL", 25700, 54.1, 2), ("CE", "BUY", 25900, 18.45, 1)], 10136.75, -2863.25, [25544.05, 25855.95]),
+    "range_forward": ([("PE", "SELL", 25300, 58.9, 1), ("CE", "BUY", 25700, 54.1, 1)], None, -1644188, [25295.2]),
+    "long_future": ([("FUT", "BUY", 0, 25502.2, 1)], None, -1657643, [25502.2]),
+    "long_synthetic": ([("CE", "BUY", 25500, 133.8, 1), ("PE", "SELL", 25500, 130.7, 1)], None, -1657701.5, [25503.1]),
+}
+
+
+@pytest.mark.parametrize("name", LESSONS)
+def test_the_figures_the_lessons_state(name):
+    trades, most, least, evens = LESSONS[name]
+    r = analyse_payoff([leg(right, side, k, entry, 0.1, lots) for right, side, k, entry, lots in trades], 25_526.0,
+                       datetime(2026, 12, 23, 15, 30, tzinfo=IST), atm_iv=0.1015, charged=False)
+    assert r.max_profit == (None if most is None else pytest.approx(most, abs=0.01))
+    assert r.max_loss == pytest.approx(least, abs=1)  # the price is followed to one paisa, not to zero
+    assert r.breakevens == pytest.approx(evens, abs=0.01)
