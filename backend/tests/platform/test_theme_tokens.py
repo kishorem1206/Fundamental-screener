@@ -34,8 +34,9 @@ def test_every_token_a_page_reads_exists_in_dark():
     # the Daylight theme's tokens (daylight/theme.css sets both themes' values under html.daylight)
     for css in ("daylight/theme.css", "daylight/daylight.css"):
         technical |= set(re.findall(r"(--[\w-]+):", (ROOT / css).read_text()))
+    technical |= _fno()[0].keys() | _fno_inline()
     used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
-            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,)", path.read_text())}   # var(--x, fallback): the fallback is checked instead
+            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text())}   # var(--x, fallback): the fallback is checked instead; --s${n} is built at run time
     assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}
 
 
@@ -48,4 +49,22 @@ def _portfolio() -> tuple[dict[str, str], dict[str, str]]:
 
 def test_every_portfolio_colour_has_a_light_value():
     dark, light = _portfolio()
+    assert dark and set(dark) == set(light)
+
+
+def _fno() -> tuple[dict[str, str], dict[str, str]]:
+    """The F&O pages' own colours (frontend/src/pages/fno/styles.css): dark on .fno, light under the light theme."""
+    css = re.sub(r"/\*.*?\*/", "", (ROOT / "pages/fno/styles.css").read_text(), flags=re.S)
+    read = lambda selector: dict(re.findall(r"(--[\w-]+):\s*([^;]+);", "".join(re.findall(r"(?m)^" + re.escape(selector) + r"\s*\{(.*?)\n\}", css, re.S))))  # noqa: E731
+    return read(".fno"), read('html[data-theme="light"] .fno')
+
+
+def _fno_inline() -> set[str]:
+    """Names an F&O chart gives one element ('--s': the line's colour), or a rule sets for what is inside it."""
+    text = "".join(p.read_text() for p in (ROOT / "pages/fno").glob("*.tsx")) + (ROOT / "pages/fno/styles.css").read_text()
+    return set(re.findall(r"['\"](--[\w-]+)['\"]\s*(?:as string)?\]?:", text)) | set(re.findall(r"[{;]\s*(--[\w-]+):", text))
+
+
+def test_every_f_and_o_colour_has_a_light_value():
+    dark, light = _fno()
     assert dark and set(dark) == set(light)

@@ -36,6 +36,7 @@ export const SCREENS: { id: string; label: string }[] = [
 import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { BAR_INTERVALS, CandlesMenu, ScaleMenu, useIntervalFavs } from "./shell/Menus";
 import type { Section } from "../../../app/TopBar";
+import { openFno, useFnoName } from "../../../shared/components/FnoLink";
 import { DlNav, DlTopBar, MoreMenu, PageNote, RightCards, useDaylightRoot, useWide } from "../../../daylight/Shell";
 import { NavIcon, ToolIcon } from "../../../daylight/icons";
 import { RESEARCH_TABS } from "./panels/ResearchPanel";
@@ -358,7 +359,9 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   }, [fit, wide, fitTick]);
   const shownScreens = TAB_ORDER.slice(0, Math.max(ALWAYS, fit));
   const hiddenScreens = SCREENS.filter((x) => x.id !== "chart" && !shownScreens.includes(x.id));
+  const fnoName = useFnoName(isIdx ? name : shortSym) ?? null;
   const moreGroups = [
+    { head: "F&O", items: fnoName ? [{ id: "fno", label: "Option chain", title: `Option chain of ${fnoName}, under F&O`, on: false, run: () => openFno(fnoName) }] : [] },
     { head: "Stock pages", items: hiddenScreens.map((x) => ({ id: `screen:${x.id}`, label: x.label, on: screen === x.id, run: () => setScreen(x.id) })) },
     { head: "Research", items: RESEARCH_TABS.filter((t) => t.id !== "business" && t.id !== "quality").map((t) => ({ id: `research:${t.id}`, label: t.label, on: side === "research" && researchTab === t.id,
                                                           run: () => { setResearchTab(t.id); setSideState("research"); } })) },

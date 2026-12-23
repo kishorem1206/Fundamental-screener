@@ -372,6 +372,35 @@ npm run dev
 
 ---
 
+## Investing, Trading and F&O
+
+The switch at the top middle picks a side of the app. Each has its own left menu and opens where you left it. Portfolio, AI and
+Assumptions are in both Investing and Trading. Code: `frontend/src/daylight/WorkspaceSwitch.tsx`.
+
+**F&O** is the options app, copied in on 23 Dec 2026 (`docs/fno/README.md` describes its pages; the commands below replace the ones there).
+Only the first admin account can open it, because it shows that person's positions. It cannot place, change or cancel an order.
+
+- **Code:** `backend/app/fno/` (served at `/api/fno`), `frontend/src/pages/fno/`. Tests: `backend/tests/fno/`.
+- **Data:** `backend/data/fno/`, about 400 MB, not in git: five years of closing prices, candles, FII/DII figures, calendars, and your
+  drafts, watchlists and notes. Back this folder up. While the backend runs it fetches the exchanges' new files every half hour
+  (`FNO_UPDATES=false` in `backend/.env` stops that).
+- **Kite:** the same keys and the same daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within
+  the day and hourly signals need Zerodha's paid market-data plan; F&O notices by itself when the key has it.
+- **Dhan:** paste an access token in Portfolio → Broker settings for a live option chain. It needs Dhan's Data API subscription. When the token
+  ends, F&O shows closing prices and says why.
+- **On a new computer:** fetch the data once.
+  ```bash
+  cd backend
+  uv run python -m app.fno.marketdata.eod --sessions 1240   # five years of closing prices
+  uv run python -m app.fno.marketdata.ohlc                  # daily candles and India VIX
+  uv run python -m app.fno.marketdata.flows --cash-history  # FII and DII
+  ```
+- **The paper-trading bot and the research code** came along (`app/fno/paper`, `research`, `strategies`) but nothing starts them.
+- **Test database:** `scripts/bench_env.sh` uses its own copy of the data: `cp -c -R data/fno data/fno-bench`.
+- **Licence:** Backtest uses `optopsy` (AGPL-3.0). Fine for your own use; if the app is ever shared or hosted for others, its terms cover the whole app.
+
+---
+
 ## Technical screener (merged from the Stock screener app)
 
 The technical screener now runs inside this backend — there is no second

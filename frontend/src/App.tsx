@@ -1,10 +1,12 @@
 import DailyPage from "./pages/markets/daily/DailyPage";
-import { GlanceDrawer, useOpenOnPage, type PageFocus } from "./shared/components/StockGlance";
-import { useState, useEffect, useCallback } from "react";
+import { GlanceDrawer, openGlance, useOpenOnPage, type PageFocus } from "./shared/components/StockGlance";
+import { Suspense, lazy, useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
 import { type Section } from "./app/TopBar";
 import { AppFrame } from "./daylight/AppFrame";
+import { SIDES, SideProvider, keepSides, readSides, sideOf, type Side } from "./daylight/WorkspaceSwitch";
+import { useAuth } from "./app/auth";
 import CanslimPage from "./pages/canslim/CanslimPage";
 import MacroPage from "./pages/markets/macro/MacroPage";
 import StageScreener from "./pages/stage-screener/StageScreener";
@@ -25,13 +27,16 @@ import TechnicalScreener from "./pages/technical/TechnicalScreener";
 import AnalysisProgress from "./pages/full-analysis/AnalysisProgress";
 import AnalysisDashboard from "./pages/full-analysis/AnalysisDashboard";
 
+// the F&O side is an app of its own size, fetched when it is first opened
+const FnoApp = lazy(() => import("./pages/fno/FnoApp"));
+
 type Phase = "explore" | "progress" | "result";
 
-const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "technical", "assistant", "portfolio", "market", "macro", "daily", "assumptions", "admin"];
+const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "technical", "assistant", "portfolio", "market", "macro", "daily", "fno", "assumptions", "admin"];
 // the page in the address bar (a reload opens it again); Zerodha's login sends people back to /?section=portfolio
 const initialSection = (): Section => { const s = readParam("section") as Section | null; return s && SECTIONS.includes(s) ? s : "explore"; };
 // the sub-page parameters that belong to one section, cleared when the user moves to another
-const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], assistant: ["chat"] };
+const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], assistant: ["chat"], fno: ["fno", "fno_symbol", "fno_expiry", "fno_tab", "fno_strategy", "fno_portfolio"] };
 
 export default function App() {
   // an analysis open at the reload opens again (its progress first, if it is still running)
@@ -50,6 +55,18 @@ export default function App() {
   useEffect(() => { writeParams({ analysis: analysisId }); }, [analysisId]);
 
   const phase: Phase = analysis ? "result" : analysisId ? "progress" : "explore";
+
+  // The side of the app: Investing, Trading or F&O (daylight/WorkspaceSwitch.tsx). The F&O pages show the owner's own positions.
+  const isAdmin = useAuth().user.role === "admin";
+  const sides = isAdmin ? SIDES.map((x) => x.id) : SIDES.map((x) => x.id).filter((x) => x !== "fno");
+  const [side, setSide] = useState<Side>(() => sideOf(initialSection(), readSides().side ?? "investing"));
+  const shown = phase === "explore" ? section : "explore";      // an open analysis is an Investing page
+  useEffect(() => { if (section === "fno" && !isAdmin) setSection("explore"); }, [section, isAdmin]);
+  useEffect(() => {
+    const now = sideOf(shown, side), kept = readSides();
+    if (now !== side) setSide(now);
+    keepSides({ side: now, left: { ...kept.left, [now]: { section: shown, analysis: analysisId } } });
+  }, [shown, side, analysisId]);
 
   useEffect(startUsage, []);
   useEffect(() => setUsageSection(phase === "explore" ? section : "analysis"), [phase, section]);
@@ -109,10 +126,32 @@ export default function App() {
     loadRecent();
   };
 
+  const pickSide = (next: Side) => {
+    const left = readSides().left?.[next] ?? { section: SIDES.find((x) => x.id === next)!.first };
+    handleBack();
+    setSide(next);
+    setSection(left.section);
+    if (left.analysis) handleViewAnalysis(left.analysis);
+  };
+  useEffect(() => {      // a page asks for another one: the F&O links, and its button to Broker settings
+    const go = (e: Event) => { handleBack(); setSection((e as CustomEvent<Section>).detail); };
+    window.addEventListener("open-section", go);
+    return () => window.removeEventListener("open-section", go);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // a stock opened on its own page from the "across the app" drawer
   const [focus, setFocus] = useState<PageFocus | null>(null);
   const onOpenOnPage = useCallback((f: PageFocus) => { handleBack(); setFocus(f); setSection(f.section); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenOnPage(onOpenOnPage);
+
+  /** From an F&O stock to its last full analysis or its chart. One without an analysis opens the drawer, where it can be started. */
+  const openStock = async (symbol: string, to: "analysis" | "chart") => {
+    const stock = allStocks.find((x) => x.symbol === symbol && x.exchange === "NSE") ?? allStocks.find((x) => x.symbol === symbol);
+    if (to === "chart") { onOpenOnPage({ section: "technical", stock_id: stock?.id ?? `NSE:${symbol}`, symbol, company_name: stock?.company_name ?? symbol, sector: stock?.sector ?? null, n: Date.now() }); return; }
+    const id = stock?.id ?? `NSE:${symbol}`;
+    const last = await api.stockGlance(id).then((g) => g.analysis).catch(() => null);
+    if (last?.status === "COMPLETED") { setSection("explore"); handleViewAnalysis(last.id); } else openGlance(id);
+  };
 
   const startFullAnalysis = async (stockId: string) => {
     setStartError("");
@@ -135,14 +174,14 @@ export default function App() {
   };
 
   return (
-    <>
+    <SideProvider value={{ side, pick: pickSide, sides }}>
       <GlanceDrawer onAnalyse={startFullAnalysis} />
       <AlertNotifier />
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
       {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
           ("bare") without unmounting the page. */}
       <AppFrame section={section} onSection={(next) => { handleBack(); setSection(next); }} allStocks={allStocks} onPick={handleTopBarPick}
-                onBack={handleBack} showBack={phase !== "explore"} bare={fullPage && phase === "explore" && section === "technical"}>
+                onBack={handleBack} showBack={phase !== "explore"} bare={phase === "explore" && (section === "fno" || (fullPage && section === "technical"))}>
         {startError && (
           <div className="dl-card" role="alert" style={{ padding: "12px 16px", color: "var(--dn-t)", background: "var(--dn-soft)" }}>{startError}</div>
         )}
@@ -155,6 +194,8 @@ export default function App() {
           <TrendlinePage key={focus?.section === "trendlines" ? focus.n : 0} initialStock={focus?.section === "trendlines" ? focus : null} />)}
         {phase === "explore" && section === "market" && <MarketStructurePage />}
         {phase === "explore" && section === "daily" && <DailyPage />}
+        {phase === "explore" && section === "fno" && isAdmin && (
+          <Suspense fallback={null}><FnoApp onStock={openStock} onAdmin={() => setSection("admin")} /></Suspense>)}
         {phase === "explore" && section === "portfolio" && <PortfolioApp />}
         {/* Always mounted, so a conversation is still there after the assistant opens another page. */}
         <div style={phase === "explore" && section === "assistant" ? { display: "flex", flexDirection: "column", flex: "1 1 0", minHeight: 0 } : { display: "none" }}>
@@ -173,6 +214,6 @@ export default function App() {
         {phase === "progress" && analysisId && <AnalysisProgress analysisId={analysisId} onComplete={handleAnalysisComplete} />}
         {phase === "result" && analysis && <AnalysisDashboard analysis={analysis} />}
       </AppFrame>
-    </>
+    </SideProvider>
   );
 }

@@ -20,5 +20,6 @@ export TECHNICAL_REDIS_KEY_PREFIX="screener_bench:"
 export STORAGE_READ_ONLY="true"
 export LIVE_PRICES="false"
 export FNO_UPDATES="false"
+export FNO_DATA="$PWD/data/fno-bench"      # a copy: cp -c -R data/fno data/fno-bench
 export FA_BENCH="1"
 export VALIDATION_MODE="record"      # Phase 2 shadow validation (production: off until migration 0076 is approved)

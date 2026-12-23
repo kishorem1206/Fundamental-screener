@@ -1,3 +1,6 @@
+> **In this app** the options app is the F&O side (copied 23 Dec 2026). Start it, log in and fetch data as `HOW_TO_RUN.md` says, "Investing, Trading and
+> F&O". Below, `optionsbot` is now `app.fno`, `data/` is `backend/data/fno/`, and there is no `secrets/` folder: keys are in Portfolio → Broker settings.
+
 # Indian Options Trading Algorithm
 
 [![CI](https://github.com/Tanishpd/Indian-options-trading-algorithm/actions/workflows/ci.yml/badge.svg)](https://github.com/Tanishpd/Indian-options-trading-algorithm/actions/workflows/ci.yml)

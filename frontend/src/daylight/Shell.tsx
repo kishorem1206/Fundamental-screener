@@ -9,6 +9,7 @@ import { useGlance } from "../shared/components/StockGlance";
 import { getScreenX } from "../pages/technical/chart/chartApi";
 import { Clock } from "../pages/technical/chart/shell/Bars";
 import { NavIcon, ToolIcon } from "./icons";
+import { WorkspaceSwitch, sideOf, useSide } from "./WorkspaceSwitch";
 
 /** While the page is open, <html> carries the class "daylight": its tokens then reach portals on <body> too. */
 export function useDaylightRoot() {
@@ -43,46 +44,46 @@ export function useOutside<T extends HTMLElement>(open: boolean, close: () => vo
 }
 
 // ── left menu ────────────────────────────────────────────────────────────────
-const NAV: { key: Section | "markets"; label: string; icon: () => JSX.Element; title: string }[] = [
-  { key: "combined", label: "Score", icon: NavIcon.score, title: "Combined Score" },
-  { key: "explore", label: "Analysis", icon: NavIcon.analysis, title: "Full Analysis" },
-  { key: "quick", label: "Quick", icon: NavIcon.quick, title: "Quick Screener" },
-  { key: "canslim", label: "CANSLIM", icon: NavIcon.canslim, title: "CANSLIM" },
-  { key: "stages", label: "Stage", icon: NavIcon.stage, title: "Stage Screener" },
-  { key: "trendlines", label: "Trendline", icon: NavIcon.trendline, title: "Trendline Pressure" },
-  { key: "technical", label: "Technical", icon: NavIcon.technical, title: "Technical Screener" },
-  { key: "assistant", label: "AI", icon: NavIcon.ai, title: "AI Assistant" },
+type Item = { key: Section; label: string; icon: () => JSX.Element; title: string };
+const BOTH: Item[] = [
   { key: "portfolio", label: "Portfolio", icon: NavIcon.portfolio, title: "Portfolio" },
-  { key: "markets", label: "Markets", icon: NavIcon.markets, title: "Markets" },
+  { key: "assistant", label: "AI", icon: NavIcon.ai, title: "AI Assistant" },
   { key: "assumptions", label: "Assumptions", icon: NavIcon.assumptions, title: "Assumptions" },
 ];
-const MARKETS: [Section, string][] = [["daily", "Daily Market Intelligence"], ["market", "Market Structure & Breadth"], ["macro", "Market & Macro"]];
+// F&O draws its own menu (pages/fno/FnoApp.tsx)
+const NAV: Record<"investing" | "trading", Item[]> = {
+  investing: [
+    { key: "combined", label: "Score", icon: NavIcon.score, title: "Combined Score" },
+    { key: "explore", label: "Analysis", icon: NavIcon.analysis, title: "Full Analysis" },
+    { key: "quick", label: "Quick", icon: NavIcon.quick, title: "Quick Screener" },
+    { key: "canslim", label: "CANSLIM", icon: NavIcon.canslim, title: "CANSLIM" },
+    { key: "macro", label: "Macro", icon: NavIcon.markets, title: "Market & Macro" },
+  ],
+  trading: [
+    { key: "technical", label: "Technical", icon: NavIcon.technical, title: "Technical Screener" },
+    { key: "stages", label: "Stage", icon: NavIcon.stage, title: "Stage Screener" },
+    { key: "trendlines", label: "Trendline", icon: NavIcon.trendline, title: "Trendline Pressure" },
+    { key: "daily", label: "Daily", icon: NavIcon.daily, title: "Daily Market Intelligence" },
+    { key: "market", label: "Structure", icon: NavIcon.structure, title: "Market Structure & Breadth" },
+  ],
+};
 
 export function DlNav({ onSection, active = "technical" }: { onSection: (s: Section) => void; active?: Section }) {
-  const on = (k: string) => k === active || (k === "markets" && (active === "daily" || active === "market" || active === "macro"));
   const [theme, toggleTheme] = useTheme();
-  const [markets, setMarkets] = useState<{ x: number; y: number } | null>(null);
-  const fly = useOutside<HTMLDivElement>(!!markets, () => setMarkets(null));
+  const { side } = useSide();
+  const item = (n: Item) => (
+    <button key={n.key} className={`it${n.key === active ? " on" : ""}`} title={n.title} aria-current={n.key === active ? "page" : undefined}
+            onClick={() => onSection(n.key)}><n.icon />{n.label}</button>
+  );
   return (
     <nav className="dl-nav" aria-label="Pages">
       <div className="k" aria-hidden>K</div>
-      {NAV.map((n) => (
-        <button key={n.key} className={`it${on(n.key) ? " on" : ""}`} title={n.title} aria-current={on(n.key) ? "page" : undefined}
-                aria-haspopup={n.key === "markets" ? "menu" : undefined}
-                onClick={(e) => {
-                  if (n.key !== "markets") { onSection(n.key as Section); return; }
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMarkets(markets ? null : { x: r.right + 10, y: r.top });
-                }}><n.icon />{n.label}</button>
-      ))}
+      {NAV[sideOf(active, side) === "trading" ? "trading" : "investing"].map(item)}
+      <hr aria-hidden />
+      {BOTH.map(item)}
       <button className="it theme" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} title={theme === "dark" ? "Light theme" : "Dark theme"}>
         {theme === "dark" ? <NavIcon.sun /> : <NavIcon.moon />}
       </button>
-      {markets && (
-        <div ref={fly} className="dl-fly" role="menu" aria-label="Markets" style={{ left: markets.x, top: markets.y }}>
-          {MARKETS.map(([k, name]) => <button key={k} role="menuitem" aria-current={k === active ? "page" : undefined} onClick={() => { setMarkets(null); onSection(k); }}>{name}</button>)}
-        </div>
-      )}
     </nav>
   );
 }
@@ -99,6 +100,7 @@ export function DlTopBar({ name, sub, price, chg, chgPct, search, bellOn, onBell
   const down = (chg ?? 0) < 0;
   return (
     <div className="dl-top r">
+      <div className="dl-top-l">
       <div className="relative" ref={pop}>
         <button className="dl-pill dl-stock" aria-haspopup="dialog" aria-expanded={info} onClick={() => setInfo(!info)} title="About this page and its prices">
           <b aria-hidden>{(name || "?").slice(0, 1).toUpperCase()}</b>
@@ -112,9 +114,13 @@ export function DlTopBar({ name, sub, price, chg, chgPct, search, bellOn, onBell
           <span className={`dl-chg ${down ? "dn" : "up"}`}>{chg > 0 ? "+" : ""}{inr(chg)} ({chgPct > 0 ? "+" : ""}{chgPct.toFixed(2)}%)</span>
         )}
       </div>
+      </div>
+      <WorkspaceSwitch />
+      <div className="dl-top-r">
       <div className="dl-pill dl-search">{search}</div>
       <button className="dl-pill dl-round" aria-label="Notifications" aria-pressed={bellOn} title="Notifications" onClick={onBell}><ToolIcon.bell /></button>
       <AccountMenu onAdmin={onAdmin} buttonClassName="dl-pill dl-round dl-account" buttonStyle={{}} />
+      </div>
     </div>
   );
 }

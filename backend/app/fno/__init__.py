@@ -5,6 +5,8 @@ serve the pages at /api/fno; `analysis` and `marketdata` do the work. `paper`, `
 and `risk` are the earlier paper-trading bot and its studies: nothing in the app starts them. Read only: no part of this
 package can place, change or cancel an order.
 """
+import os
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "data" / "fno"  # exchange files, candles, drafts and watchlists; never in git
+# exchange files, candles, drafts and watchlists; never in git. FNO_DATA is another folder for the test database's backend
+DATA = Path(os.environ.get("FNO_DATA") or Path(__file__).resolve().parents[2] / "data" / "fno")

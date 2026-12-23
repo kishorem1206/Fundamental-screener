@@ -2,6 +2,7 @@
 // technical indicators, sector rotation and the full analysis, side by side (GET /api/stocks/glance).
 // Shown inside each page's opened stock (that page's own card left out), and in a side drawer that
 // any page opens with openGlance(). Display only: every number is the page's own stored reading.
+import { FnoLink } from "./FnoLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
@@ -201,6 +202,7 @@ export function GlanceDrawer({ onAnalyse }: { onAnalyse?: (stockId: string) => v
               <button key={section} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }}
                       onClick={() => { setId(null); openOnPage({ section, stock_id: data.stock_id, symbol: data.symbol, company_name: data.company_name, sector: data.sector }); }}>
                 Open {label}</button>))}
+            <FnoLink symbol={data.symbol} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }} onOpen={() => setId(null)} />
           </div>)}
         <StockGlance stockId={id} narrow onAnalyse={onAnalyse ? (s) => { setId(null); onAnalyse(s); } : undefined} />
       </div>

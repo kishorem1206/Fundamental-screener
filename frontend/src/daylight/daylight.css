@@ -26,9 +26,7 @@
 .dl-nav > .k { width: 46px; height: 46px; border-radius: 16px; background: var(--dl-k-bg); color: var(--dl-k-text); font: 600 20px 'Poppins', sans-serif;
                display: flex; align-items: center; justify-content: center; margin-bottom: 8px; flex: none; }
 .dl-nav > .theme { margin-top: auto; height: 44px; }
-.dl-fly { position: fixed; z-index: 80; background: var(--dl-card); border-radius: 18px; padding: 6px; box-shadow: var(--dl-shadow-pop); min-width: 230px; }
-.dl-fly button { display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 12px; color: var(--dl-nav); }
-.dl-fly button[aria-current="page"] { background: var(--dl-active-bg); color: var(--dl-active-text); }
+.dl-nav > hr { width: 40px; border: 0; border-top: 1px solid var(--dl-line); margin: 6px 0; flex: none; }
 
 /* pills, segments, chips */
 .dl-pill { background: var(--dl-card); border-radius: 99px; height: 44px; display: flex; align-items: center; padding: 0 16px; gap: 10px; flex: none; }
@@ -43,6 +41,21 @@
 
 /* top bar */
 .dl-top { position: absolute; left: 120px; right: 16px; top: 16px; gap: 10px; }
+/* Left and right share the room that is left over, and the left is never narrower than the right, so the switch between them stands
+   in the middle. A page with much at its left (Portfolio) pushes it to the right instead of squeezing its own controls. */
+.dl-top-l, .dl-top-r { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.dl-top-l { min-width: 396px; }
+.dl-top-l > .relative { min-width: 170px; flex: 0 100 auto; }      /* the page's name gives way before the page's own controls do */
+.dl-top-l > .relative > .dl-stock { max-width: 100%; } .dl-stock > div { min-width: 0; }
+.dl-top-r { justify-content: flex-end; min-width: 266px; }
+.dl-top-r .dl-search { width: auto; min-width: 150px; flex: 0 1 280px; }
+@media (max-width: 1599px) { .dl-wide-only { display: none; } }
+.dl-top-l .dl-pop, .dl-top-r .dl-pop { white-space: normal; }
+@media (max-width: 1279px) { .dl-top-l { min-width: 0; } .dl-top-r { min-width: 236px; } .dl-top-r .dl-search { min-width: 120px; flex-basis: 200px; } }
+.dl-sides { padding: 0 5px; gap: 2px; }
+.dl-sides > button { padding: 7px 14px; border-radius: 99px; color: var(--dl-nav); white-space: nowrap; line-height: 1.5; font-weight: 500; }
+.dl-sides > button:hover { background: var(--row-hover); }
+.dl-sides > button[aria-pressed="true"] { background: var(--dl-active-bg); color: var(--dl-active-text); }
 .dl-stock { height: 52px; padding: 0 20px 0 8px; text-align: left; }
 .dl-stock > b { width: 38px; height: 38px; border-radius: 50%; background: var(--dl-logo-bg); color: var(--dl-logo-text); display: grid; place-items: center; font-weight: 600; }
 .dl-stock .nm { font-weight: 600; font-size: 15px; }
@@ -213,7 +226,8 @@
 .dl-page > b { width: 38px; height: 38px; border-radius: 50%; background: var(--active-bg); color: var(--active-fg); display: grid; place-items: center; flex: none; }
 .dl-page > b svg { width: 18px; height: 18px; }
 .dl-page .nm { font-weight: 600; font-size: 15px; }
-.dl-page .sub { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.dl-page .nm, .dl-page .sub, .dl-stock .nm, .dl-stock .sub { overflow: hidden; text-overflow: ellipsis; }
+.dl-page .sub { font-size: 11.5px; }
 .dl-page .info { width: 28px; height: 28px; color: var(--muted); }
 .dl-info { font-size: 12.5px; line-height: 1.5; max-height: 70vh; overflow: auto; }
 .dl-info-body:empty { display: none; }
@@ -246,8 +260,13 @@
   .dl-app .dl-nav > .k, .dl-app .dl-nav > .theme { display: none; }
   .dl-app .dl-top { left: 8px; right: 8px; flex-wrap: wrap; }
   .dl-app .dl-search { width: auto; flex: 1; }
-  .dl-app .dl-tabs-row { left: 8px; right: 8px; top: 140px; }
-  .dl-app .dl-main { left: 8px; right: 8px; top: 196px; bottom: 82px; }
+  /* the page's name, then the switch, then the search each take a row */
+  .dl-app .dl-top-l, .dl-app .dl-top-r { flex: 1 1 100%; min-width: 0; }
+  .dl-app .dl-sides { margin: 0 auto; }
+  .dl-app .dl-tabs-row { left: 8px; right: 8px; top: 188px; }
+  .dl-app .dl-main { left: 8px; right: 8px; top: 242px; bottom: 82px; }
+  .dl-app.no-tabs .dl-main { top: 188px; }
+  .dl-app .dl-rc-toggle { top: 188px; } .dl-app.rc-open .dl-rc { top: 240px; bottom: 82px; }
 }
 
 /* ══ shared components (daylight/components.tsx) ═════════════════════════════ */

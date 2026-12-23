@@ -1,4 +1,5 @@
 import DeepReportButton from "../../shared/components/DeepReportButton";
+import { FnoLink } from "../../shared/components/FnoLink";
 import { StockGlance } from "../../shared/components/StockGlance";
 import DeepReportSection from "./tabs/DeepReportSection";
 import { useState } from "react";
@@ -124,7 +125,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
               {company?.sector}
               {company?.industry ? ` · ${company.industry}` : ""}
             </p>
-            {company?.symbol && <div className="mt-3"><DeepReportButton symbol={company.symbol} /></div>}
+            {company?.symbol && <div className="mt-3 flex flex-wrap items-center gap-2"><DeepReportButton symbol={company.symbol} /><FnoLink symbol={company.symbol} /></div>}
             {company?.current_price?.price != null && (
               <div className="flex items-baseline gap-2 mt-2 flex-wrap">
                 <span className="text-xl font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>

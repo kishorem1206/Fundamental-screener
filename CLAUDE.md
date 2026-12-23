@@ -4,6 +4,10 @@ Personal equity-research app for Indian listed companies: FastAPI backend (`back
 `uv run uvicorn app.main:app --port 3002`), React/Vite frontend (`frontend/`, port 5174), Postgres in Docker
 (`screener-postgres`, host port 5434), Redis (6380, key prefix `fa:`), MinIO (9092). See `HOW_TO_RUN.md`.
 
+The app has three sides, picked at the top middle: Investing, Trading and F&O (`frontend/src/daylight/WorkspaceSwitch.tsx`).
+F&O is the user's options app, copied in on 23 Dec 2026: `backend/app/fno/` (at `/api/fno`, owner only), `frontend/src/pages/fno/`, data in
+`backend/data/fno/` (not in git). Change it here only; the old folder is a backup. Its bot (`app/fno/paper`) is never started.
+
 ## Claude migration (in progress)
 The app's model calls are moving from Groq GPT-OSS to Claude (Haiku for extraction, Opus for reasoning),
 phase by phase with the user's approval. **Read `docs/claude-migration/` first**:

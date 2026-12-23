@@ -10,6 +10,8 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 // and the "build:export" npm script for how this output gets used.
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
+  // the F&O side is not part of a downloaded report
+  resolve: { alias: [{ find: /^\.\/pages\/fno\/FnoApp$/, replacement: resolve(__dirname, "src/pages/fno/NotHere.tsx") }] },
   build: {
     outDir: "dist-export",
     cssCodeSplit: false,

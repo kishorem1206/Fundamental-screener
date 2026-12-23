@@ -10,6 +10,7 @@ import { findStocks } from "../app/stockSearch";
 import type { Stock } from "../types";
 import { NotificationsPanel } from "../pages/technical/chart/panels/MarketPanels";
 import { DlNav, useOutside } from "./Shell";
+import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import { NavIcon, ToolIcon } from "./icons";
 import "./daylight.css";
 
@@ -36,6 +37,7 @@ export const PAGES: Record<string, { title: string; sub: string; icon: () => JSX
   daily: { title: "Markets · Daily", sub: "What moved, and who took part · NSE bhavcopy", icon: NavIcon.markets },
   market: { title: "Markets · Structure", sub: "Sector rotation and market breadth", icon: NavIcon.markets },
   macro: { title: "Markets · Macro", sub: "The market, rates, flows and the economy", icon: NavIcon.markets },
+  fno: { title: "F&O", sub: "Futures and options · analysis only", icon: NavIcon.technical },      // draws its own frame
   assumptions: { title: "Assumptions", sub: "The settings behind every score", icon: NavIcon.assumptions },
   admin: { title: "Accounts and access", sub: "Who can sign in, and what they can use", icon: NavIcon.assumptions },
 };
@@ -120,6 +122,7 @@ export function AppFrame({ section, onSection, allStocks, onPick, onBack, showBa
         {!bare && <>
         <DlNav onSection={onSection} active={showBack ? "explore" : section} />
         <div className="dl-top r">
+          <div className="dl-top-l">
           <div className="relative" ref={infoRef}>
             <div className="dl-pill dl-page">
               <b aria-hidden><page.icon /></b>
@@ -137,12 +140,16 @@ export function AppFrame({ section, onSection, allStocks, onPick, onBack, showBa
           </div>
           {showBack && <button className="dl-pill" style={{ height: 44 }} onClick={onBack}>← Back</button>}
           <div ref={setTop} className="r dl-top-extra" style={{ gap: 10, minWidth: 0 }} />
+          </div>
+          <WorkspaceSwitch />
+          <div className="dl-top-r">
           <GlobalSearch allStocks={allStocks} onPick={onPick} />
           <div className="relative" ref={bellRef}>
             <button className="dl-pill dl-round" aria-label="Notifications" aria-pressed={bell} title="Notifications" onClick={() => setBell(!bell)}><ToolIcon.bell /></button>
             {bell && <div className="dl-pop dl-bell" style={{ top: 56, right: 0, width: 360, padding: 0, overflow: "hidden" }}><NotificationsPanel onClose={() => setBell(false)} /></div>}
           </div>
           <AccountMenu onAdmin={() => onSection("admin")} buttonClassName="dl-pill dl-round dl-account" buttonStyle={{}} />
+          </div>
         </div>
         <div ref={setTabs} className="dl-tabs-row r" />
         </>}

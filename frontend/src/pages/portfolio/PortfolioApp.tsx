@@ -147,7 +147,7 @@ function TopBar() {
     <span className="r" style={{ gap: 10 }}>
       <RangeSelect />
       <SymbolSelect />
-      {data?.last && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap" }} title="The latest trade stored">{data.trades.toLocaleString("en-IN")} trades · last {data.last}</span>}
+      {data?.last && <span className="mut dl-wide-only" style={{ fontSize: 12.5, whiteSpace: "nowrap" }} title="The latest trade stored">{data.trades.toLocaleString("en-IN")} trades · last {data.last}</span>}
       <button onClick={toggle} title={hidden ? "Show values" : "Hide values"} aria-pressed={hidden} className="dl-pill" style={{ height: 44, fontSize: 12.5, ...(hidden ? { background: "var(--sel-bg)", color: "var(--sel-fg)" } : {}) }}>
         {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}{hidden ? "Show values" : "Hide values"}
       </button>
