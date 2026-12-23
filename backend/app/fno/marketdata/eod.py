@@ -393,6 +393,17 @@ class EodStore:
         return [d for d, in db.execute("select day from sessions where exchange=? and found=1 order by day desc limit ?",
                                        (exchange, limit))]
 
+    def lots_of(self, symbol: str) -> list[tuple[str, str, int]]:
+        """[(day, expiry, lot)] of one symbol at its last close, nearest expiry first."""
+        with self._open() as db:
+            return db.execute("select day, expiry, lot from by_expiry where symbol=? and day=(select max(day) from by_expiry where symbol=?) order by expiry", (symbol, symbol)).fetchall()
+
+    def last_close(self, symbol: str, before: date) -> float | None:
+        """The cash close of the last stored day before `before`, on the share count of that time."""
+        with self._open() as db:
+            row = db.execute("select close from daily where symbol=? and day<? order by day desc limit 1", (symbol, before.isoformat())).fetchone()
+        return row[0] if row else None
+
     def coverage(self) -> dict:
         with self._open() as db:
             first, last, n = db.execute("select min(day), max(day), count(*) from sessions where exchange='NSE' and found=1").fetchone()

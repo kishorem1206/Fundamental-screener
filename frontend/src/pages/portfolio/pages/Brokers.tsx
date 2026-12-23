@@ -1,7 +1,7 @@
 // Broker settings: each person's own Kite Connect app (key, secret, the day's session), their
 // Dhan / Upstox / Groww token, and their tradebook (Zerodha console CSV or a Google Sheet).
 // Keys and tokens go to the backend once and are never sent back; only their last characters are shown.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type BrokerConnection, type Connections, type TradebookSummary } from "../../../api";
 import { invalidatePortfolio, openPfPage, pfPost, usePf } from "../shared";
 
@@ -23,17 +23,16 @@ function brokerReturn(): { ok: boolean; text: string } | null {
   return { ok, text };
 }
 
-export default function Brokers() {
-  const [notice] = useState(brokerReturn);
-  const onImported = invalidatePortfolio;
+/** The saved connections and one way to change them: used here and by the F&O side's own page (pages/fno/Brokers.tsx). */
+export function useConnections(first: { ok: boolean; text: string } | null = null, after?: () => void) {
   const [data, setData] = useState<Connections | null>(null);
-  const [book, setBook] = useState<TradebookSummary | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(notice ?? null);
+  const [msg, setMsg] = useState(first);
   const [busy, setBusy] = useState(false);
+  const done = useRef(after); done.current = after;
 
   const load = useCallback(() => {
     api.connections().then(setData).catch((e) => setMsg({ ok: false, text: String(e.message ?? e) }));
-    api.tradebook().then(setBook).catch(() => undefined);
+    done.current?.();
   }, []);
   useEffect(load, [load]);
 
@@ -43,7 +42,7 @@ export default function Brokers() {
     try {
       const text = await work();
       if (text) setMsg({ ok: true, text });
-      onImported();
+      invalidatePortfolio();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -52,16 +51,26 @@ export default function Brokers() {
     }
   };
 
-  const conn = (kind: string) => data?.connections.find((c) => c.kind === kind) ?? { kind, saved: false };
+  const conn = (kind: string): BrokerConnection => data?.connections.find((c) => c.kind === kind) ?? { kind, saved: false };
+  return { data, msg, busy, run, conn };
+}
 
-  return (
-    <div className="space-y-5">
-      {msg && (
+export function BrokerMessage({ msg }: { msg: { ok: boolean; text: string } | null }) {
+  return msg && (
         <div role={msg.ok ? "status" : "alert"} className="rounded-xl px-4 py-3 text-sm"
              style={{ background: `rgb(${msg.ok ? "var(--pf-green-rgb)" : "var(--pf-red-rgb)"} / 0.1)`, border: `1px solid rgb(${msg.ok ? "var(--pf-green-rgb)" : "var(--pf-red-rgb)"} / 0.3)`, color: msg.ok ? "var(--pf-text)" : "var(--pf-red)" }}>
           {msg.text}
         </div>
-      )}
+  );
+}
+
+export default function Brokers() {
+  const [notice] = useState(brokerReturn);
+  const [book, setBook] = useState<TradebookSummary | null>(null);
+  const { data, msg, busy, run, conn } = useConnections(notice, () => { api.tradebook().then(setBook).catch(() => undefined); });
+  return (
+    <div className="space-y-5">
+      <BrokerMessage msg={msg} />
       {data && <KiteCard row={conn("KITE")} redirect={data.kite_redirect_url} busy={busy} run={run} />}
       <SecondaryDematCard busy={busy} run={run} />
       <TradebookCard book={book} sheet={conn("GSHEET")} busy={busy} run={run} />
@@ -79,7 +88,8 @@ export default function Brokers() {
   );
 }
 
-function KiteCard({ row, redirect, busy, run }: { row: BrokerConnection; redirect: string; busy: boolean; run: (w: () => Promise<string | void>) => void }) {
+/** `login`: where the login starts, when it should come back to another page than this one. */
+export function KiteCard({ row, redirect, busy, run, login = "/api/portfolio/broker/kite/login" }: { row: BrokerConnection; redirect: string; busy: boolean; run: (w: () => Promise<string | void>) => void; login?: string }) {
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [copied, setCopied] = useState(false);
@@ -143,7 +153,7 @@ function KiteCard({ row, redirect, busy, run }: { row: BrokerConnection; redirec
                     className="text-sm underline" style={{ color: "var(--pf-text-2)" }}>Log out of Kite</button>
           </>
         ) : (
-          <a href={saved ? "/api/portfolio/broker/kite/login" : undefined} aria-disabled={!saved}
+          <a href={saved ? login : undefined} aria-disabled={!saved}
              className="px-5 py-2.5 rounded-full text-sm font-semibold" style={{ background: "rgb(255 255 255 / 0.06)", color: "var(--pf-text)", ...box, opacity: saved ? 1 : 0.5, pointerEvents: saved ? "auto" : "none" }}>
             Login with Kite &amp; import holdings
           </a>
@@ -264,7 +274,8 @@ function TradebookCard({ book, sheet, busy, run }: { book: TradebookSummary | nu
 
 const SOURCE: Record<string, string> = { KITE: "Kite", DHAN: "Dhan", UPSTOX: "Upstox", TRADEBOOK_CSV: "Console CSV", GSHEET: "Google Sheet", OLD_DASHBOARD: "earlier dashboard", INDMONEY: "INDmoney" };
 
-function TokenCard({ kind, label, help, row, busy, run }: { kind: string; label: string; help: string; row: BrokerConnection; busy: boolean; run: (w: () => Promise<string | void>) => void }) {
+/** `only`: the token is saved without importing holdings (the F&O side needs it for prices). */
+export function TokenCard({ kind, label, help, row, busy, run, only }: { kind: string; label: string; help: string; row: BrokerConnection; busy: boolean; run: (w: () => Promise<string | void>) => void; only?: boolean }) {
   const [token, setToken] = useState("");
   const imported = row.last_import as { rows?: number } | null | undefined;
   return (
@@ -277,9 +288,9 @@ function TokenCard({ kind, label, help, row, busy, run }: { kind: string; label:
       <input value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" placeholder={row.saved ? "Paste a new token to replace it" : "Access token"}
              className="rounded-lg px-3 py-2 text-sm" style={input} />
       <div className="flex flex-wrap items-center gap-3">
-        <button disabled={busy || token.length < 8} onClick={() => run(async () => { await api.saveBrokerToken(kind, token); setToken(""); return brokerSummary(label, await api.importSource(kind)); })}
-                className="px-4 py-1.5 rounded-full text-xs font-semibold disabled:opacity-50" style={{ background: "var(--pf-green)", color: "#ffffff" }}>Save and import</button>
-        {row.saved && <button disabled={busy} onClick={() => run(async () => brokerSummary(label, await api.importSource(kind)))} className="text-xs underline" style={{ color: "var(--pf-text-2)" }}>Import again</button>}
+        <button disabled={busy || token.length < 8} onClick={() => run(async () => { await api.saveBrokerToken(kind, token); setToken(""); if (only) return `${label} token saved. It is encrypted on the server.`; return brokerSummary(label, await api.importSource(kind)); })}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold disabled:opacity-50" style={{ background: "var(--pf-green)", color: "#ffffff" }}>{only ? "Save token" : "Save and import"}</button>
+        {row.saved && !only && <button disabled={busy} onClick={() => run(async () => brokerSummary(label, await api.importSource(kind)))} className="text-xs underline" style={{ color: "var(--pf-text-2)" }}>Import again</button>}
         {row.saved && <button disabled={busy} onClick={() => run(async () => { await api.removeConnection(kind); return `${label} token removed.`; })} className="text-xs underline" style={{ color: "var(--pf-muted)" }}>Remove</button>}
       </div>
       {row.last_error ? <p className="text-xs" style={{ color: "var(--pf-amber)" }}>{row.last_error}</p>

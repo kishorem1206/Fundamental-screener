@@ -535,4 +535,9 @@ html[data-theme="light"] .fno {
   @media (max-width: 1099px) { .market-page { grid-template-columns: minmax(0, 1fr); } .market-page > .stack:last-child { order: -1; } }
   @media (max-width: 599px) { .market-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   @media (max-width: 599px) { .market .seg.blue { width: 100%; } .market .seg.blue button { flex: 1; padding: 0 2px; } }
+
+  /* broker settings */
+  .sources { display: grid; gap: 8px; } .sources li { background: var(--panel); border-radius: 16px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .sources li[aria-current] { background: var(--sel-bg); } .sources .note { width: 100%; } .tag.now { background: var(--active-bg); color: var(--active-fg); }
+  .brokers { display: flex; flex-direction: column; gap: 12px; }
 }

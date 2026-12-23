@@ -55,6 +55,7 @@ def _when(text: str | None) -> datetime | None:
 
 class KiteData:
     name = "Zerodha Kite"
+    has_futures = True
 
     def __init__(self, login: Callable[[], Login], cache_dir: Path,
                  http: Callable[..., Response] = fetch, clock: Callable[[], datetime] | None = None,

@@ -12,6 +12,7 @@ import ExpiryTrades from './ExpiryTrades'
 import Flows, { FLOW_TABS, type FlowTab } from './Flows'
 import { clock, day, num, shortDay, signed, signedPct } from './format'
 import { LoginButton, Notice, whyDaily } from './broker'
+import BrokersPage from './Brokers'
 import { AccountMenu } from '../../app/TopBar'
 import { useTheme } from '../../app/theme'
 import { readParam, writeParams } from '../../app/urlState'
@@ -43,17 +44,17 @@ import Volatility from './Volatility'
 import Wizard from './Wizard'
 
 const PAGES = {
-  overview: 'Overview', screener: 'Screener', stockdata: 'Stock data', technical: 'Technical signals', chain: 'Chain', oi: 'Open interest', volatility: 'Volatility', ivchart: 'IV chart', livecharts: 'Live charts', straddles: 'Straddles', strategy: 'Strategy', wizard: 'Strategy wizard', positions: 'Positions', orders: 'Orders', expirytrades: 'Expiry trades', drafts: 'Drafts', flows: 'FII / DII', calendar: 'Calendar', backtest: 'Backtest', study: 'Big moves', watchlist: 'Watchlist', market: 'Market analysis',
+  overview: 'Overview', screener: 'Screener', stockdata: 'Stock data', technical: 'Technical signals', chain: 'Chain', oi: 'Open interest', volatility: 'Volatility', ivchart: 'IV chart', livecharts: 'Live charts', straddles: 'Straddles', strategy: 'Strategy', wizard: 'Strategy wizard', positions: 'Positions', orders: 'Orders', expirytrades: 'Expiry trades', drafts: 'Drafts', flows: 'FII / DII', calendar: 'Calendar', backtest: 'Backtest', study: 'Big moves', watchlist: 'Watchlist', market: 'Market analysis', brokers: 'Broker settings',
 } as const
 type Page = keyof typeof PAGES
 const GROUPS: { name: string; pages: Page[] }[] = [
   { name: 'Trade', pages: ['chain', 'wizard', 'strategy', 'expirytrades', 'backtest'] },
   { name: 'Analyse', pages: ['overview', 'market', 'screener', 'stockdata', 'technical', 'oi', 'volatility', 'ivchart', 'livecharts', 'straddles', 'flows', 'calendar', 'study'] },
-  { name: 'My desk', pages: ['watchlist', 'positions', 'orders', 'drafts'] },
+  { name: 'My desk', pages: ['watchlist', 'positions', 'orders', 'drafts', 'brokers'] },
 ]
 const groupOf = (p: Page) => GROUPS.find(g => g.pages.includes(p))!.name
-const NOT_ONE_SYMBOL: Page[] = ['market', 'watchlist', 'screener', 'technical', 'positions', 'orders', 'drafts', 'expirytrades', 'flows', 'calendar'] // these cover the whole market
-const REFRESH_MS = 5000
+const NOT_ONE_SYMBOL: Page[] = ['market', 'watchlist', 'screener', 'technical', 'positions', 'orders', 'drafts', 'expirytrades', 'flows', 'calendar', 'brokers'] // these cover the whole market
+const REFRESH_MS = 5000, CLOSED_MS = 60_000, STATUS_MS = 60_000
 const EXPIRIES_SHOWN = 4
 const MAX_LEGS = 20
 
@@ -97,7 +98,10 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   useEffect(() => { kept.positions = positions; kept.forwards = forwards; kept.id = nextId.current }, [positions, forwards])
 
   const fail = (e: Error) => setError(e.message)
-  useEffect(() => { api.status().then(setStatus).catch(fail); api.underlyings().then(setNames).catch(fail) }, [])
+  const readStatus = useCallback(() => { if (!document.hidden) api.status().then(setStatus).catch(fail) }, [])
+  useEffect(() => { const t = setInterval(readStatus, STATUS_MS); return () => clearInterval(t) }, [readStatus]) // a source can start or stop at any time
+  useEffect(() => { const go = (e: Event) => { setInfo(false); setPage((e as CustomEvent<Page>).detail) }; addEventListener('fno-page', go); return () => removeEventListener('fno-page', go) }, [])
+  useEffect(() => { readStatus(); api.underlyings().then(setNames).catch(fail) }, [])
 
   useEffect(() => {
     const abort = new AbortController()
@@ -114,19 +118,19 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
     const abort = new AbortController()
     let timer = 0
     const load = async () => {
-      let again = true
+      let wait = REFRESH_MS
       if (!document.hidden) {
         try {
           const c = await api.chain(symbol, expiry, abort.signal)
           setChain(c); setError('')
           setForwards(f => ({ ...f, [symbol]: { ...f[symbol], [c.expiry]: c.forward } }))
-          again = c.live
+          if (!c.live) wait = CLOSED_MS // so a page left open goes live by itself in the morning
         } catch (e) {
           if (abort.signal.aborted) return
           fail(e as Error)
         }
       }
-      if (again && !abort.signal.aborted) timer = window.setTimeout(load, REFRESH_MS)
+      if (!abort.signal.aborted) timer = window.setTimeout(load, wait)
     }
     load()
     // Without a year of closes the pages leave out what depends on it, so this is not an error.
@@ -237,7 +241,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
       <div className="pill name"><span className="av" aria-hidden>{symbol[0]}</span><div><h1>{symbol}</h1><small>{isIndex ? 'Index' : 'Stock'} options</small></div></div>
       {c && <><span className="price">{num(c.spot)}</span>
         {change != null && <span className={`chg ${change >= 0 ? 'up' : 'dn'}`}>{signed(change)} ({signedPct(change / c.prev_close!, 2)})</span>}
-        <span className={`pill status ${c.live && !error ? 'live' : ''}`}><i aria-hidden />{c.live ? `${error ? 'Paused' : 'Live'}, ${c.source}, ${clock(c.captured_at)}` : `Close of ${shortDay(c.captured_at)}`}</span></>}
+        <span className={`pill status ${c.live && !error ? 'live' : ''}`}><i aria-hidden />{c.live ? `${error ? 'Paused' : c.captured_at.slice(11, 16) >= '15:30' ? 'Today’s last prices' : 'Live'}, ${c.source}, ${clock(c.captured_at)}` : `Close of ${shortDay(c.captured_at)}`}</span></>}
       </div><WorkspaceSwitch /><div className="top-r">
       <Search hotkey names={names} onPick={s => { pick(s); if (NOT_ONE_SYMBOL.includes(page)) setPage('overview') }} />
       <div className="menu" ref={bellBox}><button className="pill round" aria-label="Notifications" title="Notifications" aria-pressed={bell} onClick={() => setBell(!bell)}><ToolIcon.bell /></button>
@@ -270,6 +274,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
       : page === 'technical' ? <Technical kite={kite} notice={null} desk={desk} onGo={goTo} onIdeas={s => goTo(s, 'wizard')} />
       : page === 'positions' ? <Positions desk={desk} kite={account} configured={!!status?.kite.configured} onBuilder={openInBuilder} onSymbol={s => goTo(s, 'overview')} draftMenu={(name, rows) => draftMenu(name, legsFromPositions(rows).map((l, id) => ({ ...l, id })))} />
       : page === 'market' ? <MarketAnalysis desk={desk} onFlows={() => go('flows')} />
+      : page === 'brokers' ? <BrokersPage status={status} onChange={readStatus} />
       : page === 'orders' ? <DayBook kite={account} configured={!!status?.kite.configured} />
       : page === 'study' ? <StudyView key={symbol} symbol={symbol} index={isIndex} login={!!status?.kite.configured} />
         : page === 'screener' ? <main><Screener desk={desk} onGo={goTo} /></main>

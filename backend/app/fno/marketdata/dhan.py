@@ -39,6 +39,7 @@ def session_time(now: datetime) -> datetime:
 
 class DhanData:
     name = "Dhan"
+    has_futures = False  # its feed is the option chain only
 
     def __init__(self, login: Callable[[], Login], cache_dir: Path,
                  http: Callable[..., Response] = fetch, clock: Callable[[], datetime] | None = None,

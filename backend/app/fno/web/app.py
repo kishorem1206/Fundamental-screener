@@ -163,7 +163,8 @@ def _backtest() -> ModuleType:
     return backtest
 
 
-def _view(v: OptionView | None, live: bool, now: datetime) -> dict | None:
+def _view(v: OptionView | None, live: bool, now: datetime, timed: bool = True) -> dict | None:
+    """`timed`: the source says when each option last traded. Dhan and NSE do not, so nothing is called old there."""
     if v is None:
         return None
     q = v.quote
@@ -173,7 +174,7 @@ def _view(v: OptionView | None, live: bool, now: datetime) -> dict | None:
         "change": v.change, "oi_change": v.oi_change, "buildup": v.buildup, "spread_pct": v.spread_pct,
         "ltp_change": q.ltp - q.prev_close if q.ltp and q.prev_close and q.volume else None, "chance": v.chance,
         # A last trade this old may be far from where the option is quoted now.
-        "stale": bool(q.ltp and live and (not q.last_trade_time or now - q.last_trade_time > STALE_AFTER)),
+        "stale": bool(q.ltp and live and timed and (not q.last_trade_time or now - q.last_trade_time > STALE_AFTER)),
         **({k: getattr(v.greeks, k) for k in ("delta", "gamma", "theta", "vega")} if v.greeks
            else dict.fromkeys(("delta", "gamma", "theta", "vega"))),
     }
@@ -181,6 +182,7 @@ def _view(v: OptionView | None, live: bool, now: datetime) -> dict | None:
 
 def chain_json(result: Result, a: ChainAnalysis) -> dict:
     c = a.snapshot
+    timed = any(q.last_trade_time for q in c.quotes)
     return {
         "symbol": c.underlying, "kind": "index" if c.underlying in INDICES else "stock",
         "source": c.source, "live": c.live, "captured_at": c.captured_at, "notes": result.notes,
@@ -193,7 +195,7 @@ def chain_json(result: Result, a: ChainAnalysis) -> dict:
         "call_wall": a.call_wall, "put_wall": a.put_wall,
         "oi_change_basis": result.oi_basis,
         "rows": [{"strike": r.strike, "iv": r.iv, "iv_change": r.iv_change,
-                  **{side: _view(v, c.live, c.captured_at) for side, v in (("call", r.call), ("put", r.put))}} for r in a.rows],
+                  **{side: _view(v, c.live, c.captured_at, timed) for side, v in (("call", r.call), ("put", r.put))}} for r in a.rows],
     }
 
 
@@ -227,6 +229,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
             "kite": {"configured": bool(service.kite and service.kite.configured), "account": bool(service.kite and service.kite.connected), "connected": bool(kite())},
             "dhan": {"configured": bool(service.dhan and service.dhan.configured), "connected": bool(service.dhan and service.dhan.gives_prices),
                      "problem": service.dhan.problem if service.dhan else None},
+            "nse": {"connected": bool(service.nse and service.nse.gives_prices), "problem": service.nse.problem if service.nse else None},
             "study": study_file.exists(), "closes": service.eod.coverage(),
         }
 

@@ -384,10 +384,13 @@ Only the first admin account can open it, because it shows that person's positio
 - **Data:** `backend/data/fno/`, about 400 MB, not in git: five years of closing prices, candles, FII/DII figures, calendars, and your
   drafts, watchlists and notes. Back this folder up. While the backend runs it fetches the exchanges' new files every half hour
   (`FNO_UPDATES=false` in `backend/.env` stops that).
-- **Kite:** the same keys and the same daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within
-  the day and hourly signals need Zerodha's paid market-data plan; F&O notices by itself when the key has it.
-- **Dhan:** paste an access token in Portfolio → Broker settings for a live option chain. It needs Dhan's Data API subscription. When the token
-  ends, F&O shows closing prices and says why.
+- **Live prices**, in this order: Kite (needs Zerodha's paid market-data plan), Dhan (needs a token and its Data API subscription), then NSE's own
+  website, which is free and needs nothing. F&O → My desk → **Broker settings** shows which one is in use and holds the Kite login and the Dhan token.
+  - NSE gives the option chain and futures of NIFTY, BANKNIFTY and every stock, from 9:15 until the day's closing file is stored. SENSEX trades on BSE, so
+    it needs Dhan or Kite. NSE's official MCP servers have no futures or options (checked 23 Dec 2026). Code: `app/fno/marketdata/nse.py`.
+  - If NSE stops answering, the page says so; after three minutes closing prices stand in, and NSE is tried again every minute.
+- **Kite:** the same keys and daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within the day and hourly
+  signals need the paid plan; F&O notices by itself when the key has it.
 - **On a new computer:** fetch the data once.
   ```bash
   cd backend

@@ -14,6 +14,7 @@ from .marketdata.eod import EodStore
 from .marketdata.events import CalendarStore
 from .marketdata.flows import FlowStore
 from .marketdata.kite import KiteData
+from .marketdata.nse import NseData
 from .marketdata.service import MarketService
 from .web.app import create_app
 
@@ -46,7 +47,8 @@ class OwnerOnly:
 def fno_app() -> OwnerOnly:
     DATA.mkdir(parents=True, exist_ok=True)
     cache = DATA / "cache"
-    service = MarketService(KiteData(accounts.saved("KITE"), cache), DhanData(accounts.saved("DHAN"), cache), EodStore(DATA / "eod.sqlite"))
+    store = EodStore(DATA / "eod.sqlite")
+    service = MarketService(KiteData(accounts.saved("KITE"), cache), DhanData(accounts.saved("DHAN"), cache), store, nse=NseData(store))
     return OwnerOnly(create_app(DATA, service))
 
 

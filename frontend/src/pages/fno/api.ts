@@ -72,7 +72,7 @@ export interface TimeCharts {
 }
 export interface Status {
   /** `account`: logged in. `connected`: the key also gives prices, which needs Zerodha’s paid plan. */
-  kite: { configured: boolean; account: boolean; connected: boolean }; dhan: { configured: boolean; connected: boolean; problem: string | null }; study: boolean
+  kite: { configured: boolean; account: boolean; connected: boolean }; dhan: { configured: boolean; connected: boolean; problem: string | null }; nse: { connected: boolean; problem: string | null }; study: boolean
   closes: { first: string | null; last: string | null; sessions: number }
 }
 export interface Underlying { symbol: string; kind: 'index' | 'stock' }
