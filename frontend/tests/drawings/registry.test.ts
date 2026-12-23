@@ -1,4 +1,4 @@
-// U1: the tool registry. 87 tools, unique kinds, every group known, and how many points each needs (pinned: a change
+// U1: the tool registry. 89 tools, unique kinds, every group known, and how many points each needs (pinned: a change
 // here changes how a tool is placed, so it has to be made on purpose).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -21,13 +21,14 @@ const NEED: Record<string, number> = {
   elliott_impulse: 6, elliott_correction: 4, elliott_triangle: 6, elliott_double_combo: 4, elliott_triple_combo: 6,
   cyclic_lines: 2, time_cycles: 2, sine_line: 2,
   long_position: 1, short_position: 1, position_forecast: 2, bars_pattern: 2, ghost_feed: -1, sector: 3,
+  anchored_text: 1, anchored_note: 1,
   anchored_vwap: 1, fixed_range_vp: 2, anchored_vp: 1,
 };
 
-test("the registry holds 87 tools with unique kinds", () => {
+test("the registry holds 89 tools with unique kinds", () => {
   const kinds = Object.keys(TOOLS);
-  assert.equal(kinds.length, 87);
-  assert.equal(new Set(kinds).size, 87);
+  assert.equal(kinds.length, 89);
+  assert.equal(new Set(kinds).size, 89);
 });
 
 test("every tool's group is on the rail", () => {

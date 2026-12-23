@@ -24,6 +24,32 @@
   "boxes": [],
   "circles": []
  },
+ "anchored_note": {
+  "points": 1,
+  "segs": [],
+  "boxes": [
+   [
+    400,
+    720,
+    42,
+    24
+   ]
+  ],
+  "circles": []
+ },
+ "anchored_text": {
+  "points": 1,
+  "segs": [],
+  "boxes": [
+   [
+    400,
+    704,
+    32,
+    20
+   ]
+  ],
+  "circles": []
+ },
  "anchored_vp": {
   "points": 1,
   "segs": [],

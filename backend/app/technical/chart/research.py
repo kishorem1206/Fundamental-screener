@@ -73,27 +73,27 @@ def _latest_metrics(db: Session, stock_id: str, keys: list[str]) -> dict[str, tu
 
 
 def tiles(db: Session, stock_id: str, last: float | None) -> list[dict]:
-    m = _latest_metrics(db, stock_id, ["sr_market_cap", "sr_pe_ratio", "sr_book_value", "sr_roe_percent", "sr_roce_percent", "sr_dividend_yield", "bs_debt_to_equity"])
+    m = _latest_metrics(db, stock_id, ["sr_market_cap", "sr_book_value", "sr_roe_percent", "sr_roce_percent", "sr_dividend_yield", "bs_debt_to_equity"])
     v = lambda k: m.get(k, (None, None, None))[0]                                 # noqa: E731
     at = lambda k: (m.get(k, (None, None, None))[1] or None)                      # noqa: E731
     basis = lambda k: (m.get(k, (None, None, None))[2] or "").lower()             # noqa: E731
     day = lambda k: at(k).date().isoformat() if at(k) else None                   # noqa: E731
+    from app.fundamental.calculations import screener_pe, screener_roce
+    pe, roce = screener_pe.for_stock(db, stock_id), screener_roce.latest(db, stock_id)
     bv = v("sr_book_value")
-    sh = db.execute(text("select period_end, promoter_pct from shareholding_screener where company_id = :c and promoter_pct is not null "
-                         "order by period_end desc limit 1"), {"c": stock_id}).first() or \
-        db.execute(text("select period_end, promoter_pct from shareholding where company_id = :c and promoter_pct is not null "
-                        "order by period_end desc limit 1"), {"c": stock_id}).first()
+    sh = db.execute(text("select period_end, promoter_pct from shareholding_screener where company_id = :c and frequency = 'quarterly' "
+                         "and promoter_pct is not null order by period_end desc limit 1"), {"c": stock_id}).first()
     return [
         {"key": "market_cap", "label": "Market cap", "value": _f(v("sr_market_cap"), 0), "unit": "₹ Cr", "source": "Screener", "as_of": day("sr_market_cap")},
-        {"key": "pe", "label": "P/E", "value": _f(v("sr_pe_ratio")), "unit": "x", "source": "Screener (trailing)", "as_of": day("sr_pe_ratio")},
+        {"key": "pe", "label": "P/E", "value": _f(pe["pe"]), "unit": "x", "source": "Screener, at the last close" if pe["pe"] else pe["reason"], "as_of": pe["as_of"]},
         {"key": "pb", "label": "P/B", "value": _f(last / bv) if last and bv else None, "unit": "x",
          "source": "last close ÷ Screener book value per share", "as_of": day("sr_book_value")},
         {"key": "roe", "label": "ROE", "value": _f(v("sr_roe_percent"), 1), "unit": "%", "source": "Screener", "as_of": day("sr_roe_percent")},
-        {"key": "roce", "label": "ROCE", "value": _f(v("sr_roce_percent"), 1), "unit": "%", "source": "Screener (the app's one ROCE source)", "as_of": day("sr_roce_percent")},
+        {"key": "roce", "label": "ROCE", "value": _f(roce), "unit": "%", "source": "Screener (the app's one ROCE source)", "as_of": day("sr_roce_percent")},
         {"key": "de", "label": "Debt / equity", "value": _f(v("bs_debt_to_equity")), "unit": "x", "source": f"Balance-sheet analysis, {basis('bs_debt_to_equity') or 'basis unknown'}",
          "as_of": day("bs_debt_to_equity")},
         {"key": "dy", "label": "Dividend yield", "value": _f(v("sr_dividend_yield")), "unit": "%", "source": "Screener", "as_of": day("sr_dividend_yield")},
-        {"key": "promoter", "label": "Promoter holding", "value": _f(sh[1], 1) if sh else None, "unit": "%", "source": "Shareholding filing",
+        {"key": "promoter", "label": "Promoter holding", "value": _f(sh[1]) if sh else None, "unit": "%", "source": "Screener",
          "as_of": str(sh[0]) if sh else None},
     ]
 

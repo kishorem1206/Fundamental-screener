@@ -450,6 +450,22 @@ def delete_chart_layout(name: str, user: CurrentUser = Depends(current_user)):
         db.close()
 
 
+@router.put("/chart/drawing-prefs")
+def save_drawing_prefs(body: dict = Body(...), user: CurrentUser = Depends(current_user)):
+    """Drawing templates, each tool's last look and the favourite tools (kept beside the chart settings)."""
+    from app.technical.chart import store
+    db = get_db()
+    try:
+        out = store.save_drawing_prefs(db, user.id, body)
+        db.commit()
+        return out
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+
+
 # ── per-user content: drawings (Phase 6) ───────────────────────────────────────────────────────────────────────────
 @router.get("/chart/drawings")
 def list_chart_drawings(symbol: str, user: CurrentUser = Depends(current_user)):

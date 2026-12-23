@@ -232,12 +232,14 @@ def details(db: Session, stock) -> dict:
     stats = {}
     if stock.id.startswith("NSE:"):
         sr = {k: v for k, v in db.execute(text("select distinct on (metric_key) metric_key, value from fa_metric_data_points where company_id = :c "
-                                                  "and metric_key in ('sr_market_cap', 'sr_pe_ratio', 'sr_dividend_yield', 'sr_book_value', 'sr_roe_percent', 'sr_roce_percent') "
+                                                  "and metric_key in ('sr_market_cap', 'sr_dividend_yield', 'sr_book_value', 'sr_roe_percent') "
                                                   "order by metric_key, retrieved_at desc"), {"c": stock.id})}
+        from app.fundamental.calculations import screener_pe, screener_roce
+        pe, roce = screener_pe.for_stock(db, stock.id)["pe"], screener_roce.latest(db, stock.id)
         nxt = db.execute(text("select board_date, purpose from results_calendar where stock_id = :c and board_date >= current_date order by board_date limit 1"), {"c": stock.id}).first()
-        stats = {"next_earnings": nxt[0].isoformat() if nxt else None, "market_cap_cr": _f(sr.get("sr_market_cap")), "pe": _f(sr.get("sr_pe_ratio")),
+        stats = {"next_earnings": nxt[0].isoformat() if nxt else None, "market_cap_cr": _f(sr.get("sr_market_cap")), "pe": _f(pe),
                  "dividend_yield_pct": _f(sr.get("sr_dividend_yield")), "book_value": _f(sr.get("sr_book_value")), "roe_pct": _f(sr.get("sr_roe_percent")),
-                 "roce_pct": _f(sr.get("sr_roce_percent")), "source": "Screener (market cap ₹ Cr, P/E, yield as of its last read); results calendar"}
+                 "roce_pct": _f(roce), "source": "Screener (P/E at the last close; market cap ₹ Cr and yield as of its last read); results calendar"}
     inc = {}
     if stock.id.startswith("NSE:"):
         for k in ("pnl_sales", "pnl_net_profit", "qtr_sales", "qtr_net_profit"):

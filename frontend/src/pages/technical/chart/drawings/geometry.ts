@@ -4,7 +4,7 @@
 import type { IChartApi, ISeriesApi, Logical, SeriesType } from "lightweight-charts";
 
 export interface Pt { t: number; p: number }
-export interface Mapper { toX(t: number): number | null; toY(p: number): number | null; fromX(x: number): number | null; fromY(y: number): number | null; snap(t: number): number; times: number[] }
+export interface Mapper { toX(t: number): number | null; toY(p: number): number | null; fromX(x: number): number | null; /** also between candles (freehand strokes) */ fromXFine(x: number): number | null; fromY(y: number): number | null; snap(t: number): number; times: number[] }
 
 export function makeMapper(chart: IChartApi, series: ISeriesApi<SeriesType>, times: number[]): Mapper {
   const n = times.length;
@@ -37,6 +37,12 @@ export function makeMapper(chart: IChartApi, series: ISeriesApi<SeriesType>, tim
     toX: (t) => { const l = logicalOf(t); return l === null ? null : xOf(l); },
     toY: (p) => series.priceToCoordinate(p),
     fromX: (x) => { const l = chart.timeScale().coordinateToLogical(x); return l === null || !n ? null : timeOf(l as number); },
+    // the library answers with whole candles only; the rest of the way is measured against that candle's own place
+    fromXFine: (x) => {
+      const ts = chart.timeScale(), l = ts.coordinateToLogical(x) as number | null; if (l === null || !n) return null;
+      const a = ts.logicalToCoordinate(l as Logical), b = ts.logicalToCoordinate((l + 1) as Logical);
+      return Math.round(timeOf(a === null || b === null || b === a ? l : l + (x - a) / (b - a)));
+    },
     fromY: (y) => series.coordinateToPrice(y),
     snap: (t) => {                       // to the nearest candle inside the data; unchanged beyond it
       const l = logicalOf(t);

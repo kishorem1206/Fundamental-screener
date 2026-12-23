@@ -10,13 +10,18 @@ import { DEFAULT_SCALE, getCatalog, getSector, isIndex, isIntraday, type Candles
 import { ToolIcon } from "../../../../daylight/icons";
 import { useChartContext } from "../context/useChartContext";
 import { isConstructed } from "../engine/transforms";
-import { DrawingBar } from "../drawings/DrawingBar";
+import { DrawingMenu } from "../drawings/DrawingMenu";
+import { QuickBar, startColor } from "../drawings/QuickBar";
+import { newGannStyle } from "../drawings/gann";
+import { newLevelStyle } from "../drawings/levels";
+import { dropTemplate, lookOf, patchStyle, saveTemplate, setLast, type DrawStore, type Look } from "../drawings/workflow";
 import { DrawingSettings } from "../drawings/DrawingSettings";
 import type { DrawKind } from "../drawings/DrawingsPrimitive";
 import { ObjectTree } from "../drawings/ObjectTree";
 import { NEED, useDrawings, type DrawPrefs } from "../drawings/useDrawings";
 import type { RemoveWhat } from "../shell/LeftRail";
-import { TOOLS } from "../drawings/tools";
+import { KIND_COLORS } from "../drawings/settings";
+import { TOOLS, type Drawing } from "../drawings/tools";
 import type { ChartHandle } from "../engine/ChartView";
 import { AlertDialog } from "../alerts/AlertDialog";
 import { AlertsPanel } from "../alerts/AlertsPanel";
@@ -100,13 +105,16 @@ interface Props {
   bus: CrosshairBus; syncCrosshair: boolean; cmd: CmdBus; settings: ChartSettings;
   onAction: (cell: number) => void; nav: Nav | null; onToolChange: (t: DrawKind | null) => void;
   onScaleMenu: (x: number, y: number) => void; drawPrefs: DrawPrefs; onDrawCount: (n: number) => void; onScreen?: (s: string) => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: () => void; store: DrawStore; setStore: (f: (s: DrawStore) => DrawStore) => void;
   // Daylight: chip-styled controls, the chips at the head of the legend, the OHLC line above the chart, the meta for the top bar
   daylight?: boolean; ohlcEl?: HTMLElement | null; onMeta?: (m: CandlesResponse | null) => void; researchTab?: string;
 }
 
+/** The look a tool has before the user changes it. */
+const defaultLook = (kind: string): Look => ({ color: KIND_COLORS[kind] ?? startColor(kind), width: TOOLS[kind]?.width ?? 1.5, ...(newLevelStyle(kind) ?? newGannStyle(kind) ?? {}) });
+
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, ewPrefs, setEwPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, daylight = false, ohlcEl, onMeta, researchTab }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, store, setStore, daylight = false, ohlcEl, onMeta, researchTab }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
@@ -121,7 +129,6 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   const [alertFor, setAlertFor] = useState<{ initial?: ChartAlert; drawingId?: string } | null>(null);
   // an indicator picked on the chart (click or right-click on its line or drawn levels): its toolbar
   const [picked, setPicked] = useState<{ key: string; x: number; y: number } | null>(null);
-  const [drawBarOpen, setDrawBarOpen] = useState(true);
   const [chartMenu, setChartMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
   const [alertPrice, setAlertPrice] = useState<number | null>(null);
   const [alertsN, setAlertsN] = useState(0);
@@ -130,7 +137,8 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   // "snap to indicators": the price-pane indicator values on the candle under the pointer
   const priceLines = (t: number) => specs.filter((s) => s.visible && catalog.find((c) => c.id === s.id)?.pane === "price")
     .flatMap((s) => Object.values(values[s.key] ?? {}).map((m) => m.get(t))).filter((v): v is number => v !== undefined);
-  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index), isConstructed(cell.type), drawPrefs, priceLines);
+  const dr = useDrawings(handle, symbol, tf, replaying ? replayT : null, () => onAction(index), isConstructed(cell.type), drawPrefs, priceLines,
+                         store, (kind, look) => setStore((s) => setLast(s, kind, look)), active);
   useEffect(() => { if (active) onToolChange(dr.tool); }, [dr.tool, active]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) onDrawCount(dr.count); }, [dr.count, active]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cmp = useCompare(handle, symbol, tf, built ? null : compare);
@@ -159,6 +167,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
       } else if (c.type === "alert") {
         setAlertFor(dr.selected ? { drawingId: dr.selected.id } : {});
       } else if (c.type === "zoomOut" && handle) {
+        if (dr.zoomBack()) return;                        // exactly where the last zoom-in started
         const ts = handle.chart.timeScale(), r = ts.getVisibleLogicalRange();
         if (r) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: r.from - w / 2, to: r.to + w / 2 }); }
       }
@@ -181,7 +190,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     const click = (p: MouseEventParams<Time>) => {
       const r = pickRefs.current;
       if (r.tool || !p.point) return;
-      if (r.clickAt && performance.now() - r.clickAt.at < 400) { setPicked(null); setDrawBarOpen(true); return; }   // a drawing took this click
+      if (r.clickAt && performance.now() - r.clickAt.at < 400) { setPicked(null); return; }   // a drawing took this click
       const key = r.indicatorAt(p.hoveredSeries as ISeriesApi<SeriesType> | undefined, p.point.x, p.point.y);
       setPicked(key ? { key, x: p.point.x, y: p.point.y } : null);
       if (key) dr.select(null);
@@ -203,9 +212,6 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     el.addEventListener("contextmenu", ctxMenu);
     return () => { handle.chart.unsubscribeCrosshairMove(move); handle.chart.unsubscribeClick(click); el.removeEventListener("contextmenu", ctxMenu); };
   }, [handle]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (dr.clickAt) setDrawBarOpen(true); }, [dr.clickAt]);
-  // picking a drawing tool closes the selected drawing's floating toolbar, which would take the new drawing's clicks (F6)
-  useEffect(() => { if (dr.tool) setDrawBarOpen(false); }, [dr.tool]);
   useEffect(() => {
     if (!picked) return;
     const key = (e: KeyboardEvent) => {
@@ -303,15 +309,34 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
   </>, barEl) : null;
 
   const need = dr.tool ? NEED[dr.tool] : undefined;
-  const sub = active && subEl && (dr.selected || dr.note || dr.tool) ? createPortal(<>
+  const sub = active && subEl && (dr.note || dr.tool) ? createPortal(<>
     {dr.tool && <span className="text-xs" style={{ color: "var(--text-dim)" }}>
-      {dr.tool === "zoom" ? "Drag over the candles to zoom in" : need === 0 ? "Press and drag to draw" : need === -1 ? "Click each point · double-click or Enter to finish" : `Click ${need ?? 2} point${need === 1 ? "" : "s"}`} · Esc cancels{drawPrefs.stay ? " · stays in drawing mode" : ""}
+      {dr.tool === "ruler" ? "Click two points to measure · the next click clears it" : dr.tool === "zoom" ? "Drag over the candles to zoom in" : need === 0 ? "Press and drag to draw" : need === -1 ? "Click each point · double-click or Enter to finish" : `Click ${need ?? 2} point${need === 1 ? "" : "s"}`} · Esc cancels{drawPrefs.stay ? " · stays in drawing mode" : ""}
     </span>}
-    {dr.selected && <DrawingBar selected={dr.selected} update={dr.update} remove={dr.remove} tf={tf} reorder={(d) => dr.reorder(dr.selected!.id, d)}
-                                onSettings={() => dr.openSettings(dr.selected!.id)}
-                                onAlert={() => setAlertFor({ drawingId: dr.selected!.id })} />}
     {dr.note && <button className="text-xs" style={{ color: "var(--accent-red)" }} onClick={dr.clearNote}>{dr.note} ✕</button>}
   </>, subEl) : null;
+
+  // the quick menu: for the selected drawing, or before drawing for the tool just picked (its look is what it draws with)
+  const many = (to: (d: Drawing) => Drawing) => dr.patchMany([dr.selected!.id, ...dr.also], to);
+  const chartEl = handle?.chart.chartElement() ?? null;
+  const templatesFor = (kind: string, look: Look, apply: (l: Look) => void) => ({
+    templates: store.templates[kind] ?? {}, onApply: apply, onDefault: () => apply(defaultLook(kind)),
+    onSave: (n: string) => setStore((s) => saveTemplate(s, kind, n, look)), onDelete: (n: string) => setStore((s) => dropTemplate(s, kind, n)),
+  });
+  let quick: JSX.Element | null = null;
+  if (active && chartEl && dr.tool && TOOLS[dr.tool]) {
+    const kind = dr.tool, look = { ...defaultLook(kind), ...store.last[kind] };
+    const stand = { id: "", stock_id: "", tf_scope: "all", kind, points: [], style: look as unknown as Drawing["style"], text: null, locked: false, version: 0 } as Drawing;
+    const learn = (l: Look) => setStore((s) => setLast(s, kind, l));
+    quick = <QuickBar d={stand} drawing={false} quiet={dr.drafting} anchor={chartEl} setStyle={(p) => learn({ ...look, ...p })} templates={templatesFor(kind, look, learn)} />;
+  } else if (active && chartEl && dr.selected && !dr.settingsFor) {
+    const d = dr.selected;
+    quick = <QuickBar key={d.id} d={d} drawing anchor={chartEl} count={1 + dr.also.length} lockAll={drawPrefs.lockAll} update={dr.also.length ? (p) => many((x) => ({ ...x, ...p })) : dr.update}
+                      setStyle={(p) => (dr.also.length ? many((x) => patchStyle(x, p as Look)) : dr.update({ style: { ...d.style, ...p } }))}
+                      templates={templatesFor(d.kind, lookOf(d), (l) => dr.applyLook(d, l))}
+                      onSettings={() => dr.openSettings(d.id)} onAlert={() => setAlertFor({ drawingId: d.id })} onRemove={dr.remove} onOrder={(o) => dr.reorder(d.id, o)}
+                      onClone={dr.clone} onCopy={dr.copy} onHide={() => many((x) => patchStyle(x, { hidden: true }))} />;
+  }
 
   const today = replaying && (side === "mtf" || side === "sector")
     ? <p className="px-3 py-1 text-xs" style={{ color: "var(--accent-gold-bright)" }}>Replay: this panel shows today's reading, not the replay date's.</p> : null;
@@ -322,9 +347,9 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                                            error={pat.error} errors={pat.data?.errors} selected={pat.selected} select={pat.setSelected} focus={pat.focus} />
     : side === "elliott" ? <ElliottPanel symbol={symbol} tf={tf} onTf={(t) => onChange({ tf: t })} onClose={() => setSide(null)} data={ew.data} error={ew.error}
                                          hidden={ew.hidden} prefs={ewPrefs} setPrefs={setEwPrefs} focus={ew.focus} addDrawing={dr.addDrawing} />
-    : side === "objects" ? <ObjectTree drawings={dr.all} selected={dr.selected?.id ?? null} select={dr.select} patch={dr.patchOne} reorder={dr.reorder}
-                                       onSettings={(id) => dr.openSettings(id)}
-                                       remove={dr.removeOne} lockAll={drawPrefs.lockAll}
+    : side === "objects" ? <ObjectTree drawings={replaying ? dr.all : dr.everything} tf={tf} selected={dr.selected?.id ?? null} also={dr.also} select={dr.select} setAlso={dr.setAlso}
+                                       patchMany={dr.patchMany} removeMany={dr.removeMany} orderAs={dr.orderAs} clone={dr.clone}
+                                       onSettings={(id) => dr.openSettings(id)} lockAll={drawPrefs.lockAll}
                                        specs={specs} labelOf={labelOf} onSpecs={drawPrefs.lockIndicators ? undefined : setSpecs} onClose={() => setSide(null)} />
     : side === "watchlist" ? <WatchlistPanel symbol={symbol} onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
     : side === "hotlists" ? <HotlistsPanel onOpen={(x) => onChange({ symbol: x })} onClose={() => setSide(null)} />
@@ -358,7 +383,7 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
                    onReset={() => { if (handle) { handle.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, handle.candles.length - 150), to: handle.candles.length + 5 }); onChange({ scale: { ...scale, auto: true, lockRatio: false } }); } }}
                    onAlert={(p) => { setAlertPrice(p); setAlertFor({}); }} onObjects={() => setSide("objects")} onData={() => setSide("data")}
                    onRemoveDrawings={() => dr.removeAll(drawPrefs.removeLocked)} onRemoveIndicators={() => { if (!drawPrefs.lockIndicators) setSpecs([]); }}
-                   onSettings={() => onOpenSettings?.()} />
+                   onSettings={() => onOpenSettings?.()} onPaste={dr.paste} canPaste={dr.canPaste()} />
       )}
       {active && picked && specs.find((x) => x.key === picked.key) && (() => {
         const sp = specs.find((x) => x.key === picked.key)!;
@@ -369,15 +394,11 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
           { label: "Remove indicator", icon: Icon.trash, danger: true, disabled: locked, onClick: () => { setSpecs(specs.filter((x) => x.key !== sp.key)); setPicked(null); } },
         ]} />;
       })()}
-      {active && dr.selected && dr.clickAt && drawBarOpen && !dr.settingsFor && (   /* never over the drawing's own settings dialog */
-        <ItemToolbar anchor={handle?.chart.chartElement() ?? null} x={dr.clickAt.x} y={dr.clickAt.y} title={TOOLS[dr.selected.kind]?.label ?? dr.selected.kind}
-                     onClose={() => setDrawBarOpen(false)} actions={[
-          { label: "Settings", icon: Icon.settings, onClick: () => { dr.openSettings(dr.selected!.id); setDrawBarOpen(false); } },
-          { label: dr.selected.locked ? "Unlock" : "Lock", icon: dr.selected.locked ? Icon.lock : Icon.unlock, onClick: () => dr.update({ locked: !dr.selected!.locked }) },
-          { label: "Hide (show again from the object tree)", icon: Icon.eyeOff, onClick: () => dr.update({ style: { ...dr.selected!.style, hidden: true } }) },
-          { label: "Create alert on this drawing", icon: Icon.alert, onClick: () => setAlertFor({ drawingId: dr.selected!.id }) },
-          { label: "Delete drawing", icon: Icon.trash, danger: true, disabled: dr.selected.locked || drawPrefs.lockAll, onClick: () => dr.remove() },
-        ]} />
+      {quick}
+      {active && dr.selected && dr.menuAt && !dr.settingsFor && (
+        <DrawingMenu d={dr.selected} at={dr.menuAt} anchor={handle?.chart.chartElement() ?? null} count={1 + dr.also.length} lockAll={drawPrefs.lockAll} onClose={dr.closeMenu}
+                     onOrder={(o) => dr.reorder(dr.selected!.id, o)} onClone={dr.clone} onCopy={dr.copy} onLock={() => many((d) => ({ ...d, locked: !dr.selected!.locked }))} onHide={() => many((d) => patchStyle(d, { hidden: true }))}
+                     onRemove={dr.remove} onTree={() => setSide("objects")} onSettings={() => dr.openSettings(dr.selected!.id)} />
       )}
       {handle && dr.paneLines.length > 0 && createPortal(
         <div aria-hidden className="pointer-events-none" data-pane-vlines style={{ position: "absolute", inset: 0, zIndex: 3 }}>
@@ -386,7 +407,9 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
         </div>, handle.chart.chartElement())}
       {dr.settingsFor && (
         <DrawingSettings key={dr.settingsFor.id} drawing={dr.settingsFor} tf={tf} onPreview={dr.preview} screen={dr.screen}
-                         onApply={(d) => dr.applySettings(d)} onCancel={() => dr.openSettings(null)} />
+                         onApply={(d) => dr.applySettings(d)} onCancel={() => dr.openSettings(null)} defaultLook={defaultLook(dr.settingsFor.kind)}
+                         templates={{ templates: store.templates[dr.settingsFor.kind] ?? {}, onDelete: (n) => setStore((s) => dropTemplate(s, dr.settingsFor!.kind, n)),
+                                      onSave: (n, look) => setStore((s) => saveTemplate(s, dr.settingsFor!.kind, n, look)) }} />
       )}
       {editing && specs.find((x) => x.key === editing) && (
         <IndicatorSettings spec={specs.find((x) => x.key === editing)!} item={catalog.find((c) => c.id === specs.find((x) => x.key === editing)!.id)}

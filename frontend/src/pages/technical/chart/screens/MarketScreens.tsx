@@ -2,6 +2,7 @@
 // pattern for the rest): Options (NSE's live chain, read when opened, never stored; its history and FII / DII
 // positions), Volatility, Bonds and ETFs (official NSE lists, read live), and Community (the user's private notes;
 // nothing is published). Summary figures (days left, ±1σ, largest OI, biggest change, HV percentile) come from ./derive.ts.
+import { ordinal } from "../../../../shared/ordinal";
 import { useEffect, useMemo, useState } from "react";
 import { deleteNote, getCandles, getScreenX, listNotes, saveNote, type OptionChain, type OptLeg, type Vol } from "../chartApi";
 import { biggestChange, daysLeft, hvSeries, largestOi, nseDate, percentile, sigmaMove, thinStrikes } from "./derive";
@@ -227,7 +228,7 @@ export function VolatilityScreen({ symbol }: { symbol: string }) {
             <div className="mut" style={{ fontSize: 12, marginTop: 6 }}>call {num(data.atm_iv.ce)}% · put {num(data.atm_iv.pe)}% · read now, not stored</div>
           </Box>
           <Stat k="Historical volatility, 20 days" v={hvNow == null ? (data.hv["20"] != null ? `${data.hv["20"]}%` : "—") : `${hvNow.toFixed(1)}%`}
-                s={hvPct != null ? `${Math.round(hvPct)}th percentile of the past year's 20-day readings` : "from NSE daily closes"} />
+                s={hvPct != null ? `${ordinal(Math.round(hvPct))} percentile of the past year's 20-day readings` : "from NSE daily closes"} />
           <Stat k="Historical volatility, 60 days" v={data.hv["60"] != null ? `${data.hv["60"]}%` : "—"} s="annualised over 365 days" />
           <Stat k="Implied against historical" v={ivNow != null && data.hv["20"] != null ? `${signed(ivNow - data.hv["20"], 1, "")} pts` : "—"} s="ATM IV minus 20-day HV" />
         </div>

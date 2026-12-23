@@ -8,6 +8,7 @@ import { measure } from "./measure";
 import { bgOf, fontOf, lineEnds, rgba as rgbaS, styleX } from "./settings";
 import { copyBars, forecastStatus, positionStats, regressionOf, type BarsMode, type PositionInputs, type Source } from "./forecast";
 import { arcRadius, gannColor, gannSpec, ratioOf, type GannSpec } from "./gann";
+import { smoothPath } from "./stroke";
 import { levelColor, levelLabel, levelSpec, timeLevelsOf, type Level, type LevelSpec } from "./levels";
 
 export interface Style { color: string; width?: number; dash?: boolean; fill?: boolean; size?: number; hidden?: boolean; z?: number }
@@ -257,10 +258,10 @@ const T: Tool[] = [
 
   // Brushes
   { kind: "freehand", label: "Brush", group: "brushes", need: 0,
-    geom: (_d, _e, P) => poly(G(), P), render: (ctx, _d, _e, P) => { path(ctx, P); ctx.stroke(); } },
+    geom: (_d, _e, P) => poly(G(), P), render: (ctx, _d, _e, P) => { ctx.lineCap = "round"; ctx.lineJoin = "round"; smoothPath(ctx, P); ctx.stroke(); } },
   { kind: "highlighter", label: "Highlighter", group: "brushes", need: 0, color: "#facc15", width: 12,
     geom: (_d, _e, P) => poly(G(), P),
-    render: (ctx, d, _e, P) => { ctx.strokeStyle = rgba(d.style.color, 0.35); ctx.lineCap = "round"; ctx.lineJoin = "round"; path(ctx, P); ctx.stroke(); } },
+    render: (ctx, d, _e, P) => { ctx.strokeStyle = rgba(d.style.color, 0.35); ctx.lineCap = "round"; ctx.lineJoin = "round"; smoothPath(ctx, P); ctx.stroke(); } },
 
   // Shapes
   { kind: "rect", label: "Rectangle", group: "shapes", key: "⌥⇧R", need: 2,
@@ -329,6 +330,12 @@ const T: Tool[] = [
       ctx.fillStyle = s.textColor ?? s.color;
       rows.forEach((r, i) => label(ctx, r, P[0][0], P[0][1] + i * lh));
     } },
+  // fixed to the window (TradingView): the point is a fraction of the pane, so it stays put when the chart moves
+  { kind: "anchored_text", label: "Anchored text", group: "text", need: 1, text: "Text",
+    geom: (d, e, P) => TOOLS.text.geom(d, e, P), render: (ctx, d, e, P) => TOOLS.text.render(ctx, d, e, P) },
+  { kind: "anchored_note", label: "Anchored note", group: "text", need: 1, text: "Note",
+    geom: (d, _e, P) => { const rows = (d.text || "Note").split("\n"); return box(G(), P[0][0], P[0][1], 14 + 7 * Math.max(...rows.map((r) => r.length)), 8 + 16 * rows.length); },
+    render: (ctx, d, _e, P) => { const rows = (d.text || "Note").split("\n"); bubble(ctx, d.text || "Note", P[0][0], P[0][1] + 8 + 16 * rows.length, d.style.color, false); } },
   { kind: "note", label: "Note", group: "text", need: 1, text: "Note",
     geom: (_d, _e, P) => box(G(), P[0][0], P[0][1] - 60, 180, 60),
     render: (ctx, d, _e, P) => { ctx.beginPath(); ctx.arc(P[0][0], P[0][1], 3, 0, 7); ctx.fill(); line(ctx, P[0], [P[0][0] + 14, P[0][1] - 14]); bubble(ctx, d.text || "Note", P[0][0] + 14, P[0][1] - 14, d.style.color, false); } },
@@ -1268,6 +1275,17 @@ export function hitTool(d: Drawing, e: Env, P: XY[], x: number, y: number): bool
   if (g.segs.some(([x1, y1, x2, y2]) => distToSegment(x, y, x1, y1, x2, y2) < 6)) return true;
   if (g.boxes.some(([bx, by, w, h]) => x >= bx - 4 && x <= bx + w + 4 && y >= by - 4 && y <= by + h + 4)) return true;
   return g.circles.some(([cx, cy, r]) => Math.abs(Math.hypot(x - cx, y - cy) - r) < 6 || Math.hypot(x - cx, y - cy) < r);
+}
+
+const AREAS = new Set(["rect", "rotated_rect", "ellipse", "triangle", "polyline"]);
+/** Inside a filled shape, away from its outline (even-odd rule over the outline). An outline under the pointer always wins. */
+export function insideTool(d: Drawing, e: Env, P: XY[], x: number, y: number): boolean {
+  const s = d.style as { fill?: boolean; closed?: boolean };
+  if (!AREAS.has(d.kind) || s.fill === false || (d.kind === "polyline" && s.closed === false) || P.length < 2) return false;
+  if (d.kind === "rect") return x > Math.min(P[0][0], P[1][0]) && x < Math.max(P[0][0], P[1][0]) && y > Math.min(P[0][1], P[1][1]) && y < Math.max(P[0][1], P[1][1]);
+  let n = 0;
+  for (const [x1, y1, x2, y2] of TOOLS[d.kind].geom(d, e, P).segs) if (y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)) n++;
+  return n % 2 === 1;
 }
 
 export const EMOJI = ["🚀", "🔥", "⭐", "✅", "❌", "⚠️", "💡", "📈", "📉", "🎯", "💰", "🏁", "👀", "🤔", "🐂", "🐻", "⬆️", "⬇️", "➡️", "⏳", "📌", "🔔", "💎", "🛑"];

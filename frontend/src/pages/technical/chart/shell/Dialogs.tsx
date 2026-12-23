@@ -1,4 +1,5 @@
 // Settings (saved per user), quick search (⌘K / Ctrl+K), the shortcuts panel, and comparing with other symbols.
+import { CROSS_COLOR } from "../engine/ChartView";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSettings } from "../chartApi";
 import { Icon } from "./icons";
@@ -78,6 +79,14 @@ export function SettingsDialog({ settings, onSave, onClose }: { settings: ChartS
               <select value={cv.crosshair ?? "normal"} onChange={(e) => put("canvas", { crosshair: e.target.value as "normal" })} className="px-2 py-1 rounded" style={box} aria-label="Crosshair">
                 <option value="normal">Free</option><option value="magnet">Snap to close</option><option value="hidden">Hidden</option>
               </select></label>
+            {(cv.crosshair ?? "normal") !== "hidden" && <>
+              <ColorRow label="Crosshair colour" value={cv.crosshairColor || CROSS_COLOR} set={(v) => put("canvas", { crosshairColor: v })} />
+              <label className="flex items-center justify-between py-1"><span>Crosshair opacity</span>
+                <input type="range" min={0} max={100} aria-label="Crosshair opacity" value={Math.round((cv.crosshairOpacity ?? 1) * 100)} onChange={(e) => put("canvas", { crosshairOpacity: Number(e.target.value) / 100 })} className="w-32" /></label>
+              <label className="flex items-center justify-between py-1"><span>Crosshair line</span><span className="flex gap-2">
+                <select aria-label="Crosshair width" value={cv.crosshairWidth ?? 1} onChange={(e) => put("canvas", { crosshairWidth: Number(e.target.value) })} className="px-2 py-1 rounded" style={box}>{[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}</select>
+                <select aria-label="Crosshair style" value={cv.crosshairStyle ?? "dashed"} onChange={(e) => put("canvas", { crosshairStyle: e.target.value as "dashed" })} className="px-2 py-1 rounded" style={box}><option value="dashed">Dashed</option><option value="dotted">Dotted</option><option value="solid">Solid</option></select></span></label>
+            </>}
             <Toggle label="Symbol watermark" on={!!cv.watermark} set={(v) => put("canvas", { watermark: v })} />
           </>}
           {tab === "events" && <>

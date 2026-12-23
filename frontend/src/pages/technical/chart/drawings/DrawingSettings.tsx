@@ -3,6 +3,9 @@
 // (one undo step); Cancel puts the drawing back. Opened by double-clicking a drawing, from its floating toolbar, from
 // the selected-drawing bar or from the object tree.
 import { useEffect, useState } from "react";
+import { Popover } from "./Popover";
+import { TemplateList, type TemplateActions } from "./Templates";
+import { VIS_UNITS, lookOf, nameOf, patchStyle, visRule, withLook, type Look, type Vis } from "./workflow";
 import { EMOJI, TOOLS, type Drawing } from "./tools";
 import { BARS_MODES, POSITION_DEFAULTS, SOURCES, positionStats, type BarsMode, type PositionInputs, type Source } from "./forecast";
 import { GANN_KINDS, gannSpec, newGannStyle, type Named } from "./gann";
@@ -25,16 +28,28 @@ const POINT_NAMES: Record<string, string[]> = { long_position: ["Entry", "Target
 
 export interface Screen { toXY: (t: number, p: number) => [number, number] | null; fromXY: (x: number, y: number) => { t: number; p: number } | null }
 
-export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, screen }: {
+export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, screen, templates, defaultLook }: {
   drawing: Drawing; tf: string; onPreview: (d: Drawing | null) => void; onApply: (d: Drawing) => void; onCancel: () => void; screen?: Screen;
+  templates?: Omit<TemplateActions, "onApply" | "onDefault" | "onSave"> & { onSave: (name: string, look: Look) => void }; defaultLook?: Look;
 }) {
   const sec = sectionsFor(drawing.kind);
   const tabs: Tab[] = ["style", ...(LEVEL_KINDS.has(drawing.kind) || GANN_KINDS.has(drawing.kind) ? ["levels" as Tab] : []), ...((sec.has("text") || sec.has("textBox")) ? ["text" as Tab] : []), "coordinates", "visibility"];
   const [tab, setTab] = useState<Tab>("style");
   const [d, setD] = useState<Drawing>(drawing);
   const s = styleX(d);
+  const [renaming, setRenaming] = useState(false);
+  const [tplAt, setTplAt] = useState<HTMLElement | null>(null);
+  const [shift, setShift] = useState({ x: 0, y: 0 });              // the window is dragged by its title, to see what is under it
+  const dragWindow = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button,input")) return;
+    const x0 = e.clientX - shift.x, y0 = e.clientY - shift.y;
+    const move = (ev: PointerEvent) => setShift({ x: ev.clientX - x0, y: ev.clientY - y0 });
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const vis = (d.style as unknown as { vis?: Vis }).vis;
   useEffect(() => { onPreview(d); }, [d]);                    // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onPreview(null); onCancel(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".dl-pop") && !(e.target as HTMLElement)?.closest?.("[data-rename]")) { e.stopPropagation(); onPreview(null); onCancel(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const put = (patch: Partial<StyleX>) => setD((x) => ({ ...x, style: { ...x.style, ...patch } }));
   const row = (label: string, control: React.ReactNode) => (
     <label className="flex items-center justify-between gap-3 py-0.5"><span style={{ color: "var(--text-secondary)" }}>{label}</span><span className="flex items-center gap-2">{control}</span></label>
@@ -49,6 +64,7 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   const lineStyle: LineStyle = s.lineStyle ?? (s.dash ? "dashed" : "solid");
   const label = TOOLS[d.kind]?.label ?? d.kind;
   const ownText = TOOLS[d.kind]?.text !== undefined;
+  const inShape = d.kind === "rect" || sec.has("background");
   const isPos = d.kind === "long_position" || d.kind === "short_position";
   const x = d.style as unknown as Record<string, any>;              // eslint-disable-line @typescript-eslint/no-explicit-any
   const putX = (patch: Record<string, unknown>) => put(patch as Partial<StyleX>);
@@ -102,9 +118,17 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
   );
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onPointerDown={(e) => { if (e.target === e.currentTarget) { onPreview(null); onCancel(); } }}>
-      <div role="dialog" aria-label={`${label} settings`} className="w-[26rem] rounded-lg shadow-2xl text-sm" style={box}>
-        <div className="flex items-center justify-between px-4 pt-3">
-          <p className="font-medium">{label}</p>
+      <div role="dialog" aria-label={`${label} settings`} className="w-[26rem] rounded-lg shadow-2xl text-sm" style={{ ...box, transform: `translate(${shift.x}px, ${shift.y}px)` }}>
+        <div className="flex items-center justify-between px-4 pt-3" style={{ cursor: "move", touchAction: "none" }} onPointerDown={dragWindow}>
+          {renaming ? (
+            <input autoFocus data-rename aria-label="Drawing name" maxLength={60} defaultValue={nameOf(d) ?? ""} placeholder={label} className="px-2 py-0.5 rounded" style={box}
+                   onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { e.stopPropagation(); setRenaming(false); } }}
+                   onBlur={(e) => { const v = e.target.value.trim(); setD((x) => patchStyle(x, { name: v || undefined })); setRenaming(false); }} />
+          ) : (
+            <p className="font-medium flex items-center gap-2">{nameOf(d) ?? label}
+              <button aria-label="Rename" title="Give this drawing a name (shown in the object tree)" onClick={() => setRenaming(true)} style={{ color: "var(--text-dim)" }}>
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 16l1-4 8-8 3 3-8 8z" /></svg></button></p>
+          )}
           <button onClick={() => { onPreview(null); onCancel(); }} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button>
         </div>
         <div className="flex gap-4 px-4 mt-2" role="tablist" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
@@ -179,7 +203,7 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
               </div>
               {row("Stats position", <select aria-label="Stats position" value={s.statsPos ?? "auto"} onChange={(e) => put({ statsPos: e.target.value as StyleX["statsPos"] })} style={box} className="px-1 rounded">
                 <option value="auto">Auto</option><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
-              {check("Always show stats (otherwise only when selected)", s.alwaysStats ?? d.kind === "info_line", (v) => put({ alwaysStats: v }))}
+              {check("Always show stats (otherwise when selected or pointed at)", s.alwaysStats ?? d.kind === "info_line", (v) => put({ alwaysStats: v }))}
             </>}
             {sec.has("timeLabel") && check("Date on the time axis", s.timeLabel !== false, (v) => put({ timeLabel: v }))}
             {sec.has("timeLabel") && check("Through every pane", s.extendPanes !== false, (v) => put({ extendPanes: v }))}
@@ -250,8 +274,11 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
               <label className="flex items-center gap-1"><input type="checkbox" aria-label="Bold" checked={!!s.bold} onChange={(e) => put({ bold: e.target.checked })} /><b>B</b></label>
               <label className="flex items-center gap-1"><input type="checkbox" aria-label="Italic" checked={!!s.italic} onChange={(e) => put({ italic: e.target.checked })} /><i>I</i></label>
             </>)}
-            {sec.has("text") && row("Alignment", <select aria-label="Text alignment" value={s.textAlign ?? "center"} onChange={(e) => put({ textAlign: e.target.value as TextAlign })} style={box} className="px-1 rounded">
-              <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>)}
+            {sec.has("text") && row("Alignment", <>
+              <select aria-label="Text position" value={s.textValign ?? (inShape ? "middle" : "top")} onChange={(e) => put({ textValign: e.target.value as StyleX["textValign"] })} style={box} className="px-1 rounded">
+                <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
+              <select aria-label="Text alignment" value={s.textAlign ?? "center"} onChange={(e) => put({ textAlign: e.target.value as TextAlign })} style={box} className="px-1 rounded">
+              <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></>)}
             {d.kind === "text" && <>
               {row("Background", <><input type="checkbox" aria-label="Text background" checked={!!s.textBg} onChange={(e) => put({ textBg: e.target.checked ? "rgba(41, 98, 255, 0.25)" : undefined })} />
                 {s.textBg && color("Text background colour", s.textBg, (c) => put({ textBg: c }), "#2962ff")}</>)}
@@ -291,10 +318,27 @@ export function DrawingSettings({ drawing, tf, onPreview, onApply, onCancel, scr
             <label className="flex items-center gap-2 py-0.5"><input type="radio" name="scope" checked={d.tf_scope === "all"} onChange={() => setD((x) => ({ ...x, tf_scope: "all" }))} />All timeframes</label>
             <label className="flex items-center gap-2 py-0.5"><input type="radio" name="scope" checked={d.tf_scope !== "all"} onChange={() => setD((x) => ({ ...x, tf_scope: x.tf_scope === "all" ? tf : x.tf_scope }))} />Only {d.tf_scope === "all" ? tf : d.tf_scope}</label>
             {check("Hidden (show again from the object tree)", !!s.hidden, (v) => put({ hidden: v }))}
-            <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>Ranges of intervals (for example 1H to 4H) come with phase D11.</p>
+            {d.tf_scope === "all" && <>
+              <p className="eyebrow mt-2">Show on these intervals</p>
+              {VIS_UNITS.map(([u, name, lo, hi]) => {
+                const r = visRule(vis, u), set = (p: Partial<typeof r>) => setD((x) => patchStyle(x, { vis: { ...((x.style as unknown as { vis?: Vis }).vis ?? {}), [u]: { ...r, ...p } } }));
+                const box1 = (lab: string, v: number, on: (n: number) => void) => <input type="number" aria-label={`${name} ${lab}`} min={lo} max={hi} value={v} disabled={!r.on} style={box} className="px-1 rounded w-16 disabled:opacity-40"
+                  onChange={(e) => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n)) on(Math.max(lo, Math.min(hi, n))); }} />;
+                return (
+                  <div key={u} className="flex items-center gap-2 py-0.5">
+                    <label className="flex items-center gap-2 w-24"><input type="checkbox" aria-label={name} checked={r.on} onChange={(e) => set({ on: e.target.checked })} />{name}</label>
+                    {box1("from", r.from, (n) => set({ from: n, to: Math.max(n, r.to) }))}<span style={{ color: "var(--text-dim)" }}>to</span>{box1("to", r.to, (n) => set({ to: n, from: Math.min(n, r.from) }))}
+                  </div>
+                );
+              })}
+            </>}
           </>}
         </div>
         <div className="flex justify-end gap-2 px-4 pb-3">
+          {templates && <button className="stage-pill" aria-haspopup style={{ marginRight: "auto" }} onClick={(e) => setTplAt(tplAt ? null : e.currentTarget)}>Template</button>}
+          {templates && tplAt && <Popover anchor={tplAt} onClose={() => setTplAt(null)} label="Drawing templates" role="menu" width={260}>
+            <TemplateList templates={templates.templates} onDelete={templates.onDelete} onDone={() => setTplAt(null)}
+                          onApply={(look) => setD((x) => withLook(x, look))} onDefault={() => defaultLook && setD((x) => withLook(x, defaultLook))} onSave={(n) => templates.onSave(n, lookOf(d))} /></Popover>}
           <button className="stage-pill" onClick={() => { onPreview(null); onCancel(); }}>Cancel</button>
           <button className="stage-pill" aria-pressed onClick={() => onApply(d)}>Ok</button>
         </div>

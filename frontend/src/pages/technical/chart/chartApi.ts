@@ -122,8 +122,10 @@ export const deleteTemplate = (name: string) => req<{ deleted: boolean }>(`/tech
 
 // ── drawings (Phase 6) ────────────────────────────────────────────────────────────────────────────────────────────
 import type { Drawing } from "./drawings/DrawingsPrimitive";
+import type { DrawStore } from "./drawings/workflow";
 export const listDrawings = (symbol: string) => req<{ stock_id: string; drawings: Drawing[] }>(`/technical/chart/drawings?symbol=${encodeURIComponent(symbol)}`);
 export const saveDrawing = (d: Drawing) => req<Drawing>("/technical/chart/drawings", { method: "PUT", body: JSON.stringify(d) });
+export const saveDrawStore = (s: DrawStore) => req<DrawStore>("/technical/chart/drawing-prefs", { method: "PUT", body: JSON.stringify(s) });
 export const deleteDrawing = (id: string) => req<{ deleted: boolean }>(`/technical/chart/drawings/${encodeURIComponent(id)}`, { method: "DELETE" });
 /** W3 Image drawing: upload a picture (PNG, JPEG, WebP, GIF ≤ 2 MB) to the user's own store; returns its URL. */
 export async function uploadChartImage(file: File): Promise<string> {
@@ -225,7 +227,9 @@ export interface ChartSettings {
   symbol?: { up?: string; down?: string; wickUp?: string; wickDown?: string; borderUp?: string; borderDown?: string };
   status?: { ohlc?: boolean; change?: boolean; volume?: boolean; indicatorValues?: boolean; signals?: boolean };
   scales?: { symbolLabel?: boolean; lastValue?: boolean; countdown?: boolean; highLow?: boolean };
-  canvas?: { background?: string; gridVert?: boolean; gridHorz?: boolean; crosshair?: "normal" | "magnet" | "hidden"; watermark?: boolean };
+  canvas?: { background?: string; gridVert?: boolean; gridHorz?: boolean; crosshair?: "normal" | "magnet" | "hidden"; watermark?: boolean;
+    crosshairColor?: string; crosshairOpacity?: number; crosshairWidth?: number; crosshairStyle?: "solid" | "dashed" | "dotted" };
+  drawing?: unknown;                 // templates, last looks, favourites: drawings/workflow.ts readStore, saved by saveDrawStore
   events?: { earnings?: boolean; dividends?: boolean; splits?: boolean; trendlines?: boolean };
 }
 export const getChartSettings = () => req<{ settings: ChartSettings; updated_at: string | null }>("/technical/chart/settings");

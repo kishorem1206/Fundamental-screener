@@ -10,6 +10,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { DEFAULT_SCALE, type ChartCandle, type ChartSettings, type ConstructItem, type ScaleState } from "../chartApi";
+import { rgba } from "../drawings/tools";
 import { alpha, type ChartColors } from "./colors";
 import { makeView, type CustomKind } from "./customSeries";
 import { heikinAshi, isConstructed, type ChartType } from "./transforms";
@@ -37,6 +38,8 @@ interface Props {
 }
 
 const t = (x: number) => x as UTCTimestamp;
+export const CROSS_COLOR = "#9598a1";                     // the chart library's own crosshair grey
+const CROSS_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.LargeDashed, dotted: LineStyle.Dotted } as const;
 const CROSS = { normal: CrosshairMode.Normal, magnet: CrosshairMode.Magnet, hidden: CrosshairMode.Hidden } as const;
 
 function palette(k: ChartColors, s?: ChartSettings) {
@@ -218,12 +221,13 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
 
   // theme, the user's canvas settings and the time axis
   const cv = settings?.canvas ?? {};
+  const cross = { color: rgba(cv.crosshairColor || CROSS_COLOR, cv.crosshairOpacity ?? 1), width: (cv.crosshairWidth ?? 1) as 1 | 2 | 3 | 4, style: CROSS_STYLE[cv.crosshairStyle ?? "dashed"] };
   useEffect(() => {
     chartRef.current?.applyOptions({
       layout: { textColor: colors.text, panes: { separatorColor: quietVolume ? "rgba(0,0,0,0)" : colors.border },
                 background: { type: ColorType.Solid, color: cv.background || "rgba(0,0,0,0)" } },
       grid: { vertLines: { color: colors.grid, visible: cv.gridVert !== false }, horzLines: { color: colors.grid, visible: cv.gridHorz !== false } },
-      crosshair: { mode: CROSS[cv.crosshair ?? "normal"] },
+      crosshair: { mode: CROSS[cv.crosshair ?? "normal"], vertLine: cross, horzLine: cross },
       rightPriceScale: { borderColor: colors.border }, leftPriceScale: { borderColor: colors.border },
       timeScale: { borderColor: colors.border, timeVisible: intraday },
       // Daylight prints prices the Indian way, with separators (1,339.00), and credits TradingView in the page's note
@@ -232,7 +236,7 @@ export function ChartView({ candles, resetKey, type, colors, intraday, scale = D
                                     background: { type: ColorType.Solid, color: cv.background || "rgba(0,0,0,0)" } },
                           localization: { priceFormatter: (p: number) => p.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } } : {}),
     });
-  }, [colors, intraday, cv.background, cv.gridVert, cv.gridHorz, cv.crosshair, quietVolume]);
+  }, [colors, intraday, cv.background, cv.gridVert, cv.gridHorz, cv.crosshair, cross.color, cross.width, cross.style, quietVolume]);
 
   // the price series: rebuilt when the chart type, theme or symbol colours change
   const symKey = JSON.stringify(settings?.symbol ?? {}) + String(settings?.scales?.lastValue);

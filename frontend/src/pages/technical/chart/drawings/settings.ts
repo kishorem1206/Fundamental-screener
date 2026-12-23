@@ -19,6 +19,7 @@ export interface StyleX extends Style {
   bg?: string; bgOpacity?: number;  // background colour and opacity, separate from the line
   textColor?: string; bold?: boolean; italic?: boolean; textAlign?: TextAlign;
   textBg?: string; textBorder?: string; wrap?: boolean;
+  textValign?: "top" | "middle" | "bottom";   // above, on or below a line; top, middle or bottom of a shape
   /** D4: the stats shown beside a line (TradingView's list), where, and whether only when selected */
   stats?: Partial<Record<StatKey, boolean>>; statsPos?: "left" | "center" | "right" | "auto"; alwaysStats?: boolean;
   timeLabel?: boolean;              // a vertical line's (or crossline's) date on the time axis
@@ -49,7 +50,7 @@ const FILLED_SHAPES = new Set(["rect", "rotated_rect", "circle", "ellipse", "tri
 const CURVES = new Set(["curve", "double_curve", "path"]);
 const FIXED_MARKS = new Set(["arrow_up", "arrow_down", "flag_mark", "emoji", "idea", "pin", "arrow_marker", "image"]);
 /** Tools that are text boxes: font, background, border, wrap. */
-export const TEXT_BOXES = new Set(["text", "note", "price_note", "callout", "comment", "price_label", "signpost", "table"]);
+export const TEXT_BOXES = new Set(["text", "anchored_text", "note", "anchored_note", "price_note", "callout", "comment", "price_label", "signpost", "table"]);
 const LEVEL_TOOLS = new Set(["fib_retracement", "fib_extension", "fib_channel", "fib_time_zone", "fib_speed_fan", "trend_fib_time", "fib_circles",
   "fib_spiral", "fib_speed_arcs", "fib_wedge", "pitchfan", "pitchfork", "schiff_pitchfork", "modified_schiff_pitchfork", "inside_pitchfork",
   "gann_box", "gann_square_fixed", "gann_square", "gann_fan"]);
@@ -169,15 +170,17 @@ export function decorate(ctx: CanvasRenderingContext2D, d: Drawing, P: XY[], e: 
     ctx.font = fontOf(d, s.size ?? 13); ctx.fillStyle = s.textColor ?? s.color;
     const align = s.textAlign ?? "center";
     if (d.kind === "rect" || MEASURES.has(d.kind) || CHANNELS.has(d.kind)) {
-      const x0 = Math.min(P[0][0], P[1][0]), x1 = Math.max(P[0][0], P[1][0]), y = (P[0][1] + P[1][1]) / 2;
-      ctx.textAlign = align; ctx.textBaseline = "middle";
+      const x0 = Math.min(P[0][0], P[1][0]), x1 = Math.max(P[0][0], P[1][0]), va = s.textValign ?? "middle";
+      const y = va === "top" ? Math.min(P[0][1], P[1][1]) + 6 : va === "bottom" ? Math.max(P[0][1], P[1][1]) - 6 : (P[0][1] + P[1][1]) / 2;
+      ctx.textAlign = align; ctx.textBaseline = va;
       ctx.fillText(d.text, align === "left" ? x0 + 6 : align === "right" ? x1 - 6 : (x0 + x1) / 2, y);
     } else {
       const [p, q] = [P[0], P[1]], f = align === "left" ? 0.1 : align === "right" ? 0.9 : 0.5;
       const x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f, ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
       const up = Math.abs(ang) > Math.PI / 2 ? ang + Math.PI : ang;
-      ctx.translate(x, y); ctx.rotate(up); ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText(d.text, 0, -4);
+      const va = s.textValign ?? "top";
+      ctx.translate(x, y); ctx.rotate(up); ctx.textAlign = "center"; ctx.textBaseline = va === "top" ? "bottom" : va === "bottom" ? "top" : "middle";
+      ctx.fillText(d.text, 0, va === "top" ? -4 : va === "bottom" ? 5 : 0);
     }
     ctx.restore();
   }

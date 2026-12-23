@@ -6,7 +6,7 @@
 // cards; a panel picked under More slides over them). The working layout is kept in the browser; named layouts,
 // settings, indicator templates and drawings are saved per user. The active chart follows "open in chart" links.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_SCALE, getChartSettings, getQuotes, isIndex, isIntraday, normalizeTf, saveChartSettings, tfLabel, type CandlesResponse, type CellState, type ChartCandle,
+import { DEFAULT_SCALE, getChartSettings, getQuotes, isIndex, isIntraday, normalizeTf, saveChartSettings, saveDrawStore, tfLabel, type CandlesResponse, type CellState, type ChartCandle,
   type ChartSettings, type ChartTf, type IndicatorSpec, type LayoutState, type Quote, type ScaleState, getCandles } from "./chartApi";
 import type { Nav } from "./ChartWorkspace";
 import { CHART_TYPES } from "./engine/transforms";
@@ -16,7 +16,9 @@ import { loadPrefs, savePrefs, type PatternPrefs } from "./patterns/usePatterns"
 import { loadEwPrefs, saveEwPrefs, type EwPrefs } from "./elliott/useElliott";
 import { BottomBar, SIDES, type SideId, RANGES } from "./shell/Bars";
 import { QuickSearch, SettingsDialog, type Command } from "./shell/Dialogs";
+import { FavoritesBar } from "./shell/FavoritesBar";
 import { LeftRail, RAIL_TOOLS } from "./shell/LeftRail";
+import { readStore, type DrawStore } from "./drawings/workflow";
 import { FilingsScreen, NewsScreen, SeasonalsScreen, TechnicalsScreen } from "./screens/StockScreens";
 import { BondsScreen, CommunityScreen, EtfsScreen, OptionsScreen, VolatilityScreen } from "./screens/MarketScreens";
 import { FinancialsScreen, ForecastScreen } from "./screens/FundamentalScreens";
@@ -93,7 +95,18 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   const [ewPrefs, setEwPrefsState] = useState<EwPrefs>(loadEwPrefs);
   const setEwPrefs = (p: EwPrefs) => { setEwPrefsState(p); saveEwPrefs(p); };
   const [settings, setSettingsState] = useState<ChartSettings>(loadSettings);
-  useEffect(() => { getChartSettings().then((r) => { if (r.updated_at) { setSettingsState(r.settings); localStorage.setItem(SETTINGS_KEY, JSON.stringify(r.settings)); } }).catch(() => {}); }, []);
+  useEffect(() => { getChartSettings().then((r) => { if (r.updated_at) { if (r.settings.drawing) { storeRef.current = readStore(r.settings.drawing); setStoreState(storeRef.current); } setSettingsState(r.settings); localStorage.setItem(SETTINGS_KEY, JSON.stringify(r.settings)); } }).catch(() => {}); }, []);
+  // drawing templates, last looks and favourites: shown at once, saved a moment after the last change
+  const [store, setStoreState] = useState<DrawStore>(() => readStore(settings.drawing));
+  const storeRef = useRef(store), storeTimer = useRef<number | undefined>(undefined);
+  const setStore = useCallback((f: DrawStore | ((s: DrawStore) => DrawStore)) => {
+    const next = typeof f === "function" ? f(storeRef.current) : f;
+    if (next === storeRef.current) return;
+    storeRef.current = next; setStoreState(next);
+    const flush = () => { storeTimer.current = undefined; saveDrawStore(storeRef.current).catch(() => {}); };
+    window.clearTimeout(storeTimer.current); storeTimer.current = window.setTimeout(flush, 700);
+  }, []);
+  useEffect(() => () => { if (storeTimer.current !== undefined) { window.clearTimeout(storeTimer.current); saveDrawStore(storeRef.current).catch(() => {}); } }, []);
   const setSettings = (s: ChartSettings) => { setSettingsState(s); localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); saveChartSettings(s).catch(() => {}); };
   const bus = useRef<CrosshairBus>(new Set()).current;
   const cmd = useRef<CmdBus>(new Set()).current;
@@ -418,14 +431,15 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
                          replayT={replayT} onCandles={onCandles} picking={picking} onPick={onPick}
                          bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
                          onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}
-                         drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} onOpenSettings={() => setShowSettings(true)}
+                         drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} onOpenSettings={() => setShowSettings(true)} store={store} setStore={setStore}
                          daylight ohlcEl={ohlcEl} onMeta={onMeta} researchTab={researchTab} />
             ))}
           </div>
         </div>
-        <LeftRail tool={tool} setTool={setTool} prefs={drawPrefs} setPrefs={setDrawPrefs} count={drawCount}
+        <LeftRail tool={tool} setTool={setTool} prefs={drawPrefs} setPrefs={setDrawPrefs} count={drawCount} store={store} setStore={setStore}
                   onRemove={(what) => send({ type: "remove", what })} onZoomOut={() => send({ type: "zoomOut" })} />
-        {/* the drawing hint and the selected drawing's settings, floating over the chart (they used to take a row of their own) */}
+        <FavoritesBar store={store} tool={tool} setTool={setTool} />
+        {/* the drawing hint, floating over the chart */}
         <div className="dl-sub"><div ref={setSubEl} /></div>
 
         <BottomBar range={range} onRange={goRange} onGoTo={goTo} adj={!!active.adj} setAdj={(v) => changeActive({ adj: v })} adjAllowed={!isIdx} scale={scale} onScale={onScale}>

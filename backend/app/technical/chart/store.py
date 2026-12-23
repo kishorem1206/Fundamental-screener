@@ -64,6 +64,8 @@ KINDS = {
     "elliott_impulse", "elliott_correction", "elliott_triangle", "elliott_double_combo", "elliott_triple_combo",
     "cyclic_lines", "time_cycles", "sine_line", "long_position", "short_position", "position_forecast",
     "bars_pattern", "ghost_feed", "sector", "anchored_vwap", "fixed_range_vp", "anchored_vp",
+    # 23 Dec 2026: text fixed to the window; the point is a fraction of the pane (0-1 across, 0-1 down)
+    "anchored_text", "anchored_note",
 }
 MAX_POINTS = 500
 MAX_TEXT = 2000           # W3: a table drawing holds its cells as text
@@ -207,6 +209,10 @@ def delete_layout(db: Session, user_id: int, name: str) -> bool:
 # ── settings (W1) ───────────────────────────────────────────────────────────────────────────────────────────────────
 SETTINGS_SECTIONS = {"symbol", "status", "scales", "canvas", "events", "trading", "shortcuts", "misc", "ratios"}   # ratios: R10, name → formula
 MAX_SETTINGS_BYTES = 32_000
+# drawing templates, the last look of each tool and the favourite tools (23 Dec 2026): kept in the same row, saved on their
+# own, and never lost when the chart settings are saved or reset
+DRAWING_PREFS, DRAWING_KEYS = "drawing", {"templates", "last", "favorites", "favBar"}
+MAX_DRAWING_PREFS_BYTES = 100_000
 
 
 def get_settings(db: Session, user_id: int) -> dict:
@@ -217,6 +223,8 @@ def get_settings(db: Session, user_id: int) -> dict:
 def save_settings(db: Session, user_id: int, settings: dict) -> dict:
     """Sections of plain values only (colours, switches, numbers); anything else is refused."""
     import json
+    if isinstance(settings, dict):
+        settings = {k: v for k, v in settings.items() if k != DRAWING_PREFS}
     if not isinstance(settings, dict) or set(settings) - SETTINGS_SECTIONS:
         raise ValueError(f"settings sections are {', '.join(sorted(SETTINGS_SECTIONS))}")
     for sec in settings.values():
@@ -229,9 +237,36 @@ def save_settings(db: Session, user_id: int, settings: dict) -> dict:
         row = ChartUserSettings(user_id=user_id, settings=settings, updated_at=_now())
         db.add(row)
     else:
-        row.settings, row.updated_at = settings, _now()
+        # the user's ratios too: resetting the chart's settings used to drop them
+        kept = {k: v for k, v in (row.settings or {}).items() if k == DRAWING_PREFS or (k == "ratios" and k not in settings)}
+        row.settings, row.updated_at = {**settings, **kept}, _now()
     db.flush()
     return {"settings": row.settings, "updated_at": row.updated_at.isoformat()}
+
+
+def save_drawing_prefs(db: Session, user_id: int, prefs: dict) -> dict:
+    """Templates {tool: {name: look}}, last looks {tool: look}, favourite tools [tool]. Replaces that section only."""
+    import json
+    if not isinstance(prefs, dict) or set(prefs) - DRAWING_KEYS:
+        raise ValueError(f"drawing preferences are {', '.join(sorted(DRAWING_KEYS))}")
+    templates, last, favorites = prefs.get("templates") or {}, prefs.get("last") or {}, prefs.get("favorites") or []
+    if not all(isinstance(x, dict) for x in (templates, last)) or not isinstance(favorites, list) or \
+            (set(templates) | set(last) | {str(f) for f in favorites}) - KINDS:
+        raise ValueError("templates, last looks and favourites are for known drawing tools")
+    if not all(isinstance(t, dict) and all(0 < len(n.strip()) <= MAX_NAME and isinstance(v, dict) for n, v in t.items()) for t in templates.values()) \
+            or not all(isinstance(v, dict) for v in last.values()):
+        raise ValueError(f"a template needs a name of at most {MAX_NAME} characters and a look")
+    clean = {"templates": templates, "last": last, "favorites": list(dict.fromkeys(favorites)), "favBar": bool(prefs.get("favBar", True))}
+    if len(json.dumps(clean)) > MAX_DRAWING_PREFS_BYTES:
+        raise ValueError("too many drawing templates")
+    row = db.get(ChartUserSettings, user_id)
+    if row is None:
+        row = ChartUserSettings(user_id=user_id, settings={DRAWING_PREFS: clean}, updated_at=_now())
+        db.add(row)
+    else:
+        row.settings = {**(row.settings or {}), DRAWING_PREFS: clean}
+    db.flush()
+    return clean
 
 
 # ── images for the Image drawing (W3): the user's own uploads, in MinIO under their user id ─────────────────────────

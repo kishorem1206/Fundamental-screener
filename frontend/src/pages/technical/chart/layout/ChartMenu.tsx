@@ -7,10 +7,10 @@ import { Icon } from "../shell/icons";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 
-export function ChartMenu({ anchor, at, symbol, drawings, indicators, onClose, onReset, onAlert, onObjects, onData, onRemoveDrawings, onRemoveIndicators, onSettings }: {
+export function ChartMenu({ anchor, at, symbol, drawings, indicators, onClose, onReset, onAlert, onObjects, onData, onRemoveDrawings, onRemoveIndicators, onSettings, onPaste, canPaste }: {
   anchor: HTMLElement | null; at: { x: number; y: number; price: number | null }; symbol: string; drawings: number; indicators: number;
   onClose: () => void; onReset: () => void; onAlert: (price: number) => void; onObjects: () => void; onData: () => void;
-  onRemoveDrawings: () => void; onRemoveIndicators: () => void; onSettings: () => void;
+  onRemoveDrawings: () => void; onRemoveIndicators: () => void; onSettings: () => void; onPaste?: () => void; canPaste?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -36,6 +36,7 @@ export function ChartMenu({ anchor, at, symbol, drawings, indicators, onClose, o
     <div ref={ref} role="menu" aria-label="Chart menu" className="fixed z-[80] w-72 rounded-lg p-1 shadow-2xl text-sm" style={{ ...box, left, top }}>
       {item("Reset chart view", onReset, { icon: Icon.undo, keys: "⌥R" })}
       {sep}
+      {onPaste && item("Paste drawing", onPaste, { keys: "⌘V", disabled: !canPaste })}
       {p !== null && item(copied ? "Copied" : `Copy price ${p.toLocaleString("en-IN")}`, () => { void navigator.clipboard?.writeText(String(p)); setCopied(true); setTimeout(onClose, 500); }, { keep: true })}
       {p !== null && item(`Add alert on ${sym} at ${p.toLocaleString("en-IN")}…`, () => onAlert(p), { icon: Icon.alert, keys: "⌥A" })}
       {sep}

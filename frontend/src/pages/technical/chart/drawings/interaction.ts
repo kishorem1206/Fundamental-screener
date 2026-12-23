@@ -1,9 +1,11 @@
 // The pure rules behind drawing on the chart, moved out of useDrawings.ts unchanged (D1, 7 Dec 2026) so they can be
 // tested without a browser: where a click lands once the magnet has had its say, how a drag moves a drawing's points,
 // and which drawings show on a timeframe. useDrawings.ts calls these exactly where the inline code used to be.
+import { FREEHAND } from "./stroke";
 import { normalizeTf, type ChartCandle } from "../chartApi";
 import type { Mapper, Pt } from "./geometry";
-import { hitTool, type Drawing, type Env, type XY } from "./tools";
+import { hitTool, insideTool, type Drawing, type Env, type XY } from "./tools";
+import { isPinned, visibleOn } from "./workflow";
 
 export interface SnapPrefs { magnet: "off" | "weak" | "strong"; snapIndicators: boolean }
 export const WEAK_MAGNET_PX = 14;
@@ -23,9 +25,17 @@ export function snapPoint(m: Mapper | null, x: number, y: number, prefs: SnapPre
   return best !== null && (prefs.magnet === "strong" || bestD <= WEAK_MAGNET_PX) ? { t, p: best } : { t, p: p0 };
 }
 
+/** A point of a freehand stroke: exactly under the pointer, not on a candle and not pulled by the magnet. */
+export function freePoint(m: Mapper | null, x: number, y: number): Pt | null {
+  const t = m?.fromXFine(x) ?? null, p = m?.fromY(y) ?? null;
+  return t === null || p === null ? null : { t, p };
+}
+
 /** The points of a drawing being dragged. `handle` null moves the whole drawing by (dx, dy) pixels; otherwise that
  *  point goes to `snapped` (a horizontal line keeps its time, a vertical line its price). */
-export function dragPoints(m: Mapper, kind: string, orig: Pt[], handle: number | null, dx: number, dy: number, snapped: Pt | null): Pt[] {
+export function dragPoints(m: Mapper, kind: string, orig: Pt[], handle: number | null, dx: number, dy: number, snapped: Pt | null, pane: { W: number; H: number } = { W: 0, H: 0 }): Pt[] {
+  // text fixed to the window: its point is a fraction of the pane, and stays inside it
+  if (isPinned(kind)) return pane.W && pane.H ? orig.map((q) => ({ t: Math.max(0, Math.min(1, q.t + dx / pane.W)), p: Math.max(0, Math.min(1, q.p + dy / pane.H)) })) : orig;
   // a position with its width handle (D7): target and stop move in price only; the width handle moves the right edge;
   // the entry moves the left edge and the entry price, and the width handle stays on the entry line
   if ((kind === "long_position" || kind === "short_position") && orig.length >= 4 && handle !== null && snapped) {
@@ -43,17 +53,17 @@ export function dragPoints(m: Mapper, kind: string, orig: Pt[], handle: number |
   }
   return orig.map((q) => {
     const qx = m.toX(q.t), qy = m.toY(q.p);
-    const t = qx === null ? q.t : (m.fromX(qx + dx) ?? q.t), p = qy === null ? q.p : (m.fromY(qy + dy) ?? q.p);
+    const t = qx === null ? q.t : ((FREEHAND.has(kind) ? m.fromXFine(qx + dx) : m.fromX(qx + dx)) ?? q.t), p = qy === null ? q.p : (m.fromY(qy + dy) ?? q.p);
     return { t: kind === "hline" ? q.t : t, p: keepP ? q.p : p };
   });
 }
 
-/** Shown on this timeframe: "all", or the one timeframe it was made for. */
-export const onTimeframe = (d: Drawing, tf: string) => d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf;
+/** Shown on this timeframe: "all", or the one timeframe it was made for; and within its interval ranges, when it has them. */
+export const onTimeframe = (d: Drawing, tf: string) => (d.tf_scope === "all" || normalizeTf(d.tf_scope) === tf) && visibleOn(d, tf);
 
 /** The drawings in scope on a timeframe; during replay (`cutoff`), not those that start after the replay point. */
 export function inScope(all: Drawing[], tf: string, cutoff: number | null): Drawing[] {
-  return all.filter((d) => onTimeframe(d, tf) && (cutoff === null || !d.points.length || Math.min(...d.points.map((p) => p.t)) <= cutoff));
+  return all.filter((d) => onTimeframe(d, tf) && (cutoff === null || !d.points.length || isPinned(d.kind) || Math.min(...d.points.map((p) => p.t)) <= cutoff));
 }
 
 /** What is drawn: nothing on price-built chart types or with "hide drawings"; positions left out with "hide positions". */
@@ -63,8 +73,14 @@ export function visibleDrawings(scoped: Drawing[], o: { hideAll: boolean; hideDr
 
 /** The drawing under the pointer: the front-most (highest z) of those whose geometry is hit. */
 export function pickAt(drawings: Drawing[], e: Env, xyOf: (d: Drawing) => XY[], x: number, y: number): Drawing | undefined {
-  return [...drawings].sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e, xyOf(d), x, y));
+  // the one painted on top wins: higher z first, and among equals the later in the list
+  return [...drawings].reverse().sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => hitTool(d, e, xyOf(d), x, y));
 }
+
+/** The filled shape under the pointer when no outline is: a click selects it, and once selected it can be dragged from inside
+ *  (dragging inside an unselected shape still pans the chart). */
+export const pickInside = (drawings: Drawing[], e: Env, xyOf: (d: Drawing) => XY[], x: number, y: number): Drawing | undefined =>
+  [...drawings].reverse().sort((a, b) => (b.style.z ?? 0) - (a.style.z ?? 0)).find((d) => insideTool(d, e, xyOf(d), x, y));
 
 /** Drawings the pointer can pick on a timeframe (hidden ones can't be picked). */
 export const pickable = (all: Drawing[], tf: string) => all.filter((d) => !d.style.hidden && onTimeframe(d, tf));
