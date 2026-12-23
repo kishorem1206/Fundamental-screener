@@ -15,8 +15,9 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.balance_sheet_intelligence.historical_trends import compute_trends
-from app.fundamental.calculations.balance_sheet_intelligence.snapshot import yfinance_value_in_crores
+from app.fundamental.calculations.balance_sheet_intelligence.snapshot import build_schedule_series, yfinance_value_in_crores
 from app.fundamental.calculations.cash_flow_intelligence import archetype as archetype_module, conversion as conversion_module, coverage as coverage_module, financing as financing_module, fcf as fcf_module, forensic_patterns, investing as investing_module, reconciliation as reconciliation_module, red_flags as red_flags_module, snapshot, volatility as volatility_module, working_capital_impact as wc_impact_module
+from app.fundamental.calculations.balance_sheet_intelligence.sector_routing import is_financial_institution
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
 from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
 
@@ -35,6 +36,24 @@ def _empty_result(statement_type: str, single_statement_source: bool = False) ->
         "risk_flags": red_flags_module.evaluate_all_flags({}),
         "historical_trends": {}, "coverage": coverage_module.compute_coverage_audit({}),
     }
+
+
+LENDER_NOTE = ("A lender's operating cash flow falls when it lends more, so cash conversion, capex cover and free cash flow say nothing "
+               "about its health. Capital, asset quality and margins do; see the sector section.")
+
+
+def _pair(series: dict[str, float] | None) -> tuple[float, float] | None:
+    values = [v for _, v in sorted((series or {}).items())]
+    return (values[-2], values[-1]) if len(values) >= 2 else None
+
+
+def _without_industrial_reading(result: dict) -> dict:
+    """The statement's own totals stay; every ratio, pattern, label and flag built for an operating business goes."""
+    return {**result, "not_applicable": LENDER_NOTE,
+            "working_capital_impact": {}, "conversion": {"latest": {"status": "NOT_APPLICABLE", "ratio_pct": None, "band": None}, "trend": "UNKNOWN"},
+            "volatility": {"classification": "NOT_APPLICABLE"}, "forensic_patterns": [], "risk_flags": [],
+            "free_cash_flow": {}, "investing": {"breakdown": (result.get("investing") or {}).get("breakdown") or {}},
+            "archetype": {"classification": "NOT_APPLICABLE", "evidence": [LENDER_NOTE], "confidence": "UNAVAILABLE"}}
 
 
 def compute_cash_flow_intelligence(
@@ -158,10 +177,16 @@ def compute_cash_flow_intelligence(
     cfo_bridge = reconciliation_module.cfo_bridge(p_cfo)
     cfo_bridge_check = reconciliation_module.cfo_bridge_check(cfo_bridge.get("computed_cfo"), p_top.get("cfo"))
 
+    # the cash the statement moves: Screener's cash line at both year ends, so the bridge has one source
+    cash_screener = build_schedule_series(db, company_id, "bs_sched_cash_equivalents", statement_type)
     cash_series_yf = yfinance_metrics.get("cash_series") or {}
-    opening_cash = yfinance_value_in_crores(cash_series_yf, prior_period) if prior_period else None
-    closing_cash = yfinance_value_in_crores(cash_series_yf, period)
-    cash_bridge = reconciliation_module.cash_bridge(opening_cash, p_top.get("cfo"), p_top.get("cfi"), p_top.get("cff"), closing_cash)
+    if period in cash_screener and prior_period in cash_screener:
+        opening_cash, closing_cash = cash_screener[prior_period], cash_screener[period]
+    else:
+        opening_cash = yfinance_value_in_crores(cash_series_yf, prior_period) if prior_period else None
+        closing_cash = yfinance_value_in_crores(cash_series_yf, period)
+    cash_bridge = reconciliation_module.cash_bridge(opening_cash, p_top.get("cfo"), p_top.get("cfi"), p_top.get("cff"), closing_cash,
+                                                    net_cash_flow=p_top.get("net_cash_flow"))
 
     # ── Working capital impact ──────────────────────────────────────────────
     wc_impact = wc_impact_module.working_capital_impact(p_cfo)
@@ -185,7 +210,8 @@ def compute_cash_flow_intelligence(
 
     # ── Investing ────────────────────────────────────────────────────────────
     cfi_breakdown = investing_module.cfi_breakdown(p_cfi)
-    asset_sale_dependency = investing_module.asset_sale_dependency(p_top.get("cfi"), p_cfi.get("fixed_assets_sold"), p_cfi.get("investments_sold"))
+    asset_sale_dependency = investing_module.asset_sale_dependency(p_top.get("cfi"), p_cfi.get("fixed_assets_sold"), p_cfi.get("investments_sold"),
+                                                                   p_cfi.get("investments_purchased"), p_top.get("cfo"))
     unallocated_drag = investing_module.unallocated_capital_drag(p_cfi.get("other_investing"), p_top.get("cfo"))
 
     # ── Financing ────────────────────────────────────────────────────────────
@@ -236,6 +262,8 @@ def compute_cash_flow_intelligence(
         "cfi": p_top.get("cfi"),
         "fixed_assets_sold": p_cfi.get("fixed_assets_sold"),
         "investments_sold": p_cfi.get("investments_sold"),
+        "investments_purchased": p_cfi.get("investments_purchased"),
+        "operating_profit_pair": _pair(cfo_schedule.get("operating_profit")), "cfo_pair": _pair(top_level.get("cfo")),
     }
     patterns = forensic_patterns.evaluate_all_patterns(forensic_facts)
 
@@ -263,6 +291,7 @@ def compute_cash_flow_intelligence(
         "other_investing": p_cfi.get("other_investing"),
         "annual_cfo": p_top.get("cfo"),
         "cfo_volatility_classification": volatility.get("classification"),
+        "cfo_negative_periods": volatility.get("recent_negative_periods"),
         "fcf_quality_classification": fcf_quality.get("classification"),
         "reconciliation_status": cash_bridge.get("status"),
         "reconciliation_difference_pct": cash_bridge.get("difference_pct"),
@@ -288,8 +317,9 @@ def compute_cash_flow_intelligence(
     }
     coverage = coverage_module.compute_coverage_audit(coverage_facts)
 
-    return {
+    result = {
         "period": period,
+        "filed_basis": statement_type,
         "statement_type": output_statement_type,
         "single_statement_source": single_statement_source,
         "reconciliation": {
@@ -332,3 +362,4 @@ def compute_cash_flow_intelligence(
         "historical_trends": historical_trends,
         "coverage": coverage,
     }
+    return _without_industrial_reading(result) if is_financial_institution(sector_name) else result

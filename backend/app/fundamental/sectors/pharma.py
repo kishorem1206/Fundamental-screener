@@ -85,7 +85,6 @@ class PharmaSector(SectorFramework):
                 "R&D as % of revenue — 6-10% for innovative pharma; 3-5% for generic players",
                 thresholds=[(0, 10), (2, 30), (4, 52), (6, 70), (8, 84), (10, 94), (14, 100)],
                 available_from_yfinance=False,
-                na_message="R&D spend from the annual report (Annual Report Extraction Engine, rd_expenditure area)",
                 applicable_to=_PHARMA_MANUFACTURING_TYPES,
             ),
             SectorMetric(
@@ -94,7 +93,6 @@ class PharmaSector(SectorFramework):
                 "Pending ANDAs or product pipeline count — reflects future US generics revenue visibility",
                 thresholds=[(5, 20), (10, 40), (20, 60), (40, 76), (70, 88), (100, 96), (150, 100)],
                 available_from_yfinance=False,
-                na_message="ANDA pipeline data from FDA GDUFA database and company filings",
                 applicable_to=_PHARMA_MANUFACTURING_TYPES,
             ),
             SectorMetric(
@@ -109,12 +107,9 @@ class PharmaSector(SectorFramework):
             SectorMetric(
                 "export_revenue_pct", "Export Revenue %", 0.06, "medium",
                 "neutral", "%",
-                "Export/international revenue as % of total — replaces the old `domestic_revenue_pct` (its "
-                "complement) so the Annual Report Extraction Engine's directly-computed `export_revenue_pct` "
-                "actually reaches the score; ~40-70% typical for generics exporters, low for India-focused branded pharma",
+                "Sales made outside India, as a share of all sales: 40-70% is usual for exporters of generics, low for makers of Indian brands",
                 thresholds=[(0, 60), (15, 72), (30, 80), (45, 78), (60, 70), (75, 60), (90, 50)],
                 available_from_yfinance=False,
-                na_message="Domestic vs export split from the annual report (revenue_geography area)",
                 applicable_to=_PHARMA_MANUFACTURING_TYPES,
             ),
             # ── Hospitals (MD spec section 4/5: this framework spans hospitals as well as pharma; ──

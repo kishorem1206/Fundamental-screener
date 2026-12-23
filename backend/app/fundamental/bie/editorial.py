@@ -62,11 +62,13 @@ def build_risks(r: dict) -> list[dict]:
     if cash:
         if cash["cover"] is not None and cash["cover"] < 1:
             add("Payout above cash generated", "Medium",
+                f"In {cash['label']} free cash flow was negative, so the cash dividends were met from the balance sheet or borrowing." if cash["cover"] < 0 else
                 f"In {cash['label']} free cash flow covered cash dividends {cash['cover']:.2f} times; the shortfall was met from the balance sheet.", r["cash"]["cites"])
         if cash["conversion"] is not None and cash["conversion"] < 0.7:
-            add("Weak cash conversion", "Medium", f"Operating cash flow was {cash['conversion']:.2f} times profit after tax in {cash['label']}.", r["cash"]["cites"])
+            add("Weak cash conversion", "Medium", f"Operating cash flow was negative in {cash['label']}, a year with a profit." if cash["conversion"] < 0 else
+                f"Operating cash flow was {cash['conversion']:.2f} times profit after tax in {cash['label']}.", r["cash"]["cites"])
         if cash["debt_to_equity"] is not None and cash["debt_to_equity"] > 1:
-            add("Leverage", "High" if cash["debt_to_equity"] > 2 else "Medium", f"Borrowings are {cash['debt_to_equity']:.2f} times equity at {cash['label']}.", r["cash"]["cites"])
+            add("Leverage", "High" if cash["debt_to_equity"] > 2 else "Medium", f"Borrowings are {cash['debt_to_equity']:.2f} times total equity (outside shareholders' part included) at {cash['label']}.", r["cash"]["cites"])
     for n in r["normalisation"][:3]:
         if abs(n["value"]) >= 0.05 * abs((r["latest_fy"] or {}).get("profit") or 1e18):
             add("Earnings not comparable", "Medium", f"{n['period']}: {n['item'].lower()} of {_cr(n['value'])} distorts that year's profit.", n["cites"])

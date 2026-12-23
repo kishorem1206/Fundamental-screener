@@ -80,7 +80,7 @@ class _Pacer:
 
 
 def _is_throttled(data: dict) -> bool:
-    err = (data.get("error") or "").lower()
+    err = (data.get("error") or data.get("refused") or "").lower()
     return bool(err) and any(m in err for m in _RATE_LIMIT_MARKERS)
 
 

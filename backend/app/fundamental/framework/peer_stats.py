@@ -7,21 +7,21 @@ the company by the framework's stored quality score and by market cap within the
 
 Display only: nothing here feeds a score, and no existing figure is changed.
 
-**Sources.** Each figure comes from the stored Screener values in `fa_metric_data_points`. Each company uses its own
-basis, consolidated first (the app's rule for general reads). The output counts how many companies of each basis
-went in.
-
-**Staleness.** A dated figure older than two years is left out. Trailing-12-month figures ("TTM") count as current.
+**Like with like (23 Dec 2026).** Statement ratios compare one accounting basis and one fiscal year: the company's own
+basis (consolidated, unless its standalone statements are newer) and its latest fiscal year. A company without that
+basis and year is left out of the group, never given its other basis or an older year, and trailing-12-month figures
+are not used. The figures come from `app/fundamental/ratios/calculator.py`, over Screener's stored statements. P/E is
+Screener's, moved to the same closing price for every company (framework/valuation.py).
 
 **Ratios:**
   roce             Screener ROCE (the app's one ROCE source)                         higher ranks higher
-  roe              Screener ROE                                                      higher ranks higher
-  opm              operating margin, trailing 12 months (Screener OPM)               higher ranks higher
-  revenue_cagr_3y  Screener 3-year revenue CAGR                                      higher ranks higher
+  roe              net profit ÷ average equity                                       higher ranks higher
+  opm              operating margin (Screener OPM)                                   higher ranks higher
+  revenue_cagr_3y  sales growth a year over 3 years                                     higher ranks higher
   fcf_to_pat       free cash flow ÷ net profit, same fiscal year (profit > 0 only)   higher ranks higher
   debt_to_equity   borrowings ÷ (equity capital + reserves), same balance-sheet date lower ranks higher
   debtor_days      Screener debtor days                                              lower ranks higher
-  pe               Screener P/E (loss-makers, P/E ≤ 0, left out)                     lower ranks higher (cheaper)
+  pe               Screener's P/E at the last close (none for a loss)                lower ranks higher (cheaper)
 
 Lenders (banks, NBFCs, insurers: the research context's lender test) get only ROE, revenue growth and P/E. ROCE,
 operating margin, FCF / profit, debt / equity and debtor days do not describe a lender's economics, so they are not
@@ -38,22 +38,21 @@ from datetime import date, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.statement_type_resolution import choose_basis
 from app.infrastructure.database.models import Stock
 
 MIN_PEERS = 8
 LENDER_RATIOS = {"roe", "revenue_cagr_3y", "pe"}
 CACHE_SECONDS = 24 * 3600
-KEYS = ["sr_roce_percent", "sr_roe_percent", "pnl_opm", "screener_revenue_cagr_3y", "cf_free_cash_flow", "pnl_net_profit",
-        "borrowings", "equity_capital", "reserves", "bs_ratio_debtor_days", "sr_pe_ratio", "sr_market_cap"]
 RATIOS: list[tuple[str, str, str, bool]] = [   # key, label, definition, higher ranks higher
     ("roce", "ROCE", "Screener ROCE (the app's one ROCE source)", True),
-    ("roe", "ROE", "Screener return on equity", True),
-    ("opm", "Operating margin (TTM)", "Operating profit ÷ revenue, trailing 12 months (Screener OPM)", True),
-    ("revenue_cagr_3y", "Revenue CAGR (3Y)", "Screener three-year revenue growth rate", True),
+    ("roe", "ROE", "Net profit ÷ average of opening and closing equity", True),
+    ("opm", "Operating margin", "Operating profit before depreciation ÷ revenue (Screener OPM)", True),
+    ("revenue_cagr_3y", "Revenue CAGR (3Y)", "Sales growth a year over three fiscal years", True),
     ("fcf_to_pat", "FCF / net profit", "Free cash flow ÷ net profit, same fiscal year (profit-making companies only)", True),
     ("debt_to_equity", "Debt / equity", "Borrowings ÷ (equity capital + reserves), same balance-sheet date · lower ranks higher", False),
     ("debtor_days", "Debtor days", "Screener debtor days · lower ranks higher", False),
-    ("pe", "P/E", "Screener P/E; loss-makers left out · lower ranks higher (cheaper)", False),
+    ("pe", "P/E", "Screener's P/E at the last close; loss-makers left out · lower ranks higher (cheaper)", False),
 ]
 
 
@@ -67,8 +66,8 @@ def _fresh(period: str | None, today: date) -> bool:
 
 
 def _choose(rows: list[tuple]) -> dict[str, dict[str, list[tuple[str, float]]]]:
-    """company → key → [(period, value)] on that company's basis (consolidated when it has any consolidated figure
-    for the key), newest first (TTM first)."""
+    """company → key → [(period, value)] on that company's basis (consolidated, unless its standalone figures for the key
+    are more current), newest first (TTM first)."""
     by: dict[str, dict[str, dict[str, dict[str, tuple[str, float]]]]] = {}
     for row in rows:
         cid, key, period, st, value = row[:5]
@@ -83,7 +82,8 @@ def _choose(rows: list[tuple]) -> dict[str, dict[str, list[tuple[str, float]]]]:
     out: dict[str, dict[str, list[tuple[str, float]]]] = {}
     for cid, keys in by.items():
         for key, bases in keys.items():
-            basis = "CONSOLIDATED" if "CONSOLIDATED" in bases else next(iter(bases))
+            basis = choose_basis({b: [p for p in vals if p.upper() != "TTM"] for b, vals in bases.items()})
+            basis = basis if basis in bases else next(iter(bases))
             vals = sorted(((p, v) for p, (_, v) in bases[basis].items()), key=lambda pv: ("9999" if pv[0].upper() == "TTM" else pv[0]), reverse=True)
             out.setdefault(cid, {})[key] = vals
             out[cid].setdefault("_basis", [])                       # type: ignore[arg-type]
@@ -121,8 +121,10 @@ def ratios_for(series: dict[str, list[tuple[str, float]]], today: date | None = 
             out["debt_to_equity"] = round(bs[period] / (eq[period] + res), 4)
             break
     out["debtor_days"] = latest("bs_ratio_debtor_days", ttm_ok=False)
-    pe = latest("sr_pe_ratio")
-    out["pe"] = pe if pe is not None and pe > 0 else None
+    # Screener prints no P/E for a loss: an older P/E beside a newer market cap means the company now makes one
+    pe, cap = series.get("sr_pe_ratio") or [], series.get("sr_market_cap") or []
+    if pe and _fresh(pe[0][0], today) and pe[0][1] > 0 and not (cap and cap[0][0] > pe[0][0]):
+        out["pe"] = pe[0][1]
     return out
 
 
@@ -167,35 +169,58 @@ def _group(db: Session, stock: Stock) -> tuple[str, str | None, list[str]]:
     return "none", None, [stock.id]
 
 
+def _comparable(series, fy: str) -> dict[str, float | None]:
+    """The statement ratios for one company, one basis and one fiscal year (P/E is added by the caller)."""
+    from app.fundamental.ratios.calculator import _growth, compute
+
+    fcf, pat = series.at("cf_free_cash_flow", fy), series.at("pnl_net_profit", fy)
+    cagr = _growth("pnl_sales", 3)(series, fy).value
+    return {"roce": compute("roce_reported", series, fy).value, "roe": compute("roe_avg", series, fy).value,
+            "opm": compute("opm_reported", series, fy).value, "revenue_cagr_3y": cagr,
+            "fcf_to_pat": fcf / pat if fcf is not None and pat is not None and pat > 0 else None,
+            "debt_to_equity": compute("debt_to_equity", series, fy).value, "debtor_days": compute("receivable_days", series, fy).value}
+
+
 def industry_stats(db: Session, stock: Stock, today: date | None = None) -> dict:
+    from app.fundamental.ratios.calculator import load
+    from app.fundamental.ratios.context import _market, own_basis
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
-    key = f"peer_stats:v2:{stock.id}:{(today or date.today()).isoformat()}"
+    key = f"peer_stats:v4:{stock.id}:{(today or date.today()).isoformat()}"
     hit = cache_get_json(key)
     if hit:
         return hit
     level, name, ids = _group(db, stock)
-    rows = db.execute(text("select company_id, metric_key, period, statement_type, value, retrieved_at from fa_metric_data_points "
-                           "where company_id = any(:ids) and metric_key = any(:k)"), {"ids": ids, "k": KEYS}).all()
-    chosen = _choose(rows)
-    per = {cid: ratios_for(s, today) for cid, s in chosen.items()}
-    bases = {cid: ("CONSOLIDATED" if "CONSOLIDATED" in s.get("_basis", []) else "STANDALONE") for cid, s in chosen.items()}  # type: ignore[operator]
-    mine = per.get(stock.id, {})
+    ids = list(dict.fromkeys([*ids, stock.id]))
+    data = load(db, ids)
+    own = own_basis(data.get(stock.id, {}))
+    basis, fy = own or (None, None)
+    per: dict[str, dict[str, float | None]] = {}
+    if own:
+        for cid, bases in data.items():
+            s = bases.get(basis)
+            if s is not None and s.at("pnl_sales", fy) is not None:
+                per[cid] = _comparable(s, fy)
+    _, market = _market(db)
+    pes = {cid: market[cid]["pe"] for cid in ids if cid in market and market[cid].get("pe")}
     lender = is_lender(db, stock)
     out_ratios = []
     for k, label, definition, higher in RATIOS:
         if lender and k not in LENDER_RATIOS:
             continue
-        vals = [r[k] for r in per.values() if r.get(k) is not None]
+        table = pes if k == "pe" else {cid: r[k] for cid, r in per.items() if r.get(k) is not None}
+        vals, me = list(table.values()), table.get(stock.id)
         q = quartiles(vals) if len(vals) >= MIN_PEERS else None
-        out_ratios.append({"key": k, "label": label, "definition": definition, "higher_is_better": higher, "value": mine.get(k),
+        out_ratios.append({"key": k, "label": label, "definition": definition, "higher_is_better": higher,
+                           "value": round(me, 4) if me is not None else None,
                            "p25": q[0] if q else None, "median": q[1] if q else None, "p75": q[2] if q else None, "n": len(vals),
-                           "percentile": percentile(mine.get(k), vals, higher) if len(vals) >= MIN_PEERS else None,
+                           "percentile": percentile(me, vals, higher) if len(vals) >= MIN_PEERS else None,
                            "too_few": len(vals) < MIN_PEERS})
+    caps = _choose(db.execute(text("select company_id, metric_key, period, statement_type, value, retrieved_at from fa_metric_data_points "
+                                   "where company_id = any(:ids) and metric_key = 'sr_market_cap'"), {"ids": ids}).all())
     out = {"symbol": stock.id, "lender": lender, "level": level, "group": name, "companies": len(ids), "with_figures": len(per),
-           "consolidated": sum(1 for b in bases.values() if b == "CONSOLIDATED"), "ratios": out_ratios,
-           "rank": rank(db, stock, ids, chosen),
-           "source": "Stored Screener figures for every listed company in the group; each on its own basis, consolidated first"}
+           "basis": basis, "fiscal_year": fy, "ratios": out_ratios, "rank": rank(db, stock, ids, caps),
+           "source": "Screener's annual statements, for the companies in the group that report on the same basis for the same year"}
     cache_set_json(key, out, CACHE_SECONDS)
     return out
 

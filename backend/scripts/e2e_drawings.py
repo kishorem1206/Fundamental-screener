@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BACKEND, FRONTEND = HERE.parent, HERE.parent.parent / "frontend"
 sys.path.insert(0, str(HERE))
+import e2e_drawing_workflow  # noqa: E402
 import e2e_guard  # noqa: E402
 
 e2e_guard.install()                                   # exits unless bench env (bench DB, live prices off, groq)
@@ -262,7 +263,9 @@ def e6_timeframe_change(page):
     only = fresh(page, "hline", 1, [(0.6, 0.8)])                             # away from the trendline
     mx, my = hook(page, "h.toPage(a[0], a[1])", only["points"][0]["t"], only["points"][0]["p"])
     page.mouse.click(mx, my); settle(page, 300)
-    page.get_by_label("Shown on").select_option("tf"); settle(page, 600)
+    page.mouse.dblclick(mx, my); settle(page, 400)
+    dlg = page.get_by_role("dialog", name=re.compile("settings$")); dlg.get_by_role("tab", name="visibility").click()
+    dlg.get_by_label("Only 1D").check(); dlg.get_by_role("button", name="Ok").click(); settle(page, 600)
     assert current(page, only["id"])["tf_scope"] == "1D", ("scope", current(page, only["id"])["tf_scope"], hook(page, "h.selected()"), only["id"])
     set_tf(page, "1W")
     shown = hook(page, "h.shown()")
@@ -284,7 +287,7 @@ def e7_lock_eraser_delete_hide(page):
     d = fresh(page, "trendline", 2)
     x, y = mid_page(page, d)
     page.mouse.click(x, y); settle(page, 300)
-    page.get_by_role("group", name="Selected drawing").get_by_label("Lock").check(); settle(page, 500)
+    page.get_by_role("toolbar", name="Trendline toolbar").get_by_role("button", name="Lock", exact=True).click(); settle(page, 500)
     page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 60, y, steps=5); page.mouse.up(); settle(page, 500)
     assert current(page, d["id"])["points"] == d["points"], "a locked drawing moved"
     page.get_by_role("toolbar", name="Drawing tools").get_by_role("button").first.click(button="right"); page.get_by_role("menuitemcheckbox", name="Eraser").click(); settle(page, 200)
@@ -302,7 +305,7 @@ def e7_lock_eraser_delete_hide(page):
     g = fresh(page, "trendline", 2)
     gx, gy = mid_page(page, g)
     page.mouse.click(gx, gy); settle(page, 300)
-    page.get_by_role("group", name="Selected drawing").get_by_role("button", name="Hide").click(); settle(page, 800)
+    page.get_by_role("toolbar", name="Trendline toolbar").get_by_role("button", name="More").click(); page.get_by_role("menuitem", name="Hide", exact=True).click(); settle(page, 800)
     page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
     assert current(page, g["id"])["style"].get("hidden") is True, "hidden did not survive reload"   # the renderer skips it
     return "lock, eraser, Delete and hide behave"
@@ -450,8 +453,8 @@ def e12_d3_interactions(page):
     hook(page, "h.setTool('trendline')"); settle(page, 200)                # no Esc first: the toolbar must close itself
     assert page.get_by_role("toolbar", name="Polyline toolbar").count() == 0, "the toolbar stayed open after picking a tool"
     tx, ty = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2) if box else frac(page, 0.5, 0.5)
-    page.mouse.click(tx, ty); settle(page, 80)
-    x, y = frac(page, 0.9, 0.3); page.mouse.click(x, y); settle(page, 300)
+    x, y = frac(page, 0.9, 0.3); page.mouse.click(x, y); settle(page, 80)     # once started, the menu before drawing lets clicks through
+    page.mouse.click(tx, ty); settle(page, 300)
     t = wait_saved(page, before)[0]
     assert t["kind"] == "trendline" and len(t["points"]) == 2
     return "polyline closes on its first point; Esc finishes a path; toolbar closes when a tool is picked"
@@ -467,7 +470,7 @@ def e13_line_parity(page):
     page.mouse.dblclick(x, y); settle(page, 400)
     dlg = page.get_by_role("dialog", name="Trendline settings")
     dlg.get_by_label("Price range").check(); dlg.get_by_label("Bars range").check()
-    dlg.get_by_label("Always show stats (otherwise only when selected)").check()
+    dlg.get_by_label("Always show stats (otherwise when selected or pointed at)").check()
     dlg.get_by_role("button", name="Ok").click(); settle(page, 800)
     page.reload(); page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.drawings().length > 0", timeout=30000); settle(page, 800)
     st = current(page, d["id"])["style"]
@@ -663,19 +666,19 @@ def e18_research_panel(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1500)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     assert panel.count() == 1, "the Research panel did not open"
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
-    assert panel.locator("[data-tile=pe]").count() == 1 and panel.locator("[data-tile=roce]").count() == 1, "key figure tiles missing"
-    assert panel.get_by_text("52-week range").count() == 1
+    assert panel.locator(".cv-tile .k").get_by_text("P/E", exact=True).count() == 1 and panel.locator(".cv-tile .k").get_by_text("ROCE", exact=True).count() == 1, "key figure tiles missing"
+    assert panel.get_by_text(re.compile("^52-week range")).count() == 1
     panel.get_by_text("Across the app").wait_for(timeout=20000)
     strip = panel.get_by_test_id("factor-strip")                         # R11
     strip.get_by_text("12-1 month momentum").wait_for(timeout=20000)
     assert "/100" in strip.inner_text(), strip.inner_text()
     page.screenshot(path=str(OUT / "E18_research.png"))
-    panel.get_by_role("button", name="Wider panel").click(); settle(page, 500)
+    panel.get_by_role("button", name="Dock in the right column").click(); settle(page, 500)
     page.screenshot(path=str(OUT / "E18_research_wide.png"))
-    panel.get_by_role("button", name="Narrower panel").click(); settle(page, 300)
+    panel.get_by_role("button", name="Open as a drawer").click(); settle(page, 300)
     return "panel opens; tiles, 52-week range, Nifty table and the across-the-app reading shown"
 
 
@@ -688,7 +691,7 @@ def e19_research_tabs(page):
     calls = []
     page.on("request", lambda r: calls.append(r.url) if "research-context" in r.url or "/bie/" in r.url else None)
     open_panel(page, "Snapshot"); settle(page, 1200)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     seen = {}
     for tab, expect in (("Business", "Segments"), ("Quality", "Framework scores, part by part"), ("Financials", "Income statement"), ("Events", "Latest filings")):
@@ -730,7 +733,7 @@ def e20_industry_quartiles(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Quality").click()
     panel.get_by_test_id("industry-stats").wait_for(timeout=30000); settle(page, 500)
@@ -770,7 +773,7 @@ def e21_valuation_views(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Quality").click()
     panel.get_by_test_id("valuation-extras").wait_for(timeout=30000)
@@ -813,7 +816,7 @@ def e22_capital_quality(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Business").click()
     panel.get_by_test_id("capital-quality-moat-margin").wait_for(timeout=30000); settle(page, 500)
@@ -845,7 +848,7 @@ def e23_results_moves(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Events").click()
     panel.get_by_test_id("results-moves").get_by_text("Typical move against the Nifty").wait_for(timeout=30000); settle(page, 400)
@@ -953,7 +956,7 @@ def e26_your_ratios(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Financials").click()
     panel.get_by_test_id("your-ratios").get_by_text("E2E cash conversion").wait_for(timeout=20000)
@@ -969,16 +972,14 @@ def e27_score_history(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="History").click()
     hist = panel.get_by_test_id("score-history")
     hist.wait_for(timeout=40000)
-    cells = hist.get_by_label("Stage by month").locator("div")
-    n3 = cells.count()
-    hist.get_by_role("button", name="All").click(); settle(page, 400)
-    assert cells.count() > n3 >= 30, (n3, cells.count())
-    assert hist.locator(".recharts-line").count() >= 5
+    hist.get_by_role("tab", name="All").click(); settle(page, 400)
+    assert hist.get_by_role("tab", name="All").get_attribute("aria-selected") == "true" and hist.locator("svg path, svg polyline").count() >= 5
+    hist.get_by_text("Weinstein stage at each month-end").wait_for(timeout=5000)
     page.screenshot(path=str(OUT / "E27_history_panel.png"))
     from app.infrastructure.database.client import get_db
     from sqlalchemy import text
@@ -992,6 +993,8 @@ def e27_score_history(page):
     h2 = page.get_by_test_id("score-history")
     h2.wait_for(timeout=40000); h2.scroll_into_view_if_needed(); settle(page, 400)
     page.screenshot(path=str(OUT / "E27_history_scores.png"))
+    cells = h2.get_by_label("Stage by month").locator("div"); n3 = cells.count(); h2.get_by_role("button", name="All").click(); settle(page, 400)
+    assert cells.count() > n3 >= 30, (n3, cells.count())
     return f"{n3} months on 3Y, {cells.count()} on All; score and valuation lines, Stage strip"
 
 
@@ -1003,7 +1006,7 @@ def e28_results_odds(page):
     page.goto(f"http://localhost:{UI}/?section=technical&tab=chart&symbol={SYMBOL}&tf=1D")
     page.wait_for_function("() => window.__drawingsTest && window.__drawingsTest.candles().length > 50", timeout=60000); settle(page, 800)
     open_panel(page, "Snapshot"); settle(page, 1000)
-    panel = page.get_by_role("complementary", name="Research")
+    panel = page.locator("aside[aria-label=Research]")
     panel.get_by_text("Against the Nifty 50").wait_for(timeout=20000)
     panel.get_by_role("tab", name="Events").click()
     box = panel.get_by_test_id("results-odds")
@@ -1066,8 +1069,8 @@ def e29_daylight_controls(page):
     page.get_by_role("tab", name="Technicals").click(); page.get_by_role("button", name="Back to the chart").click(); settle(page, 400); done.append("tabs")
     # More: a hidden stock page, a research tab, a panel
     open_panel(page, "ETFs"); page.get_by_role("tabpanel", name="ETFs").wait_for(timeout=5000); page.get_by_role("button", name="Back to the chart").click()
-    open_panel(page, "Business"); page.get_by_role("complementary", name="Research").wait_for(timeout=15000)
-    open_panel(page, "Timeframes"); settle(page, 600); assert page.get_by_role("complementary", name="Research").count() == 0
+    open_panel(page, "Events"); page.locator("aside[aria-label=Research]").wait_for(timeout=15000); page.locator("aside[aria-label=Research]").get_by_role("button", name="Close").click()
+    open_panel(page, "Timeframes"); settle(page, 600); assert page.locator("aside[aria-label=Research]").count() == 0
     open_panel(page, "Timeframes"); settle(page, 400); assert page.locator(".dl-side > *").count() == 0; done.append("More")
     # timeframe pill, Candles (types, intervals, settings), Indicators, Compare with the sector index offered, Alert
     tfg = page.get_by_role("group", name="Timeframe")
@@ -1086,14 +1089,15 @@ def e29_daylight_controls(page):
     page.get_by_role("dialog").first.get_by_role("button", name=re.compile("Cancel|Close")).first.click(); settle(page, 300); done.append("toolbar")
     # the drawing bar: right-click and a long press open the menus with every other tool
     bar = page.get_by_role("toolbar", name="Drawing tools")
-    assert bar.get_by_role("button").count() == 12
-    bar.get_by_role("button").nth(1).click(button="right")
-    fly = page.get_by_role("menu").filter(has_text="More tools"); fly.wait_for(timeout=3000)
-    assert fly.get_by_role("menuitemcheckbox", name="Zoom out").count() == 1 and fly.get_by_text("Gann").count() > 0
-    page.keyboard.press("Escape")
-    b = bar.get_by_role("button").nth(3).bounding_box()
-    page.mouse.move(b["x"] + 18, b["y"] + 20); page.mouse.down(); page.wait_for_timeout(700); page.mouse.up()
-    page.get_by_role("menu").filter(has_text="More tools").wait_for(timeout=3000); page.keyboard.press("Escape"); done.append("drawing bar")
+    bar.get_by_role("button", name="Gann and Fibonacci tools: open the list").click()                  # the arrow on the button
+    fly = page.get_by_role("menu", name="Gann and Fibonacci tools"); fly.wait_for(timeout=3000)
+    assert fly.get_by_role("menuitemcheckbox", name="Gann box").count() == 1
+    page.keyboard.press("Escape"); assert fly.count() == 0
+    b = bar.locator(".dl-tool").nth(1).locator(".dl-ic").bounding_box()                               # a long press
+    page.mouse.move(b["x"] + 12, b["y"] + 14); page.mouse.down(); page.wait_for_timeout(700); page.mouse.up()
+    page.get_by_role("menu", name="Trend line tools").wait_for(timeout=3000); page.keyboard.press("Escape")
+    bar.locator(".dl-tool").nth(3).locator(".dl-ic").click(button="right")                            # a right-click
+    page.get_by_role("menu", name="Geometric shapes").wait_for(timeout=3000); page.keyboard.press("Escape"); done.append("drawing bar")
     # bottom row: range, go to date, layouts (two charts, back to one), replay, scale toggles
     rg = page.get_by_role("group", name="Date range")
     rg.get_by_role("button", name="6M").click(); settle(page, 1200); assert rg.get_by_role("button", name="6M").get_attribute("aria-pressed") == "true"
@@ -1155,7 +1159,8 @@ def main() -> int:
                             "values (:e, 'E2E drawings', 'admin', 'active', false, false, 'admin', now())"), {"e": EMAIL})
             db.commit()
             user = db.query(AuthUser).filter(AuthUser.email == EMAIL).first()
-        db.execute(text("delete from chart_drawings where user_id = :u"), {"u": user.id}); db.commit()
+        db.execute(text("delete from chart_drawings where user_id = :u"), {"u": user.id})
+        db.execute(text("delete from chart_user_settings where user_id = :u"), {"u": user.id}); db.commit()   # no last look or template from an earlier run
         token = start_session(db, user, "127.0.0.1", "e2e-drawings"); db.commit()
 
         from playwright.sync_api import sync_playwright
@@ -1201,6 +1206,7 @@ def main() -> int:
             e27_score_history(page)
             e28_results_odds(page)
             e29_daylight_controls(page)
+            e2e_drawing_workflow.run(page, globals())
             b.close()
     finally:
         if user is not None:

@@ -7,7 +7,7 @@ from app.config import config
 from app.logger import logger
 from app.routes.platform import admin, auth, health, stocks, sources, voice
 from app.routes.analysis import fundamental, banking_data, governance, valuation, analyst_consensus, documents, company_summary, yfinance_extended, segments, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, bie, company_kpis
-from app.routes.screens import screening, sectors, company_scores, quick_scores, framework, canslim
+from app.routes.screens import screening, sectors, company_scores, quick_scores, framework, canslim, ratio_context
 from app.routes.markets import market_movers, ipo_issues, prices, nse, macro, market, daily
 from app.routes.portfolio import portfolio, portfolio_analytics
 from app.routes.technical import stages, trendlines
@@ -100,6 +100,7 @@ app.include_router(screening.router)
 app.include_router(governance.router)
 app.include_router(valuation.router)
 app.include_router(sectors.router)
+app.include_router(ratio_context.router)
 app.include_router(sources.router)
 app.include_router(analyst_consensus.router)
 app.include_router(documents.router)

@@ -20,10 +20,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.fundamental.pipeline import analysis_in_hand
 from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import FundamentalAnalysis, ValuationHistory
+from app.infrastructure.database.models import ValuationHistory
 
 router = APIRouter(prefix="/api/history-charts")
 
@@ -52,12 +53,7 @@ def _screener_ratio_series(db, company_id: str, metric_key: str) -> dict[str, fl
 def get_history_charts(company_id: str):
     db = get_db()
     try:
-        analysis = (
-            db.query(FundamentalAnalysis)
-            .filter_by(stock_id=company_id, status="COMPLETED")
-            .order_by(FundamentalAnalysis.completed_at.desc())
-            .first()
-        )
+        analysis = analysis_in_hand.latest(db, company_id)
         sector_name = (analysis.sector_analysis or {}).get("sector_name") if analysis else None
         pnl = compute_pnl_analysis(db, company_id, sector_name=sector_name)
         table = pnl.get("table") or {}

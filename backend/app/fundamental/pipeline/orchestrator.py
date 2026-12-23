@@ -8,6 +8,8 @@ import traceback
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import text as sql_text
+
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStage, AgentRun
 from app.ingestion.yfinance_client import fetch_financial_data
@@ -15,6 +17,7 @@ from app.fundamental.calculations.engine import compute_metrics
 from app.fundamental.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
 from app.fundamental.sectors.registry import get_framework
 from app.fundamental.sectors.base import metric_status
+from app.fundamental.calculations.financial_companies import LENDERS
 from app.fundamental.sectors.banking_data_bridge import inject_banking_bridge
 from app.fundamental.sectors.ledger_bridge import inject_ledger_bridge
 from app.fundamental.sectors.framework_loader import load_framework_doc
@@ -26,6 +29,7 @@ from app.ingestion.screener_client import ingest_cash_flow_schedules as screener
 from app.ingestion.screener_client import ingest_ratios as screener_ingest_ratios
 from app.ingestion.screener_client import ingest_quarterly_metrics as screener_ingest_quarterly_metrics
 from app.ingestion.screener_client import ingest_company_summary as screener_ingest_company_summary
+from app.ingestion.screener_client import ingest_statement_schedules, ingest_top_ratios
 from app.fundamental.interpretation.brand_extraction import ingest_company_brands
 from app.ingestion.earnings_call_client import ingest_earnings_call_transcript
 from app.ingestion.yfinance_extended_client import ingest_all as ingest_yfinance_extended
@@ -80,7 +84,8 @@ _CONCALL_CHECK_TTL = 60 * 60 * 24 * 25  # ~25d — checks for a new quarterly fi
 _TRENDLYNE_TTL = 60 * 60 * 24 * 7  # 7d — new broker reports land a few times a month at most
 _EARNINGS_CALL_TTL = 60 * 60 * 24 * 60  # 60d — roughly one quarter, matches the filing cadence
 _SHAREHOLDING_TTL = 60 * 60 * 24 * 60  # 60d — NSE files this quarterly; pledge % is the governance-critical field
-_SCREENER_SHAREHOLDING_TTL = 60 * 60 * 24 * 60  # 60d — same cadence, supplementary trend-depth source only
+_SCREENER_SHAREHOLDING_TTL = 60 * 60 * 24  # 24h: the app's promoter holding is Screener's (user, 23 Dec 2026), and its page is read anyway
+_DEEP_REPORT_WAIT_S = 300  # the report waits this long for the deep report being built beside it
 _PNL_HISTORY_TTL = 60 * 60 * 24  # 24h — same cadence as other Screener-sourced ingestion
 _QUARTERLY_RESULTS_TTL = 60 * 60 * 24  # 24h — same cadence; new quarters land roughly every 3 months
 # Longer than _QUARTERLY_RESULTS_TTL — this stage makes a real LLM call (the
@@ -325,9 +330,9 @@ def _task_financial_data_collection(ctx: PipelineContext) -> None:
             financial_data = fetch_financial_data(exchange, symbol)
             if financial_data.get("error") and not any(
                 financial_data.get(k) for k in ["income", "balance", "cash_flow"]
-            ):
-                raise ValueError(f"Failed to fetch financial data: {financial_data['error']}")
-            # NSE first (15 Nov 2026): price, market cap, P/E and 52-week range as NSE publishes them
+            ) and not _has_screener_statements(db, stock_id):
+                raise ValueError(f"No financial statements could be read: Yahoo said \"{financial_data['error']}\" and Screener has none for {symbol}")
+            # NSE first (15 Nov 2026): price, market cap and 52-week range as NSE publishes them (the P/E is Screener's)
             nse_q = (company_info.get("current_price") or {}).get("nse_quote") if isinstance(company_info.get("current_price"), dict) else None
             if nse_q:
                 financial_data["market"] = apply_to_market(financial_data.get("market") or {}, nse_q)
@@ -349,6 +354,24 @@ def _task_financial_data_collection(ctx: PipelineContext) -> None:
             raise PipelineStop
     finally:
         ctx.export(locals(), ('financial_data',))
+
+
+def _has_screener_statements(db, stock_id: str) -> bool:
+    """Screener's yearly statements on file, read now when they are not. With them an analysis does not need Yahoo's
+    (Kotak's stopped at its first step because Yahoo had refused this computer, 23 Dec 2026)."""
+    from app.fundamental.calculations import screener_statements
+    from app.fundamental.quick_analysis import screener_annual
+
+    if screener_statements.load(db, stock_id):
+        return True
+    try:
+        stock = db.get(Stock, stock_id)
+        if stock is not None:
+            screener_annual.refresh(db, stock, max_age_days=0)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        logger.warning("Screener statements could not be read", stock_id=stock_id, error=str(exc))
+    return screener_statements.load(db, stock_id) is not None
 
 
 def _task_statement_stages(ctx: PipelineContext) -> None:
@@ -438,7 +461,7 @@ def _task_bank_screener_quarterly(ctx: PipelineContext) -> None:
     if "symbol" in ctx:
         symbol = ctx.symbol
     try:
-        if framework.sector_name in ("Banks", "NBFCs"):
+        if framework.sector_name in LENDERS:      # housing finance, microfinance and gold lenders too, since 23 Dec 2026
             # Architecture v2 Stage 8: generalized from Banks-only to also
             # cover NBFCs. No new ingestion code needed — confirmed live
             # that Screener.in uses the identical field shape (revenue/
@@ -594,7 +617,18 @@ def _task_company_summary(ctx: PipelineContext) -> None:
             except Exception as e:
                 db.rollback()
                 logger.warning("Company summary ingestion failed", stock_id=stock.id, error=str(e))
-            cache_set(_summary_cache_key, "1", _COMPANY_SUMMARY_TTL)
+            _have = db.execute(sql_text("select length(key_points) from company_summary where company_id = :c"), {"c": stock.id}).scalar() or 0
+            # only the preview came back (Screener's monthly allowance is used up): try again in three days, not in thirty
+            cache_set(_summary_cache_key, "1", _COMPANY_SUMMARY_TTL if _have > 400 else 60 * 60 * 24 * 3)
+
+        # The strip of headline ratios (P/E, ROCE, market cap, book value) is what the app shows as Screener's P/E and
+        # ROCE, so it is read on every analysis, not once a month with the overview text (user, 23 Dec 2026).
+        try:
+            ingest_top_ratios(db, company_id=stock.id, symbol=symbol)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.warning("Screener headline ratios not read", stock_id=stock.id, error=str(e))
     finally:
         ctx.export(locals(), ())
 
@@ -984,6 +1018,19 @@ def _task_cash_flow_schedules(ctx: PipelineContext) -> None:
                 logger.warning("Cash flow schedules ingestion failed", stock_id=stock.id, error=str(e))
             _cfs_ttl = _CASH_FLOW_SCHEDULES_TTL if _has_consolidated_rows(_cfs_rows) else _CONSOLIDATED_GAP_RETRY_TTL
             cache_set(_cash_flow_schedules_cache_key, "1", _cfs_ttl)
+
+        # Screener's breakdowns of the balance sheet, costs and net profit (23 Dec 2026): cash, receivables, inventories,
+        # payables, material cost, the outside shareholders' share and the profit its P/E divides by.
+        _statement_schedules_cache_key = f"statement_schedules:{stock.id}"
+        if not cache_get(_statement_schedules_cache_key):
+            _sts_rows = []
+            try:
+                _sts_rows = ingest_statement_schedules(db, company_id=stock.id, symbol=symbol)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning("Statement schedules ingestion failed", stock_id=stock.id, error=str(e))
+            cache_set(_statement_schedules_cache_key, "1", _CASH_FLOW_SCHEDULES_TTL if _sts_rows else _CONSOLIDATED_GAP_RETRY_TTL)
     finally:
         ctx.export(locals(), ())
 
@@ -1119,6 +1166,55 @@ def _task_valuation_history(ctx: PipelineContext) -> None:
         ctx.export(locals(), ())
 
 
+def _read_quarterly_figures(db, stock, symbol: str, sector_name: str | None) -> int | None:
+    """The company's operating figures for the quarter, read from its presentation, press release or call at most once a week
+    (_QUARTERLY_SECTOR_KPI_TTL; sooner when every free model was out of allowance). The number stored, or None when they were
+    read recently. Raises what the reading raises, after a rollback."""
+    key = f"quarterly_sector_kpis:{stock.id}"
+    if cache_get(key):
+        return None
+    try:
+        rows: list = []
+        if sector_name:
+            from app.ingestion.quarterly_operating_metrics_ingestion import ingest_quarterly_operating_metrics
+            rows = ingest_quarterly_operating_metrics(db, company_id=stock.id, symbol=symbol, sector_name=sector_name)
+        db.commit()
+        return len(rows)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cache_set(key, "1", _LLM_RATE_LIMITED_RETRY_TTL if default_llm_client.last_used_fallback else _QUARTERLY_SECTOR_KPI_TTL)
+
+
+def _task_industry_figures(ctx: PipelineContext) -> None:
+    """The industry's own figures, before the framework is applied (23 Dec 2026). They used to be read three stages after the
+    scores, so a first analysis printed "not measured" for a hotel's occupancy or a lender's capital and scored without them."""
+    db, stock_id = ctx.db, ctx.stock_id
+    framework, stock, symbol, financial_data = ctx.framework, ctx.stock, ctx.symbol, ctx.financial_data
+    try:
+        try:
+            _read_quarterly_figures(db, stock, symbol, framework.sector_name)
+        except Exception as e:
+            logger.warning("Quarterly operating figures failed, continuing without them", stock_id=stock_id, error=str(e))
+        try:
+            from app.fundamental.bie.jobs import wait_for
+            from app.fundamental.sectors.reported_figures import fill
+            wait_for(symbol, _DEEP_REPORT_WAIT_S)      # it quotes measures from the same quarter's filings; the report needs it anyway
+            wanted = [m.name for m in framework.key_metrics() if not m.available_from_yfinance]
+            if framework.sector_name in LENDERS:
+                wanted.append("cost_to_income_ratio")       # the efficiency score reads it for every lender
+            fill(db, stock.id, framework.sector_name, wanted)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.warning("Industry figures on file could not be used", stock_id=stock_id, error=str(e))
+        if framework.sector_name in LENDERS:
+            inject_banking_bridge(financial_data, db, stock.id)
+    finally:
+        ctx.export(locals(), ())
+
+
 def _task_sector_finish(ctx: PipelineContext) -> None:
     db, analysis, analysis_id, stock_id = ctx.db, ctx.analysis, ctx.analysis_id, ctx.stock_id
     if "basic_industry" in ctx:
@@ -1169,10 +1265,10 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                 # (pl_intelligence_scoring etc., via `analysis.metrics or {}`)
                 # don't see stale pre-override values. Never fails the pipeline —
                 # same degrade-gracefully contract as every other calc module.
+                # Since 23 Dec 2026 the yearly statements themselves are replaced first (screener_statements.py) and the
+                # metrics worked out again from them, so nothing is left on Yahoo's figures by accident.
                 try:
-                    from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
-                    apply_screener_primary_overrides(metrics, db, stock.id, sector_name=framework.sector_name)
-                    _update_analysis(db, analysis, metrics=metrics)
+                    _rebase_on_screener(db, analysis, stock.id, framework.sector_name, financial_data, metrics)
                 except Exception as e:
                     logger.warning("Screener-primary metrics override failed, keeping yfinance values",
                                    stock_id=stock.id, error=str(e))
@@ -1221,17 +1317,21 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                         "description": sm.description,
                         "available": sm.available_from_yfinance or val is not None,
                         "na_message": sm.na_message if (not sm.available_from_yfinance and val is None) else None,
+                        "source_note": None if sm.available_from_yfinance or val is None
+                                       else (financial_data or {}).get("_ledger_notes", {}).get(sm.name),
                         "applicable_to": sm.applicable_to,
                         "score": framework.score_key_metric(sm.name, val if isinstance(val, (int, float)) else None),
                         "status": metric_status(val if isinstance(val, (int, float)) else None, sm),
                     }
                     key_metrics_list.append(entry)
 
-                # Build red_flags array
+                # Build red_flags array, checked against the same values as sector_risks above (stored filing values
+                # included; the raw metrics alone left e.g. "Low Order Book" out of the Sector tab)
+                flag_metrics = framework.metrics_with_ledger(metrics, financial_data)
                 red_flags_list = []
                 for rule in framework.red_flag_rules_for(basic_industry):
                     try:
-                        triggered = framework._check_rule(rule, metrics, financial_data)
+                        triggered = framework._check_rule(rule, flag_metrics, financial_data)
                     except Exception:
                         triggered = False
                     red_flags_list.append({
@@ -1241,7 +1341,7 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                         "message": rule.description if triggered else None,
                     })
 
-                sector_score = framework.compute_sector_score(metrics, financial_data)
+                sector_score = framework.compute_sector_score(metrics, financial_data, basic_industry)
 
                 sector_analysis = {
                     "sector_name": framework.sector_name,
@@ -1325,13 +1425,20 @@ def _task_risk_analysis(ctx: PipelineContext) -> None:
         metrics = ctx.metrics
     if "sector_risks" in ctx:
         sector_risks = ctx.sector_risks
+    if "sector_analysis" in ctx:
+        sector_analysis = ctx.sector_analysis
     try:
         # ── Stage 10: Risk Analysis ───────────────────────────────────────────
         _set_stage(db, analysis, "risk_analysis", "RUNNING", 10, "Identifying risk flags")
         try:
-            risks = _identify_universal_risks(metrics, financial_data)
-            risks.extend(sector_risks if sector_risks else [])
-            catalysts = _identify_catalysts(metrics, financial_data)
+            from app.fundamental.calculations import finance_arm, screener_statements
+            from app.fundamental.calculations.financial_companies import FINANCIAL
+            from app.fundamental.pipeline import risks_catalysts
+            _sector_name = (sector_analysis or {}).get("sector_name")
+            _stmts = screener_statements.load(db, stock_id)
+            _arm = finance_arm.find(db, stock_id, _stmts) if _sector_name not in FINANCIAL else None
+            risks = risks_catalysts.merge(risks_catalysts.risks(metrics, _sector_name, _arm, _stmts), sector_risks or [])
+            catalysts = risks_catalysts.catalysts(metrics, _sector_name, _stmts)
             _update_analysis(db, analysis, risks=risks, catalysts=catalysts)
             _set_stage(db, analysis, "risk_analysis", "COMPLETED", 100,
                        f"Identified {len(risks)} risks, {len(catalysts)} catalysts")
@@ -1409,10 +1516,10 @@ def _task_scoring(ctx: PipelineContext) -> None:
                         metrics[key] = val
 
             scores = compute_scores(metrics, sector=framework.sector_name)
-            data_quality = compute_data_quality(financial_data, metrics)
+            data_quality = compute_data_quality(financial_data, metrics, framework.sector_name)
             sector_matched = sector_analysis.get("sector_matched", False) if sector_analysis else False
             scores["sector_matched"] = sector_matched  # update in place after sector is known
-            confidence = compute_confidence(data_quality, metrics, sector_matched)
+            confidence = compute_confidence(data_quality, metrics, sector_matched, framework.sector_name)
             _update_analysis(
                 db, analysis,
                 metrics=metrics,  # re-persist: _growth_score() just mutated it with growth_score_annual/quarterly
@@ -1454,7 +1561,7 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
         # ── Stage 12: AI Analysis ─────────────────────────────────────────────
         from app.config import config as _cfg
         _set_stage(db, analysis, "ai_analysis", "RUNNING", 10,
-                   "Running Claude analysis" if _cfg.llm_primary == "claude" else "Running GPT-OSS 20B analysis")
+                   "Running Claude analysis" if _cfg.llm_primary == "claude" else "Writing the AI commentary (Groq, free models)")
         _ai_start = _now()
         _ai_tokens: int | None = None
         _ai_model: str | None = None
@@ -1479,7 +1586,14 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("AI context: extra inputs unavailable", stock_id=stock.id, error=str(exc))
             ai_result = _run_ai_analysis(company_info, metrics, scores, sector_analysis, peers, risks, catalysts,
-                                         margin_directions=margin_directions, extra_context=extra_context)
+                                         margin_directions=margin_directions, extra_context=extra_context,
+                                         debt=_borrowings_pair(db, stock.id))
+            if ai_result and ai_result.get("unavailable"):
+                # the free models' limits are used up and the small local model is not asked: no commentary, and the report says so
+                _update_analysis(db, analysis, ai_analysis=ai_result, model_version=None)
+                _set_stage(db, analysis, "ai_analysis", "COMPLETED", 100, ai_result["unavailable"])
+                _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "FAILED", _ai_start, model_used=None, error=ai_result["unavailable"])
+                return
             if ai_result:
                 _ai_tokens = ai_result.pop("_token_count", None)
                 # Claude path only (app/llm/client.py::ask): the model that actually answered, and the cost
@@ -1488,11 +1602,15 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
                 ai_result.pop("_used_fallback", None)
                 _prompt_version = "v1"
                 if _served_model:
-                    _ai_model, _prompt_version = _served_model, "v2-schema"
+                    # the model that really wrote it, for the log and for the reader (the log used to name the first choice always)
+                    _ai_model = _served_model
+                    if _cfg.llm_primary == "claude":
+                        _prompt_version = "v2-schema"
                     ai_result["model"] = _served_model   # the page's "generated by" label (AiSection.tsx)
+                # `ai_rating` keeps the calculated rating set with the scores. The model's own opinion used to overwrite it and
+                # reached the cover: JK Paper "STRONG" beside a score of 52 and "WATCH" (29 of 36 reports differed, 23 Dec 2026).
                 _update_analysis(db, analysis, ai_analysis=ai_result,
                                  model_version=_ai_model, prompt_version=_prompt_version)
-                _update_analysis(db, analysis, ai_rating=ai_result.get("rating", scores.get("overall_rating")))
             _set_stage(db, analysis, "ai_analysis", "COMPLETED", 100, "AI analysis complete")
             _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "COMPLETED",
                            _ai_start,
@@ -1721,36 +1839,20 @@ def _task_quarterly_sector_kpis(ctx: PipelineContext) -> None:
         # quarterly stage above) since this makes a real LLM call and a new
         # presentation only lands ~4x/year. Never fails the overall
         # pipeline — same best-effort discipline as every stage above. ────
+        # Since 23 Dec 2026 the reading itself is done before the sector stage (_task_industry_figures); this stage reads only
+        # when that step could not, and otherwise says so.
         _set_stage(db, analysis, "quarterly_sector_kpis", "RUNNING", 10, "Checking for a quarterly Investor Presentation")
-        qtr_sector_kpi_sector_name = sector_analysis.get("sector_name") if sector_analysis else None
-        _qtr_sector_kpi_cache_key = f"quarterly_sector_kpis:{stock.id}"
-        if not cache_get(_qtr_sector_kpi_cache_key):
-            try:
-                from app.ingestion.quarterly_operating_metrics_ingestion import ingest_quarterly_operating_metrics
-                qtr_kpi_rows = []
-                if qtr_sector_kpi_sector_name:
-                    qtr_kpi_rows = ingest_quarterly_operating_metrics(
-                        db, company_id=stock.id, symbol=symbol, sector_name=qtr_sector_kpi_sector_name)
-                db.commit()
-                if qtr_kpi_rows:
-                    _set_stage(db, analysis, "quarterly_sector_kpis", "COMPLETED", 100,
-                               f"Extracted {len(qtr_kpi_rows)} quarterly sector KPI value(s)")
-                else:
-                    _set_stage(db, analysis, "quarterly_sector_kpis", "COMPLETED", 100,
-                               "No quarterly Investor Presentation data available for this sector/company")
-            except Exception as e:
-                db.rollback()
-                logger.warning("Quarterly Sector KPIs failed, continuing without it", error=str(e))
-                _set_stage(db, analysis, "quarterly_sector_kpis", "FAILED", 0,
-                           message="Quarterly Sector KPIs unavailable — existing analysis remains complete",
-                           error=str(e))
-            # Short retry TTL, not the 7-day one, if the primary LLM was
-            # rate-limited during this attempt — see _LLM_RATE_LIMITED_RETRY_TTL.
-            _qtr_kpi_ttl = _LLM_RATE_LIMITED_RETRY_TTL if default_llm_client.last_used_fallback else _QUARTERLY_SECTOR_KPI_TTL
-            cache_set(_qtr_sector_kpi_cache_key, "1", _qtr_kpi_ttl)
-        else:
+        try:
+            stored = _read_quarterly_figures(db, stock, symbol, (sector_analysis or {}).get("sector_name"))
             _set_stage(db, analysis, "quarterly_sector_kpis", "COMPLETED", 100,
-                       "Checked recently — skipped (weekly cache)")
+                       "Read before the sector stage or earlier this week" if stored is None
+                       else f"Extracted {stored} quarterly sector KPI value(s)" if stored
+                       else "No quarterly Investor Presentation data available for this sector/company")
+        except Exception as e:
+            logger.warning("Quarterly Sector KPIs failed, continuing without it", error=str(e))
+            _set_stage(db, analysis, "quarterly_sector_kpis", "FAILED", 0,
+                       message="Quarterly Sector KPIs unavailable — existing analysis remains complete",
+                       error=str(e))
     finally:
         ctx.export(locals(), ())
 
@@ -1907,7 +2009,10 @@ def _task_report_generation(ctx: PipelineContext) -> None:
         # it never is).
         _set_stage(db, analysis, "report_generation", "RUNNING", 10, "Generating PDF report")
         try:
+            from app.fundamental.bie.jobs import wait_for
             from app.reporting.editorial_pdf_service import generate_editorial_pdf
+            if not wait_for(stock_id.split(":", 1)[-1], _DEEP_REPORT_WAIT_S):
+                logger.warning("report drawn while the deep report is still being built", stock_id=stock_id)
             report_path = generate_editorial_pdf(analysis_id, db)
             _update_analysis(db, analysis, report_path=report_path)
             _set_stage(db, analysis, "report_generation", "COMPLETED", 100, "PDF report ready")
@@ -2028,13 +2133,42 @@ def _validate_metrics(metrics: dict, financial_data: dict) -> dict:
 
 
 def _mark_nse_sources(metrics: dict, financial_data: dict) -> dict:
-    """Market figures taken from NSE's quote (apply_to_market) keep that label, so no later override replaces them."""
-    if metrics and (financial_data.get("market") or {}).get("sources"):
-        srcs = metrics.setdefault("_metric_sources", {})
-        for key in ("pe_ratio", "market_cap", "pb_ratio", "ev_to_ebitda", "ev_to_sales"):
-            if metrics.get(key) is not None:
-                srcs[key] = "NSE"
+    """The market cap from NSE's quote (apply_to_market) keeps that label, so no later override replaces it. The P/E is
+    not marked: it is Screener's (user, 23 Dec 2026)."""
+    if metrics and (financial_data.get("market") or {}).get("sources") and metrics.get("market_cap") is not None:
+        metrics.setdefault("_metric_sources", {})["market_cap"] = "NSE"
     return metrics
+
+
+def _rebase_on_screener(db, analysis, stock_id: str, sector_name: str | None, financial_data: dict, metrics: dict) -> None:
+    """Puts Screener's statements under the analysis and works its metrics out again. Both dicts are changed in place: the
+    later stages hold the same objects."""
+    from app.fundamental.calculations import screener_statements
+    from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
+
+    rebased, stmts = screener_statements.apply(financial_data, db, stock_id, sector_name)
+    if stmts is not None:
+        fresh = _mark_nse_sources(compute_metrics(rebased), rebased)
+        financial_data.clear()
+        financial_data.update(rebased)
+        metrics.clear()
+        metrics.update(fresh)
+    apply_screener_primary_overrides(metrics, db, stock_id, sector_name=sector_name)
+    market = financial_data.setdefault("market", {})
+    market["trailing_pe"] = metrics.get("pe_ratio")
+    market["sources"] = {**(market.get("sources") or {}), "trailing_pe": (metrics.get("_metric_sources") or {}).get("pe_ratio", "NSE")}
+    _update_analysis(db, analysis, metrics=metrics, metric_validations=_validate_metrics(metrics, financial_data),
+                     financial_data={k: v for k, v in financial_data.items() if not k.startswith("_")})
+
+
+def _ensure_peer_breakdowns(db, peer) -> None:
+    """Screener's cash and outside-interest lines for a peer never read before (enterprise value and net debt need them)."""
+    from app.infrastructure.database.models import MetricDataPoint
+
+    if db.query(MetricDataPoint.id).filter(MetricDataPoint.company_id == peer.id, MetricDataPoint.metric_key == "bs_sched_cash_equivalents").first():
+        return
+    ingest_statement_schedules(db, company_id=peer.id, symbol=peer.symbol, parents=("Other Assets", "Other Liabilities"))
+    db.commit()
 
 
 def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -> dict:
@@ -2102,23 +2236,34 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
         try:
             fin_data = fetch_financial_data(p.exchange, p.symbol)
             peer_mc = float(p.market_cap) if p.market_cap else None
-            if p.exchange == "NSE":  # NSE first: the peer's price, market cap and P/E as NSE publishes them
+            if p.exchange == "NSE":  # NSE first: the peer's price and market cap as NSE publishes them
                 from app.prices.nse_market import quote as nse_quote
                 pq = nse_quote(p.symbol)
                 if pq:
                     fin_data = {**fin_data, "market": apply_to_market(fin_data.get("market") or {}, pq)}
                     peer_mc = pq.get("market_cap") or peer_mc
+            # one definition for subject and peers: the subject's figures come from Screener's statements, so each peer's
+            # do too, from what is already stored (its cash and outside interest are read once if they are not)
+            peer_sector = framework.sector_name if framework else None
+            try:
+                from app.fundamental.calculations import screener_statements
+                _ensure_peer_breakdowns(db, p)
+                fin_data, _ = screener_statements.apply(fin_data, db, p.id, peer_sector)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                logger.warning("Peer statements from Screener failed for %s: %s", p.id, exc)
             peer_m = _mark_nse_sources(compute_metrics(fin_data), fin_data)
-            # one definition for subject and peers: the subject's EBITDA margin, ROCE, ROE and CAGRs come from
-            # Screener (apply_screener_primary_overrides), so each peer's do too, from what is already stored
             try:
                 from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
-                apply_screener_primary_overrides(peer_m, db, p.id, sector_name=framework.sector_name if framework else None)
+                apply_screener_primary_overrides(peer_m, db, p.id, sector_name=peer_sector)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Peer Screener override failed for %s: %s", p.id, exc)
             peer_sector_metrics: dict[str, float | None] = {k: None for k in sector_metric_ids}
             if sector_metric_ids and framework:
                 try:
+                    from app.fundamental.sectors.reported_figures import fill
+                    with db.begin_nested():
+                        fill(db, p.id, framework.sector_name, sector_metric_ids)      # what is on file for the peer, no download
                     ledger_stub = inject_ledger_bridge({}, db, p.id, sector_metric_ids)
                     extracted = framework.extract_sector_metrics(peer_m, ledger_stub)
                     peer_sector_metrics = {k: extracted.get(k) for k in sector_metric_ids}
@@ -2130,7 +2275,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
                 "symbol": p.symbol,
                 "exchange": p.exchange,
                 "market_cap": peer_mc,
-                **{k: peer_m.get(k) for k in PEER_METRICS},
+                **{k: _comparable(k, peer_m.get(k)) for k in PEER_METRICS},
                 "sector_metrics": peer_sector_metrics,
             })
         except Exception as exc:
@@ -2178,7 +2323,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
         peer_vals = _peer_values(key)
         sector_medians[key] = round(statistics.median(peer_vals), 2) if peer_vals else None
         company_percentiles[key] = _percentile(
-            metrics.get(key), peer_vals,
+            _comparable(key, metrics.get(key)), peer_vals,
             higher_is_better=(key not in LOWER_IS_BETTER),
         )
 
@@ -2217,6 +2362,22 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
         "sector_metric_ids": sector_metric_ids,
         "pe_benchmark": pe_benchmark(peers_with_metrics, sector_medians.get("pe_ratio")),
     }
+
+
+# A multiple of a loss, or of equity that has been lost, is not a low multiple, and growth from next to nothing is not growth:
+# Vodafone Idea's negative equity made the telecom peers' median debt/equity -0.76x and their P/B -0.02x, and a peer of TVS
+# with a 3-year growth of 3,442% flattened every other bar of the chart (23 Dec 2026).
+_ABOVE_ZERO = {"pe_ratio", "pb_ratio", "ev_to_ebitda", "ev_to_sales", "peg_ratio"}
+_HIGHEST_GROWTH = 300.0
+
+
+def _comparable(key: str, value):
+    """The value when it can be set beside other companies', else None."""
+    if not isinstance(value, (int, float)):
+        return value
+    if key in _ABOVE_ZERO and value <= 0 or key == "debt_to_equity" and value < 0 or "cagr" in key and value > _HIGHEST_GROWTH:
+        return None
+    return value
 
 
 def pe_benchmark(peers: list[dict], median: float | None) -> dict | None:
@@ -2259,173 +2420,28 @@ def pe_benchmark(peers: list[dict], median: float | None) -> dict | None:
     }
 
 
-def _identify_universal_risks(metrics: dict, financial_data: dict) -> list[dict]:
-    """Identify universal financial risk flags from calculated metrics."""
-    risks = []
-
-    # High leverage
-    de = metrics.get("debt_to_equity")
-    if de is not None and de > 2.0:
-        risks.append({
-            "severity": "HIGH",
-            "category": "BALANCE_SHEET",
-            "title": "High Debt-to-Equity",
-            "description": f"D/E ratio of {de:.2f}x is elevated and increases financial risk.",
-            "evidence": {"debt_to_equity": de, "threshold": 2.0},
-            "confidence": 0.9,
-        })
-
-    # Weak interest coverage
-    ic = metrics.get("interest_coverage")
-    if ic is not None and ic < 2.0:
-        risks.append({
-            "severity": "HIGH" if ic < 1.0 else "MEDIUM",
-            "category": "BALANCE_SHEET",
-            "title": "Weak Interest Coverage",
-            "description": f"Interest coverage of {ic:.1f}x is concerning — earnings barely cover interest.",
-            "evidence": {"interest_coverage": ic},
-            "confidence": 0.88,
-        })
-
-    # Negative/very low ROCE
-    roce = metrics.get("roce")
-    if roce is not None and roce < 8:
-        risks.append({
-            "severity": "MEDIUM",
-            "category": "PROFITABILITY",
-            "title": "Low Capital Returns (ROCE)",
-            "description": f"ROCE of {roce:.1f}% is below cost of capital estimates.",
-            "evidence": {"roce": roce},
-            "confidence": 0.85,
-        })
-
-    # Deteriorating ROCE trend
-    roce_trend = metrics.get("roce_trend")
-    _roce_vals = [v for v in (metrics.get("roce_series") or {}).values() if v is not None][-3:]
-    _roce_falling_streak = len(_roce_vals) == 3 and _roce_vals[0] > _roce_vals[1] > _roce_vals[2]
-    if roce_trend in ("STRONGLY_DETERIORATING", "DETERIORATING") and _roce_falling_streak:
-        risks.append({
-            "severity": "MEDIUM",
-            "category": "PROFITABILITY",
-            "title": "Declining ROCE Trend",
-            "description": "ROCE has been consistently declining, suggesting deteriorating capital efficiency.",
-            "evidence": {"roce_trend": roce_trend, "roce_series": metrics.get("roce_series")},
-            "confidence": 0.8,
-        })
-
-    # Negative FCF
-    fcf = metrics.get("fcf_latest")
-    if fcf is not None and fcf < 0:
-        risks.append({
-            "severity": "MEDIUM",
-            "category": "CASH_FLOW",
-            "title": "Negative Free Cash Flow",
-            "description": "Negative FCF means the company is consuming cash — watch capex cycle.",
-            "evidence": {"fcf_latest": fcf},
-            "confidence": 0.85,
-        })
-
-    # Poor cash conversion
-    fcf_pat = metrics.get("fcf_to_pat")
-    if fcf_pat is not None and fcf_pat < 30:
-        risks.append({
-            "severity": "LOW",
-            "category": "CASH_FLOW",
-            "title": "Low Cash Conversion",
-            "description": f"FCF/PAT of {fcf_pat:.0f}% suggests accounting profits are not converting to cash.",
-            "evidence": {"fcf_to_pat": fcf_pat},
-            "confidence": 0.78,
-        })
-
-    # High valuation
-    pe = metrics.get("pe_ratio")
-    if pe is not None and pe > 50:
-        risks.append({
-            "severity": "MEDIUM",
-            "category": "VALUATION",
-            "title": "Very High Valuation",
-            "description": f"P/E of {pe:.1f}x prices in significant growth — disappointing earnings could cause sharp correction.",
-            "evidence": {"pe_ratio": pe},
-            "confidence": 0.82,
-        })
-
-    return risks
-
-
 def _has_net_cash(metrics: dict) -> bool:
     """Latest annual net debt (borrowings − cash and equivalents) below zero."""
     nd = metrics.get("net_debt")
     return isinstance(nd, (int, float)) and nd < 0
 
 
-def _identify_catalysts(metrics: dict, financial_data: dict) -> list[dict]:
-    """Identify positive catalysts."""
-    catalysts = []
-
-    # Improving ROCE
-    roce_trend = metrics.get("roce_trend")
-    if roce_trend in ("IMPROVING", "STRONGLY_IMPROVING"):
-        catalysts.append({
-            "type": "COMPANY_SPECIFIC",
-            "title": "Improving Capital Efficiency",
-            "description": "ROCE trend is improving — suggests better capital allocation or operating leverage.",
-            "confidence": 0.82,
-        })
-
-    # Strong FCF
-    fcf_pat = metrics.get("fcf_to_pat")
-    if fcf_pat and fcf_pat > 80:
-        catalysts.append({
-            "type": "STRUCTURAL",
-            "title": "Strong Cash Generation",
-            "description": f"FCF/PAT of {fcf_pat:.0f}% enables dividends, buybacks, or debt reduction.",
-            "confidence": 0.85,
-        })
-
-    # Strong growth
-    rev_cagr = metrics.get("revenue_cagr_3y")
-    if rev_cagr and rev_cagr > 15:
-        catalysts.append({
-            "type": "GROWTH",
-            "title": "Strong Revenue Growth Momentum",
-            "description": f"Revenue CAGR of {rev_cagr:.1f}% over 3 years demonstrates sustained demand.",
-            "confidence": 0.88,
-        })
-
-    # Debt reduction: only for a company that has net debt to reduce (TANLA, net cash, was shown "Deleveraging"
-    # because its 0.03x debt/equity edged down)
-    de_trend = metrics.get("debt_trend")
-    if de_trend in ("IMPROVING", "STRONGLY_IMPROVING") and not _has_net_cash(metrics):
-        catalysts.append({
-            "type": "BALANCE_SHEET",
-            "title": "Deleveraging",
-            "description": "Debt-to-equity ratio has been declining — improving balance sheet strength.",
-            "confidence": 0.80,
-        })
-
-    # Margin expansion
-    ebitda_trend = metrics.get("ebitda_margin_trend")
-    if ebitda_trend in ("IMPROVING", "STRONGLY_IMPROVING"):
-        catalysts.append({
-            "type": "PROFITABILITY",
-            "title": "Margin Expansion",
-            "description": "EBITDA margins are on an improving trajectory — operating leverage at play.",
-            "confidence": 0.82,
-        })
-
-    return catalysts
-
-
 def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
                      sector_analysis: dict, peers: dict, risks: list, catalysts: list,
-                     margin_directions: dict | None = None, extra_context: dict | None = None) -> dict:
-    """Call GPT-OSS 20B for structured investment analysis.
+                     margin_directions: dict | None = None, extra_context: dict | None = None,
+                     debt: tuple[float, float] | None = None) -> dict:
+    """Asks the free Groq models (or Claude, when that is switched on) for a structured commentary. Returns {"unavailable":
+    why} when no free model has room left; the small local model is never used for this text (23 Dec 2026: it wrote 31 of 36
+    commentaries, only ever answering STRONG or WEAK, with false statements in most).
 
     `margin_directions` are the report's own computed margin trends; they replace the model-facing trend
     labels, and any sentence contradicting them is removed afterwards (ai_schema.check_directions).
     `extra_context` (fundamental/pipeline/ai_context.py) adds stored facts: cash_flow, latest_quarter, corporate_events,
     recent_news, peer_position. Only blocks with data are present."""
-    from app.llm.ai_schema import (check_conviction, check_directions, check_peer_claims, check_unsupported_valuation,
+    from openai import RateLimitError
+
+    from app.fundamental.calculations.financial_companies import FINANCIAL
+    from app.llm.ai_schema import (check_conviction, check_directions, check_facts, check_peer_claims, check_unsupported_valuation,
                                    finalise, shape_problems)
     from app.llm.client import llm_client
 
@@ -2434,11 +2450,11 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
     sector_name = sector_analysis.get("sector_name", "Generic") if sector_analysis else "Generic"
     unavailable_metrics = sector_analysis.get("unavailable_metric_names", []) if sector_analysis else []
 
-    is_financial = sector_name in {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}
+    is_financial = sector_name in FINANCIAL
     is_bank = sector_name == "Banks"
 
     # Build metric summary appropriate to the sector
-    if is_bank:
+    if is_financial:
         # Pull from sector_analysis["key_metrics"] rather than the generic yfinance
         # `metrics` dict — this is where the ingested banking-specific figures
         # (NIM/GNPA/NNPA/CASA/credit_cost/CAR/cost_to_income/PCR/slippage) actually
@@ -2447,20 +2463,11 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         key_metrics_summary = {
             entry["name"]: entry["value"]
             for entry in (sector_analysis.get("key_metrics") or [])
-            if entry.get("available") and entry.get("value") is not None
+            if entry.get("available") and entry.get("value") is not None and entry["name"] not in ("Interest Coverage", "Leverage (D/E)")
         }
-    elif is_financial:
-        key_metrics_summary = {
-            "revenue_cagr_3y": metrics.get("revenue_cagr_3y"),
-            "pat_cagr_3y": metrics.get("pat_cagr_3y"),
-            "roe": metrics.get("roe"),
-            "roa": metrics.get("roa"),
-            "pat_margin": metrics.get("pat_margin"),
-            "debt_to_equity": metrics.get("debt_to_equity"),
-            "interest_coverage": metrics.get("interest_coverage"),
-            "pe_ratio": metrics.get("pe_ratio"),
-            "pb_ratio": metrics.get("pb_ratio"),
-        }
+        if not is_bank:   # an NBFC or insurer: the general figures its prompt always had, and its own metrics beside them
+            general = ("revenue_cagr_3y", "pat_cagr_3y", "roe", "roa", "pat_margin", "pe_ratio", "pb_ratio")      # borrowing is a lender's raw material: its debt/equity was called a weakness
+            key_metrics_summary = {k: metrics.get(k) for k in general} | key_metrics_summary
     else:
         key_metrics_summary = {
             "revenue_cagr_3y": metrics.get("revenue_cagr_3y"),
@@ -2491,7 +2498,8 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         "sector_framework": sector_name,
         "framework_class": framework_name,
         "is_financial_sector": is_financial,
-        "scores": scores,
+        # a lender's "cash_flow" slot holds its net margin, or a fixed 50: under that name it was praised as strong cash generation
+        "scores": {k: v for k, v in scores.items() if k not in (scores.get("component_notes") or {}) and k != "component_notes"},
         "key_metrics": key_metrics_summary,
         "unavailable_metrics": unavailable_metrics[:10],  # context cap
         "trends": {
@@ -2499,9 +2507,10 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
             "ebitda_margin_trend": (margin_directions or {}).get("ebitda_margin") or metrics.get("ebitda_margin_trend"),
             "pat_margin_trend": (margin_directions or {}).get("pat_margin") or metrics.get("pat_margin_trend"),
             # a company holding more cash than borrowings is not "reducing debt", whatever its tiny D/E did
-            "debt_trend": "NET_CASH" if _has_net_cash(metrics) else metrics.get("debt_trend"),
-            "fcf_trend": metrics.get("fcf_trend"),
+            "debt_trend": None if is_financial else "NET_CASH" if _has_net_cash(metrics) else _debt_label(debt),
+            "fcf_trend": None if is_financial else metrics.get("fcf_trend"),
         },
+        **({"borrowings": {"latest_year_cr": debt[1], "year_before_cr": debt[0]}} if debt and not is_financial else {}),
         "risks_count": len(risks),
         "high_risks": [r for r in risks if r.get("severity") == "HIGH"],
         "catalysts": catalysts,
@@ -2532,7 +2541,7 @@ FINANCIAL SECTOR RULES:
 - Do NOT use EBITDA margin, asset turnover, inventory days, or FCF/PAT as primary metrics.
 - Leverage (D/E) for banks is naturally higher than industrial companies — do not flag it as a red flag unless it exceeds bank-specific thresholds.
 - Each metric in key_metrics below may carry differing reliability: some are directly reported by the bank/exchange, others are calculated or estimated from a single quarter's filing. Treat estimated figures (e.g. credit_cost, cost_to_income_ratio) with appropriate hedging rather than as certain.
-- Some metrics marked in unavailable_metrics are not sourced yet (e.g. CASA, PCR, slippage ratio require investor-presentation data not yet ingested) — acknowledge gaps where relevant; do not invent values.
+- Metrics listed in unavailable_metrics have no value on file — acknowledge gaps where relevant; do not invent values.
 """
     elif is_financial:
         sector_instruction = f"""
@@ -2542,7 +2551,7 @@ FINANCIAL SECTOR RULES:
 - For NBFCs: focus on ROE, ROA, AUM growth, NIM, credit cost, collection efficiency, leverage, capital adequacy. Do NOT mention CASA or deposit growth.
 - For Insurance: focus on combined ratio, loss ratio, solvency, VNB margin, premium growth, persistency.
 - Leverage (D/E) for {sector_name} is naturally higher than industrial companies — do not flag it as a red flag unless it exceeds sector-specific thresholds.
-- Some metrics marked in unavailable_metrics are not in yfinance — acknowledge gaps where relevant; do not invent values.
+- Metrics listed in unavailable_metrics have no value on file — acknowledge gaps where relevant; do not invent values.
 """
 
     system_prompt = f"""You are a professional equity research analyst specializing in Indian stock markets.
@@ -2554,7 +2563,7 @@ Respond ONLY with valid JSON matching the exact schema requested."""
     closing_rules = """Base your analysis ONLY on the quantitative data provided. Do not invent company facts.
 The labels in "trends" are computed and final: describe each trend with that label (STABLE means stable, not
 rising or falling). debt_trend NET_CASH means the company holds more cash than borrowings: do not describe it
-as reducing debt. Describe the business by company.basic_industry; sector_framework is only the scoring template.
+as reducing debt. RISING or FALLING refers to the rupees borrowed, not to a ratio. Describe the business by company.basic_industry; sector_framework is only the scoring template.
 Conviction must agree with the wording: a cautious or hedged view is not HIGH conviction.
 When peer_position is present, describe any metric relative to peers only as its percentile shows (a margin above
 most peers' is not "modest"). Compare P/E with peer_aggregate when it is given (the report's peer P/E; the median
@@ -2564,6 +2573,9 @@ corporate_events are exchange filings: their revenue or profit contribution is n
 recent_news are headlines as published and not verified: you may name a development as a risk or catalyst, but do
 not state figures from a headline as fact.
 Every list field is a flat list of sentences.
+Describe the company, never the stock as something to buy, hold, sell or avoid: no recommendation, no "opportunity",
+no "attractive investment". Do not state a fair value, a fair P/E or a price target. Before writing "above" or "below",
+compare the two numbers. Do not call cash generation strong when fcf_to_pat is under 40 or the cash_flow score is under 45.
 If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
 
     user_prompt = f"""Analyze this stock based on the following pre-calculated quantitative data:
@@ -2579,11 +2591,11 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
   "growth_quality": 0-100,
   "financial_quality": 0-100,
   "valuation_view": "CHEAP|ATTRACTIVE|FAIR|EXPENSIVE|VERY_EXPENSIVE",
-  "executive_summary": "1-2 sentence overall assessment of the investment opportunity",
+  "executive_summary": "1-2 sentences on the company's financial position: what is strong, what is weak",
   "business_quality_assessment": "1-2 sentences on business model quality, moat, and competitive position",
   "financial_health_summary": "1-2 sentences on balance sheet strength, leverage, and cash generation",
   "growth_outlook": "1-2 sentences on growth trajectory and sustainability based on the data",
-  "valuation_commentary": "1-2 sentences on current valuation vs what the data suggests is fair",
+  "valuation_commentary": "1-2 sentences on how the company's multiples compare with its peers'",
   "investment_thesis": ["key thesis point 1", "key thesis point 2", "key thesis point 3"],
   "bull_case": ["bull point 1", "bull point 2", "bull point 3"],
   "bear_case": ["bear point 1", "bear point 2", "bear point 3"],
@@ -2600,25 +2612,31 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
         result = _ai_analysis_with_claude(system_prompt, context, closing_rules)
         problems = shape_problems(result)
     else:
-        result = llm_client.chat_json(system_prompt, user_prompt)
+        try:
+            result = llm_client.chat_json(system_prompt, user_prompt, allow_local=False)
+        except RateLimitError:
+            return {"unavailable": "No AI commentary for this run: the free models had reached their limits. Every figure, score and flag "
+                                   "in the report is calculated and does not depend on it."}
+        served = llm_client.last_model
         problems = shape_problems(result)
     if problems and config.llm_primary != "claude":  # one retry; keep whichever answer is better formed
         logger.warning("AI analysis: malformed answer, retrying once", problems=problems)
         tokens = getattr(llm_client, "last_token_count", None)
         try:
-            retry = llm_client.chat_json(system_prompt, user_prompt)
+            retry = llm_client.chat_json(system_prompt, user_prompt, allow_local=False)
         except Exception as exc:  # noqa: BLE001 — the first answer stands
             logger.warning("AI analysis: retry failed", error=str(exc))
             retry = None
         retry_problems = shape_problems(retry)
         if len(retry_problems) < len(problems):
-            result, problems = retry, retry_problems
+            result, problems, served = retry, retry_problems, llm_client.last_model
         if tokens and getattr(llm_client, "last_token_count", None):
             llm_client.last_token_count = tokens + llm_client.last_token_count
 
     # Attach token count and model for audit logging (orchestrator pops these before saving)
     if config.llm_primary != "claude":
         result["_token_count"] = getattr(llm_client, "last_token_count", None)
+        result["_model"] = served
 
     # Ensure required fields exist
     defaults = {
@@ -2650,4 +2668,44 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
     # Phase 5: relative words must agree with the stored peer ranks, and no valuation claim the inputs cannot support
     result = check_peer_claims(result, (peers or {}).get("company_percentiles") or {})
     result = check_unsupported_valuation(result, has_valuation_range="valuation_range" in context)
+    result = check_facts(result, _ai_facts(metrics, scores, peers, extra_context, debt, is_financial))
+    result["valuation_view"] = scores.get("valuation_view") or result.get("valuation_view")    # the calculated one, everywhere
     return check_conviction(result)
+
+
+def _borrowings_pair(db, stock_id: str) -> tuple[float, float] | None:
+    """(the year before, the latest year), ₹ Cr, from Screener's balance sheets."""
+    from app.fundamental.calculations import screener_statements
+
+    stmts = screener_statements.load(db, stock_id)
+    if not stmts or len(stmts["years"]) < 2:
+        return None
+    before, now = (stmts["rows"][y].get("borrowings") for y in stmts["years"][-2:])
+    return (before, now) if before is not None and now is not None else None
+
+
+def _debt_label(debt: tuple[float, float] | None) -> str | None:
+    if not debt:
+        return None
+    before, now = debt
+    if before <= 0:
+        return "RISING" if now > 0 else "NONE"
+    return "RISING" if now > 1.05 * before else "FALLING" if now < 0.95 * before else "STABLE"
+
+
+def _ai_facts(metrics: dict, scores: dict, peers: dict | None, extra: dict | None, debt, financial_company: bool) -> dict:
+    """The analysis's own figures, for ai_schema.check_facts."""
+    medians, bench = (peers or {}).get("sector_medians") or {}, (peers or {}).get("pe_benchmark") or {}
+    cash = (extra or {}).get("cash_flow") or {}
+    owed = metrics.get("net_debt")
+    return {
+        "financial_company": financial_company, "valuation_view": scores.get("valuation_view"),
+        "pe": metrics.get("pe_ratio"), "pe_peers": bench.get("aggregate") or medians.get("pe_ratio"), "pe_median": medians.get("pe_ratio"),
+        "ev_to_ebitda": metrics.get("ev_to_ebitda"), "ev_to_ebitda_peers": medians.get("ev_to_ebitda"),
+        "pb": metrics.get("pb_ratio"), "pb_peers": medians.get("pb_ratio"),
+        "cfo": cash.get("cfo"), "cfo_before": cash.get("cfo_prior_year"),
+        "borrowings": debt[1] if debt else None, "borrowings_before": debt[0] if debt else None,
+        "net_debt": owed / 1e7 if isinstance(owed, (int, float)) and not financial_company else None,
+        "fcf_to_pat": metrics.get("fcf_to_pat"), "cash_score": None if financial_company else scores.get("cash_flow"),
+        "revenue_cagr_3y": metrics.get("revenue_cagr_3y"), "pat_cagr_3y": metrics.get("pat_cagr_3y"),
+    }

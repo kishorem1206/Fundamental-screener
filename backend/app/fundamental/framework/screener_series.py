@@ -1,7 +1,8 @@
 """A company's Screener annual history from the ledger, one basis throughout.
 
-Consolidated when Screener has at least five consolidated years, otherwise
-standalone — never a mix of the two inside one series. Return on capital
+Consolidated when Screener has at least five consolidated years and they are as
+recent as the standalone ones, otherwise standalone — never a mix of the two
+inside one series. Return on capital
 employed is Screener's own published yearly ROCE (fundamental/calculations/screener_roce.py),
 left out for a year whose net worth was negative, which is flagged instead.
 Return on equity is net profit / average net worth from the same statements.
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.statement_type_resolution import choose_basis
 from app.infrastructure.database.models import MetricDataPoint
 
 _KEYS = {
@@ -47,8 +49,7 @@ def annual(db: Session, company_id: str, as_of=None) -> dict:
         if not _published_by(period, as_of, ANNUAL_LAG_DAYS):
             continue
         by_basis[basis].setdefault(period, {}).setdefault(_KEYS[key], float(value))  # newest read wins
-    cons = {p: r for p, r in by_basis["CONSOLIDATED"].items() if "sales" in r}
-    basis = "CONSOLIDATED" if len(cons) >= _MIN_CONSOLIDATED_YEARS else "STANDALONE"
+    basis = choose_basis({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()}, _MIN_CONSOLIDATED_YEARS)
     table = {p: r for p, r in by_basis[basis].items() if "sales" in r}
     years = sorted(table)
     # ROCE is Screener's own published yearly figure (fundamental/calculations/screener_roce.py), not a formula of ours
@@ -99,8 +100,7 @@ def quarterly(db: Session, company_id: str, as_of=None) -> dict:
         if value is None or basis not in by_basis or len(period) != 10 or not _published_by(period, as_of, QUARTER_LAG_DAYS):
             continue
         by_basis[basis].setdefault(period, {}).setdefault(_QKEYS[key], float(value))
-    cons = {p: r for p, r in by_basis["CONSOLIDATED"].items() if "sales" in r}
-    basis = "CONSOLIDATED" if len(cons) >= 8 else "STANDALONE"
+    basis = choose_basis({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()}, 8)
     table = {p: r for p, r in by_basis[basis].items() if "sales" in r}
     return {"basis": basis, "quarters": sorted(table), "rows": table,
             "source": f"Screener.in quarterly results ({basis.title()})"}

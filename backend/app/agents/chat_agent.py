@@ -481,8 +481,10 @@ def _fmt_fundamentals(data: dict) -> str:
         ("price_to_book", "P/B"),
         ("price_to_sales", "P/S"),
         ("ev_to_ebitda", "EV/EBITDA"),
+        ("roce", "ROCE"),
         ("roe", "ROE"),
         ("roa", "ROA"),
+        ("promoter_holding", "Promoter holding"),
         ("profit_margin", "Profit Margin"),
         ("revenue_growth", "Revenue Growth"),
         ("earnings_growth", "Earnings Growth"),
@@ -494,7 +496,7 @@ def _fmt_fundamentals(data: dict) -> str:
     for key, label in fields:
         v = data.get(key)
         if v is not None:
-            if key in ("roe", "roa", "profit_margin", "revenue_growth", "earnings_growth", "dividend_yield"):
+            if key in ("roce", "roe", "roa", "promoter_holding", "profit_margin", "revenue_growth", "earnings_growth", "dividend_yield"):
                 lines.append(f"  {label}: {v*100:.2f}%")
             else:
                 lines.append(f"  {label}: {v:.2f}")

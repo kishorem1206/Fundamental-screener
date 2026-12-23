@@ -11,7 +11,7 @@ def _row(**kwargs):
         metric="capex", category="Capital Allocation", period=None,
         guidance_type="quantitative", target_low=1200.0, target_high=1500.0,
         target_value=None, unit="crores",
-        statement="Targeted for the full year is another INR1,200 crores to INR1,500 crores.",
+        statement="Capex targeted for the full year is another INR1,200 crores to INR1,500 crores.",
         tone="positive", confidence="high", certainty="explicit", conditional=False, status="NEW",
     )
     defaults.update(kwargs)
@@ -42,18 +42,20 @@ def test_category_difference_still_collapses():
 
 
 def test_different_targets_kept_separate():
-    rows = [_row(target_low=1200.0, target_high=1500.0), _row(target_low=1500.0, target_high=1800.0)]
+    both = "Capex of INR1,200 crores to INR1,500 crores this year, and INR1,500 crores to INR1,800 crores the next."
+    rows = [_row(target_low=1200.0, target_high=1500.0, statement=both), _row(target_low=1500.0, target_high=1800.0, statement=both)]
     result = _dedupe_guidance(rows)
     assert len(result) == 2
 
 
 def test_different_metric_kept_separate_even_with_same_statement():
-    rows = [_row(metric="capex"), _row(metric="pricing")]
+    both = "Capex and the price increase together are targeted at INR1,200 crores to INR1,500 crores."
+    rows = [_row(metric="capex", statement=both), _row(metric="pricing", statement=both)]
     result = _dedupe_guidance(rows)
     assert len(result) == 2
 
 
 def test_different_statement_kept_separate():
-    rows = [_row(statement="Statement A"), _row(statement="Statement B")]
+    rows = [_row(statement="Capex will be INR1,200 to INR1,500 crores."), _row(statement="We plan capex of INR1,200 to INR1,500 crores.")]
     result = _dedupe_guidance(rows)
     assert len(result) == 2

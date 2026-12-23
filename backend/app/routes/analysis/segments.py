@@ -1,12 +1,10 @@
-"""Business segment revenue history — read-only. See
-app/ingestion/tradingview_segments_client.py's module docstring.
-"""
+"""Business segment revenue by fiscal year, read-only: the company's own filing first (fundamental/calculations/business_segments.py)."""
 from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.fundamental.calculations import business_segments
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import BusinessSegment
 
 router = APIRouter(prefix="/api/segments")
 
@@ -15,24 +13,12 @@ router = APIRouter(prefix="/api/segments")
 def get_business_segments(company_id: str):
     db = get_db()
     try:
-        rows = (
-            db.query(BusinessSegment)
-            .filter_by(company_id=company_id)
-            .order_by(BusinessSegment.segment_name, BusinessSegment.fiscal_year)
-            .all()
-        )
+        found = business_segments.yearly(db, company_id)
         return {
             "company_id": company_id,
-            "source": "TRADINGVIEW",
-            "segments": [
-                {
-                    "segment_name": r.segment_name,
-                    "fiscal_year": r.fiscal_year,
-                    "revenue": float(r.revenue),
-                    "currency": r.currency,
-                }
-                for r in rows
-            ],
+            "source": found["source"],
+            "segments": [{"segment_name": r["name"], "fiscal_year": year, "revenue": r["revenue"], "currency": "INR"}
+                         for year, rows in found["years"].items() for r in rows],
         }
     finally:
         db.close()

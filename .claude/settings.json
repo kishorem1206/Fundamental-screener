@@ -3,6 +3,10 @@
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
   },
   "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch"
+    ],
     "deny": [
       "mcp__claude_ai_Kite__place_order",
       "mcp__claude_ai_Kite__modify_order",

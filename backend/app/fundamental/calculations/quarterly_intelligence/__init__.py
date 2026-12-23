@@ -31,6 +31,9 @@ from app.fundamental.calculations.quarterly_intelligence.flags import compute_fl
 from app.fundamental.calculations.quarterly_intelligence.growth import qoq_delta_pp, qoq_growth, yoy_growth
 from app.fundamental.calculations.quarterly_intelligence.margin_trend import compute_margin_trend, net_margin_series
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
+from app.fundamental.calculations.financial_companies import FINANCIAL, framework_sector
+from app.fundamental.calculations.statement_type_resolution import choose_basis, stored_periods
+from app.infrastructure.database.models import Stock
 
 _TRACKED_FIELDS = {
     "sales": "qtr_sales", "expenses": "qtr_expenses", "operating_profit": "qtr_operating_profit",
@@ -61,18 +64,23 @@ def compute_quarterly_intelligence(
     deliberately asks for STANDALONE should see "not available" rather than
     a silently-swapped CONSOLIDATED result, same contract
     `pl_intelligence`'s own `allow_fallback` param enforces."""
-    raw = {field: quarter_series(db, company_id, key, statement_type) for field, key in _TRACKED_FIELDS.items()}
     single_statement_source = False
-    if not raw["sales"] and allow_fallback and statement_type != "STANDALONE":
-        statement_type = "STANDALONE"
-        raw = {field: quarter_series(db, company_id, key, statement_type) for field, key in _TRACKED_FIELDS.items()}
-        single_statement_source = True
+    if allow_fallback and statement_type != "STANDALONE":
+        # standalone when it is the more current of the two: many companies stopped filing consolidated results years ago
+        on_file = stored_periods(db, company_id, "qtr_sales")
+        statement_type = choose_basis(on_file)
+        single_statement_source = statement_type == "STANDALONE" and not on_file.get("CONSOLIDATED")
+    raw = {field: quarter_series(db, company_id, key, statement_type) for field, key in _TRACKED_FIELDS.items()}
 
     if not raw["sales"]:
         return {"period": None, "statement_type": statement_type, "single_statement_source": single_statement_source,
                 "quarters_available": 0, "series": {}, "qoq": {}, "yoy": {}, "margin_trend": {}, "flags": [],
                 "latest_quarter": {}}
 
+    stock = db.get(Stock, company_id)
+    financial = stock is not None and framework_sector(stock) in FINANCIAL
+    if financial:
+        raw["opm"] = {}      # struck before interest or claims: not a margin of theirs
     latest_period = max(raw["sales"].keys())
     quarters_available = len(raw["sales"])
 
@@ -87,7 +95,7 @@ def compute_quarterly_intelligence(
 
     flags = compute_flags(
         qoq_sales_growth=qoq["sales"], qoq_opm=qoq_opm,
-        other_income=raw["other_income"], pbt=raw["pbt"], tax_pct=raw["tax_pct"],
+        other_income=raw["other_income"], pbt=raw["pbt"], tax_pct=raw["tax_pct"], financial_company=financial,
     )
     trailing_periods = set(sorted(raw["sales"].keys())[-n_quarters:])
     flags = [f for f in flags if f["period"] in trailing_periods]
@@ -96,6 +104,7 @@ def compute_quarterly_intelligence(
 
     return {
         "period": latest_period,
+        "financial_company": financial,
         "statement_type": statement_type,
         "single_statement_source": single_statement_source,
         "quarters_available": quarters_available,

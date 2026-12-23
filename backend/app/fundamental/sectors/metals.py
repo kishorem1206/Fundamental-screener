@@ -55,16 +55,9 @@ class MetalsSector(SectorFramework):
             SectorMetric(
                 "ebitda_per_tonne", "EBITDA per Tonne (INR)", 0.12, "high",
                 "higher_is_better", "INR",
-                "Margin per unit — key metric for metals; isolates cost control from price cycles. "
-                "Prefers the company's own DIRECTLY-reported figure (common for steel companies' MD&A) "
-                "over a derived pnl_operating_profit/volume figure. Was previously modeled in USD; "
-                "corrected to INR (2026-09-20) — real Indian company disclosures state this in Rs/tonne, "
-                "not USD (USD is only how the global LME benchmark PRICE is quoted, a separate concept).",
+                "Operating profit per tonne, as the company reports it where it does: cost control apart from the price cycle",
                 thresholds=[(2000, 10), (4000, 28), (6000, 48), (9000, 65), (12000, 80), (16000, 92), (20000, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A production/sales volume "
-                           "disclosure to have been ingested (app/ingestion/annual_report_ingestion.py's "
-                           "metals_operating_metrics area) — not on Screener or yfinance",
             ),
             SectorMetric(
                 "production_volume_growth", "Production Volume Growth (YoY)", 0.10, "medium",
@@ -80,16 +73,10 @@ class MetalsSector(SectorFramework):
             SectorMetric(
                 "cost_per_tonne", "Cost per Tonne (INR)", 0.10, "high",
                 "lower_is_better", "INR",
-                "Total cost of production per unit — lower cost = better competitive positioning. "
-                "Derived as realisation_per_tonne - ebitda_per_tonne, not a sum of individually-"
-                "extracted cost components (same conservative-derivation precedent as Cement/Paper). "
-                "Was previously modeled in USD; corrected to INR (2026-09-20), same reasoning as "
-                "ebitda_per_tonne above.",
+                "Sales per tonne less EBITDA per tonne: a lower cost is a better competitive position",
                 thresholds=[(35000, 100), (45000, 82), (55000, 65), (65000, 48), (75000, 30),
                             (85000, 12), (95000, 0)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A production/sales volume "
-                           "disclosure to have been ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "ebitda_margin", "EBITDA Margin", 0.12, "high",

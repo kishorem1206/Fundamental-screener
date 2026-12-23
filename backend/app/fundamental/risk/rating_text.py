@@ -33,7 +33,7 @@ AGENCIES = [
     ("Fitch", r"\bfitch\b"), ("Moody's", r"\bmoody"), ("S&P", r"\bs\s*&\s*p\b|standard\s*&\s*poor"),
 ]
 _PREFIX = r"(?<![A-Za-z])(?i:PP-MLD\s*)?(?i:crisil|\[icra\]|icra|care|ind|acuite|ivr|bwr|infomerics)"
-_LONG = rf"{_PREFIX}\s*\(?\s*(AAA|AA\+|AA-|AA|A\+|A-|A|BBB\+|BBB-|BBB|BB\+|BB-|BB|B\+|B-|B|C\+|C-|C|D)(?![0-9A-Za-z+])(?:\s*\(\s*CE\s*\))?"
+_LONG = rf"{_PREFIX}\s*\(?\s*(AAA|AA\+|AA-|AA|A\+|A-|A|BBB\+|BBB-|BBB|BB\+|BB-|BB|B\+|B-|B|C\+|C-|C|D)(?![0-9A-Za-z+])(?!\s+(?:one|two|three|four)\b)(?:\s*\(\s*CE\s*\))?"
 _SHORT = rf"{_PREFIX}\s*\(?\s*(A1\+|A1|A2\+|A2|A3\+|A3|A4\+|A4)(?![0-9])"
 _OUTLOOK = r"(stable|positive|negative|developing)"
 _WATCH = r"(?:rating\s+)?watch\s+(?:with\s+)?(negative|positive|developing)(?:\s+implications)?"
@@ -64,6 +64,14 @@ def _first(pattern: str, text: str, flags=re.I):
 
 _DOWN = r"\bdowngraded\b(?!\s*/)|downgrad(?:e|ation)\s+(?:of|in)\s+(?:the\s+)?(?:credit\s+)?rating|revised\s+downward"
 _UP = r"\bupgraded\b(?!\s*/)|upgrad(?:e|ation)\s+(?:of|in)\s+(?:the\s+)?(?:credit\s+)?rating|revised\s+upward"
+
+
+def spoken_short(rating: str | None, excerpt: str | None) -> bool:
+    """A long-term rating read out of the spoken form of a short-term one: '[ICRA]A1+ (pronounced "ICRA A one plus")' was stored as
+    "A" (Godrej Industries, 29 letters). Rows already stored are corrected where they are read."""
+    if not rating or not re.search(rf"{_PREFIX}\s*\(?\s*{re.escape(rating)}\s+(?:one|two|three|four)\b", excerpt or "", re.I):
+        return False
+    return not re.search(_LONG, excerpt or "")
 
 
 def cover_letter(flat: str) -> str:

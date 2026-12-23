@@ -65,14 +65,9 @@ class AutoAncillariesSector(AutomobileSector):
             SectorMetric(
                 "export_revenue_pct", "Exports / Revenue", 0.08, "medium",
                 "higher_is_better", "%",
-                "Export diversification — reduces dependence on single OEM / domestic cycle. Sourced "
-                "from the universal revenue_geography annual-report area (built for Chemicals, reused "
-                "as-is here). Renamed from `exports_to_revenue` (2026-09-20) to match that area's "
-                "computed metric_key exactly.",
+                "Sales made outside India: less dependence on one carmaker or the domestic cycle. From the annual report",
                 thresholds=[(0, 20), (5, 38), (12, 55), (20, 70), (30, 83), (40, 100)],
                 available_from_yfinance=False,
-                na_message="Revenue geography split requires this company's annual report to have "
-                           "been ingested",
             ),
             SectorMetric(
                 "ebitda_margin", "EBITDA Margin", 0.14, "high",

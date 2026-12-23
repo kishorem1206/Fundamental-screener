@@ -121,7 +121,7 @@ class PowerSector(SectorFramework):
             SectorMetric(
                 "capacity_growth_yoy", "Operational Capacity Growth (YoY)", 0.0, "low",
                 "neutral", "%",
-                "Growth of operational (not pipeline) MW — read against PLF/CUF and returns (spec: capacity growth without utilization is a bad-growth pattern) — display only, not scored",
+                "Growth of megawatts in operation, not planned ones. Shown for reading beside the plant load factor; not scored",
                 available_from_yfinance=False,
                 na_message="Needs year-ago operational capacity in the same document",
             ),

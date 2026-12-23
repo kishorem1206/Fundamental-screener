@@ -42,7 +42,8 @@ from app.fundamental.calculations.pl_intelligence.diagnostics import earnings_br
 from app.fundamental.calculations.pl_intelligence.doubling_velocity import cagr_doubling, classify_doubling_speed, compare_doubling_velocity, empirical_doubling
 from app.fundamental.calculations.pl_intelligence.earnings_quality import compute_eqi, compute_non_core_income_ratios
 from app.fundamental.calculations.pl_intelligence.margin_headroom import compute_headroom, interpret_headroom_and_growth
-from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction
+from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction, margin_window
+from app.fundamental.calculations.financial_companies import FINANCIAL
 from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
 from app.fundamental.calculations.pl_intelligence.peer_engine import compute_fintech_peer_percentiles, compute_peer_margin_percentiles
 from app.fundamental.calculations.pl_intelligence.rules import evaluate_all_rules
@@ -76,7 +77,7 @@ def _cagr_from_series(series: dict) -> float | None:
         return None
     (_, start), (_, end) = items[0], items[-1]
     years = len(items) - 1
-    if start <= 0 or years <= 0:
+    if start <= 0 or end <= 0 or years <= 0:      # a loss at either end has no growth rate (IndiGo FY26: the whole section came back empty)
         return None
     return round(((end / start) ** (1.0 / years) - 1.0) * 100, 2)
 
@@ -198,7 +199,7 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
             fintech_peer_percentiles = compute_fintech_peer_percentiles(db, company_id, sector)
         except Exception:
             fintech_peer_percentiles = None
-    headroom = compute_headroom(latest.get("pat_margin"), pat_margin_peer.get("peer_max"))
+    headroom = compute_headroom(latest.get("pat_margin"), pat_margin_peer.get("peer_max"), pat_margin_peer.get("percentile"))
 
     revenue_series = {p: c.get("revenue") for p, c in cascade.items()}
     pat_series = {p: c.get("pat") for p, c in cascade.items()}
@@ -239,6 +240,9 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
     m4 = score_m4_eqi(eqi.get("eqi"))
     m5 = score_m5_csr(csr.get("csr_band"))
     score = compute_master_score(m1, m2, m3, m4, m5)
+    if latest.get("pat") is not None and latest["pat"] <= 0:
+        # rank among loss-making peers and past sales growth would call a loss year "strong" (IndiGo FY26: 82.5 on a ₹2,394 Cr loss)
+        score = {**compute_master_score(None, None, None, None, None), "components": score["components"], "not_given": "the latest year ended in a loss"}
 
     facts = {
         "revenue_growth_pct": revenue_growth_pct,
@@ -258,8 +262,9 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
     }
     diagnostic_flags = evaluate_all_rules(facts)
 
-    return {
+    result = {
         "period": period,
+        "filed_basis": statement_type,
         "statement_type": "CONSOLIDATED" if single_statement_source else statement_type,
         "single_statement_source": single_statement_source,
         "cascade": cascade,
@@ -271,6 +276,8 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
             "pat_margin": latest.get("pat_margin"),
             "margin_direction": pat_margin_trend,
             "ebitda_margin_direction": ebitda_margin_trend,
+            "margin_window": margin_window(pat_margin_series),
+            "ebitda_margin_window": margin_window(ebitda_margin_series),
             "stability": stability,
         },
         "peer_percentiles": peer_percentiles,
@@ -288,3 +295,20 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
         "diagnostic_flags": diagnostic_flags,
         "score": score,
     }
+    return _for_a_financial_company(result) if sector in FINANCIAL else result
+
+
+FINANCIAL_NOTE = ("A lender's or insurer's profit is struck after interest or claims, and fees, treasury and investment income are part of its "
+                  "business, so operating margin, core-income and cost-structure tests are not used.")
+_FITS_FINANCIAL = {"profit_conversion_weak", "margin_compression", "near_sector_peak"}
+
+
+def _for_a_financial_company(result: dict) -> dict:
+    """Keeps growth, net margin and its peer rank; drops the tests written for an operating business, and the master score
+    built on them. The quick analysis never applied them to financial companies either."""
+    margins = {**result["margins"], "ebitda_margin": None, "ebit_margin": None, "ebitda_margin_direction": "INSUFFICIENT_DATA", "ebitda_margin_window": None}
+    return {**result, "not_applicable": FINANCIAL_NOTE, "margins": margins, "cost_ratios": {}, "cost_ratio_deltas": {}, "earnings_quality": {},
+            "non_core_income": {}, "diagnostics": {}, "margin_headroom": {},
+            "peer_percentiles": {k: v for k, v in result["peer_percentiles"].items() if k != "ebitda_margin"},
+            "diagnostic_flags": [f for f in result["diagnostic_flags"] if f in _FITS_FINANCIAL], "score": compute_master_score(None, None, None, None, None)}
+

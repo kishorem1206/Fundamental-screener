@@ -54,12 +54,16 @@ def cfo_bridge_check(computed_cfo: float | None, reported_cfo: float | None,
 
 def cash_bridge(opening_cash: float | None, cfo: float | None, cfi: float | None,
                  cff: float | None, closing_cash: float | None,
-                 tolerance_pct: float = _DEFAULT_TOLERANCE_PCT) -> dict:
+                 tolerance_pct: float = _DEFAULT_TOLERANCE_PCT, net_cash_flow: float | None = None) -> dict:
     """Opening Cash + CFO + CFI + CFF [+ Other] = Closing Cash (spec §30).
     `other_adjustment` is solved for (not assumed zero) whenever both cash
     endpoints are known — the spec's own FX/translation slot, computed as
     a residual rather than sourced (see `canonical_fields.NO_FX_ADJUSTMENT_REASON`
-    for why no dedicated source line exists)."""
+    for why no dedicated source line exists).
+
+    Screener's cash line includes bank balances that the statement itself does not count as cash (deposits over three
+    months), so the residual can be large without anything being wrong. When the three flows add up to the statement's
+    own net movement the statement is sound, and the rest is reported as "OTHER_BANK_BALANCES", not as an error."""
     other_adjustment = None
     reconciliation_status = "MISSING_DATA"
     difference_pct = None
@@ -79,6 +83,8 @@ def cash_bridge(opening_cash: float | None, cfo: float | None, cfi: float | None
             reconciliation_status = "VALID" if difference_pct <= tolerance_pct * 5 else "CASH_FLOW_RECONCILIATION_ERROR"
         else:
             reconciliation_status = "VALID" if other_adjustment == 0 else "CASH_FLOW_RECONCILIATION_ERROR"
+        if reconciliation_status != "VALID" and net_cash_flow is not None and abs(net_flow - net_cash_flow) <= max(3.0, 0.01 * (abs(cfo) + abs(cfi) + abs(cff))):
+            reconciliation_status = "OTHER_BANK_BALANCES"
 
     return {
         "opening_cash": opening_cash,

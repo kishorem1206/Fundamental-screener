@@ -134,8 +134,14 @@ def rule_9_capex_without_cash_generation(fixed_assets_growth_pct: float | None, 
     )
 
 
+def _days(name: str, pair: tuple[float, float] | None, pct: float) -> str:
+    """The two readings, not a percentage of them: a cash cycle going from −7 to −1 days is six days, not "+85.7%"."""
+    return f"{name} went from {pair[0]:,.0f} to {pair[1]:,.0f} days" if pair else f"{name} changed {pct:+.1f}%"
+
+
 def rule_10_working_capital_stress(dso_pct_change: float | None, inventory_days_pct_change: float | None,
-                                    ccc_pct_change: float | None, cfo_pct_change: float | None, period: str | None) -> dict:
+                                    ccc_pct_change: float | None, cfo_pct_change: float | None, period: str | None,
+                                    dso_days: tuple | None = None, inventory_days: tuple | None = None, ccc_days: tuple | None = None) -> dict:
     signals = [
         dso_pct_change is not None and dso_pct_change > 0,
         inventory_days_pct_change is not None and inventory_days_pct_change > 0,
@@ -146,9 +152,9 @@ def rule_10_working_capital_stress(dso_pct_change: float | None, inventory_days_
     triggered = len(known_signals) >= 3 and all(known_signals)
     evidence = []
     if triggered:
-        if dso_pct_change: evidence.append(f"DSO changed {dso_pct_change:+.1f}%")
-        if inventory_days_pct_change: evidence.append(f"Inventory days changed {inventory_days_pct_change:+.1f}%")
-        if ccc_pct_change: evidence.append(f"CCC changed {ccc_pct_change:+.1f}%")
+        if dso_pct_change: evidence.append(_days("Debtor days", dso_days, dso_pct_change))
+        if inventory_days_pct_change: evidence.append(_days("Inventory days", inventory_days, inventory_days_pct_change))
+        if ccc_pct_change: evidence.append(_days("The cash conversion cycle", ccc_days, ccc_pct_change))
         if cfo_pct_change: evidence.append(f"CFO changed {cfo_pct_change:+.1f}%")
     return _flag(
         "WORKING_CAPITAL_STRESS", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
@@ -195,17 +201,26 @@ def evaluate_all_flags(facts: dict) -> list[dict]:
     ccc_pct_change, cfo_pct_change, cash_pct_change,
     current_liabilities_pct_change, borrowings_pct_change, period."""
     period = facts.get("period")
+    if facts.get("is_lender"):
+        # borrowings and deposits are a lender's raw material, and it has no stock, debtors or capital-spending cycle:
+        # the other eleven rules are an industrial company's (LIC Housing's 6.5x was "GOOD" and a high-severity risk at once)
+        return [rule_1_accounting_imbalance(facts.get("integrity_status"), period)]
+    leverage_flags = [rule_2_high_leverage(facts.get("debt_to_equity"), period), rule_3_very_high_leverage(facts.get("debt_to_equity"), period)]
+    if facts.get("finance_arm"):
+        for flag in leverage_flags:
+            if flag["status"] == "TRIGGERED":
+                flag["evidence"].append(facts["finance_arm"])
     return [
         rule_1_accounting_imbalance(facts.get("integrity_status"), period),
-        rule_2_high_leverage(facts.get("debt_to_equity"), period),
-        rule_3_very_high_leverage(facts.get("debt_to_equity"), period),
+        *leverage_flags,
         rule_4_cfo_divergence(facts.get("cumulative_3y_cfo"), facts.get("cumulative_3y_pat"), period),
         rule_5_receivables_inventory_spike(facts.get("receivables_growth_pct"), facts.get("inventory_growth_pct"), facts.get("revenue_growth_pct"), period),
         rule_6_equity_dilution(facts.get("equity_capital_growth_pct"), facts.get("cfo_latest"), period),
         rule_7_related_party_loans(),
         rule_8_contingent_liabilities(),
         rule_9_capex_without_cash_generation(facts.get("fixed_assets_growth_pct"), facts.get("cfo_latest"), period),
-        rule_10_working_capital_stress(facts.get("dso_pct_change"), facts.get("inventory_days_pct_change"), facts.get("ccc_pct_change"), facts.get("cfo_pct_change"), period),
+        rule_10_working_capital_stress(facts.get("dso_pct_change"), facts.get("inventory_days_pct_change"), facts.get("ccc_pct_change"), facts.get("cfo_pct_change"), period,
+                                       facts.get("dso_days"), facts.get("inventory_days"), facts.get("ccc_days")),
         rule_11_liquidity_pressure(facts.get("cash_pct_change"), facts.get("current_liabilities_pct_change"), facts.get("borrowings_pct_change"), period),
         rule_12_debt_maturity_pressure(),
     ]

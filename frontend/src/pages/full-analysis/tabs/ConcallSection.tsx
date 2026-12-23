@@ -1,3 +1,4 @@
+import { readable } from "../words";
 import { useState, useEffect } from "react";
 import { Mic, ExternalLink } from "lucide-react";
 import { api } from "../../../api";
@@ -77,7 +78,7 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-              {["Metric", "Period", "Target", "Tone", "Status"].map((h) => (
+              {["Measure", "Period", "What was said", "Tone", "Since last call"].map((h) => (
                 <th key={h} style={{
                   padding: "6px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
                   letterSpacing: "0.06em", color: "var(--text-dim)", background: "var(--bg-input)", textAlign: "left",
@@ -87,20 +88,22 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
           </thead>
           <tbody>
             {guidance.map((g, i) => {
-              let target = "—";
+              let target = "";
               if (g.guidance_type === "quantitative") {
                 if (g.target_low !== null && g.target_high !== null) target = `${g.target_low}-${g.target_high} ${g.unit || ""}`;
                 else if (g.target_value !== null) target = `${g.target_value} ${g.unit || ""}`;
-              } else {
-                target = "qualitative";
               }
+              const said = g.excerpt || g.statement;
               return (
                 <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-primary)" }}>
-                    {g.metric.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                    {readable(g.metric)}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{g.period || "—"}</td>
-                  <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{target}</td>
+                  <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>
+                    {target && <b style={{ color: "var(--text-primary)" }}>{target} </b>}
+                    {said && <span>"{said.length > 260 ? `${said.slice(0, 260)}…` : said}"</span>}
+                  </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: TONE_COLOR[g.tone || ""] || "var(--text-dim)" }}>{g.tone || "—"}</td>
                   <td style={{ padding: "8px 12px" }}>
                     <span className="badge" style={{
@@ -208,7 +211,7 @@ export default function ConcallSection({ analysis }: { analysis: FullAnalysis })
           <ul className="space-y-1.5">
             {data.credibility.map((c) => (
               <li key={c.metric} className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                <b style={{ color: "var(--text-primary)" }}>{c.metric.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase())}</b>:
+                <b style={{ color: "var(--text-primary)" }}>{readable(c.metric)}</b>:
                 {" "}{c.guidance_count} updates — {c.upgraded_count} upgraded, {c.downgraded_count} downgraded,
                 {" "}{c.reiterated_count} reiterated (latest: {c.last_status})
               </li>

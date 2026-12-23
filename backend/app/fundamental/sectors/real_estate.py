@@ -56,7 +56,6 @@ class RealEstateSector(SectorFramework):
                 "Annual bookings (value) — forward revenue indicator for residential developers",
                 thresholds=[(500, 15), (1500, 32), (3000, 52), (5000, 68), (8000, 82), (12000, 93), (18000, 100)],
                 available_from_yfinance=False,
-                na_message="Pre-sales data from company quarterly disclosures; not in yfinance",
             ),
             SectorMetric(
                 "collections_growth_yoy", "Collections Growth (YoY)", 0.12, "high",
@@ -64,7 +63,6 @@ class RealEstateSector(SectorFramework):
                 "Customer payment collections — determines actual cash inflow vs booking recognition",
                 thresholds=[(-5, 5), (0, 22), (5, 42), (10, 62), (15, 78), (20, 90), (25, 100)],
                 available_from_yfinance=False,
-                na_message="Collections data from company disclosures; not in yfinance",
             ),
             SectorMetric(
                 "unsold_inventory_months", "Unsold Inventory (Months)", 0.12, "high",
@@ -80,7 +78,6 @@ class RealEstateSector(SectorFramework):
                 "Million sq.ft of planned launches — visibility on future pre-sales",
                 thresholds=[(1, 15), (3, 32), (6, 52), (10, 68), (15, 82), (22, 93), (30, 100)],
                 available_from_yfinance=False,
-                na_message="Launch pipeline from company guidance in investor presentations",
             ),
             SectorMetric(
                 "ebitda_margin", "EBITDA Margin", 0.10, "high",

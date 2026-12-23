@@ -8,9 +8,11 @@ from datetime import date
 
 
 def _pct_change(old: float | None, new: float | None) -> float | None:
-    if old is None or new is None or old == 0:
+    """None from or into a loss: BPCL's −1,873 to 4,863 is not "+359.6%", nor IndiGo's fall into a loss "−689.5%". The two
+    amounts are shown instead."""
+    if old is None or new is None or old <= 0 or new < 0:
         return None
-    return round((new - old) / abs(old) * 100, 2)
+    return round((new - old) / old * 100, 2)
 
 
 def qoq_growth(series: dict[str, float]) -> dict[str, float]:

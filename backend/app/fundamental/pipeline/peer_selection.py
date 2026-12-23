@@ -5,7 +5,7 @@ selection algorithm instead of re-implementing it. `_find_peers` itself now
 calls this function too, so there is exactly one peer-selection
 implementation in the codebase, not two that can silently drift apart.
 
-`basic_industry`-first, `industry`-fallback, `sector`-fallback, market-cap-
+`basic_industry`-first, `industry`-fallback (no broad-`sector` fallback since 2026-12-23), market-cap-
 desc, cap-at-6 (2026-09-21 — added the `basic_industry` tier; real bug found
 live on Action Construction Equipment (ACE, a crane/construction-equipment
 maker): NSE's `industry` field, "Agricultural, Commercial & Construction
@@ -78,9 +78,11 @@ def _business_matches(db: Session, subject: Stock, exclude: set[str]) -> list[St
 def select_peer_candidates(db: Session, stock_id: str, sector: str | None) -> list[Stock]:
     """Up to 6 active peer `Stock` rows for `stock_id`: prefers the same
     `basic_industry` (most specific, up to 12 candidates by market cap desc),
-    falls back to the same `industry` and then the same `sector` if fewer
-    than 4 candidates were found at the more specific tier, deduplicated and
-    capped at 6 to bound downstream fetch time. Tiers are additive (each
+    then the closest businesses, then the same `industry`, each only while
+    fewer than `_MIN_CANDIDATES_BEFORE_FALLBACK` were found, deduplicated and
+    capped at 6 to bound downstream fetch time. Never the broad `sector`
+    (user rule: like for like, 23 Dec 2026): a company nothing resembles has
+    few or no peers, which is the true answer. `sector` is kept for callers. Tiers are additive (each
     fallback only tops up the list, never replaces what the more specific
     tier already found), so a genuine same-basic_industry peer is always
     ranked ahead of a same-industry-only one, regardless of market cap."""
@@ -113,17 +115,6 @@ def select_peer_candidates(db: Session, stock_id: str, sector: str | None) -> li
             .limit(12 - len(peers_raw)).all()
         )
         peers_raw.extend(same_ind)
-
-    if len(peers_raw) < _MIN_CANDIDATES_BEFORE_FALLBACK and sector:
-        existing_ids = {p.id for p in peers_raw}
-        sector_extra = (
-            db.query(Stock)
-            .filter(Stock.is_active == True, Stock.id != stock_id,  # noqa: E712
-                    Stock.sector == sector, ~Stock.id.in_(existing_ids))
-            .order_by(Stock.market_cap.desc().nullslast())
-            .limit(12 - len(peers_raw)).all()
-        )
-        peers_raw.extend(sector_extra)
 
     seen: set[str] = set()
     candidates: list[Stock] = []

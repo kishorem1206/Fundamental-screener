@@ -13,7 +13,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 from app.fundamental.calculations.governance_scoring import _MAX_PENALTY, compute_governance_penalty
-from app.infrastructure.database.models import GovernanceEvent, Shareholding, Stock
+from app.infrastructure.database.models import GovernanceEvent, Shareholding, ShareholdingScreener, Stock
 
 
 def _synthetic_company_id(db, symbol: str) -> str:
@@ -40,6 +40,14 @@ def _add_event(db, company_id, event_type, severity, event_date, description="te
         event_date=event_date, description=description, evidence={}, source="NSE_SHAREHOLDING",
         created_at=datetime.now(timezone.utc),
     ))
+    db.flush()
+
+
+def _add_holding(db, company_id, quarters: dict[str, float]):
+    """Promoter holding by quarter as Screener prints it: falls are worked out from these since 23 Dec 2026."""
+    for period, value in quarters.items():
+        db.add(ShareholdingScreener(id=str(uuid.uuid4()), company_id=company_id, frequency="quarterly", period_end=period, promoter_pct=value,
+                                    retrieved_at=datetime.now(timezone.utc)))
     db.flush()
 
 
@@ -71,7 +79,7 @@ def test_different_event_types_stack(db):
     company_id = _synthetic_company_id(db, "GOVTEST4")
     _add_shareholding(db, company_id)
     _add_event(db, company_id, "PLEDGE_PRESENT", "MEDIUM", "2026-06-30")
-    _add_event(db, company_id, "PROMOTER_HOLDING_DECLINE", "HIGH", "2026-06-30")
+    _add_holding(db, company_id, {"2026-03-31": 55.0, "2026-06-30": 45.0})      # 10 points in one quarter
     result = compute_governance_penalty(db, company_id)
     assert result["penalty"] == 4.0 + 6.0
     assert len(result["flags"]) == 2
@@ -82,7 +90,7 @@ def test_penalty_capped_at_max(db):
     _add_shareholding(db, company_id)
     _add_event(db, company_id, "PLEDGE_PRESENT", "HIGH", "2026-06-30")   # 8.0
     _add_event(db, company_id, "PLEDGE_INCREASE", "HIGH", "2026-06-30")  # 4.0
-    _add_event(db, company_id, "PROMOTER_HOLDING_DECLINE", "HIGH", "2026-06-30")  # 6.0
+    _add_holding(db, company_id, {"2026-03-31": 55.0, "2026-06-30": 45.0})  # 6.0
     # sum so far = 18.0, still under the 20.0 cap — add one more type-distinct
     # event to push over it (same event_type would just replace, not stack).
     result = compute_governance_penalty(db, company_id)
@@ -111,3 +119,19 @@ def test_events_outside_lookback_window_are_excluded(db):
     result = compute_governance_penalty(db, company_id)
     assert result["penalty"] == 0.0
     assert result["flags"] == []
+
+
+def test_a_fall_over_a_year_is_not_a_fall_in_a_quarter(db):
+    """Bharti Airtel and IndiGo lost 6 points for a change over a full year that was called "in one quarter" (23 Dec 2026)."""
+    company_id = _synthetic_company_id(db, "GOVTEST8")
+    _add_shareholding(db, company_id)
+    _add_holding(db, company_id, {"2025-06-30": 55.0, "2026-06-30": 45.0})
+    _add_event(db, company_id, "PROMOTER_HOLDING_DECLINE", "HIGH", "2026-06-30")        # an old row of the faulty detector
+    assert compute_governance_penalty(db, company_id) == {"penalty": 0.0, "flags": []}
+
+
+def test_a_small_fall_costs_nothing(db):
+    company_id = _synthetic_company_id(db, "GOVTEST9")
+    _add_shareholding(db, company_id)
+    _add_holding(db, company_id, {"2026-03-31": 55.0, "2026-06-30": 54.4})
+    assert compute_governance_penalty(db, company_id)["penalty"] == 0.0

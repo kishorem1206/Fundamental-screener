@@ -26,7 +26,7 @@ BSE/NSE-sourced row already is.
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import MetricDataPoint
@@ -231,11 +231,20 @@ def get_metric_history(
 ) -> list[MetricDataPoint]:
     """All rows for a (company, metric[, period][, statement_type]), newest
     retrieval first. Pass statement_type=None to see both standalone and
-    consolidated rows together (e.g. for an explicit side-by-side display)."""
+    consolidated rows together (e.g. for an explicit side-by-side display).
+
+    Rows stored before 23 Dec 2026 under Screener's raw "Mar 2016 (S)" label (a standalone year shown in the
+    consolidated table) are never returned: every reader compares periods as text, and "Mar 2016 (S)" sorts after
+    "2026-09-30". screener_client._fmt_period() no longer stores them; the same figures are on file as STANDALONE.
+    Nor are cost-to-income ratios worked out from Screener's "Expenses" row, which counts provisions for bad loans."""
     stmt = select(MetricDataPoint).where(
         MetricDataPoint.company_id == company_id,
         MetricDataPoint.metric_key == metric_key,
+        MetricDataPoint.period.not_like("%(S)"),
     )
+    if metric_key == "cost_to_income_ratio":
+        stmt = stmt.where(or_(MetricDataPoint.calculation_formula.is_(None),
+                              MetricDataPoint.calculation_formula.not_like("expenses / ((revenue - interest)%")))
     if period is not None:
         stmt = stmt.where(MetricDataPoint.period == period)
     if statement_type is not None:

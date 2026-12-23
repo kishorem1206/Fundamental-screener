@@ -1,6 +1,8 @@
 """
 Fetches historical financial statements from yfinance for Indian stocks.
-Returns normalized dicts keyed by fiscal year string (e.g. "FY2025").
+Returns normalized dicts keyed by fiscal year string (e.g. "FY2025"), in the currency the company reports to Yahoo in
+(`company_info["financial_currency"]`). An analysis puts Screener's statements in their place
+(fundamental/calculations/screener_statements.py), which also converts what is kept from here to rupees.
 """
 from __future__ import annotations
 import json
@@ -181,12 +183,21 @@ def _diagnose(income: dict, balance: dict, cash_flow: dict) -> dict:
     }
 
 
+_LAST_COPY_TTL = 45 * 86400
+_PRICE_FIELDS = {"market_cap", "enterprise_value", "trailing_pe", "forward_pe", "price_to_book", "price_to_sales", "ev_to_ebitda", "ev_to_revenue",
+                 "dividend_yield", "current_price", "week52_high", "week52_low", "peg_ratio", "short_ratio", "week52_change"}
+
+
+def _last_copy(exchange: str, symbol: str) -> str:
+    return f"yf:last:{exchange.lower()}:{symbol.lower()}"
+
+
 def fetch_financial_data(exchange: str, symbol: str) -> dict:
     """
     Fetch annual income statement, balance sheet, cash flow, and market info.
     Returns a structured dict ready for the calculation engine.
     """
-    cache_key = f"yf:{exchange.lower()}:{symbol.lower()}"
+    cache_key = f"yf:v2:{exchange.lower()}:{symbol.lower()}"    # v2: carries the statements' currency
     cached = cache_get_json(cache_key)
     if cached:
         logger.debug("Cache hit", cache_key=cache_key)
@@ -206,7 +217,13 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
         q_cf = ticker.quarterly_cashflow
     except Exception as e:
         logger.warning("yfinance fetch failed", symbol=yf_sym, error=str(e))
-        return _empty_result(exchange, symbol, error=str(e))
+        # Yahoo refuses this address for hours at a time ("Too Many Requests"). The statements come from Screener and the price
+        # and market value from NSE, so what is left of Yahoo's page (beta, forward estimates, the description) can be some days old.
+        last = cache_get_json(_last_copy(exchange, symbol))
+        if not last:
+            return _empty_result(exchange, symbol, error=str(e))
+        kept = {k: v for k, v in (last.get("market") or {}).items() if k not in _PRICE_FIELDS}      # an old price is never passed on
+        return {**last, "market": kept, "refused": str(e)}
 
     # ── Income Statement ──────────────────────────────────────────────────────
     revenue_s = _try_keys(fin,
@@ -242,15 +259,13 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
         "Net Income From Continuing Operations",
         "Net Income Including Noncontrolling Interests",
     )
+    # No stand-ins: "Net Interest Income" is not interest paid, and "Reconciled Cost Of Revenue" is not tax (both were
+    # used here until 23 Dec 2026). A missing line stays missing; Screener's statements fill it (screener_statements.py).
     interest_s = _try_keys(fin,
         "Interest Expense", "Interest Expense Non Operating",
-        "Net Interest Income",
         "Total Other Finance Cost",
     )
-    tax_s = _try_keys(fin,
-        "Tax Provision", "Income Tax Expense",
-        "Reconciled Cost Of Revenue",
-    )
+    tax_s = _try_keys(fin, "Tax Provision", "Income Tax Expense")
     diluted_eps_s = _try_keys(fin,
         "Diluted EPS", "Diluted Eps", "Basic EPS", "Basic Eps",
         "Normalized Diluted EPS",
@@ -283,7 +298,7 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
     )
     receivables_s = _try_keys(bs,
         "Receivables", "Accounts Receivable", "Net Receivables",
-        "Gross Accounts Receivable", "Trade And Other Receivables Non Current",
+        "Gross Accounts Receivable",
     )
     inventory_s = _try_keys(bs,
         "Inventory", "Inventories",
@@ -295,7 +310,6 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
     )
     payables_s = _try_keys(bs,
         "Payables", "Accounts Payable", "Payables And Accrued Expenses",
-        "Trade And Other Payables Non Current",
     )
     long_term_debt_s = _try_keys(bs,
         "Long Term Debt",
@@ -320,7 +334,6 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
         "current_liabilities":      current_liab_s,
         "non_current_liabilities":  _try_keys(bs,
             "Total Non Current Liabilities Net Minority Interest",
-            "Non Current Deferred Liabilities",
         ),
         "payables":                 payables_s,
         "long_term_debt":           long_term_debt_s,
@@ -331,7 +344,6 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
         "Operating Cash Flow",
         "Cash Flow From Continuing Operating Activities",
         "Net Cash Provided By Operating Activities",
-        "Net Income From Continuing Operations",  # last-resort proxy
     )
     capex_s = _try_keys(cf,
         "Capital Expenditure", "Capital Expenditures",
@@ -411,6 +423,8 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
         "employees":    _safe(info.get("fullTimeEmployees")),
         "country":      info.get("country"),
         "currency":     info.get("currency", "INR"),
+        # the currency of the STATEMENTS: US dollars for Infosys and HCLTech, whose shares trade in rupees
+        "financial_currency": info.get("financialCurrency") or "INR",
     }
 
     # ── Quarterly (recent 4–8 quarters, real ISO quarter-end date keys —
@@ -461,6 +475,8 @@ def fetch_financial_data(exchange: str, symbol: str) -> dict:
     }
 
     cache_set_json(cache_key, result, ttl_seconds=_CACHE_TTL)
+    if any(result[k].get(f) for k, f in (("income", "net_income"), ("income", "ebitda"), ("balance", "total_equity"), ("cash_flow", "operating_cash_flow"))):
+        cache_set_json(_last_copy(exchange, symbol), result, ttl_seconds=_LAST_COPY_TTL)
     logger.info("yfinance data fetched and cached",
                 symbol=yf_sym,
                 years=diagnostics["years_count"],

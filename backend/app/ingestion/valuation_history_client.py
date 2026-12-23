@@ -1,26 +1,13 @@
 """Historical P/E and P/B ingestion — Architecture v2 Stage 4.
 
-Combines three independent things, per-field, taking whichever source
-actually has data for a given fiscal year rather than picking one source
-and accepting its gaps:
-  - EPS per year: Screener.in's profit_loss() (~11 years, consolidated —
-    switched from standalone 2026-09-15, same user directive/reasoning as
-    pnl_history_client.py's module docstring: matches what yfinance already
-    reports for Indian tickers, and what a conglomerate's real EPS is)
-    first, yfinance's annual income statement (app/ingestion/yfinance_client.py,
-    ~4-5 years for Indian stocks — confirmed shallow by direct probe,
-    already consolidated by default) filling whatever years Screener
-    didn't have.
-  - Book value per share per year: derived from Screener's balance_sheet()
-    (equity_capital + reserves, scaled by face_value to get a per-share
-    figure without needing historical shares-outstanding), also now
-    consolidated, first, yfinance's total_equity / CURRENT shares_outstanding
-    as a filler (same "current share count as an approximation" caveat
-    engine.py's implied_pe_series() already accepts elsewhere in this
-    codebase).
-  - Price at each fiscal year-end: yfinance's monthly close price history
-    (confirmed 10y+ available), matched to the nearest month on/before each
-    period_end.
+  - EPS and book value per share for each fiscal year: Screener's statements in
+    the ledger, on today's share basis (Screener restates EPS for splits and
+    bonuses). Book value per share = equity capital + reserves ÷ the shares
+    implied by the owners' profit ÷ EPS (screener_statements.per_share).
+    Yahoo's only for a company Screener has no statements for.
+  - Price at each fiscal year-end: NSE's stored closes, adjusted for splits and
+    bonuses, nearest on or before the period end; Yahoo's monthly closes when
+    nothing is stored.
 
 This is a genuinely different, more expensive computation than engine.py's
 implied_pe_series() (CURRENT price / historical EPS, a cheap proxy) — here
@@ -39,23 +26,6 @@ from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.models import ValuationHistory
 from app.logger import logger
 
-_MONTH_ABBR = {
-    "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
-    "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
-}
-
-
-def _screener_period_end(year_label: str) -> str | None:
-    """"Mar 2026" -> "2026-03-31". Screener's own month-end convention."""
-    try:
-        dt = datetime.strptime(year_label.strip(), "%b %Y")
-    except ValueError:
-        return None
-    import calendar
-    last_day = calendar.monthrange(dt.year, dt.month)[1]
-    return date(dt.year, dt.month, last_day).isoformat()
-
-
 def _fy_period_end(fy_label: str) -> str | None:
     """"FY2026" -> "2026-03-31" (Indian fiscal year, March year-end —
     matches the convention every other ingestion path in this codebase
@@ -67,70 +37,32 @@ def _fy_period_end(fy_label: str) -> str | None:
     return date(year, 3, 31).isoformat()
 
 
-def _screener_annual(symbol: str) -> dict[str, dict]:
-    """{period_end: {"eps": ..., "bvps": ...}} from Screener.in, consolidated.
-    Never raises — returns {} on any failure (openscreener not installed,
-    network error, symbol not found), matching every other ingestion path's
-    graceful-degradation contract."""
-    try:
-        from openscreener import Stock
-    except ImportError:
-        return {}
+def _screener_annual(db: Session, company_id: str, symbol: str) -> dict[str, dict]:
+    """{period_end: {"eps": ..., "bvps": ...}} from Screener's statements in the ledger, on the basis the rest of the app
+    uses (screener_statements.py). A company never read before is read once. Never raises."""
+    from app.fundamental.calculations import screener_statements
+    from app.infrastructure.database.models import Stock
 
     try:
-        stock = Stock(symbol, consolidated=True)
-        profit_loss = stock.profit_loss()
-        balance_sheet = stock.balance_sheet()
-        summary = stock.summary()
-    except Exception as e:
-        logger.warning("valuation_history_client: screener fetch failed", symbol=symbol, error=str(e))
+        stmts = screener_statements.load(db, company_id)
+        if stmts is None:
+            from app.ingestion.pnl_history_client import ingest_pnl_history
+            from app.ingestion.screener_client import ingest_balance_sheet
+            ingest_pnl_history(db, company_id=company_id, symbol=symbol)
+            ingest_balance_sheet(db, company_id=company_id, symbol=symbol)
+            db.flush()
+            stmts = screener_statements.load(db, company_id)
+        if stmts is None:
+            return {}
+        stock = db.get(Stock, company_id)
+        issued = float(stock.shares_outstanding) / 1e7 if stock is not None and stock.shares_outstanding else None
+        out: dict[str, dict] = {}
+        for period_end, eps, bvps in screener_statements.per_share(stmts, issued):
+            out[period_end] = {k: v for k, v in (("eps", eps), ("bvps", round(bvps, 4) if bvps is not None else None)) if v is not None}
+        return out
+    except Exception as e:  # noqa: BLE001
+        logger.warning("valuation_history_client: Screener figures unavailable", symbol=symbol, error=str(e))
         return {}
-
-    face_value = None
-    ratios = summary.get("ratios") if isinstance(summary, dict) else None
-    if isinstance(ratios, dict):
-        face_value = ratios.get("face_value")
-
-    # Shares on today's basis for each year, implied by Screener's EPS (which it restates for splits and
-    # bonuses): net profit ÷ EPS. The earlier formula, (equity capital + reserves) ÷ equity capital × face
-    # value, used today's face value for every year, so any year before a split or bonus was wrong (HDFC Bank
-    # FY25 ₹682 against ₹381 after its 1:1 bonus; Bajaj Finance ₹780 against ₹183). It stays as the fallback
-    # for a loss year, when EPS gives no share count.
-    implied_shares = {}
-    for row in profit_loss:
-        period_end = _screener_period_end(str(row.get("year", "")))
-        eps, profit = row.get("eps"), row.get("net_profit")
-        if period_end and eps and profit and float(eps) > 0 and float(profit) > 0:
-            implied_shares[period_end] = float(profit) / float(eps)
-
-    bal_by_period = {}
-    for row in balance_sheet:
-        period_end = _screener_period_end(str(row.get("year", "")))
-        if not period_end:
-            continue
-        equity_capital, reserves = row.get("equity_capital"), row.get("reserves")
-        if equity_capital is None or reserves is None:
-            continue
-        if implied_shares.get(period_end):
-            bal_by_period[period_end] = round((equity_capital + reserves) / implied_shares[period_end], 4)
-        elif equity_capital and face_value:
-            bal_by_period[period_end] = round((equity_capital + reserves) / equity_capital * face_value, 4)
-
-    result: dict[str, dict] = {}
-    for row in profit_loss:
-        year_label = str(row.get("year", ""))
-        if year_label.upper() == "TTM":
-            continue
-        period_end = _screener_period_end(year_label)
-        eps = row.get("eps")
-        if not period_end:
-            continue
-        result.setdefault(period_end, {})
-        if eps is not None:
-            result[period_end]["eps"] = float(eps)
-        if period_end in bal_by_period:
-            result[period_end]["bvps"] = bal_by_period[period_end]
-    return result
 
 
 def _yfinance_annual(exchange: str, symbol: str) -> dict[str, dict]:
@@ -139,6 +71,8 @@ def _yfinance_annual(exchange: str, symbol: str) -> dict[str, dict]:
     confirmed by direct probe), used only to fill gaps Screener left."""
     try:
         financial_data = fetch_financial_data(exchange, symbol)
+        if (financial_data.get("company_info") or {}).get("financial_currency") not in (None, "", "INR"):
+            return {}      # Infosys and HCLTech: per-share figures in US dollars
         calc = MetricsCalculator(financial_data)
     except Exception as e:
         logger.warning("valuation_history_client: yfinance fetch failed", symbol=symbol, error=str(e))
@@ -200,8 +134,13 @@ def ingest_valuation_history(db: Session, company_id: str, symbol: str, exchange
     """Fetch, merge (per-field, best-available-source), and store historical
     P/E and P/B for every fiscal year either Screener or yfinance can supply
     EPS for. Never raises — logs and returns zero counts on total failure."""
-    screener_data = _screener_annual(symbol)
-    yfinance_data = _yfinance_annual(exchange, symbol)
+    from app.prices.basis import on_old_share_count
+
+    if on_old_share_count(db, company_id):
+        logger.info("valuation_history_client: skipped on the first day of a split or bonus", symbol=symbol)
+        return {"periods_stored": 0, "screener_years": 0, "yfinance_years": 0}
+    screener_data = _screener_annual(db, company_id, symbol)
+    yfinance_data = {} if screener_data else _yfinance_annual(exchange, symbol)      # one source for the whole history
     prices = _monthly_prices(exchange, symbol)
 
     periods = set(screener_data) | set(yfinance_data)

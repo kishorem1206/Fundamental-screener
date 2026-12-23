@@ -13,7 +13,8 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database import metric_store
-from app.infrastructure.database.models import BusinessSegment
+from app.fundamental.calculations import business_segments
+from app.infrastructure.database.models import Stock
 
 # CSR interpretation bands — spec's own explicit numbers (Stage 8), stored
 # as configurable constants per Rule 8.
@@ -110,12 +111,12 @@ def compute_pat_structural_ratio(db: Session, company_id: str, period: str) -> d
 
 def subsidiary_contribution(db: Session, company_id: str, period: str) -> dict:
     """Consolidated - Standalone, both as an absolute Cr figure and a share
-    of consolidated revenue. If `BusinessSegment` rows exist for the
+    of consolidated revenue. If segment revenue is on file for the
     company, their names/count are surfaced too (for narrative wording
     only — Stage 9 explicitly prefers real segment data over the
     standalone/consolidated delta approximation when it exists, but this
-    never fabricates a segment-level PROFIT figure, since `BusinessSegment`
-    has revenue only)."""
+    never fabricates a segment-level PROFIT figure, since only
+    segment revenue is read)."""
     revenue = _ratio(db, company_id, "pnl_sales", period)
     standalone, consolidated = revenue["standalone"], revenue["consolidated"]
 
@@ -129,13 +130,9 @@ def subsidiary_contribution(db: Session, company_id: str, period: str) -> dict:
             "confidence": "MEDIUM",  # derived, not directly reported as one line
         }
 
-    segments = db.query(BusinessSegment).filter_by(company_id=company_id).all()
-    if segments:
-        result["segment_names"] = sorted({s.segment_name for s in segments})
-        result["segment_count"] = len(result["segment_names"])
-    else:
-        result["segment_names"] = []
-        result["segment_count"] = 0
+    years = business_segments.yearly(db, company_id)["years"]
+    result["segment_names"] = [r["name"] for r in years[max(years)]] if years else []
+    result["segment_count"] = len(result["segment_names"])
 
     return result
 
@@ -158,18 +155,19 @@ def flag_conglomerate(db: Session, company_id: str) -> dict:
     fabricated per-segment MARGIN exists (`BusinessSegment` has revenue
     only) — it only means the consolidated P&L score should be labeled
     "interpret with SOTP" when surfaced downstream (Milestones 6-7)."""
-    segments = db.query(BusinessSegment).filter_by(company_id=company_id).all()
-    if not segments:
+    # a bank's segments (retail, treasury) are one business, and an IT company's are its customers' industries
+    stock = db.get(Stock, company_id)
+    found = business_segments.yearly(db, company_id)
+    if not found["years"] or (stock is not None and stock.sector in ("Financial Services", "Information Technology")):
         return {"is_conglomerate": False, "segment_count": 0, "segment_sector_count": 0,
                 "sotp_required": False, "segment_names": []}
 
-    latest_year = max(s.fiscal_year for s in segments)
-    latest_segments = [s for s in segments if s.fiscal_year == latest_year]
-    total_revenue = sum(float(s.revenue) for s in latest_segments)
+    latest_segments = found["years"][max(found["years"])]
+    total_revenue = sum(r["revenue"] for r in latest_segments)
 
     material_names = sorted(
-        s.segment_name for s in latest_segments
-        if total_revenue > 0 and float(s.revenue) / total_revenue >= _MATERIAL_SEGMENT_MIN_SHARE
+        r["name"] for r in latest_segments
+        if total_revenue > 0 and r["revenue"] / total_revenue >= _MATERIAL_SEGMENT_MIN_SHARE
     )
     segment_count = len(material_names)
     is_conglomerate = segment_count >= _CONGLOMERATE_MIN_SEGMENTS

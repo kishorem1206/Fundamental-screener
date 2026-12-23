@@ -23,6 +23,8 @@ import statistics
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.engine import calculate_cagr, safe_div, trend_direction
+from app.fundamental.calculations.financial_companies import FINANCIAL
+from app.fundamental.calculations.statement_type_resolution import choose_basis
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import ValuationHistory
 
@@ -45,7 +47,7 @@ _MARGIN_TOLERANCE_PP = 1.0  # within this of the historical average = "stable"
 # Bank (2026-09-13): it was flagged HIGH_INTEREST_BURDEN purely from this
 # structural effect. The raw ratio is still computed/shown; only the
 # red-flag/quality-score interpretation of it is sector-gated.
-_FINANCIAL_SECTORS = {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}
+_FINANCIAL_SECTORS = FINANCIAL
 
 
 # ── Series helpers (period-keyed dicts, ISO dates + the literal "TTM") ─────
@@ -483,8 +485,9 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     `sector_name` gates the interest-coverage flag/score interpretation for
     banks/NBFCs/etc — see _FINANCIAL_SECTORS's comment.
 
-    Resolves CONSOLIDATED vs STANDALONE once, up front, falling back to
-    STANDALONE when CONSOLIDATED has no `pnl_sales` data — real gap found
+    Resolves CONSOLIDATED vs STANDALONE once, up front
+    (`statement_type_resolution.choose_basis`), falling back to STANDALONE when
+    it is more current or CONSOLIDATED has no `pnl_sales` data — real gap found
     live on both Tata Technologies and Coforge (Screener's CONSOLIDATED
     P&L schedule ingestion occasionally doesn't complete for a company,
     same class of transient scrape-target gap as the cash-flow-schedules
@@ -493,9 +496,7 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     `allow_fallback` — mirrors that fix here since
     `screener_metrics_override.py` depends on this function too."""
     is_financial = sector_name in _FINANCIAL_SECTORS
-    statement_type = "CONSOLIDATED"
-    if not _series(db, company_id, "pnl_sales", statement_type):
-        statement_type = "STANDALONE"
+    statement_type = choose_basis({b: list(_fiscal_only(_series(db, company_id, "pnl_sales", b))) for b in ("CONSOLIDATED", "STANDALONE")}, 2)
 
     sales = _series(db, company_id, "pnl_sales", statement_type)
     expenses = _series(db, company_id, "pnl_expenses", statement_type)
@@ -531,7 +532,10 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     interest_cov = _interest_coverage(pbt, interest, is_financial=is_financial)
     oi_dependency = _other_income_dependency(other_income, pbt, is_financial=is_financial)
     dep_trend = _depreciation_trend(depreciation, sales, operating_profit)
-    roe = _roe_series(net_profit, equity_capital, reserves)
+    # what Screener's own ROE divides: the owners' profit before exceptional items, where its breakdown is on file. The whole
+    # group's profit over the owners' equity doubled the ROE of a group with outside shareholders (Godrej Industries 22.6%
+    # against Screener's 10.3%).
+    roe = _roe_series({**net_profit, **_series(db, company_id, "pnl_sched_profit_for_pe", statement_type)}, equity_capital, reserves)
     dividend = _dividend_and_retention(net_profit, dividend_payout)
     inflections = _inflection_points(sales_yoy, opm)
     red_flags, signals = _red_flags_and_signals(

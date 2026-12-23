@@ -11,7 +11,7 @@ import { RangeBar } from "./RangeBar";
 interface Ratio { key: string; label: string; definition: string; higher_is_better: boolean; value: number | null; p25: number | null; median: number | null;
   p75: number | null; n: number; percentile: number | null; too_few: boolean }
 interface Rank { rank: number | null; of: number; leader: string | null; leader_name: string | null; leader_value: number | null }
-export interface IndustryStatsData { symbol: string; lender: boolean; level: string; group: string | null; companies: number; with_figures: number; consolidated: number;
+export interface IndustryStatsData { symbol: string; lender: boolean; level: string; group: string | null; companies: number; with_figures: number; basis: string | null; fiscal_year: string | null;
   ratios: Ratio[]; rank: { quality: Rank; market_cap: Rank }; source: string }
 
 const PCT = new Set(["roce", "roe", "opm", "revenue_cagr_3y"]);
@@ -47,7 +47,7 @@ export function IndustryStats({ stockId, compact = false }: { stockId: string; c
   return (
     <div data-testid="industry-stats">
       <p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>
-        Against all <b className="num">{data.with_figures}</b> listed companies with figures in the {levelWord} <b>{data.group ?? "—"}</b>
+        Against the <b className="num">{data.with_figures}</b> of {data.companies} listed companies with {data.basis === "STANDALONE" ? "standalone" : "consolidated"} figures for the same year{data.fiscal_year ? ` (to ${data.fiscal_year.slice(0, 7)})` : ""} in the {levelWord} <b>{data.group ?? "—"}</b>
         {data.lender ? " · a lender: only the ratios that describe a lender" : ""}.
       </p>
       <MetricHead cols={["Ratio", "Company", "Median · P25–P75 · n", compact ? "" : "Within the middle half"]} />
@@ -72,8 +72,7 @@ export function IndustryStats({ stockId, compact = false }: { stockId: string; c
         {" "}By market cap: <b className="num">{m.rank ?? "—"}</b> of <span className="num">{m.of}</span>.
       </p>
       <p className="metric-def mt-1">
-        {data.source} ({data.consolidated} of {data.with_figures} consolidated). Figures older than two years are left out; quartiles need at least 8
-        companies. The number at the right of each row is the company's percentile in the group (100 = best on that ratio). Display only: none of this feeds a score.
+        {data.source}. P/E puts every company on the same closing price. Quartiles need at least 8 companies. The number at the right of each row is the company's percentile in the group (100 = best on that ratio). Display only: none of this feeds a score.
       </p>
     </div>
   );

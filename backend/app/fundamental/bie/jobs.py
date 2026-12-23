@@ -79,6 +79,19 @@ def claim(symbol: str) -> bool:
         return True
 
 
+def wait_for(symbol: str, seconds: float) -> bool:
+    """Wait for a running build of `symbol`, at most `seconds`. True when none is running at the end. The report is drawn at the
+    end of a full analysis, and on a company's first one the build started beside it can still be a step or two behind."""
+    import time
+
+    end = time.monotonic() + seconds
+    while JOBS.get(symbol.upper(), {}).get("state") == "running":
+        if time.monotonic() >= end:
+            return False
+        time.sleep(2)
+    return True
+
+
 def start_in_background(symbol: str, *, if_older_than: timedelta | None = None) -> str:
     """Start a build on its own thread. With `if_older_than`, a company built more recently than that is left alone.
     Returns 'started', 'already running' or 'fresh'."""

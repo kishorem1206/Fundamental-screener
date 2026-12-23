@@ -79,9 +79,7 @@ class AutomobileSector(SectorFramework):
             SectorMetric(
                 "volume_growth_yoy", "Volume Growth (YoY)", 0.10, "high",
                 "higher_is_better", "%",
-                "Annual wholesale volume growth — core demand indicator for auto OEMs. Computed from "
-                "the same-report current+prior-year units in the new automobile_operating_metrics "
-                "annual-report area (2026-09-20) — not every company gives both years in one place.",
+                "Growth in vehicles sold over a year: the core demand indicator for a vehicle maker",
                 thresholds=[(-10, 0), (-5, 15), (0, 30), (5, 52), (10, 70), (15, 84), (20, 100)],
                 available_from_yfinance=False,
                 na_message="Requires this company's annual report to disclose both current- and "
@@ -90,9 +88,7 @@ class AutomobileSector(SectorFramework):
             SectorMetric(
                 "asp_growth", "ASP Growth (YoY)", 0.08, "medium",
                 "higher_is_better", "%",
-                "Average Selling Price growth — reflects premiumization and price hikes net of mix. "
-                "Computed as (Screener pnl_sales / annual-report units_sold) for the current and prior "
-                "fiscal year each, from the ledger's own two most recent fiscal periods.",
+                "Growth in sales per vehicle: richer models and price rises, net of mix",
                 thresholds=[(-5, 5), (0, 25), (2, 45), (4, 62), (6, 78), (8, 90), (10, 100)],
                 available_from_yfinance=False,
                 na_message="Requires this company's annual report MD&A to disclose both current- and "
@@ -101,11 +97,7 @@ class AutomobileSector(SectorFramework):
             SectorMetric(
                 "market_share", "Market Share", 0.08, "medium",
                 "higher_is_better", "%",
-                "Domestic market share by segment — stability or gain indicates competitive moat. "
-                "Sometimes genuinely company-disclosed (sourced from SIAM data in the annual report "
-                "itself, confirmed live on Bajaj Auto's 'Table 1: Domestic Sale of Motorcycles' — "
-                "company sales, growth %, AND market share % together) — extracted only when directly "
-                "stated, never estimated from an industry total.",
+                "Domestic market share, where the company states it. Steady or rising share suggests an advantage",
                 thresholds=[(2, 20), (5, 35), (10, 52), (20, 68), (30, 80), (40, 90), (50, 100)],
                 available_from_yfinance=False,
                 na_message="Requires this company's annual report to directly state its own market "
@@ -131,34 +123,21 @@ class AutomobileSector(SectorFramework):
             SectorMetric(
                 "rd_to_revenue_pct", "R&D / Revenue", 0.06, "medium",
                 "higher_is_better", "%",
-                "R&D investment as % of revenue — proxy for EV/technology investment intensity. "
-                "Sourced from the universal rd_expenditure annual-report area (built for Chemicals, "
-                "reused as-is here — same Companies Act Board's Report annexure structure). Renamed "
-                "from `rd_to_revenue` (2026-09-20) to match that area's computed metric_key exactly.",
+                "Research and development as a share of sales: spending on new models and electric vehicles. From the annual report",
                 thresholds=[(0, 15), (0.5, 32), (1.0, 50), (1.5, 65), (2.5, 80), (3.5, 92), (5.0, 100)],
                 available_from_yfinance=False,
-                na_message="R&D expenditure requires this company's annual report to have been ingested",
             ),
             SectorMetric(
                 "export_revenue_pct", "Exports / Revenue", 0.05, "medium",
                 "higher_is_better", "%",
-                "Export revenue as % of total — geographic diversification and global competitiveness. "
-                "Sourced from the universal revenue_geography annual-report area (built for Chemicals, "
-                "reused as-is here). Renamed from `exports_to_revenue` (2026-09-20) to match that "
-                "area's computed metric_key exactly.",
+                "Sales made outside India, as a share of all sales. From the annual report",
                 thresholds=[(0, 20), (5, 38), (10, 55), (18, 70), (25, 83), (35, 100)],
                 available_from_yfinance=False,
-                na_message="Revenue geography split requires this company's annual report to have "
-                           "been ingested",
             ),
             SectorMetric(
                 "dealer_inventory_days", "Dealer Inventory (Days)", 0.05, "medium",
                 "lower_is_better", "days",
-                "Days of inventory at dealer level — high inventory signals weak demand. Rarely "
-                "disclosed numerically, but sometimes stated directly in MD&A narrative (confirmed "
-                "live on Maruti Suzuki: 'dealer inventory also remained low at around 12 days of "
-                "stock') — sourced from the new automobile_operating_metrics annual-report area "
-                "(2026-09-20), never estimated.",
+                "Days of stock held by dealers, where the company states it. High stock signals weak demand",
                 thresholds=[(15, 100), (25, 85), (35, 68), (45, 50), (55, 32), (70, 15), (90, 0)],
                 available_from_yfinance=False,
                 na_message="Requires this company's annual report MD&A to state dealer inventory "

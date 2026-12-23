@@ -71,5 +71,5 @@ def test_ingest_stores_only_stated_values(monkeypatch, db):
     assert res == {"stored": True, "metrics_inserted": 1}
     row = metric_store.get_latest_period_value(db, "NSE:BRITANNIA", "volume_growth_yoy")
     assert float(row.value) == 9.0
-    assert row.source == "NSE_CONCALL" and row.period == "2026-08-12"
+    assert row.source == "NSE_CONCALL" and row.period == "2026-06-30"      # the quarter the call is about, not the day it was filed
     assert metric_store.get_latest_period_value(db, "NSE:BRITANNIA", "premiumization_pct") is None

@@ -3,6 +3,12 @@
 # and decisions for stocks that reported), price-based scores for every stock, CANSLIM,
 # stages and convergence, NSE's bhavcopy with delivery for Daily Market Intelligence, macro, FPI and news, company KPIs from new filings, then full analyses for stocks whose new quarter has landed.
 JOB=daily
+# Paused by the user on 23 Dec 2026 for a month: it runs again by itself from this date. Delete these lines to resume earlier.
+PAUSED_UNTIL=2027-01-23
+if [[ "$(date '+%Y-%m-%d')" < "$PAUSED_UNTIL" ]]; then
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB paused until $PAUSED_UNTIL"
+  exit 0
+fi
 source "$(dirname "$0")/_common.sh"
 # NIGHTLY_RUNNER=chain in backend/.env (plan Phase 8, needs the user's approval): the same steps through
 # app/jobs/nightly.py under the price-jobs lock the backend's catch-up also takes. Default: the lines below.

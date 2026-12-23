@@ -56,7 +56,7 @@ class ServicesSector(SectorFramework):
             ),
             SectorMetric(
                 "receivable_days", "Receivable Days", 0.10, "high", "lower_is_better", "days",
-                "Collection discipline — government/enterprise clients stretch payments (spec 6.3)",
+                "Collection discipline: government and large customers stretch payments",
                 thresholds=[(20, 100), (40, 85), (60, 68), (80, 48), (100, 28), (130, 10), (170, 0)],
             ),
             SectorMetric(
@@ -71,7 +71,7 @@ class ServicesSector(SectorFramework):
             ),
             SectorMetric(
                 "fcf_to_pat", "FCF / PAT", 0.10, "high", "higher_is_better", "%",
-                "Revenue growth without cash is a spec red flag (bad-growth pattern 2)",
+                "Growth without cash is a warning sign",
                 thresholds=[(0, 10), (25, 30), (45, 50), (65, 68), (80, 82), (95, 93), (110, 100)],
             ),
             SectorMetric(
@@ -88,7 +88,7 @@ class ServicesSector(SectorFramework):
             ),
             SectorMetric(
                 "order_book_to_revenue", "Order Book / Revenue", 0.0, "low", "neutral", "x",
-                "Contracted order book cover — display only; engineering services (spec 9.1)",
+                "Contracted orders against a year's sales, for engineering services. Shown only, not scored",
                 available_from_yfinance=False,
                 na_message="Only contract/engineering-services issuers state an order book",
             ),
@@ -107,7 +107,7 @@ class ServicesSector(SectorFramework):
     def red_flag_rules(self) -> list[SectorRedFlag]:
         return [
             SectorRedFlag(condition="receivable_days > 120", severity="HIGH", title="Stretched Receivables",
-                          description="Receivables above 120 days — revenue is outrunning collections (spec bad-growth pattern 6)."),
+                          description="Receivables above 120 days — sales are outrunning collections."),
             SectorRedFlag(condition="fcf_to_pat < 20", severity="MEDIUM", title="Weak Cash Conversion",
                           description="FCF below 20% of PAT — profit is not turning into cash."),
             SectorRedFlag(condition="debt_to_equity > 1.5", severity="HIGH", title="High Leverage",

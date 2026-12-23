@@ -171,7 +171,7 @@ area this session):
   live (current=10.66, QoQ prior=2.15, YoY null since that deck only
   shows the prior quarter), which also exposed a real period-parse bug
   (IOC's "Q2 FY 25-26" span label was read as FY25, dating it a year
-  early — fixed in _QUARTER_LABEL_RE). The locator also needed a second
+  early — fixed in the period reader, period_labels.py). The locator also needed a second
   anchor ("grm (us$") since IOC never spells out "Gross Refining Margin".
   Neither
   "standalone" nor "consolidated" appears anywhere in BPCL's handout, so
@@ -259,7 +259,6 @@ scoring).
 from __future__ import annotations
 
 import io
-import re
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
@@ -288,88 +287,14 @@ def _conf(level: str) -> str:
     return "MEDIUM" if (_source_ctx.get() == "NSE_CONCALL" and level == "HIGH") else level
 _MAX_CHARS_PER_AREA = 8000
 
-# "quarter ended <date>" is a consistent, boilerplate regulatory phrase
-# (Regulation 30, SEBI LODR) present on essentially every filing's cover
-# page — confirmed live on 3 real companies with 2 different date-order
-# conventions ("30th June 2026" vs "June 30, 2026"), both handled below.
-# Parsed directly via regex rather than asking the LLM — more reliable
-# than relying on model extraction for a fixed, consistently-worded field,
-# and it's one fewer thing that can go wrong per company.
-_QUARTER_END_DMY_RE = re.compile(r"quarter ended\s+(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s*(\d{4})", re.I)
-_QUARTER_END_MDY_RE = re.compile(r"quarter ended\s+([A-Za-z]+)\s+(\d{1,2}),?\s*(\d{4})", re.I)
-# Fallback for decks with no "quarter ended <date>" boilerplate at all —
-# real gap found live on JSW Steel: its deck (fetched via the external-link
-# fallback, a company-authored deck, not a SEBI Reg-30 filing cover letter)
-# has no such phrase anywhere, just a "Q1 FY27 Production & Sales" style
-# label deep in the content. "Q_ FY__" -> Indian fiscal-year quarter-end
-# date (FY27 = year ending March 2027; Q1 FY27 = Apr-Jun 2026, ends
-# 2026-06-30; Q4 FY27 ends 2027-03-31).
-# Optional "-26" span suffix handles IOC's "Q2 FY 25-26" style — without it
-# the regex read FY25 and dated the quarter a year early (caught live on IOC).
-_QUARTER_LABEL_RE = re.compile(r"Q(\d)\s*FY[\'’]?\s*(\d{2,4})(?:\s*[-–]\s*(\d{2,4}))?", re.I)
-# No-"FY"-token fallback for decks that label columns "Q1-2027" instead of
-# "Q1 FY27" (confirmed live on ICICI Bank's "Key ratios" table: "FY2024
-# FY2025 FY2026 Q1-2026 Q1-2027" — same Indian-fiscal-year meaning, just a
-# bare 4-digit year with a hyphen). Requires a strict 4-digit year (unlike
-# `_QUARTER_LABEL_RE`'s 2-4 digit `FY` group) specifically to keep the
-# false-positive rate low with no "FY" anchor to lean on.
-_QUARTER_LABEL_NO_FY_RE = re.compile(r"Q(\d)\s*[-–]\s*(\d{4})\b")
-_QUARTER_END_MONTH_DAY = {1: (6, 30), 2: (9, 30), 3: (12, 31), 4: (3, 31)}
-
-
-def _quarter_label_to_period(quarter_num: int, fy_year: int) -> str | None:
-    if quarter_num not in _QUARTER_END_MONTH_DAY:
-        return None
-    if fy_year < 100:
-        fy_year += 2000
-    month, day = _QUARTER_END_MONTH_DAY[quarter_num]
-    year = fy_year if quarter_num == 4 else fy_year - 1
-    return datetime(year, month, day).date().isoformat()
-
-
 def _parse_quarter_end_date(text: str) -> str | None:
-    m = _QUARTER_END_DMY_RE.search(text)
-    if m:
-        day, month, year = m.group(1), m.group(2), m.group(3)
-        for fmt in ("%d %B %Y", "%d %b %Y"):
-            try:
-                return datetime.strptime(f"{day} {month} {year}", fmt).date().isoformat()
-            except ValueError:
-                continue
+    """The quarter a filing reports, as an ISO date. All label forms are read by one function now
+    (app/fundamental/calculations/period_labels.py): the patterns kept here until 23 Dec 2026 knew "quarter ended
+    30th June 2026" but not "quarter and half year ended 30th September 2026", so every September filing was skipped."""
+    from app.fundamental.calculations.period_labels import quarter_end
 
-    m = _QUARTER_END_MDY_RE.search(text)
-    if m:
-        month, day, year = m.group(1), m.group(2), m.group(3)
-        for fmt in ("%d %B %Y", "%d %b %Y"):
-            try:
-                return datetime.strptime(f"{day} {month} {year}", fmt).date().isoformat()
-            except ValueError:
-                continue
-
-    # `finditer` + take the LATEST resulting date, not the first regex
-    # match — real bug found live on ICICI Bank's "Key ratios" table
-    # ("FY2024 FY2025 FY2026 Q1-2026 Q1-2027", oldest-to-newest columns
-    # left to right): `.search()`'s leftmost-match default picked up the
-    # prior-year comparison column "Q1-2026" instead of the actual current
-    # quarter "Q1-2027" later in the same header row, dating every value
-    # from that page a full year early. A dense ratio table with multiple
-    # quarter/year columns is exactly the shape `_QUARTER_LABEL_RE` was
-    # never tested against before this (every other sector's deck use is a
-    # single page-TITLE mention, e.g. "Highlights of Q1 FY'27...").
-    periods = []
-    for m in _QUARTER_LABEL_RE.finditer(text):
-        fy = int(m.group(3)) if m.group(3) else int(m.group(2))
-        p = _quarter_label_to_period(int(m.group(1)), fy)
-        if p:
-            periods.append(p)
-    for m in _QUARTER_LABEL_NO_FY_RE.finditer(text):
-        p = _quarter_label_to_period(int(m.group(1)), int(m.group(2)))
-        if p:
-            periods.append(p)
-    if periods:
-        return max(periods)
-
-    return None
+    end = quarter_end(text)
+    return end.isoformat() if end else None
 
 
 def _resolve_statement_type(text: str) -> str:

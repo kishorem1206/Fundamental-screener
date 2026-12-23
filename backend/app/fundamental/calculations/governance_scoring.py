@@ -6,6 +6,14 @@ shareholding_client.py::_detect_events()`), but none of it ever touched a
 score; it only ever reached a report/dashboard read-only view
 (`app/routes/analysis/governance.py`)).
 
+**Promoter holding is Screener's (23 Dec 2026).** A fall is worked out from
+Screener's consecutive quarters on every read
+(`promoter_holding.declines()`); only the pledge flags come from
+`governance_events`. The stored PROMOTER_HOLDING_DECLINE rows are ignored:
+32 of 35 compared quarters up to a year apart and called it one quarter.
+Which companies are checked is unchanged: those a full analysis has read
+NSE's filing for.
+
 This module reads what that ingestion already wrote — it never scrapes
 NSE itself. `ingest_shareholding()` already runs unconditionally for every
 company, every sector, in the full pipeline's orchestrator, so by the time
@@ -34,6 +42,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations import promoter_holding
 from app.infrastructure.database.models import GovernanceEvent, Shareholding
 
 # Roughly 15 months — covers one missed/delayed quarterly filing without
@@ -59,6 +68,16 @@ def clamp_score(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
     return max(lo, min(hi, v))
 
 
+def events(db: Session, company_id: str) -> list[dict]:
+    """Every governance flag, newest first: pledges from NSE's filings, falls in promoter holding from Screener's quarters."""
+    rows = db.query(GovernanceEvent).filter(GovernanceEvent.company_id == company_id, GovernanceEvent.event_type != promoter_holding.DECLINE_EVENT)
+    out = [{"event_type": r.event_type, "severity": r.severity, "event_date": str(r.event_date), "description": r.description, "evidence": r.evidence,
+            "source": r.source, "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]
+    out += [{**f, "source": promoter_holding.SOURCE_LABEL, "created_at": None}
+            for f in promoter_holding.declines(promoter_holding.quarters(db, company_id))]
+    return sorted(out, key=lambda e: e["event_date"], reverse=True)
+
+
 def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
     """`None` when this company has no shareholding data ingested at all
     yet (ingestion hasn't run, or NSE had nothing) — absence of data is
@@ -72,7 +91,8 @@ def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
     cutoff = (date.today() - timedelta(days=_LOOKBACK_DAYS)).isoformat()
     rows = (
         db.query(GovernanceEvent)
-        .filter(GovernanceEvent.company_id == company_id, GovernanceEvent.event_date >= cutoff)
+        .filter(GovernanceEvent.company_id == company_id, GovernanceEvent.event_date >= cutoff,
+                GovernanceEvent.event_type != promoter_holding.DECLINE_EVENT)
         .order_by(GovernanceEvent.event_date.desc())
         .all()
     )
@@ -80,15 +100,18 @@ def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
     for row in rows:
         latest_by_type.setdefault(row.event_type, row)  # rows are DESC -> first seen per type is the most recent
 
+    current = [{"event_type": t, "severity": r.severity, "event_date": str(r.event_date), "description": r.description}
+               for t, r in latest_by_type.items()]
+    falls = [d for d in promoter_holding.declines(promoter_holding.quarters(db, company_id)) if d["event_date"] >= cutoff]
+    if falls:
+        current.append({k: falls[-1][k] for k in ("event_type", "severity", "event_date", "description")})
+
     penalty = 0.0
     flags: list[dict] = []
-    for event_type, row in latest_by_type.items():
-        pts = _SEVERITY_PENALTY.get(event_type, {}).get(row.severity, 0.0)
+    for event in current:
+        pts = _SEVERITY_PENALTY.get(event["event_type"], {}).get(event["severity"], 0.0)
         if pts:
             penalty += pts
-            flags.append({
-                "event_type": event_type, "severity": row.severity,
-                "event_date": row.event_date, "description": row.description,
-            })
+            flags.append({**event, "points": pts})
 
     return {"penalty": round(min(_MAX_PENALTY, penalty), 2), "flags": flags}

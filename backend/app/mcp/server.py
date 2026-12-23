@@ -239,44 +239,25 @@ def get_bank_funding(symbol: str) -> dict:
 
 @mcp_server.tool()
 def get_shareholding(symbol: str) -> dict:
-    """Promoter/public/pledge % history for one stock (Architecture v2
-    Stage 3, NSE shareholding-pattern filings) — sector-agnostic, works for
-    any listed company, not just banks. Newest period first."""
-    from app.infrastructure.database.models import Shareholding
+    """Promoter/FII/DII/public % by quarter for one stock from Screener.in,
+    with the pledged % from NSE's filing for the quarters it was read.
+    Sector-agnostic. Newest period first."""
+    from app.fundamental.calculations import promoter_holding
     db = get_db()
     try:
         stock = _lookup_stock(db, symbol)
         if stock is None:
             return {"error": f"Stock '{symbol}' not found"}
-        rows = (
-            db.query(Shareholding).filter_by(company_id=stock.id)
-            .order_by(Shareholding.period_end.desc()).all()
-        )
-        return {
-            "stock_id": stock.id, "symbol": stock.symbol,
-            "shareholding": [
-                {
-                    "period_end": r.period_end,
-                    "promoter_pct": float(r.promoter_pct) if r.promoter_pct is not None else None,
-                    "public_pct": float(r.public_pct) if r.public_pct is not None else None,
-                    "pledge_pct": float(r.pledge_pct) if r.pledge_pct is not None else None,
-                }
-                for r in rows
-            ],
-        }
+        return {"stock_id": stock.id, "symbol": stock.symbol, "shareholding": promoter_holding.history(db, stock.id)}
     finally:
         db.close()
 
 
 @mcp_server.tool()
 def get_shareholding_trend_screener(symbol: str) -> dict:
-    """Supplementary promoter/FII/DII/public holding history from
-    Screener.in — kept separate from get_shareholding's NSE data, never
-    blended. Materially deeper history than NSE (years back to 2017 on
-    Screener vs NSE's 2022-on window) plus an FII/DII split NSE doesn't
-    provide, but Screener's shareholding section has NO pledge % field at
-    all — for pledge tracking use get_shareholding (NSE), never this tool.
-    Returns both quarterly and yearly series, newest period first."""
+    """Promoter/FII/DII/public holding history from Screener.in, quarterly
+    and yearly (back to 2017), newest period first. No pledged % here: use
+    get_shareholding for that."""
     from app.infrastructure.database.models import ShareholdingScreener
     db = get_db()
     try:
@@ -300,7 +281,7 @@ def get_shareholding_trend_screener(symbol: str) -> dict:
             out.setdefault(r.frequency, []).append(entry)
         return {
             "stock_id": stock.id, "symbol": stock.symbol,
-            "disclaimer": "Source: Screener.in — supplementary trend data only, no pledge % field.",
+            "disclaimer": "Source: Screener.in. No pledge figure.",
             **out,
         }
     finally:
@@ -313,26 +294,13 @@ def get_governance_events(symbol: str) -> dict:
     (promoter holding decline, pledge present/increase) — every event
     carries the exact prior/current values that triggered it, never an
     inferred conclusion. Newest first."""
-    from app.infrastructure.database.models import GovernanceEvent
+    from app.fundamental.calculations import governance_scoring
     db = get_db()
     try:
         stock = _lookup_stock(db, symbol)
         if stock is None:
             return {"error": f"Stock '{symbol}' not found"}
-        rows = (
-            db.query(GovernanceEvent).filter_by(company_id=stock.id)
-            .order_by(GovernanceEvent.event_date.desc()).all()
-        )
-        return {
-            "stock_id": stock.id, "symbol": stock.symbol,
-            "events": [
-                {
-                    "event_type": r.event_type, "severity": r.severity, "event_date": r.event_date,
-                    "description": r.description, "evidence": r.evidence,
-                }
-                for r in rows
-            ],
-        }
+        return {"stock_id": stock.id, "symbol": stock.symbol, "events": governance_scoring.events(db, stock.id)}
     finally:
         db.close()
 
@@ -344,10 +312,7 @@ def get_historical_valuation(symbol: str) -> dict:
     in the response states exactly how much history this is based on, since
     it's rarely a true 10 years for Indian stocks (see
     app/ingestion/valuation_history_client.py's module docstring)."""
-    from app.fundamental.calculations.engine import compute_metrics
-    from app.fundamental.calculations.historical_valuation import compute_valuation_position
-    from app.ingestion.yfinance_client import fetch_financial_data
-    from app.infrastructure.database.models import BulkMetrics
+    from app.fundamental.calculations.historical_valuation import compute_valuation_position, current_multiples
 
     db = get_db()
     try:
@@ -355,19 +320,10 @@ def get_historical_valuation(symbol: str) -> dict:
         if stock is None:
             return {"error": f"Stock '{symbol}' not found"}
 
-        bulk = db.query(BulkMetrics).filter_by(stock_id=stock.id).first()
-        current_pe = (bulk.metrics or {}).get("pe_ratio") if bulk else None
-        current_pb = (bulk.metrics or {}).get("pb_ratio") if bulk else None
-        if current_pe is None:
-            try:
-                metrics = compute_metrics(fetch_financial_data(stock.exchange, stock.symbol))
-                current_pe, current_pb = metrics.get("pe_ratio"), metrics.get("pb_ratio")
-            except Exception as e:
-                logger.warning("mcp: get_historical_valuation live pe fetch failed", symbol=symbol, error=str(e))
-
+        now = current_multiples(db, stock.id)
         return {
             "stock_id": stock.id, "symbol": stock.symbol,
-            **compute_valuation_position(db, stock.id, current_pe, current_pb),
+            **compute_valuation_position(db, stock.id, now["pe"], now["pb"]),
         }
     finally:
         db.close()

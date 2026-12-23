@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.fundamental.calculations.plain_text import plain
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import CompanySummary
 
@@ -21,8 +22,8 @@ def get_company_summary(company_id: str):
         return {
             "company_id": company_id,
             "summary": {
-                "about": row.about,
-                "key_points": row.key_points,
+                "about": plain(row.about),
+                "key_points": plain(row.key_points),
                 "source": row.source,
                 "retrieved_at": row.retrieved_at.isoformat(),
             },

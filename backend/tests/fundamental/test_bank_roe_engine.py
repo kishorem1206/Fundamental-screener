@@ -75,7 +75,7 @@ def test_analysis_uses_latest_quarter_annualised_like_the_mentor():
     assert out["available"] is True
     # 1075 x 4 / (56.518 x 862.2 cr) ~ 8.8% — his "~9% run-rate"
     assert out["start"]["run_rate_roe"] == pytest.approx(8.82, abs=0.05)
-    assert "PAT x4" in out["start"]["run_rate_source"]
+    assert "2026-06-30 x4" in out["start"]["run_rate_source"]
     assert out["sustainability"]["gap"] > 0  # growth outruns retained profit
     assert {p["key"] for p in out["presets"]} == {"asis", "mature", "self", "bull", "bear"}
 

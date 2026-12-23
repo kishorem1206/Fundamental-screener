@@ -4,9 +4,10 @@ export interface ResearchContext {
   deep: null | {
     deep_report: boolean; deep_report_generated?: string; valuation_skipped?: string;
     valuation?: { price: number; price_date: string; is_lender?: boolean; weights?: Record<string, number> | null;
+      left_out?: Record<string, number>;    // methods that gave a value of nothing or less, kept out of the blend
       base: { dcf: number | null; sotp: number | null; relative: number | null; average: number | null; gap: number | null };
       range: Record<string, number | null>; assumptions: { key: string; for: string; value: number; unit: string | null; why: string | null }[];
-      peer_multiple?: { multiple: number | null; used: { symbol: string; name: string; pe: number }[]; left_out: { symbol: string; name: string; why: string }[] } | null };
+      peer_multiple?: { multiple: number | null; used: { symbol: string; name: string; pe: number }[]; left_out: { symbol: string; name: string; why: string }[]; chosen?: string | null } | null };
     segments?: { name: string; revenue: number | null; result: number | null; margin: number | null; revenue_share: number | null; result_share: number | null;
       assets: number | null; growth?: number | null }[];
     segments_period?: string | null;
@@ -28,7 +29,7 @@ export interface ResearchContext {
     stages?: { stage: number; sub_stage: string | null; weeks_in_stage: number | null; confidence: number | null; near_breakout: boolean | null; high_distance_pct: number | null; as_of: string | null } | null;
     trendlines?: { timeframe: string; status: string; resistance: number | null; distance_pct: number | null; touches: number | null; quality: number | null }[];
     technical?: { as_of: string; close: number; rsi?: { value: number; signal: string }; macd?: { signal: string; histogram: number };
-      bollinger?: { signal: string; percent_b: number }; volume_strength?: { signal: string; volume_ratio: number } } | null;
+      bollinger?: { signal: string; percent_b: number }; volume_as_of?: string; volume_strength?: { signal: string; volume_ratio: number } } | null;
   };
   market: null | { index_name: string | null; quadrant: string | null; opportunity: string | null; price_state: string | null; rank: number | null };
   relative: null | { as_of: string; close: number; sma50: number | null; sma200: number | null; benchmarks: string[];

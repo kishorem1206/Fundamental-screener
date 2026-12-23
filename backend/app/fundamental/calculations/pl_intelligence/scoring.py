@@ -140,10 +140,12 @@ def compute_master_score(m1: float | None, m2: float | None, m3: float | None,
 
 
 def _classify_master_score(score: float | None) -> str | None:
+    """The band the score falls in, and nothing more. The spec's names ("Stable Compounder Margin Expansion Candidate" from
+    60) claimed things the score does not measure: JK Paper carried that one with profit down 77% in three years."""
     if score is None:
         return None
     if score >= 80:
-        return "PREMIUM_QUALITY_GROWTH_EFFICIENCY_LEADER"
+        return "STRONG_P_AND_L_SCORE"
     if score >= 60:
-        return "STABLE_COMPOUNDER_MARGIN_EXPANSION_CANDIDATE"
-    return "HIGH_OVERHEAD_NON_CORE_TRAP_STAGNANT_PERFORMER"
+        return "MIDDLING_P_AND_L_SCORE"
+    return "WEAK_P_AND_L_SCORE"

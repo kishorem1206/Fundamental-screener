@@ -47,6 +47,9 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
         return None
 
     changes: list[str] = []
+    if (current.metrics or {}).get("_method") != (previous.metrics or {}).get("_method"):
+        changes.append("How the figures are worked out changed between these two runs (P/E, ROE and the statement figures now all come from Screener), "
+                       "so part of the differences below is the method, not the company")
 
     if current.overall_score is not None and previous.overall_score is not None:
         delta = float(current.overall_score) - float(previous.overall_score)
@@ -64,7 +67,7 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
             changes.append(f"{label} score {'improved' if delta > 0 else 'declined'} {p:.0f} → {c:.0f}")
 
     if current.ai_rating and previous.ai_rating and current.ai_rating != previous.ai_rating:
-        changes.append(f"AI rating changed: {previous.ai_rating} → {current.ai_rating}")
+        changes.append(f"Rating changed: {previous.ai_rating} → {current.ai_rating}")
     if current.valuation_rating and previous.valuation_rating and current.valuation_rating != previous.valuation_rating:
         changes.append(f"Valuation view changed: {previous.valuation_rating} → {current.valuation_rating}")
 

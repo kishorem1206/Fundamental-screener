@@ -1,12 +1,12 @@
-"""Screener consolidated-quarterly fallback for quick analysis's quarterly
-growth score (2026-09-28, explicit user request) — used only when Yahoo's
-own quarterly data (`fundamental/quick_analysis/quarterly_growth.py`) comes back empty
-or insufficient (fewer than 5 real quarters, or the WeWork-shaped gap where
-the current quarter's year-ago base is missing). CONSOLIDATED only, by
-explicit scope — no standalone fallback here, and if Screener doesn't have
-enough quarters either, this returns None and the caller is left with no
-quarterly growth score at all (annual-only), exactly as if Yahoo alone had
-been tried.
+"""Screener's quarterly results for quick analysis's quarterly growth score.
+Read first since 23 Dec 2026: Yahoo stopped sending quarterly revenue and EPS
+for Indian companies, which left its own version
+(`fundamental/quick_analysis/quarterly_growth.py`, now the fallback) with
+profit alone. It began on 2026-09-28 as a consolidated-only fallback at the
+user's request, so that a group is never judged on its parent's own results.
+That still holds: standalone results are read only for a company that files no
+consolidated ones (or stopped, years ago), where they are its only results. If
+Screener doesn't have enough quarters, this returns None.
 
 DB-first, ingest-on-miss (2026-09-28 follow-up correction — the first
 version of this module fetched Screener live on every call, every scan;
@@ -39,7 +39,7 @@ def compute_quarterly_growth_from_screener(db: Session, company_id: str, symbol:
     `--force` full rescore fires this fallback for nearly every company,
     and 4 worker threads hitting Screener with no shared pacing is the
     exact failure mode the Yahoo-side `_Pacer` already exists to prevent."""
-    result = _compute_from_ledger(db, company_id, statement_type="CONSOLIDATED", allow_fallback=False)
+    result = _compute_from_ledger(db, company_id)
     if result is not None:
         return result
 
@@ -54,4 +54,4 @@ def compute_quarterly_growth_from_screener(db: Session, company_id: str, symbol:
         logger.warning("quick_analysis: Screener quarterly fallback ingest failed", symbol=symbol, error=str(e))
         return None
 
-    return _compute_from_ledger(db, company_id, statement_type="CONSOLIDATED", allow_fallback=False)
+    return _compute_from_ledger(db, company_id)

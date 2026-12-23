@@ -133,7 +133,7 @@ OLD_ORDER = ["company_identification", "financial_data_collection", "statement_s
              "company_summary", "company_brands", "earnings_call", "yfinance_extended", "news_search", "analyst_recs",
              "trendlyne_reports", "concall", "shareholding", "shareholding_screener", "balance_sheet_history", "cash_flow_history",
              "cash_flow_schedules", "bs_ratios", "pnl_history", "quarterly_results", "business_segments", "valuation_history",
-             "sector_finish", "peer_comparison", "risk_analysis", "scoring", "ai_analysis", "report_blueprint", "pl_intelligence",
+             "industry_figures", "sector_finish", "peer_comparison", "risk_analysis", "scoring", "ai_analysis", "report_blueprint", "pl_intelligence",
              "balance_sheet_intelligence", "cash_flow_intelligence", "quarterly_analysis", "quarterly_sector_kpis",
              "score_refinement", "company_score_snapshot", "framework_scores", "report_check", "validation", "report_generation",
              "mark_complete"]

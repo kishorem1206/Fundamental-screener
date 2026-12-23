@@ -15,44 +15,30 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import MetricDataPoint, Stock
 from app.ingestion.pnl_history_client import ingest_pnl_history
 from app.ingestion.quarterly_results_client import ingest_quarterly_results
 from app.ingestion.screener_client import (
-    CONFIDENCE, SOURCE, SOURCE_TIER, _SR_FIELDS, ingest_balance_sheet, ingest_cash_flow, ingest_ratios,
+    SOURCE, ingest_balance_sheet, ingest_cash_flow, ingest_ratios, ingest_statement_schedules, ingest_top_ratios,
 )
-from app.ingestion.screener_pages import prefetched, screener_stock
+from app.ingestion.screener_pages import prefetched
 from app.ingestion.screener_shareholding_client import ingest_screener_shareholding
 from app.logger import logger
 
 FRESH_DAYS = 7
 
 
-def _summary_ratios(db: Session, company_id: str, symbol: str) -> int:
-    """The top-ratio strip (market cap, P/E, book value, ROCE, ROE …) as
-    `sr_*` rows — what screener_client.ingest_company_summary() writes, minus
-    its logged-in commentary fetch, which a bulk run must not do."""
-    ratios = (screener_stock(symbol, True).summary() or {}).get("ratios") or {}
-    now = datetime.now(timezone.utc)
-    n = 0
-    for field, (key, unit) in _SR_FIELDS.items():
-        value = ratios.get(field)
-        if isinstance(value, (int, float)):
-            metric_store.insert_metric_value(
-                db, company_id=company_id, metric_key=key, period=now.date().isoformat(), value=float(value), unit=unit,
-                statement_type="CONSOLIDATED", source=SOURCE, source_tier=SOURCE_TIER, reported_or_calculated="REPORTED",
-                confidence=CONFIDENCE, source_url=f"https://www.screener.in/company/{symbol}/",
-                source_document="Screener.in summary (top ratios)", source_date=now,
-            )
-            n += 1
-    return n
+def _cash_and_working_capital(db: Session, company_id: str, symbol: str) -> list:
+    """Cash, inventories, receivables, payables and the outside shareholders' interest: the two breakdowns a bulk run needs
+    (net debt and enterprise value on Screener's own basis)."""
+    return ingest_statement_schedules(db, company_id, symbol, parents=("Other Assets", "Other Liabilities"))
 
 
 _STEPS = (
     ("annual P&L", ingest_pnl_history), ("balance sheet", ingest_balance_sheet), ("cash flow", ingest_cash_flow),
     ("ratios", ingest_ratios), ("quarterly results", ingest_quarterly_results),
-    ("shareholding", ingest_screener_shareholding), ("top ratios", _summary_ratios),
+    ("shareholding", ingest_screener_shareholding), ("top ratios", ingest_top_ratios),
+    ("cash and working capital", _cash_and_working_capital),
 )
 
 

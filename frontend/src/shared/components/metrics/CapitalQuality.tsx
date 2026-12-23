@@ -3,6 +3,7 @@
 // Display only: nothing here feeds a score. Each page shows the parts that fit it:
 //   - Overview and the panel's Business tab: "moat" and "margin";
 //   - Cash Flow and the panel's Quality tab: "roiic", "capex" and "gap".
+import { ordinal } from "../../ordinal";
 import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
@@ -84,7 +85,7 @@ function Margin({ m }: { m: Data["margin_position"] }) {
       <div className="flex items-center gap-3 flex-wrap">
         <span className="num text-[14px] font-semibold" style={{ color: "var(--text-primary)" }}>{m.ttm.toFixed(1)}%</span>
         <RangeBar lo={m.low} hi={m.high} value={m.ttm} width={220} loLabel={`${m.low.toFixed(0)}%`} hiLabel={`${m.high.toFixed(0)}%`} title={`Median ${m.median.toFixed(1)}%`} />
-        <span className="num">{m.percentile}th percentile · median {m.median.toFixed(1)}%</span>
+        <span className="num">{ordinal(m.percentile)} percentile · median {m.median.toFixed(1)}%</span>
       </div>
       <div className="flex gap-2 mt-2 num flex-wrap" style={{ color: dim }}>{m.quarters.map((q) => <span key={q.quarter} title={q.quarter}>{q.quarter.slice(2, 7)} {q.opm.toFixed(0)}%</span>)}</div>
     </Card>

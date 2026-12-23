@@ -21,10 +21,12 @@ _HIGH_HEADROOM_MAX_PCT = 40.0
 _HIGH_REVENUE_GROWTH_PCT = 10.0
 
 
-def compute_headroom(company_margin: float | None, peer_max_margin: float | None) -> dict:
+def compute_headroom(company_margin: float | None, peer_max_margin: float | None, percentile: float | None = None) -> dict:
     """`company_margin`/`peer_max_margin` are percentages (e.g. PAT margin).
     Returns `{headroom, headroom_pct, classification}`; all `None` if either
-    input is missing (never fabricated)."""
+    input is missing (never fabricated). A company in the upper half of its
+    peers is not a "severe underperformance", however far one outlier's margin
+    is above it (Cholamandalam, 71st percentile)."""
     if company_margin is None or peer_max_margin is None or peer_max_margin <= 0:
         return {"headroom": None, "headroom_pct": None, "classification": None}
 
@@ -38,7 +40,7 @@ def compute_headroom(company_margin: float | None, peer_max_margin: float | None
     elif headroom_pct <= _HIGH_HEADROOM_MAX_PCT:
         classification = "HIGH_HEADROOM"
     else:
-        classification = "SEVERE_UNDERPERFORMANCE"
+        classification = "HIGH_HEADROOM" if percentile is not None and percentile >= 50 else "SEVERE_UNDERPERFORMANCE"
 
     return {"headroom": headroom, "headroom_pct": headroom_pct, "classification": classification}
 

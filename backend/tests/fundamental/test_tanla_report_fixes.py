@@ -3,7 +3,7 @@ dates, revenue per employee's unit, the deleveraging catalyst, conviction vs wor
 from app.fundamental.calculations.balance_sheet_intelligence import snapshot
 from app.fundamental.calculations.balance_sheet_intelligence.working_capital import compute_working_capital_blend
 from app.llm.ai_schema import check_conviction
-from app.fundamental.pipeline.orchestrator import _has_net_cash, _identify_catalysts
+from app.fundamental.pipeline import risks_catalysts
 from app.fundamental.sectors.it_services import ITServicesSector
 
 SCREENER = {"debtor_days": {"2025-03-31": 76.0, "2026-03-31": 82.0},
@@ -51,11 +51,21 @@ def test_it_debt_metric_labelled_gross():
     assert "Net" not in m.label and "gross" in m.label
 
 
-def test_no_deleveraging_catalyst_with_net_cash():
-    net_cash = {"debt_trend": "IMPROVING", "net_debt": -6.953e9}
-    assert _has_net_cash(net_cash)
-    assert not any(c["title"] == "Deleveraging" for c in _identify_catalysts(net_cash, {}))
-    assert any(c["title"] == "Deleveraging" for c in _identify_catalysts({"debt_trend": "IMPROVING", "net_debt": 5e9}, {}))
+def _statements(borrowings: tuple[float, float]) -> dict:
+    """Two fiscal years of Screener's statements, as `screener_statements.load` gives them (₹ Cr)."""
+    row = {"sales": 1000.0, "ebitda": 200.0, "equity_capital": 10.0, "reserves": 500.0, "total_assets": 2000.0}
+    return {"basis": "CONSOLIDATED", "years": ["2025-03-31", "2026-03-31"], "ttm": {}, "balance_date": "2026-03-31",
+            "rows": {"2025-03-31": {**row, "borrowings": borrowings[0]}, "2026-03-31": {**row, "borrowings": borrowings[1]}}}
+
+
+def test_falling_debt_needs_borrowings_that_fell():
+    """TANLA had next to no debt, and Cholamandalam's debt/equity fell only because it issued shares (23 Dec 2026): neither is a catalyst."""
+    def given(borrowings):
+        return any(c["title"] == "Falling Debt" for c in risks_catalysts.catalysts({"debt_trend": "IMPROVING"}, "Information Technology", _statements(borrowings)))
+    assert given((300.0, 200.0))
+    assert not given((200.0, 300.0))        # borrowings rose
+    assert not given((60.0, 20.0))          # under 5% of the assets to begin with
+    assert not risks_catalysts.catalysts({"debt_trend": "IMPROVING"}, "Information Technology", None)      # no statements: no claim
 
 
 def test_hedged_summary_lowers_high_conviction():

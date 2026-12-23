@@ -59,7 +59,9 @@ def _fake_playwright(calls: list):
         def pdf(self, path, **k): calls.append(("pdf", path)); Path(path).write_text("pdf", encoding="utf-8")
 
     class _Browser:
-        def new_page(self): return _Page()
+        def new_page(self, viewport=None):
+            assert viewport and 690 <= viewport["width"] <= 710      # laid out at A4's printed width, or the charts shrink the text
+            return _Page()
         def close(self): pass
 
     class _P:

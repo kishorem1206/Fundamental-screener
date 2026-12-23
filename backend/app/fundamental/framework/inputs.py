@@ -120,7 +120,10 @@ def dividend_sustainability(financial_data: dict, metrics: dict, lender: bool = 
 def _stored_quarterly_profit(db: Session, company_id: str) -> tuple[dict[str, float], str | None]:
     from app.infrastructure.database.metric_store import get_metric_history
 
-    for basis in ("CONSOLIDATED", "STANDALONE"):
+    from app.fundamental.calculations.statement_type_resolution import basis_of
+
+    first = basis_of(db, company_id, "qtr_net_profit", 5)
+    for basis in (first, "STANDALONE" if first == "CONSOLIDATED" else "CONSOLIDATED"):
         rows = get_metric_history(db, company_id, "qtr_net_profit", statement_type=basis)
         series: dict[str, float] = {}
         for r in rows:  # newest retrieval first: the first value seen for a period wins

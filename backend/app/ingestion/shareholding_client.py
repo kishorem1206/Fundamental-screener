@@ -1,5 +1,7 @@
 """NSE shareholding-pattern ingestion — Architecture v2 Stage 3, the
-governance/integrity layer's data source.
+governance/integrity layer's data source. Since 23 Dec 2026 the app uses only
+the pledge from here: promoter holding is Screener's everywhere
+(fundamental/calculations/promoter_holding.py).
 
 Two NSE calls per quarter, both confirmed reachable live (2026-09-11):
   1. `/api/corporate-share-holdings-master?index=equities&symbol=X` — a
@@ -41,11 +43,6 @@ _PLEDGE_TAG_RE = re.compile(
     r'[^>]*contextRef="' + _PLEDGE_CONTEXT + r'"[^>]*>([^<]*)</in-bse-shp:EncumberedShareUnderPledgedAsPercentageOfTotalNumberOfShares>'
 )
 
-# A promoter-holding drop of at least this many percentage points in one
-# quarter triggers PROMOTER_HOLDING_DECLINE.
-_DECLINE_THRESHOLD = 1.0
-
-
 def _parse_period(date_str: str) -> str:
     """"30-JUN-2026" -> "2026-06-30"."""
     return datetime.strptime(date_str.strip(), "%d-%b-%Y").date().isoformat()
@@ -60,13 +57,23 @@ def _to_float(val) -> float | None:
         return None
 
 
+def _filed_period(row: dict) -> str:
+    try:
+        return _parse_period(row["date"])
+    except (KeyError, AttributeError, ValueError):
+        return ""
+
+
 def fetch_shareholding_history(symbol: str, session=None, quarters: int = 8) -> list[dict]:
-    """Latest `quarters` shareholding-pattern rows for `symbol`, newest first."""
+    """Latest `quarters` shareholding-pattern rows for `symbol`, newest first.
+
+    Sorted by the parsed date. NSE's "30-JUN-2026" was sorted as text until 23 Dec 2026, which put every "31-MAR" and
+    "31-DEC" before any June or September: whole quarters were never stored."""
     s = session or nse_client._session()
     r = s.get(API_URL, params={"index": "equities", "symbol": symbol}, timeout=20)
     r.raise_for_status()
     rows = r.json() or []
-    rows.sort(key=lambda row: row.get("date", ""), reverse=True)
+    rows.sort(key=_filed_period, reverse=True)
     return rows[:quarters]
 
 
@@ -88,28 +95,10 @@ def _fetch_pledge_pct(xbrl_url: str, session) -> float | None:
 
 
 def _detect_events(company_id: str, rows_asc: list[Shareholding]) -> list[dict]:
-    """Deterministic, evidence-backed flags — never an inferred conclusion.
-    `rows_asc` must be chronologically ascending (oldest first)."""
+    """Pledge flags, deterministic and evidence-backed. `rows_asc` must be oldest first. A fall in promoter holding is not
+    worked out here: that comes from Screener's quarters (fundamental/calculations/promoter_holding.py)."""
     events = []
     for prev, curr in zip(rows_asc, rows_asc[1:]):
-        if prev.promoter_pct is not None and curr.promoter_pct is not None:
-            delta = float(curr.promoter_pct) - float(prev.promoter_pct)
-            if delta <= -_DECLINE_THRESHOLD:
-                severity = "HIGH" if delta <= -3 else "MEDIUM"
-                events.append({
-                    "event_type": "PROMOTER_HOLDING_DECLINE", "severity": severity,
-                    "event_date": curr.period_end,
-                    "description": (
-                        f"Promoter holding fell from {prev.promoter_pct}% ({prev.period_end}) "
-                        f"to {curr.promoter_pct}% ({curr.period_end}), a {abs(delta):.2f} "
-                        f"percentage-point drop in one quarter."
-                    ),
-                    "evidence": {
-                        "prior_period": prev.period_end, "prior_promoter_pct": float(prev.promoter_pct),
-                        "current_period": curr.period_end, "current_promoter_pct": float(curr.promoter_pct),
-                        "change_pct_points": round(delta, 3),
-                    },
-                })
         if curr.pledge_pct is not None and float(curr.pledge_pct) > 0:
             pledge = float(curr.pledge_pct)
             severity = "HIGH" if pledge > 50 else "MEDIUM" if pledge > 10 else "LOW"

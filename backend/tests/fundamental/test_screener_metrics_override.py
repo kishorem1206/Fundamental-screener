@@ -10,6 +10,8 @@ covered by its own test files).
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from app.fundamental.calculations import screener_metrics_override as smo
 
 _FAKE_PNL_RESULT = {
@@ -47,8 +49,16 @@ def test_pnl_overrides_apply_correct_windows_and_values(monkeypatch):
     assert result["pat_cagr_3y"] == 20.0
     assert result["eps_cagr_3y"] == 19.0
     assert result["pat_margin"] == 9.8
-    assert result["roe"] == 22.4
+    assert result["roe"] == 22.4        # the engine's, from Screener's statements, when the headline strip has none
     assert result["interest_coverage"] == 8.1
+
+
+def test_roe_is_the_one_screener_prints(monkeypatch):
+    """Kept from the headline strip (sr_roe_percent) since 23 Dec 2026."""
+    _patch_sr_values(monkeypatch, {"sr_roe_percent": 21.7})
+    monkeypatch.setattr("app.fundamental.calculations.pnl_engine.compute_pnl_analysis", lambda *a, **k: _FAKE_PNL_RESULT)
+    result = smo.apply_screener_primary_overrides(_base_metrics(), db=object(), company_id="NSE:FAKE")
+    assert result["roe"] == 21.7 and result["_metric_sources"]["roe"] == "SCREENER"
 
 
 def test_pnl_overrides_never_touch_the_7y_window(monkeypatch):
@@ -181,7 +191,6 @@ def test_balance_sheet_overrides_apply_correct_values(monkeypatch):
     metrics.update({"debt_to_equity": 1.0, "net_debt_to_ebitda": 2.0, "inventory_days": 40.0, "receivable_days": 50.0})
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
 
-    assert result["roce"] == 21.5
     assert result["debt_to_equity"] == 0.42
     assert result["net_debt_to_ebitda"] == 0.8
     assert result["inventory_days"] == 12.0
@@ -191,9 +200,8 @@ def test_balance_sheet_overrides_apply_correct_values(monkeypatch):
     for key in ("debt_to_equity", "net_debt_to_ebitda", "inventory_days",
                 "receivable_days", "ebitda_margin", "ebit_margin"):
         assert result["_metric_sources"][key] == "SCREENER"
-    # No Screener ROCE row for this company (2026-10-06: ROCE comes from Screener's own
-    # published row; the engine's figure is the fallback and is labelled as computed).
-    assert result["_metric_sources"]["roce"].startswith("COMPUTED")
+    # ROCE is Screener's or nothing (user, 23 Dec 2026): the engine's own 21.5% is never put in its place.
+    assert "roce" not in result["_metric_sources"] and result.get("roce") is None
 
 
 def test_roce_is_screeners_own_published_figure_everywhere(db):
@@ -216,7 +224,7 @@ def test_roce_is_screeners_own_published_figure_everywhere(db):
     assert screener_roce.apply_to_metrics(metrics, sources, db, "TEST:ROCE")
     assert metrics["roce"] == 48.0 and metrics["roce_series"] == {"FY2023": 52.0, "FY2024": 52.0, "FY2025": 59.0, "FY2026": 48.0}
     assert metrics["roce_trend"] in ("DETERIORATING", "STRONGLY_DETERIORATING") and metrics["roce_peak"] == 59.0
-    assert metrics["roce_3y_avg"] == 53.0 and metrics["roce_cycle_position"] == 0.0 and sources["roce"] == "SCREENER_RATIOS"
+    assert metrics["roce_3y_avg"] == 53.0 and metrics["roce_cycle_position"] == 0.0 and sources["roce"] == "SCREENER"
     # the framework's annual series reads the same row
     from app.fundamental.framework.screener_series import annual
     for period, sales in (("2023-03-31", 100.0), ("2024-03-31", 110.0), ("2025-03-31", 120.0), ("2026-03-31", 130.0)):
@@ -272,12 +280,15 @@ def _patch_sr_values(monkeypatch, values: dict[str, float | None]):
 
 
 def test_valuation_overrides_apply_correct_values(monkeypatch):
+    # Screener's P/E of 27.5 at a market cap of ₹3,86,860 Cr, read today
+    monkeypatch.setattr("app.fundamental.calculations.screener_pe.snapshots", lambda db, ids=None: {
+        "NSE:FAKE": {"pe": 27.5, "as_of": date.today().isoformat(), "market_cap": 386860.0, "earnings": 386860.0 / 27.5}})
     _patch_sr_values(monkeypatch, {
         "sr_pe_ratio": 27.5, "sr_market_cap": 386860.0, "sr_dividend_yield": 1.13,
         "sr_current_price": 12305.0, "sr_book_value": 3343.0,
     })
     metrics = _base_metrics()
-    metrics.update({"pe_ratio": 30.0, "market_cap": 0.0, "dividend_yield": 0.0, "pb_ratio": 5.0})
+    metrics.update({"pe_ratio": 30.0, "market_cap": 0.0, "dividend_yield": 0.0, "pb_ratio": None})
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
 
     assert result["pe_ratio"] == 27.5
@@ -293,12 +304,30 @@ def test_valuation_overrides_apply_correct_values(monkeypatch):
         assert result["_metric_sources"][key] == "SCREENER"
 
 
+def test_pe_is_screeners_moved_to_todays_market_value(monkeypatch):
+    """NSE's P/E divides by the whole group's profit: Godrej Industries 14.9 against Screener's 23.3 (23 Dec 2026)."""
+    monkeypatch.setattr("app.fundamental.calculations.screener_pe.snapshots", lambda db, ids=None: {
+        "NSE:FAKE": {"pe": 20.0, "as_of": (date.today() - timedelta(days=9)).isoformat(), "market_cap": 1000.0, "earnings": 50.0}})
+    _patch_sr_values(monkeypatch, {})
+    metrics = _base_metrics() | {"pe_ratio": 14.9, "market_cap": 1100.0 * 1e7}
+    result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
+    assert result["pe_ratio"] == 22.0 and result["_metric_sources"]["pe_ratio"] == "SCREENER"
+
+
+def test_a_loss_has_no_pe_whatever_another_source_says(monkeypatch):
+    monkeypatch.setattr("app.fundamental.calculations.screener_pe.snapshots", lambda db, ids=None: {
+        "NSE:FAKE": {"pe": None, "as_of": date.today().isoformat(), "market_cap": 1000.0, "earnings": None}})
+    _patch_sr_values(monkeypatch, {})
+    result = smo.apply_screener_primary_overrides(_base_metrics() | {"pe_ratio": 88.0}, db=None, company_id="NSE:FAKE")
+    assert result["pe_ratio"] is None and "loss" in result["pe_note"]
+
+
 def test_valuation_overrides_pb_ratio_guards_zero_book_value(monkeypatch):
     _patch_sr_values(monkeypatch, {"sr_current_price": 100.0, "sr_book_value": 0.0})
     metrics = _base_metrics()
-    metrics["pb_ratio"] = 2.5
+    metrics["pb_ratio"] = None
     result = smo.apply_screener_primary_overrides(metrics, db=None, company_id="NSE:FAKE")
-    assert result["pb_ratio"] == 2.5  # untouched — never divides by zero
+    assert result["pb_ratio"] is None  # never divides by zero
     assert "pb_ratio" not in result.get("_metric_sources", {})
 
 

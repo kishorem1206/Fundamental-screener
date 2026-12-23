@@ -78,7 +78,6 @@ class NBFCSector(SectorFramework):
                 "Assets Under Management 3Y CAGR — core business growth indicator",
                 thresholds=[(0, 10), (5, 30), (10, 55), (15, 72), (20, 88), (25, 100)],
                 available_from_yfinance=False,
-                na_message="AUM not separately reported in yfinance; use revenue CAGR as proxy",
                 applicable_to=["nbfc"],
             ),
 
@@ -121,7 +120,6 @@ class NBFCSector(SectorFramework):
                 "Gross NPA / Gross Loan Book — lower is better; <3% considered healthy for NBFCs",
                 thresholds=[(0, 100), (1, 90), (2, 75), (3.5, 55), (5, 35), (8, 15), (12, 0)],
                 available_from_yfinance=False,
-                na_message="Gross NPA requires NBFC regulatory filings, not in yfinance",
                 applicable_to=["nbfc"],
             ),
             SectorMetric(
@@ -206,7 +204,6 @@ class NBFCSector(SectorFramework):
                 "equity — a lender's dilution engine",
                 thresholds=[(-5, 100), (0, 90), (3, 75), (6, 55), (10, 35), (15, 15), (20, 0)],
                 available_from_yfinance=False,
-                na_message="Needs balance-sheet growth, payout and ROE — derived by the ROE engine",
                 applicable_to=["nbfc"],
             ),
             SectorMetric(
@@ -216,7 +213,6 @@ class NBFCSector(SectorFramework):
                 "guide to how much of the multiple is hope; high-ROE NBFCs legitimately earn more than a bank",
                 thresholds=[(-40, 45), (-20, 80), (0, 90), (25, 75), (50, 50), (100, 25), (200, 5)],
                 available_from_yfinance=False,
-                na_message="Needs P/B and run-rate ROE — derived by the ROE engine",
                 applicable_to=["nbfc"],
             ),
 

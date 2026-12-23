@@ -65,7 +65,6 @@ class RetailSector(SectorFramework):
                 "Like-for-like sales growth excluding new stores — quality of existing base",
                 thresholds=[(-5, 0), (0, 20), (3, 42), (6, 62), (10, 78), (14, 90), (18, 100)],
                 available_from_yfinance=False,
-                na_message="SSSG disclosed quarterly by retailers; not in yfinance financial statements",
             ),
             SectorMetric(
                 "store_count_growth", "Store Count Growth (YoY)", 0.10, "medium",

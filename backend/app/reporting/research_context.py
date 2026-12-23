@@ -22,15 +22,18 @@ Cyclicality is computed in the report from the 10–12 year Screener series it a
 """
 from __future__ import annotations
 
+import time
 from datetime import date, timedelta
 
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.fundamental.bie.latest import LATEST_FILED
 from app.infrastructure.database.models import Stock
 from app.logger import logger
 
-VERSION = 4   # part of the cache key (routes/analysis/bie.py): bump whenever the cards' contents change
+VERSION = 6
 
 
 def _f(v, d: int = 2):
@@ -52,14 +55,23 @@ def _valuation_and_segments(db: Session, stock: Stock, start_deep: bool = True) 
         return {"deep_report": False, "deep_report_status": status}
     from app.fundamental.bie.report.builder import build_report
 
-    r = build_report(db, stock.id, narrative=False)
+    for attempt in range(3):
+        try:
+            r = build_report(db, stock.id, narrative=False)
+            break
+        except OperationalError as exc:      # a deadlock with the background build: it is over as soon as that step commits
+            db.rollback()
+            if attempt == 2:
+                raise
+            logger.warning("research context: deep report busy, trying again", stock_id=stock.id, error=str(exc)[:200])
+            time.sleep(3 * (attempt + 1))
     out: dict = {"deep_report": True, "deep_report_generated": r["generated"].isoformat()}
     v = r.get("valuation") or {}
     if v and "skipped" not in v:
         sc = v["scenarios"]
         out["valuation"] = {
             "price": v["price"], "price_date": v["price_date"].isoformat() if hasattr(v["price_date"], "isoformat") else v["price_date"],
-            "weights": sc["Base"].get("weights"), "is_lender": v.get("is_lender"),
+            "weights": sc["Base"].get("weights"), "left_out": sc["Base"].get("left_out") or {}, "is_lender": v.get("is_lender"),
             "base": {k: sc["Base"].get(k) for k in ("dcf", "sotp", "relative", "average", "gap")},
             "range": {name: sc[name].get("average") for name in ("Bear", "Base", "Bull") if name in sc},
             "assumptions": [a for a in (v.get("assumptions") or [])][:12],
@@ -81,9 +93,9 @@ def _valuation_and_segments(db: Session, stock: Stock, start_deep: bool = True) 
 
 def _goodwill(db: Session, stock_id: str) -> list[dict]:
     rows = db.execute(text(
-        "select key, period_end, value_num from bie_facts where company_id = :c and statement_type = 'CONSOLIDATED' "
+        "select distinct on (period_end, key) key, period_end, value_num from bie_facts where company_id = :c and statement_type = 'CONSOLIDATED' "
         "and key in ('Goodwill', 'OtherIntangibleAssets', 'Assets', 'Equity', 'EquityAttributableToOwnersOfParent') and value_num is not null "
-        "and extract(month from period_end) in (3, 9) order by period_end"), {"c": stock_id}).all()
+        f"and extract(month from period_end) in (3, 9) order by period_end, key, {LATEST_FILED}"), {"c": stock_id}).all()
     by: dict[date, dict] = {}
     for key, end, val in rows:
         by.setdefault(end, {})[key] = float(val)
@@ -117,10 +129,10 @@ def _deals(db: Session, stock_id: str, years: int = 5) -> list[dict]:
 
 
 def _ownership(db: Session, stock_id: str) -> dict:
-    # one row a quarter: the table can hold the same quarter twice (promoter 0 and promoter missing)
+    # Screener's quarterly table: the app's promoter holding (the yearly table repeats some of the same quarters)
     rows = db.execute(text(
-        "select period_end, max(promoter_pct), max(fii_pct), max(dii_pct) from shareholding_screener where company_id = :c "
-        "group by period_end order by period_end desc limit 8"), {"c": stock_id}).all()
+        "select period_end, promoter_pct, fii_pct, dii_pct from shareholding_screener where company_id = :c "
+        "and frequency = 'quarterly' order by period_end desc limit 8"), {"c": stock_id}).all()
     pledge = db.execute(text("select period_end, pledge_pct from shareholding where company_id = :c and pledge_pct is not null "
                              "order by period_end desc limit 1"), {"c": stock_id}).first()
     quarters = [{"period": str(p), "promoter": _f(pr), "fii": _f(fi), "dii": _f(di),

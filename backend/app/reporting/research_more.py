@@ -29,10 +29,15 @@ from datetime import date, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.fundamental.interpretation.guidance_sense import asked
+from app.fundamental.bie.latest import LATEST_FILED
+from app.fundamental.calculations import finance_arm
+from app.fundamental.calculations.financial_companies import FINANCIAL, framework_sector
+from app.fundamental.calculations.money import crore
 from app.infrastructure.database.models import Stock
 from app.logger import logger
 
-LENDERS = {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance"}
+LENDERS = FINANCIAL      # lenders and insurers
 
 
 def _f(v, d: int = 2):
@@ -94,9 +99,21 @@ _MARGIN = re.compile(r"cost|margin|spread|utilisation|utilization|pass-through|i
 _BOTH = re.compile(r"price|realisation|realization|tariff|mix|yield|pricing|average revenue|average order", re.I)
 
 
+_CASH = re.compile(r"working capital|collections|receivable|\bdues\b|inventory turns|capital adequacy|solvency ratio|^borrowings|net debt|debt per|"
+                   r"channel stock|capex intensity|supplier and customer terms|under-recover", re.I)
+_PROFIT = re.compile(r"bad loans|operating leverage|ebitda|R&D|cost of debt|attrition", re.I)
+_FULLER = re.compile(r"utilisation|utilization|throughput", re.I)
+
+
 def affects(driver: str) -> str:
-    """Which line a driver moves, by a fixed rule on its wording: price-type drivers move both revenue and margin,
-    cost-type drivers move margin, the rest (volumes, orders, share, launches) move revenue."""
+    """Which line a driver moves, by a fixed rule on its wording: price-type drivers and plant use move both revenue and margin,
+    cost-type drivers move margin, what is tied up or owed moves cash and debt, the rest (volumes, orders, share) move revenue."""
+    if _CASH.search(driver):
+        return "cash and debt"
+    if _PROFIT.search(driver):
+        return "margin"
+    if _FULLER.search(driver):
+        return "revenue and margin"
     if _BOTH.search(driver):
         return "revenue and margin"
     if _MARGIN.search(driver):
@@ -105,16 +122,17 @@ def affects(driver: str) -> str:
 
 
 def _framework_sector(db: Session, stock_id: str) -> str | None:
-    row = db.execute(text("select sector_analysis->>'sector_name' from fa_analyses where stock_id = :s and status = 'COMPLETED' "
-                          "order by completed_at desc limit 1"), {"s": stock_id}).first()
-    return row[0] if row else None
+    """The framework the stock is read with, from its NSE classification. (It was read from the last completed analysis, so a
+    lender's *first* report was put together as an industrial company's.)"""
+    stock = db.get(Stock, stock_id)
+    return framework_sector(stock) if stock is not None else None
 
 
 def industry(db: Session, stock: Stock) -> dict:
-    from app.fundamental.bie.sector import DEFAULT_DRIVER, DRIVERS
+    from app.fundamental.bie.sector import DRIVERS, driver_for
 
-    key = stock.basic_industry if stock.basic_industry in DRIVERS else stock.sector if stock.sector in DRIVERS else None
-    formula, drivers = DRIVERS.get(key, DEFAULT_DRIVER) if key else DEFAULT_DRIVER
+    formula, drivers = driver_for(stock.basic_industry, stock.industry, stock.sector)
+    key = next((n for n in (stock.basic_industry, stock.industry, stock.sector) if n in DRIVERS), None)
     out: dict = {"framework": {"formula": formula, "for": key or "General", "drivers": [{"name": d, "affects": affects(d)} for d in drivers]}}
 
     try:
@@ -152,18 +170,21 @@ def industry(db: Session, stock: Stock) -> dict:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("research: sector KPIs failed", stock_id=stock.id, error=str(exc))
-    for metric, unit, period, value, section in db.execute(text(
-            "select distinct on (metric) metric, unit, period, value, section from company_kpis where stock_id = :s and segment is null "
-            "order by metric, period desc limit 8"), {"s": stock.id}).all():
-        kpis.append({"label": metric, "unit": unit, "period": period, "value": float(value) if value is not None else None,
-                     "year_ago": None, "source": f"Investor presentation ({section})"})
+    # `segment is null` never matched a row (whole-company rows say "Company"), so these were missing from every report until
+    # 23 Dec 2026. Only measures set beside last year's, and none that Screener or NSE already gives.
+    from app.fundamental.sectors.reported_figures import headline_measures
+    named = {(k["label"] or "").lower() for k in kpis}
+    for m in headline_measures(db, stock.id):
+        if m["label"].lower() not in named:
+            kpis.append({"label": m["label"], "unit": m["unit"], "period": m["period"], "value": m["value"], "year_ago": m["year_ago"],
+                         "source": f"Investor presentation, page {m['page']}" if m["page"] else "Investor presentation"})
     out["company_measures"] = kpis[:10]
 
     said = [{"topic": t, "text": x, "source": "Investor presentation"} for t, x in db.execute(text(
         "select topic, text from company_plans where stock_id = :s order by id desc limit 5"), {"s": stock.id}).all()]
-    said += [{"topic": k.replace("_", " "), "text": v, "source": f"Earnings call, {p.isoformat() if p else ''}"} for k, v, p in db.execute(text(
-        "select key, value_text, period_end from bie_facts where company_id = :s and fact_type = 'guidance' and value_text is not null "
-        "order by period_end desc nulls last limit 5"), {"s": stock.id}).all()]
+    said += [{"topic": k.replace("_", " "), "text": re.sub(r"^\W+", "", v), "source": f"Earnings call, {day}" if day else "Earnings call"} for k, v, day in db.execute(text(
+        "select key, value_text, coalesce(period_end::text, attributes->>'call_date') day from bie_facts where company_id = :s and fact_type = 'guidance' "
+        "and value_text is not null order by day desc nulls last limit 15"), {"s": stock.id}).all() if not asked(v)][:5]
     out["management_says"] = said[:8]
     return out
 
@@ -205,13 +226,13 @@ def growth_mix(db: Session, stock_id: str, sales: dict[str, float] | None = None
     gw = {k: float(v) for k, v in db.execute(text(
         "select period_end, sum(value_num) from (select distinct on (period_end, dimension) period_end, value_num "
         "  from bie_facts where company_id = :c and statement_type = 'CONSOLIDATED' and key = 'Goodwill' "
-        "  and period_end in (:a, :b) and value_num is not null order by period_end, dimension, created_at desc, id desc) one "
+        f"  and period_end in (:a, :b) and value_num is not null order by period_end, dimension, {LATEST_FILED}, id desc) one "
         "group by period_end"),
         {"c": stock_id, "a": start, "b": end}).all()}
     gw_change = round((gw[end] - gw[start]) / 1e7, 0) if start in gw and end in gw else None
     signal = None
     if gw_change is not None and gw_change > 0.005 * sales[y0] and not deals:
-        signal = (f"Goodwill rose ₹{gw_change:,.0f} Cr in the year, yet no completed acquisition is on NSE's "
+        signal = (f"Goodwill rose {crore(gw_change)} in the year, yet no completed acquisition is on NSE's "
                   "acquisition feed for it: part of the growth may be acquired, so the organic figure is an upper bound.")
     return {"year": y1, "previous": y0, "revenue_cr": sales[y1], "previous_cr": sales[y0],
             "goodwill_change_cr": gw_change, "signal": signal,
@@ -251,35 +272,18 @@ def cycle(db: Session, stock_id: str, sales: dict[str, float] | None = None) -> 
 def annual_per_share(db: Session, stock_id: str) -> list[tuple[date, float | None, float | None]]:
     """Each fiscal year's (year end, EPS, book value per share), on today's share basis, oldest first.
 
-    Book value per share is that year's net worth (equity capital + reserves) ÷ the shares implied by Screener's EPS
-    (net profit ÷ EPS), because Screener restates EPS for splits and bonuses. The stored book value per share uses
-    today's face value for every year, so it is wrong for any year before a split or bonus (HDFC Bank FY25 ₹682 vs
-    FY26 ₹381 after its 1:1 bonus). Shared by the historical-multiple fair values and the own-history bands (R6);
-    moved here unchanged from fair_values."""
-    from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
+    Book value per share is that year's net worth (equity capital + reserves) ÷ the shares implied by Screener's EPS (the
+    owners' profit ÷ EPS), because Screener restates EPS for splits and bonuses. Until 23 Dec 2026 the whole group's profit
+    was divided instead, which halved the book value of a group with outside shareholders (Godrej Industries ₹184 against
+    ₹358), and the September half-year was shown as the year. Shared by the historical-multiple fair values and the
+    own-history bands (R6)."""
+    from app.fundamental.calculations import screener_statements
 
-    table = compute_pnl_analysis(db, stock_id).get("table") or {}
-    profit, eps_by = table.get("net_profit") or {}, table.get("eps") or {}
-    worth: dict[str, float] = {}
-    for st in ("CONSOLIDATED", "STANDALONE"):
-        rows = db.execute(text("select period, metric_key, max(value) from fa_metric_data_points where company_id = :c and statement_type = :t "
-                               "and metric_key in ('equity_capital', 'reserves') group by period, metric_key"), {"c": stock_id, "t": st}).all()
-        parts: dict[str, dict] = {}
-        for period, key, value in rows:
-            parts.setdefault(period, {})[key] = float(value)
-        worth = {p: v["equity_capital"] + v["reserves"] for p, v in parts.items() if "equity_capital" in v and "reserves" in v}
-        if worth:
-            break
-    shares = {y: profit[y] / eps_by[y] for y in profit if re.fullmatch(r"\d{4}-\d{2}-\d{2}", y)
-              and eps_by.get(y) and profit.get(y) and profit[y] > 0 and eps_by[y] > 0}
-    annual = []
-    for y in sorted(set(eps_by) | set(worth)):
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", y):
-            continue
-        sh = shares.get(y) or next((shares[k] for k in sorted(shares, key=lambda k: abs(int(k[:4]) - int(y[:4]))) if shares), None)
-        bv = worth[y] / sh if y in worth and sh else None
-        annual.append((date.fromisoformat(y), float(eps_by[y]) if eps_by.get(y) is not None else None, bv))
-    return annual
+    stmts = screener_statements.load(db, stock_id)
+    if not stmts:
+        return []
+    issued = db.execute(text("select shares_outstanding from stocks where id = :c"), {"c": stock_id}).scalar()
+    return [(date.fromisoformat(y), eps, bv) for y, eps, bv in screener_statements.per_share(stmts, float(issued) / 1e7 if issued else None)]
 
 
 def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: dict | None, lender: bool) -> dict:
@@ -296,14 +300,15 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
 
     # historical multiples: month-end NSE closes over five years ÷ the EPS and book value on record at the time
     # (each fiscal year's figures from two months after the year ends, when its results are out)
-    # Book value per share on today's share basis: each year's net worth (equity capital + reserves) ÷ the shares
-    # implied by Screener's EPS (net profit ÷ EPS), which Screener restates for splits and bonuses. The stored
-    # book value per share uses today's face value for every year, so it is wrong for any year before a split
-    # or bonus (HDFC Bank FY25 ₹682 vs FY26 ₹381 after its 1:1 bonus).
-    annual = annual_per_share(db, stock.id)
-    closes = db.execute(text(
-        "select distinct on (date_trunc('month', bar_date)) bar_date, close from price_bars_daily where stock_id = :s and bar_date >= :d "
-        "order by date_trunc('month', bar_date), bar_date desc"), {"s": stock.id, "d": date.today() - timedelta(days=365 * 5 + 31)}).all()
+    from app.prices import basis
+    if basis.on_old_share_count(db, stock.id):
+        out["methods"] += [{"method": m, "value": None, "basis": basis.REASON, "note": None} for m in ("Historical P/E", "Historical P/B")]
+        annual, closes = [], []
+    else:
+        annual = annual_per_share(db, stock.id)
+        closes = db.execute(text(
+            "select distinct on (date_trunc('month', bar_date)) bar_date, close from price_bars_daily where stock_id = :s and bar_date >= :d "
+            "order by date_trunc('month', bar_date), bar_date desc"), {"s": stock.id, "d": date.today() - timedelta(days=365 * 5 + 31)}).all()
     pes, pbs = [], []
     for day, close in closes:
         known = [a for a in annual if a[0] + timedelta(days=60) <= day]
@@ -318,7 +323,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     eps = next((a[1] for a in reversed(annual) if a[1]), None)
     bvps = next((a[2] for a in reversed(annual) if a[2]), None)
     fy = annual[-1][0].year if annual else None
-    for name, series, base, label in (("Historical P/E", pes, eps, "EPS"), ("Historical P/B", pbs, bvps, "book value per share")):
+    for name, series, base, label in (("Historical P/E", pes, eps, "EPS"), ("Historical P/B", pbs, bvps, "book value per share")) if annual else ():
         if len(series) >= 24 and base and base > 0:
             med, q = statistics.median(series), statistics.quantiles(series, n=4)
             add(name, med * base, f"Median {name[-3:]} {med:.1f}× over {len(series)} month-ends × FY{str(fy)[2:]} {label} ₹{base:,.2f}",
@@ -335,7 +340,8 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     shares, net_liquid, tax = v.get("shares"), v.get("net_liquid"), v.get("tax_rate")
     try:
         from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
-        cascade = build_income_cascade(db, stock.id, statement_type="CONSOLIDATED") or build_income_cascade(db, stock.id, statement_type="STANDALONE")
+        from app.fundamental.calculations.statement_type_resolution import basis_of
+        cascade = build_income_cascade(db, stock.id, statement_type=basis_of(db, stock.id))
     except Exception:  # noqa: BLE001
         db.rollback()
         cascade = {}
@@ -347,10 +353,16 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     margin = statistics.mean(y["ebit"] / y["revenue"] for y in years)
     revenue = years[-1]["revenue"] * 1e7
     nopat = revenue * margin * (1 - tax)
-    epv_equity = nopat / wacc + net_liquid
+    operations = nopat / wacc
+    epv_equity = operations + net_liquid
+    if epv_equity < 0.1 * operations:      # what is left after debt is a sliver (or less than nothing) of a large number: no value per share
+        out["methods"].append({"method": "Earnings Power Value", "value": None, "note": None,
+                               "basis": f"Not meaningful: today's profit with no growth is worth about {crore(operations / 1e7)}, and net borrowings are "
+                                        f"{crore(-net_liquid / 1e7)}" + (" (a lending subsidiary's borrowings are included)" if finance_arm.find(db, stock.id) else "")})
+        return out
     add("Earnings Power Value", epv_equity / shares,
-        f"Average operating margin {margin * 100:.1f}% over {len(years)} years × revenue ₹{years[-1]['revenue']:,.0f} Cr, after {tax * 100:.0f}% tax, "
-        f"÷ cost of capital {wacc * 100:.1f}%, plus net liquid assets ₹{net_liquid / 1e7:,.0f} Cr (cash, bank balances and current "
+        f"Average operating margin {margin * 100:.1f}% over {len(years)} years × revenue {crore(years[-1]['revenue'])}, after {tax * 100:.0f}% tax, "
+        f"÷ cost of capital {wacc * 100:.1f}%, plus net liquid assets {crore(net_liquid / 1e7)} (cash, bank balances and current "
         f"investments less borrowings, latest filed year-end balance sheet; wider than the balance-sheet section's net debt)",
         "What today's profit is worth with no growth at all; the gap to the price is what the market pays for growth.")
     return out

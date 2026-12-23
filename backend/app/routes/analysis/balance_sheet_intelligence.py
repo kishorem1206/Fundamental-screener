@@ -13,20 +13,15 @@ from typing import Literal
 
 from fastapi import APIRouter
 
+from app.fundamental.pipeline import analysis_in_hand
 from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import FundamentalAnalysis
 
 router = APIRouter(prefix="/api/balance-sheet-intelligence")
 
 
 def _latest_analysis_context(db, company_id: str) -> tuple[str | None, dict]:
-    analysis = (
-        db.query(FundamentalAnalysis)
-        .filter_by(stock_id=company_id, status="COMPLETED")
-        .order_by(FundamentalAnalysis.completed_at.desc())
-        .first()
-    )
+    analysis = analysis_in_hand.latest(db, company_id)
     if analysis is None:
         return None, {}
     sector_name = (analysis.sector_analysis or {}).get("sector_name")

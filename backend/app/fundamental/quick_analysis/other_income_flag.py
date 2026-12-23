@@ -39,6 +39,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.flags import _OTHER_INCOME_DEPENDENCY_RATIO
+from app.fundamental.calculations.statement_type_resolution import basis_of
 from app.infrastructure.database import metric_store
 from app.logger import logger
 
@@ -60,14 +61,15 @@ def _score_for_ratio(ratio: float) -> float:
 
 def _read_from_ledger(db: Session, company_id: str) -> dict | None:
     for prefix, period_type in (("qtr_", "quarterly"), ("pnl_", "annual")):
-        oi_hist = metric_store.get_metric_history(db, company_id, f"{prefix}other_income", statement_type="CONSOLIDATED")
-        pbt_hist = metric_store.get_metric_history(db, company_id, f"{prefix}pbt", statement_type="CONSOLIDATED")
+        basis = basis_of(db, company_id, f"{prefix}pbt")      # the company's current side: consolidated unless it stopped filing it
+        oi_hist = metric_store.get_metric_history(db, company_id, f"{prefix}other_income", statement_type=basis)
+        pbt_hist = metric_store.get_metric_history(db, company_id, f"{prefix}pbt", statement_type=basis)
         periods = sorted({r.period for r in oi_hist if r.period != "TTM"} & {r.period for r in pbt_hist if r.period != "TTM"})
         if not periods:
             continue
         latest = periods[-1]
-        oi_winner, _ = metric_store.get_authoritative_value(db, company_id, f"{prefix}other_income", latest, statement_type="CONSOLIDATED")
-        pbt_winner, _ = metric_store.get_authoritative_value(db, company_id, f"{prefix}pbt", latest, statement_type="CONSOLIDATED")
+        oi_winner, _ = metric_store.get_authoritative_value(db, company_id, f"{prefix}other_income", latest, statement_type=basis)
+        pbt_winner, _ = metric_store.get_authoritative_value(db, company_id, f"{prefix}pbt", latest, statement_type=basis)
         if oi_winner is None or pbt_winner is None or not pbt_winner.value or not oi_winner.value:
             continue
         oi_val, pbt_val = float(oi_winner.value), float(pbt_winner.value)

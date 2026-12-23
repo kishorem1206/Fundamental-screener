@@ -1,8 +1,8 @@
 """
 FundamentalAgent — fundamental data for a stock.
 
-Primary source: yfinance Ticker.info (always available).
-When INDMoney MCP reconnects it can be plugged in as an enrichment layer.
+Primary source: yfinance Ticker.info. P/E, ROCE, ROE, P/B, dividend yield and
+promoter holding are Screener's where its page has been read (user, 23 Dec 2026).
 
 Task types:
   GET_FUNDAMENTALS  payload: {exchange, symbol}
@@ -27,7 +27,7 @@ def _yf_symbol(exchange: str, symbol: str) -> str:
 
 
 def _fund_cache_key(exchange: str, symbol: str) -> str:
-    return f"fundamentals:{exchange.lower()}:{symbol.lower()}"
+    return f"fundamentals:v2:{exchange.lower()}:{symbol.lower()}"
 
 
 def _safe_float(val) -> float | None:
@@ -43,6 +43,33 @@ def _safe_int(val) -> int | None:
         return int(val)
     except (TypeError, ValueError):
         return None
+
+
+def _from_screener(stock_id: str) -> dict:
+    """The figures the rest of the app shows, as fractions where this card prints percentages. {} when nothing is stored."""
+    from app.fundamental.calculations import promoter_holding, screener_pe, screener_roce
+    from app.fundamental.calculations.historical_valuation import current_multiples
+    from app.infrastructure.database import metric_store
+    from app.infrastructure.database.client import get_db
+
+    db = get_db()
+    try:
+        pe = screener_pe.for_stock(db, stock_id)
+        if not pe["as_of"]:
+            return {}
+        strip = {k: metric_store.get_latest_period_value(db, stock_id, k, statement_type="CONSOLIDATED") for k in ("sr_roe_percent", "sr_dividend_yield")}
+        holding = [q for q in promoter_holding.quarters(db, stock_id) if q.promoter_pct is not None]
+        roce = screener_roce.latest(db, stock_id)
+        return {"trailing_pe": pe["pe"], "price_to_book": current_multiples(db, stock_id)["pb"], "roce": roce / 100 if roce is not None else None,
+                "roe": float(strip["sr_roe_percent"].value) / 100 if strip["sr_roe_percent"] else None,
+                "dividend_yield": float(strip["sr_dividend_yield"].value) / 100 if strip["sr_dividend_yield"] else None,
+                "promoter_holding": float(holding[-1].promoter_pct) / 100 if holding else None,
+                "source": "Screener.in for P/E, P/B, ROCE, ROE, dividend yield and promoter holding; Yahoo for the rest"}
+    except Exception as e:  # noqa: BLE001 - the card still has Yahoo's figures
+        logger.warning("FundamentalAgent: Screener figures unavailable", stock_id=stock_id, error=str(e))
+        return {}
+    finally:
+        db.close()
 
 
 class FundamentalAgent:
@@ -123,6 +150,7 @@ class FundamentalAgent:
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
         }
 
+        data.update(_from_screener(f"{exchange}:{symbol}".upper()))
         try:
             cache_set(cache_key, json.dumps(data), ttl_seconds=_FUND_TTL)
         except Exception:

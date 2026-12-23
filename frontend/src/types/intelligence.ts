@@ -42,6 +42,8 @@ export interface PlDoublingResult {
   speed: string | null;
 }
 
+export interface MarginWindow { from: string; to: string; from_value: number; to_value: number }
+
 export interface PlIntelligence {
   period: string | null;
   statement_type: string;
@@ -50,6 +52,10 @@ export interface PlIntelligence {
   // gap, Screener.in genuinely has nothing there) — the toggle should be
   // hidden in that case, not offer a choice that doesn't really exist.
   single_statement_source: boolean;
+  // What the accounts shown are, where `statement_type` is only the toggle's label
+  filed_basis?: string;
+  // Lenders and insurers: why operating-margin and core-income tests are left out. The fields of those tests are then empty.
+  not_applicable?: string;
   cascade: Record<string, PlCascadePeriod>;
   margins: {
     ebitda_margin: number | null;
@@ -57,6 +63,9 @@ export interface PlIntelligence {
     pat_margin: number | null;
     margin_direction: string | null;
     ebitda_margin_direction: string | null;
+    // the years each direction describes, with the margin at both ends
+    margin_window?: MarginWindow | null;
+    ebitda_margin_window?: MarginWindow | null;
     stability: {
       current: number | null; avg_5y: number | null; avg_10y: number | null;
       stdev: number | null; max: number | null; min: number | null; classification: string;
@@ -69,7 +78,7 @@ export interface PlIntelligence {
     // Where each margin's peer set came from: the P&L ledger, or the Yahoo
     // figures behind the Peers tab when no peer has ledger data yet.
     peer_source?: Record<string, "LEDGER" | "YAHOO_PEER_TAB">;
-    ebitda_margin: PlPeerMetricStats;
+    ebitda_margin?: PlPeerMetricStats;    // not for a lender or an insurer
     pat_margin: PlPeerMetricStats;
   };
   // Fintech companies only (sector === "Fintech") — null for everyone else.
@@ -83,10 +92,10 @@ export interface PlIntelligence {
     take_rate: PlPeerMetricStats;
   } | null;
   margin_headroom: {
-    headroom: number | null;
-    headroom_pct: number | null;
-    classification: string | null;
-    interpretation: string | null;
+    headroom?: number | null;
+    headroom_pct?: number | null;
+    classification?: string | null;
+    interpretation?: string | null;
   };
   doubling: {
     revenue: PlDoublingResult;
@@ -94,16 +103,16 @@ export interface PlIntelligence {
     velocity_comparison: "PAT_FASTER" | "PAT_SLOWER" | "ROUGHLY_SAME" | "INSUFFICIENT_DATA";
   };
   earnings_quality: {
-    eqi: number | null;
-    confidence: string;
-    core_operating_income: number | null;
-    total_income: number | null;
-    classification: string | null;
+    eqi?: number | null;
+    confidence?: string;
+    core_operating_income?: number | null;
+    total_income?: number | null;
+    classification?: string | null;
   };
   non_core_income: {
-    decomposition: "not_available";
-    reason: string;
-    aggregate_ratios: { other_income_to_pat_pct: number | null; other_income_to_ebitda_pct: number | null };
+    decomposition?: "not_available";
+    reason?: string;
+    aggregate_ratios?: { other_income_to_pat_pct: number | null; other_income_to_ebitda_pct: number | null };
   };
   structure: {
     csr: number | null;
@@ -122,11 +131,11 @@ export interface PlIntelligence {
     sotp_required: boolean;
   };
   diagnostics: {
-    operating_leverage: {
+    operating_leverage?: {
       ebitda_vs_revenue: string; operating_leverage: string;
       pat_vs_ebitda: string; below_ebitda_effect: string;
     };
-    margin_cascade_break: { type: string; severity: string; ebitda_margin: number; pat_margin: number; likely_drivers: string[] } | null;
+    margin_cascade_break?: { type: string; severity: string; ebitda_margin: number; pat_margin: number; likely_drivers: string[] } | null;
   };
   diagnostic_flags: string[];
   score: {
@@ -153,6 +162,7 @@ export interface QuarterlyIntelligence {
   period: string | null;
   statement_type: string;
   single_statement_source: boolean;
+  financial_company?: boolean;
   quarters_available: number;
   series: Record<string, Record<string, number>>;
   qoq: {
@@ -167,6 +177,7 @@ export interface QuarterlyIntelligence {
     operating_profit: Record<string, number>;
   };
   margin_trend: {
+    basis?: string;     // which quarters are compared
     opm_direction: "EXPANSION" | "STABLE" | "COMPRESSION" | "VOLATILE" | "INSUFFICIENT_DATA" | undefined;
     net_margin_direction: "EXPANSION" | "STABLE" | "COMPRESSION" | "VOLATILE" | "INSUFFICIENT_DATA" | undefined;
   };
@@ -236,6 +247,9 @@ export interface BalanceSheetIntelligence {
   period: string | null;
   statement_type: string;
   single_statement_source: boolean;
+  filed_basis?: string;
+  // a group whose lending arm's borrowings sit in its accounts (TVS Motor, L&T)
+  finance_arm?: { sentence: string } | null;
   balance_sheet_integrity: {
     status: "VALID" | "BALANCE_SHEET_INTEGRITY_ERROR" | "MISSING_DATA";
     total_assets?: number | null;
@@ -352,6 +366,9 @@ export interface CashFlowIntelligence {
   period: string | null;
   statement_type: string;
   single_statement_source: boolean;
+  filed_basis?: string;
+  // Lenders and insurers: why the readings below are left out. Conversion, free cash flow, patterns and flags are then empty.
+  not_applicable?: string;
   reconciliation: {
     cfo_bridge: {
       operating_profit: number | null; receivables_change: number | null; inventory_change: number | null;
@@ -363,7 +380,7 @@ export interface CashFlowIntelligence {
     cash_bridge: {
       opening_cash: number | null; cfo: number | null; cfi: number | null; cff: number | null;
       other_adjustment: number | null; closing_cash: number | null;
-      status: "VALID" | "CASH_FLOW_RECONCILIATION_ERROR" | "MISSING_DATA"; difference_pct: number | null;
+      status: "VALID" | "OTHER_BANK_BALANCES" | "CASH_FLOW_RECONCILIATION_ERROR" | "MISSING_DATA"; difference_pct: number | null;
     };
   };
   working_capital_impact: {
@@ -375,8 +392,8 @@ export interface CashFlowIntelligence {
   };
   investing: {
     breakdown: Record<string, number | null>;
-    asset_sale_dependency: { status: string; triggered: boolean; flag_id: string | null };
-    unallocated_capital_drag: { status: string; triggered: boolean; flag_id: string | null; ratio_pct?: number };
+    asset_sale_dependency?: { status: string; triggered: boolean; flag_id: string | null };
+    unallocated_capital_drag?: { status: string; triggered: boolean; flag_id: string | null; ratio_pct?: number };
   };
   financing: {
     breakdown: Record<string, number | null>;
@@ -385,25 +402,25 @@ export interface CashFlowIntelligence {
     buyback_analysis: { status: string; buyback_proxy_value?: number | null; confidence?: string };
   };
   free_cash_flow: {
-    reconciliation: { reported_fcf: number | null; computed_fcf: number | null; divergence_pct: number | null; divergent: boolean };
-    quality: { classification: string; periods_available: number; positive_periods?: number; negative_periods?: number };
-    yfinance_cross_check: { screener: number | null; yfinance: number | null; divergence_pct: number | null };
+    reconciliation?: { reported_fcf: number | null; computed_fcf: number | null; divergence_pct: number | null; divergent: boolean };
+    quality?: { classification: string; periods_available: number; positive_periods?: number; negative_periods?: number };
+    yfinance_cross_check?: { screener: number | null; yfinance: number | null; divergence_pct: number | null };
   };
   conversion: {
     latest: { status: string; ratio_pct: number | null; band: string | null };
-    prior_ratio_pct: number | null;
+    prior_ratio_pct?: number | null;
     trend: string;
-    cumulative_3y: { status: string; cumulative_cfo_to_operating_profit_pct?: number | null; cumulative_cfo_to_pat_pct?: number | null };
+    cumulative_3y?: { status: string; cumulative_cfo_to_operating_profit_pct?: number | null; cumulative_cfo_to_pat_pct?: number | null };
   };
   volatility: {
-    classification: "STABLE_CFO" | "DECLINING_CFO" | "VOLATILE_CFO" | "NEGATIVE_CFO_PATTERN" | "INSUFFICIENT_DATA";
-    periods_available: number;
+    classification: "STABLE_CFO" | "DECLINING_CFO" | "VOLATILE_CFO" | "NEGATIVE_CFO_PATTERN" | "INSUFFICIENT_DATA" | "NOT_APPLICABLE";
+    periods_available?: number;
     coefficient_of_variation?: number | null;
   };
   forensic_patterns: CfForensicPattern[];
   archetype: {
     classification: "CASH_COMPOUNDER" | "CASH_HARVEST" | "GROWTH_REINVESTMENT" | "ASSET_LIQUIDATION_SUPPORTED"
-      | "WORKING_CAPITAL_TRAP" | "DEBT_FUNDED_BUSINESS" | "MIXED";
+      | "WORKING_CAPITAL_TRAP" | "DEBT_FUNDED_BUSINESS" | "MIXED" | "NOT_APPLICABLE";
     evidence: string[];
     ruleset_version?: string;
     confidence: string;

@@ -37,22 +37,32 @@ _IIP_MAP = [
     (r"paper|packaging", "Manufacture of Paper and Paper Products"), (r"printing|publication", "Printing and Reproduction of Recorded Media"),
     (r"refiner|petroleum|lubricant", "Manufacture of Coke and Refined Petroleum Products"),
     (r"tyre|rubber|plastic", "Manufacture of Rubber and Plastics Products"),
-    (r"chemical|fertili|pesticide|paint|dyes|explosive|personal care|household", "Manufacture of Chemicals and Chemical Products"),
+    (r"electrical equipment|cable|transformer|household appliance|consumer electronics", "Manufacture of Electrical Equipment"),
+    (r"chemical|fertili|pesticide|paint|dyes|explosive|personal care|household product", "Manufacture of Chemicals and Chemical Products"),
     (r"cement|ceramic|glass|tiles|sanitary|refractor", "Manufacture of Other Non-metallic Mineral Products"),
-    (r"steel|iron|alumin|copper|zinc|ferro|metal", "Manufacture of Basic Metals"), (r"casting|forging|fastener", "Manufacture of Fabricated Metal Products, Except Machinery and Equipment"),
+    (r"steel|iron|alumin|copper|zinc|ferro|metal", "Manufacture of Basic Metals"), (r"\bcastings?\b|forging|fastener", "Manufacture of Fabricated Metal Products, Except Machinery and Equipment"),
     (r"computer|electronic|semiconductor|telecom.*equipment|it - hardware", "Manufacture of Computer, Electronic and Optical Products"),
-    (r"electrical equipment|cable|transformer|household appliance|consumer electronics|durable", "Manufacture of Electrical Equipment"),
     (r"passenger car|commercial vehicle|auto component|auto ancillar|tractor|automobile", "Manufacture of Motor Vehicles, Trailers and Semi-trailers"),
-    (r"2/3 wheeler|ship|railway|aerospace|defen[cs]e", "Manufacture of Other Transport Equipment"),
+    (r"2/3 wheeler|ship building|railway|aerospace|defen[cs]e", "Manufacture of Other Transport Equipment"),
     (r"machin|industrial product|compressor|pump|bearing|capital goods|abrasive", "Manufacture of Machinery and Equipment n.e.c."),
-    (r"furniture", "Manufacture of Furniture"), (r"mining|mineral|coal", "Mining"), (r"power|electric", "Electricity"),
+    (r"furniture", "Manufacture of Furniture"), (r"mining|mineral|coal", "Mining"), (r"^power\b|electric utilit|power (generation|distribution|transmission)|integrated power", "Electricity"),
 ]
+# Service businesses make nothing the production index measures. Without this, "Broadcasting" matched "casting" and Sun TV's
+# report showed the output of fabricated metal products; "Electronic Media" matched "electronic", and "Shipping" matched "ship".
+_NO_PRODUCTION = re.compile(r"broadcast|media|entertain|advertis|software|outsourcing|consult|data processing|\btrading\b|dealer|distribut|retail|hotel|resort|"
+                            r"restaurant|travel|education|e-learning|bank|financ|insurance|capital market|asset management|broking|exchange|depositor|ratings|holding|"
+                            r"investment|real estate|realty|residential|logistics|shipping|airline|airport|\bport\b|road|transport service|transport related|hospital|"
+                            r"healthcare service|healthcare research|telecom - (?:services|infrastructure|cellular)|other telecom|commercial services|water|waste", re.I)
 _CORE_MAP = [(r"coal", "Coal"), (r"gas (transmission|distribution)|lpg|cng|oil exploration", "Natural Gas"), (r"oil exploration", "Crude Oil"),
              (r"refiner|petroleum", "Refinery Products"), (r"fertili", "Fertilizers"), (r"steel|iron", "Steel"), (r"cement", "Cement"),
-             (r"power|electric", "Electricity")]
+             (r"^power\b|electric utilit|power (generation|distribution|transmission)|integrated power", "Electricity")]
 
 
 def iip_group(*names: str | None) -> str | None:
+    """Most specific name first. None for a service business."""
+    first = next((n for n in names if n), None)
+    if first is None or _NO_PRODUCTION.search(first):
+        return None
     for name in names:
         for pattern, target in _IIP_MAP if name else []:
             if re.search(pattern, name, re.I):
@@ -61,6 +71,9 @@ def iip_group(*names: str | None) -> str | None:
 
 
 def core_series(*names: str | None) -> list[str]:
+    first = next((n for n in names if n), None)
+    if first is None or (_NO_PRODUCTION.search(first) and not re.search(r"distribution", first, re.I)):
+        return []
     return list(dict.fromkeys(target for name in names if name for pattern, target in _CORE_MAP if re.search(pattern, name, re.I)))
 
 

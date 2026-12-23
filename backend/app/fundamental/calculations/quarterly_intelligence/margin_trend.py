@@ -5,6 +5,8 @@ INSUFFICIENT_DATA logic for a second cadence.
 """
 from __future__ import annotations
 
+import statistics
+
 from app.fundamental.calculations.engine import safe_div
 from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction
 
@@ -22,11 +24,19 @@ def net_margin_series(sales: dict[str, float], net_profit: dict[str, float]) -> 
     return out
 
 
+def _year_on_year(series: dict[str, float]) -> str:
+    """The average of the last four quarters against the four before: a quarterly margin has seasons, so one quarter against
+    another says little."""
+    values = [v for _, v in sorted(series.items()) if v is not None]
+    if len(values) < 8:
+        return "INSUFFICIENT_DATA"
+    return classify_margin_direction({"a": statistics.fmean(values[-8:-4]), "b": statistics.fmean(values[-4:])})
+
+
 def compute_margin_trend(opm_series: dict[str, float], net_margin_series_: dict[str, float]) -> dict[str, str]:
-    """Trailing-window classification for both OPM and net margin. Caller
-    is expected to have already trimmed each series to the trailing N
-    quarters it wants classified."""
+    """For OPM and net margin: the last four quarters' average against the previous four's."""
     return {
-        "opm_direction": classify_margin_direction(opm_series),
-        "net_margin_direction": classify_margin_direction(net_margin_series_),
+        "opm_direction": _year_on_year(opm_series),
+        "net_margin_direction": _year_on_year(net_margin_series_),
+        "basis": "average of the last four quarters against the four before",
     }

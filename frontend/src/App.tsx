@@ -15,7 +15,7 @@ import RunningAnalyses from "./app/RunningAnalyses";
 import { AlertNotifier } from "./pages/technical/chart/alerts/AlertNotifier";
 import QuickScreener from "./pages/quick-screener/QuickScreener";
 import ExploreView from "./pages/full-analysis/ExploreView";
-import AssumptionCenter from "./pages/assumptions/AssumptionCenter";
+import AssumptionsPage from "./pages/assumptions/AssumptionsPage";
 import CombinedScore from "./pages/combined-score/CombinedScore";
 import PortfolioApp from "./pages/portfolio/PortfolioApp";
 import AdminPage from "./pages/admin/AdminPage";
@@ -162,7 +162,7 @@ export default function App() {
                          onPage={(next) => { handleBack(); setSection(next); }} onWatch={handleAnalysisStarted} onView={handleViewAnalysis} />
         </div>
         {phase === "explore" && section === "quick" && <QuickScreener onAnalyse={startFullAnalysis} totalStocks={allStocks.length} />}
-        {phase === "explore" && section === "assumptions" && <AssumptionCenter />}
+        {phase === "explore" && section === "assumptions" && <AssumptionsPage />}
         {phase === "explore" && section === "combined" && <CombinedScore onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "canslim" && <CanslimPage onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "admin" && <AdminPage />}

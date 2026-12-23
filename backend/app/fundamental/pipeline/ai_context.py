@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
+from app.fundamental.calculations.statement_type_resolution import basis_of
 
 _EVENT_LABELS = {"ACQUISITION": "Acquisition", "RESTRUCTURING": "Restructuring", "SCHEME_OF_ARRANGEMENT": "Scheme of arrangement",
                  "LITIGATION": "Litigation", "REGULATORY_ORDER": "Regulatory order"}
@@ -33,9 +34,9 @@ def _pct(new: float | None, old: float | None) -> float | None:
     return round((new - old) / abs(old) * 100, 1)
 
 
-def _annual_pair(db: Session, company_id: str, key: str) -> tuple[str, float, float] | None:
-    """(latest fiscal year end, latest, prior) from consolidated annual rows (period ends 31 March)."""
-    series = {p: v for p, v in quarter_series(db, company_id, key, "CONSOLIDATED").items() if p.endswith("-03-31")}
+def _annual_pair(db: Session, company_id: str, key: str, basis: str = "CONSOLIDATED") -> tuple[str, float, float] | None:
+    """(latest fiscal year end, latest, prior) from the annual rows of one basis (period ends 31 March)."""
+    series = {p: v for p, v in quarter_series(db, company_id, key, basis).items() if p.endswith("-03-31")}
     periods = sorted(series)
     if len(periods) < 2:
         return None
@@ -45,13 +46,14 @@ def _annual_pair(db: Session, company_id: str, key: str) -> tuple[str, float, fl
 def cash_flow_block(db: Session, company_id: str) -> dict | None:
     """CFO and operating profit (before working-capital changes) for the last two fiscal years, from the same Screener
     cash-flow rows the report's Cash Flow Intelligence section uses."""
-    cfo = _annual_pair(db, company_id, "cf_operating_cash_flow")
-    op = _annual_pair(db, company_id, "cf_sched_op_profit_from_operations")
+    basis = basis_of(db, company_id, "cf_operating_cash_flow")
+    cfo = _annual_pair(db, company_id, "cf_operating_cash_flow", basis)
+    op = _annual_pair(db, company_id, "cf_sched_op_profit_from_operations", basis)
     if not cfo or not op or cfo[0] != op[0]:
         return None
     period, cfo_now, cfo_prev = cfo
     _, op_now, op_prev = op
-    out = {"fiscal_year_end": period, "basis": "Screener cash-flow statement, consolidated, ₹ crore",
+    out = {"fiscal_year_end": period, "basis": f"Screener cash-flow statement, {basis.lower()}, ₹ crore",
            "cfo": cfo_now, "cfo_prior_year": cfo_prev, "cfo_yoy_pct": _pct(cfo_now, cfo_prev),
            "operating_profit": op_now, "operating_profit_prior_year": op_prev, "operating_profit_yoy_pct": _pct(op_now, op_prev)}
     if op_now and op_prev:
@@ -69,10 +71,11 @@ def _year_ago(period: str) -> str | None:
 
 
 def latest_quarter_block(db: Session, company_id: str) -> dict | None:
-    """Latest reported quarter against the same quarter a year earlier (consolidated, Screener)."""
+    """Latest reported quarter against the same quarter a year earlier (Screener, the company's current basis)."""
     out: dict = {}
+    basis = basis_of(db, company_id, "qtr_sales")
     for name, key in (("sales", "qtr_sales"), ("net_profit", "qtr_net_profit")):
-        series = quarter_series(db, company_id, key, "CONSOLIDATED")
+        series = quarter_series(db, company_id, key, basis)
         if not series:
             continue
         latest = max(series)
@@ -86,7 +89,7 @@ def latest_quarter_block(db: Session, company_id: str) -> dict | None:
         out[f"{name}_yoy_pct"] = _pct(series[latest], series[prior])
     if "sales" not in out and "net_profit" not in out:
         return None
-    out["basis"] = "Screener quarterly results, consolidated, ₹ crore"
+    out["basis"] = f"Screener quarterly results, {basis.lower()}, ₹ crore"
     return out
 
 

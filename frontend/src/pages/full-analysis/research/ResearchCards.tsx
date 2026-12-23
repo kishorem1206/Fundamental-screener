@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../../../api";
 import type { ResearchContext, SalesMarginPoint } from "../../../types";
+import { ordinal } from "../words";
 
 export type Variant = "editorial" | "app" | "panel";   // panel (R2): the chart's narrow Research panel
 const VariantCtx = createContext<Variant>("app");
@@ -146,11 +147,11 @@ export function IndustryCard({ ctx }: { ctx: ResearchContext | null }) {
     <Box title="Industry drivers" sub={`How revenue is built for ${ind.framework.for === "General" ? "this business" : ind.framework.for}, and the latest official and company figures for each driver`} tag="reported" wide>
       <p style={{ fontSize: 12, marginTop: 0 }}><strong style={{ color: STRONG }}>{ind.framework.formula}</strong></p>
       <Table head={["Driver", "Moves"]} rows={ind.framework.drivers.map((d) => [d.name, d.affects])} />
-      <Note>Which line each driver moves is a fixed rule on its wording (price-type: revenue and margin; cost-type: margin; volume-type: revenue). <Tag kind="calculated" /></Note>
+      <Note>Which line each driver moves is a fixed rule on its wording (prices and plant use: revenue and margin; costs: margin; volumes: revenue; what is tied up or owed: cash and debt). <Tag kind="calculated" /></Note>
       {vol && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>{vol.sector}: official volumes, {vol.period.slice(0, 7)}</h4>
         <Table head={["Series", ...vol.months.slice(-4)]} right={[1, 2, 3, 4]}
-          rows={vol.trend.map((t) => [t.heading, ...t.values.slice(-4).map((x) => (x == null ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: 1 })))])} />
+          rows={vol.trend.map((t) => [t.heading, ...t.values.slice(-4).map((x) => (x == null ? "—" : t.unit === "ratio" ? `${(x * 100).toFixed(1)}%` : x.toLocaleString("en-IN", { maximumFractionDigits: 1 })))])} />
       </>)}
       {out && (out.years.length > 0 || out.core.length > 0) && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Industrial production{out.group ? `: ${out.group}` : ""} (MoSPI)</h4>
@@ -353,7 +354,7 @@ export function CyclicalityCard({ ctx, salesMargins, lender }: { ctx: ResearchCo
         <Stat label="Years revenue fell" value={`${cyc.fell} of ${cyc.years - 1}`} />
         <Stat label="Year-to-year growth swing (std. dev.)" value={`±${cyc.swing.toFixed(1)} pts`} />
         <Stat label={lender ? "Net margin range" : "Operating margin range"} value={`${cyc.opmMin?.toFixed(0)}% – ${cyc.opmMax?.toFixed(0)}%`} />
-        <Stat label="Latest margin within that range" value={`${cyc.latest?.toFixed(1)}% · ${cyc.position}th percentile`} />
+        <Stat label="Latest margin within that range" value={`${cyc.latest?.toFixed(1)}% · ${cyc.position != null ? ordinal(cyc.position) : "—"} percentile`} />
         <Stat label="Years profit fell more than 10%" value={cyc.profitDrops} />
       </>) : <Empty>Fewer than six years of history on record.</Empty>}
       {cs && (<>
@@ -412,7 +413,12 @@ export function OwnershipCard({ ctx }: { ctx: ResearchContext | null }) {
 export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symbol: string }) {
   const deep = ctx?.deep;
   const v = deep?.valuation;
-  if (!deep?.deep_report) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>No deep report has been built for this company yet, so no DCF or sum-of-the-parts value is shown.</Empty></Box>;
+  if (!deep?.deep_report) {
+    const building = deep?.deep_report_status === "started" || deep?.deep_report_status === "already running";
+    return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>{building
+      ? "The deep report is being built now; its DCF and sum-of-the-parts values appear when it finishes."
+      : "No deep report has been built for this company yet, so no DCF or sum-of-the-parts value is shown."}</Empty></Box>;
+  }
   if (!v) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>The deep report did not value this company{deep.valuation_skipped ? `: ${deep.valuation_skipped}` : "."}</Empty></Box>;
   const lenses = [
     { label: "Discounted cash flow (FCFF)", value: v.base.dcf, w: v.weights?.dcf },
@@ -421,6 +427,8 @@ export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symb
     { label: "Weighted blend", value: v.base.average, w: null },
   ];
   const vals = [v.base.dcf, v.base.sotp, v.base.relative].filter((x): x is number => x != null && x > 0);
+  const leftOut = Object.keys(v.left_out ?? {});
+  const METHOD: Record<string, string> = { dcf: "discounted cash flow", sotp: "sum of the parts", relative: "peer P/E" };
   const spread = vals.length >= 2 ? Math.max(...vals) / Math.min(...vals) : null;
   const max = Math.max(v.price, ...lenses.map((l) => l.value ?? 0)) * 1.08;
   return (<>
@@ -428,8 +436,8 @@ export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symb
       {lenses.map((l) => (
         <div key={l.label} style={{ margin: "10px 0" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-            <span>{l.label}{l.w != null ? ` · weight ${(l.w * 100).toFixed(0)}%` : ""}</span>
-            <strong>{rupee(l.value)}{l.value ? ` (${pct((l.value / v.price - 1) * 100, 0)} vs price)` : ""}</strong>
+            <span>{l.label}{l.value != null && l.value <= 0 ? " · not used" : l.w != null ? ` · weight ${(l.w * 100).toFixed(0)}%` : ""}</span>
+            <strong>{l.value != null && l.value <= 0 ? "nothing or less" : <>{rupee(l.value)}{l.value ? ` (${pct((l.value / v.price - 1) * 100, 0)} vs price)` : ""}</>}</strong>
           </div>
           <div style={{ position: "relative", height: 8, background: "#eceae2", borderRadius: 4, marginTop: 4 }}>
             <div style={{ width: `${Math.max(0, (l.value ?? 0) / max * 100)}%`, height: 8, borderRadius: 4, background: l.label === "Weighted blend" ? "#c9a227" : "#4fb3a0" }} />
@@ -437,11 +445,13 @@ export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symb
           </div>
         </div>
       ))}
+      {leftOut.length > 0 && <Note>Left out of the blend: {leftOut.map((k) => METHOD[k] ?? k).join(", ")}. {leftOut.length > 1 ? "They value" : "It values"} the shares at nothing or less, which says the method does not fit the company's present cash flows, not that the shares are worthless.</Note>}
+      {vals.length === 1 && <p style={{ fontSize: 12, marginTop: 6, color: "#795b1d" }}>Only one method gave a value, so the blend is that method alone. Read it as one estimate, not as agreement between several.</p>}
       <Note>Red mark: the price. Bear / Base / Bull blend: {["Bear", "Base", "Bull"].map((k) => `${k} ${rupee(v.range[k])}`).join(" · ")}.</Note>
       {v.peer_multiple?.multiple != null && (
         <Note>Peer P/E {v.peer_multiple.multiple.toFixed(1)}× from {v.peer_multiple.used.map((p) => `${p.name} ${p.pe.toFixed(1)}×`).join(", ")}
           {v.peer_multiple.left_out.length ? `. Left out: ${v.peer_multiple.left_out.map((p) => `${p.name} (${p.why})`).join("; ")}` : ""}.
-          {" "}Peers share the company's NSE basic industry{v.peer_multiple.used.length <= 4 ? "; with this few, one company can set the multiple" : ""}.</Note>
+          {" "}{v.peer_multiple.chosen ?? "Each peer's P/E is Screener's"}{v.peer_multiple.used.length <= 4 ? "; with this few, one company can set the multiple" : ""}.</Note>
       )}
       {spread != null && spread > 2 && <p style={{ fontSize: 12, marginTop: 6, color: "#795b1d" }}>The methods disagree widely (the highest is {spread.toFixed(1)}× the lowest), so no single fair value should be read from this card. The deep report sets out why.</p>}
     </Box>
@@ -497,7 +507,7 @@ export function ReturnsCard({ ctx }: { ctx: ResearchContext | null }) {
       ) : <Empty>No NSE price history on record.</Empty>}
       {rel?.beta && <Note>Beta against {rel.beta.index}: <strong style={{ color: STRONG }}>{rel.beta.beta.toFixed(2)}</strong> (correlation {rel.beta.correlation.toFixed(2)}) from {rel.beta.sessions} daily price-only returns, {rel.beta.from} to {rel.beta.to}, NSE prices.</Note>}
       {mk && <Note>Sector index <strong style={{ color: STRONG }}>{mk.index_name}</strong> is in the <strong>{(mk.quadrant ?? "—").toLowerCase()}</strong> quadrant of the sector rotation map{mk.rank ? ` (rank ${mk.rank})` : ""}{mk.price_state ? `; price state: ${mk.price_state.toLowerCase()}` : ""}.</Note>}
-      {ctx.index_pe && <Note>Market valuation: {ctx.index_pe.index} P/E {ctx.index_pe.pe} on {ctx.index_pe.as_of} (NSE), at the {ctx.index_pe.percentile}th percentile of its range since {ctx.index_pe.window_from}; median {ctx.index_pe.median}.</Note>}
+      {ctx.index_pe && <Note>Market valuation: {ctx.index_pe.index} P/E {ctx.index_pe.pe} on {ctx.index_pe.as_of} (NSE), at the {ordinal(ctx.index_pe.percentile)} percentile of its range since {ctx.index_pe.window_from}; median {ctx.index_pe.median}.</Note>}
     </Box>
   );
 }
@@ -516,7 +526,7 @@ export function TechnicalPositionCard({ ctx }: { ctx: ResearchContext | null }) 
       {rel && <Stat label="Price vs 50 / 200-day average" value={`${rupee(rel.close)} · ${above(rel.sma50) ?? "—"} ${rupee(rel.sma50)} / ${above(rel.sma200) ?? "—"} ${rupee(rel.sma200)}`} />}
       {tl && <Stat label="Daily trendline" value={`${tl.status.toLowerCase()}${tl.resistance ? ` · line at ${rupee(tl.resistance)}` : ""}${tl.distance_pct != null ? ` (${pct(tl.distance_pct)} from price)` : ""}${tl.touches ? ` · ${tl.touches} touches` : ""}`} />}
       {ind?.rsi && <Stat label="RSI (14) · MACD, daily" value={`${ind.rsi.value.toFixed(1)} ${ind.rsi.signal.toLowerCase()} · MACD ${ind.macd?.signal.toLowerCase() ?? "—"}`} />}
-      {ind?.volume_strength && <Stat label="Volume vs average" value={`${ind.volume_strength.volume_ratio.toFixed(0)}% · ${ind.volume_strength.signal.replace(/_/g, " ").toLowerCase()}`} />}
+      {ind?.volume_strength && <Stat label={`Volume vs average${ind.volume_as_of ? ` (${ind.volume_as_of}, the last full day)` : ""}`} value={`${ind.volume_strength.volume_ratio.toFixed(0)}% · ${ind.volume_strength.signal.replace(/_/g, " ").toLowerCase()}`} />}
       {t?.combined && <Stat label="Combined Score page" value={`${t.combined.combined ?? "—"} · ${t.combined.research_class ?? "—"}${t.combined.risk_reward != null ? ` · reward:risk ${t.combined.risk_reward}` : ""}`} />}
       {rel?.sma200 != null && st?.stage === 2 && <Note>What would change this reading: a close below the 200-day average ({rupee(rel.sma200)}) would take the price out of its Stage 2 structure; the Stage Screener confirms a stage change on weekly closes.</Note>}
       {!st && !ind && <Empty>No technical readings stored for this stock yet.</Empty>}

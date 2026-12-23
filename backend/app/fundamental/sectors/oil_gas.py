@@ -72,7 +72,6 @@ class OilGasSector(SectorFramework):
                 "GRM — spread between crude input cost and refined product realization; $6+ is healthy",
                 thresholds=[(0, 10), (2, 25), (4, 45), (6, 62), (8, 78), (10, 90), (14, 100)],
                 available_from_yfinance=False,
-                na_message="GRM disclosed by refiners in quarterly results; not in yfinance",
             ),
             SectorMetric(
                 "reserves_2p", "2P Reserves (MMboe)", 0.10, "high",
@@ -80,7 +79,6 @@ class OilGasSector(SectorFramework):
                 "2P (proved + probable) reserves — E&P reserve life and replacement ratio",
                 thresholds=[(100, 20), (300, 38), (600, 55), (1000, 70), (2000, 82), (4000, 92), (8000, 100)],
                 available_from_yfinance=False,
-                na_message="Reserves from company annual reports; not in yfinance financial statements",
             ),
             SectorMetric(
                 "reserve_replacement_ratio", "Reserve Replacement Ratio", 0.08, "high",

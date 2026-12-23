@@ -16,8 +16,9 @@ this backend specifically.
 
 NSE first (15 Nov 2026, the user's NSE-first rule): NSE's own quote
 (`app/prices/nse_market.quote`) — last price, previous close, day range,
-52-week range, market cap, P/E. Yahoo's `fast_info` is only the fallback
-when NSE's quote can't be read (BSE-only stocks, NSE down).
+52-week range, market cap. Its P/E is not passed on: the app's P/E is
+Screener's (fundamental/calculations/screener_pe.py). Yahoo's `fast_info` is
+only the fallback when NSE's quote can't be read (BSE-only stocks, NSE down).
 
 Never raises — logs and returns None on failure, matching every other
 ingestion path's contract."""
@@ -42,7 +43,7 @@ def fetch_live_price(symbol: str, exchange: str = "NSE") -> dict | None:
         if q:
             return {"price": q["last_price"], "previous_close": q["previous_close"], "change_pct": q["change_pct"],
                     "day_high": q["high"], "day_low": q["low"], "week52_high": q["week52_high"], "week52_low": q["week52_low"],
-                    "market_cap": q["market_cap"], "pe": q["pe"], "currency": "INR", "as_of": q["as_of"] or datetime.now(timezone.utc).isoformat(),
+                    "market_cap": q["market_cap"], "currency": "INR", "as_of": q["as_of"] or datetime.now(timezone.utc).isoformat(),
                     "source": "NSE", "nse_quote": q}
     try:
         import yfinance as yf

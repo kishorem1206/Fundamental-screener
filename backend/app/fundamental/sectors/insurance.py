@@ -25,6 +25,11 @@ from __future__ import annotations
 from app.fundamental.sectors.base import SectorFramework, SectorMetric, SectorRedFlag
 
 
+# NSE's basic industries. A life insurer has no combined or claims ratio, and a motor or health insurer no margin on new
+# business and no persistency: both sets were listed as "not available" for every insurer until 23 Dec 2026.
+_LIFE, _GENERAL = ["Life Insurance"], ["General Insurance"]
+
+
 class InsuranceSector(SectorFramework):
     sector_name = "Insurance"
     sector_aliases = [
@@ -69,7 +74,6 @@ class InsuranceSector(SectorFramework):
                 "Annual GWP growth — primary top-line growth metric for insurers",
                 thresholds=[(0, 10), (5, 30), (10, 55), (15, 72), (20, 88), (25, 100)],
                 available_from_yfinance=False,
-                na_message="GWP requires premium data from IRDAI/annual reports, not in yfinance",
                 applicable_to=["insurance"],
             ),
 
@@ -96,7 +100,7 @@ class InsuranceSector(SectorFramework):
                 thresholds=[(80, 100), (90, 85), (95, 70), (100, 50), (105, 30), (110, 10), (120, 0)],
                 available_from_yfinance=False,
                 na_message="Combined ratio requires claim and expense breakdowns from IRDAI filings",
-                applicable_to=["insurance"],
+                applicable_to=_GENERAL,
             ),
             SectorMetric(
                 "loss_ratio", "Loss/Claims Ratio", 0.12, "high",
@@ -105,7 +109,7 @@ class InsuranceSector(SectorFramework):
                 thresholds=[(40, 100), (55, 88), (65, 72), (72, 55), (80, 35), (90, 15), (100, 0)],
                 available_from_yfinance=False,
                 na_message="Loss ratio requires claims data from IRDAI/annual reports",
-                applicable_to=["insurance"],
+                applicable_to=_GENERAL,
             ),
             SectorMetric(
                 "expense_ratio", "Expense Ratio", 0.08, "medium",
@@ -114,7 +118,7 @@ class InsuranceSector(SectorFramework):
                 thresholds=[(10, 100), (15, 88), (20, 72), (25, 55), (30, 38), (38, 18), (45, 0)],
                 available_from_yfinance=False,
                 na_message="Expense ratio requires operating expense breakdown from IRDAI filings",
-                applicable_to=["insurance"],
+                applicable_to=_GENERAL,
             ),
 
             # ── Life-insurance specific ────────────────────────────────────────
@@ -125,7 +129,7 @@ class InsuranceSector(SectorFramework):
                 thresholds=[(0, 10), (10, 35), (18, 55), (22, 70), (26, 83), (30, 93), (35, 100)],
                 available_from_yfinance=False,
                 na_message="VNB and embedded value are actuarial data from life insurer annual reports",
-                applicable_to=["insurance"],
+                applicable_to=_LIFE,
             ),
             SectorMetric(
                 "persistency_13m", "13-Month Persistency Ratio", 0.10, "high",
@@ -134,7 +138,7 @@ class InsuranceSector(SectorFramework):
                 thresholds=[(55, 10), (65, 30), (75, 55), (80, 72), (85, 85), (90, 100)],
                 available_from_yfinance=False,
                 na_message="Persistency ratio is actuarial data from life insurer filings",
-                applicable_to=["insurance"],
+                applicable_to=_LIFE,
             ),
 
             # ── Capital / Solvency ────────────────────────────────────────────
@@ -144,7 +148,6 @@ class InsuranceSector(SectorFramework):
                 "Available solvency margin / Required solvency margin — IRDAI minimum 1.5x",
                 thresholds=[(1.0, 0), (1.5, 40), (1.8, 60), (2.2, 78), (2.8, 90), (3.5, 100)],
                 available_from_yfinance=False,
-                na_message="Solvency ratio requires actuarial/IRDAI data, not in yfinance",
                 applicable_to=["insurance"],
             ),
 
@@ -172,12 +175,14 @@ class InsuranceSector(SectorFramework):
                 severity="HIGH",
                 title="Underwriting Loss",
                 description="Combined ratio above 105% means the insurer loses money on pure underwriting — relies on investment income to be profitable.",
+                not_for=_LIFE,
             ),
             SectorRedFlag(
                 condition="loss_ratio > 85",
                 severity="HIGH",
                 title="Very High Loss/Claims Ratio",
                 description="Loss ratio above 85% leaves minimal margin for expenses — underwriting profitability under severe stress.",
+                not_for=_LIFE,
             ),
             SectorRedFlag(
                 condition="solvency_ratio < 1.5",
@@ -190,6 +195,7 @@ class InsuranceSector(SectorFramework):
                 severity="HIGH",
                 title="Very Low Policy Persistency",
                 description="13-month persistency below 65% means high early-lapse rates — customer churn destroying new business value.",
+                not_for=_GENERAL,
             ),
             SectorRedFlag(
                 condition="roe < 10",
@@ -208,6 +214,7 @@ class InsuranceSector(SectorFramework):
                 severity="MEDIUM",
                 title="Weak VNB Margin (Life)",
                 description="VNB margin below 15% for a life insurer indicates poor product mix or high distribution costs.",
+                not_for=_GENERAL,
             ),
         ]
 

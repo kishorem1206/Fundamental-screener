@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from app.fundamental.calculations.money import crore
+
 LIST_FIELDS = ("investment_thesis", "bull_case", "bear_case", "key_risks", "key_catalysts", "monitoring_points")
 TEXT_FIELDS = ("executive_summary", "business_quality_assessment", "financial_health_summary", "growth_outlook", "valuation_commentary")
 
@@ -315,3 +317,135 @@ def check_unsupported_valuation(ai: dict, has_valuation_range: bool) -> dict:
         return f"\"{m.group(0)}\" with no valuation range in the inputs" if m else None
 
     return _drop_sentences(ai, why, "valuation_claim", "They made a valuation claim the model's inputs do not support.")
+
+
+# ── fact check (23 Dec 2026): a sentence must agree with the figures printed beside it ───────────────────────
+# Reading 36 reports page by page found sentences the figures on the same page contradict: "holds more cash than borrowings"
+# (TVS Motor, net debt ₹28,865 Cr), "P/E 14.9 is above the peer aggregate of 18.72" (Godrej Industries), "CFO has fallen
+# slightly" (Airtel, up from ₹98,332 Cr to ₹1,22,230 Cr), "strong cash generation" (BEL, cash score 25), "debt-to-equity
+# declining from 1.24 to 1.24" (L&T), "a fair value of around 70-80 P/E ratio" (PB Fintech, invented), and advice ("a cautious
+# buy"). Each rule below reads the analysis's own figures; a sentence that fails one is removed and recorded.
+_NUM = r"(\d[\d,]*(?:\.\d+)?)"
+_ABOVE = r"(?:above|higher than|exceed(?:s|ing)?|over|more than|greater than|premium to|a premium over)"
+_BELOW = r"(?:below|lower than|under|less than|cheaper than|discount to|a discount to)"
+_PAIR = re.compile(_NUM + r"\s*(?:x|×|%|times)?[^.;0-9]{0,45}?\b(?P<side>" + _ABOVE + "|" + _BELOW + r")\b[^.;0-9]{0,60}?" + _NUM, re.I)
+_FROM_TO = re.compile(r"\bfrom\s+(?:₹|rs\.?|inr)?\s*" + _NUM + r"\s*(?:x|×|%|times|cr|crore)?\s+(?:[a-z0-9 ]{0,18}\s)?to\s+(?:₹|rs\.?|inr)?\s*" + _NUM, re.I)
+_GOING_DOWN = re.compile(r"(?<![a-z])(declin\w*|fell|fall(?:s|ing|en)?|drop\w*|decreas\w*|reduc\w*|lower\w*|shr[iua]nk\w*|contract\w*|deteriorat\w*|weaken\w*)", re.I)
+_GOING_UP = re.compile(r"(?<![a-z])(rose|ris(?:e|es|ing|en)|grew|grow(?:s|ing|n|th)?|increas\w*|improv\w*|expand\w*|climb\w*|jump\w*|surg\w*|strengthen\w*)", re.I)
+_HYPOTHETICAL = re.compile(r"(?<![a-z])(could|may|might|would|if|unless|should|expected|potential(?:ly)?|risk(?:s)? of|any)(?![a-z])", re.I)
+_CASH_SUBJECT = re.compile(r"\b(cfo|operating cash flows?|cash flows? from operations|cash flows? from operating activities)\b", re.I)
+_GOOD_CASH = re.compile(r"\b(strong|robust|healthy|solid|excellent|high|superior|efficient|impressive|growing|improving)\b[^.;,]{0,25}\bcash[- ](?:generation|conversion|flows?)\b"
+                        r"|\bcash[- ](?:generation|conversion|flows?)\b[^.;,]{0,20}\b(?:is|are|remains?|looks?)\s+(?:strong|robust|healthy|solid|excellent)\b", re.I)
+_WEAK_CASH = re.compile(r"\b(weak|poor|low|limited|inadequate)\b[^.;,]{0,25}\bcash[- ](?:generation|conversion|flows?)\b", re.I)
+_NET_CASH = re.compile(r"more cash than (?:its |total )?(?:borrowings|debt)|net[- ]cash (?:position|company|balance)|\bdebt[- ]free\b|\bno (?:net )?debt\b|zero debt", re.I)
+_DEBT_FALLING = re.compile(r"deleverag\w*|debt reduction|(?:reduc|lower|cutt?|declin|fall)\w*\s+(?:its |total |net |overall )?(?:debt|borrowings|leverage)\b"
+                           r"|\b(?:debt|borrowings)\b[^.;,]{0,20}\b(?:declin|fall|fell|reduc|decreas)\w*", re.I)
+_GROWTH_STRONG = re.compile(r"\b(strong|robust|rapid|solid|impressive|high|healthy)\b[^.;,]{0,22}\b(?:growth|growing)\b", re.I)
+_ADVICE = re.compile(r"\binvestment opportunity\b|\bopportunity (?:for|to) invest\w*|\b(?:cautious|strong|good|compelling|attractive|solid|worthwhile|sound) (?:buy|investment)\b"
+                     r"|\b(?:should|could|can|may want to|recommend\w*|advis\w*)\b[^.;]{0,30}\b(?:buy|sell|invest|accumulate|hold|avoid)\b|\bworth (?:buying|investing)\b"
+                     r"|\bbuy (?:rating|call|the stock|the shares)\b|\battractive (?:entry|long-term) (?:point|bet)\b|\bpromising investment\b", re.I)
+_INVENTED_VALUE = re.compile(r"\bfair (?:value|price|multiple|p/?e)\b[^.;]{0,40}\d|\b(?:reasonable|justified|warranted) (?:p/?e|multiple|price)\b[^.;]{0,25}\d", re.I)
+_MULTIPLES = {"pe": re.compile(r"\bp/?e\b|price[- ]to[- ]earnings", re.I), "ev_to_ebitda": re.compile(r"\bev\s*/\s*ebitda\b", re.I),
+              "pb": re.compile(r"\bp/?b\b|price[- ]to[- ]book", re.I)}
+_PEERISH = re.compile(r"\b(peers?|sector|industry|aggregate|median|average|benchmark)\b", re.I)
+_HIGH_WORD = re.compile(r"\b(high(?:er)?|elevated|expensive|premium|above|rich(?:ly)?|stretched)\b", re.I)
+_LOW_WORD = re.compile(r"\b(low(?:er)?|cheap(?:er)?|discount|below|modest|inexpensive)\b", re.I)
+_CHEAP = re.compile(r"\b(cheap|undervalued|inexpensive|attractive(?:ly)? (?:valued|valuation|priced)|attractive at)\b", re.I)
+_DEAR = re.compile(r"\b(expensive|overvalued|richly valued|stretched valuation|markedly high)\b", re.I)
+_OTHER_MEASURE = re.compile(r"margin|growth|cagr|\bro(?:e|a|ce|ic)\b|return|leverage|debt|turnover|days|conversion|\bpeg\b", re.I)
+_INDUSTRIAL = re.compile(r"\b(cfo|operating cash flows?|free cash flow|fcf|cash conversion|cash generation|cash[- ]flow (?:generation|scores?|strength|profile)|(?:generat\w+|solid|strong|healthy|robust) cash[- ]flows?|ebitda|operating margins?|inventory|receivable days|interest coverage|debt[- ]to[- ]equity|"
+                         r"(?:high|heavy|excessive|elevated) (?:financial )?leverage|(?:high|heavy) debt)\b", re.I)
+
+
+def _n(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def _clash(claimed_up: bool | None, now, before, tolerance: float = 0.01) -> bool:
+    """The claimed direction against the two figures. A move within the tolerance supports neither direction."""
+    if claimed_up is None or now is None or before is None:
+        return False
+    change = (now - before) / abs(before) if before else 0.0
+    return change < tolerance if claimed_up else change > -tolerance
+
+
+def _direction_of(clause: str) -> bool | None:
+    down, up = bool(_GOING_DOWN.search(clause)), bool(_GOING_UP.search(clause))
+    return None if down == up else up
+
+
+def check_facts(ai: dict, facts: dict) -> dict:
+    """`facts`, all optional: pe, pe_peers, ev_to_ebitda, ev_to_ebitda_peers, pb, pb_peers; cfo, cfo_before, borrowings,
+    borrowings_before, net_debt; fcf_to_pat, cash_score; revenue_cagr_3y, pat_cagr_3y; valuation_view; financial_company."""
+    if not isinstance(ai, dict):
+        return ai
+
+    def numbers(s: str) -> str | None:
+        for m in _PAIR.finditer(s):
+            a, b, side = _n(m.group(1)), _n(m.group(3)), m.group("side")
+            above = re.fullmatch(_ABOVE, side, re.I) is not None
+            if (above and a <= b) or (not above and a >= b):
+                return f"{m.group(1)} is not {side} {m.group(3)}"
+        for m in _FROM_TO.finditer(s):
+            a, b, up = _n(m.group(1)), _n(m.group(2)), _direction_of(s[: m.end()])
+            if a == b or (up is not None and up != (b > a)):
+                return f"from {m.group(1)} to {m.group(2)}"
+        return None
+
+    def multiples(clause: str, about: list[str]) -> str | None:
+        """`about`: the multiples the sentence named last, for a clause that leaves them out ("... but above the median")."""
+        named = [k for k, name in _MULTIPLES.items() if name.search(clause)]
+        if named:
+            about[:] = named
+        if not _PEERISH.search(clause) or _HYPOTHETICAL.search(clause):
+            return None
+        for key in named or (about if re.search(r"\bmedian|aggregate|average\b", clause, re.I) and not _OTHER_MEASURE.search(clause) else []):
+            own, peers = facts.get(key), facts.get(f"{key}_peers")
+            if key == "pe" and re.search(r"\bmedian\b", clause, re.I) and not re.search(r"\baggregate\b", clause, re.I):
+                peers = facts.get("pe_median") or peers
+            if not own or not peers:
+                continue
+            high, low = bool(_HIGH_WORD.search(clause)), bool(_LOW_WORD.search(clause))
+            if high != low and ((high and own < peers) or (low and own > peers)):
+                return f"{key.replace('_', ' ')} {own:.1f} against the peers' {peers:.1f}"
+        return None
+
+    def why(sentence: str) -> str | None:
+        s = re.sub("[\u2010-\u2015]", "-", sentence).replace("\u202f", " ").replace("\u00a0", " ").strip()      # the model writes "debt\u2011to\u2011equity"
+        if m := _ADVICE.search(s):
+            return f"advice (\"{m.group(0)}\"): this app does not recommend stocks"
+        if m := _INVENTED_VALUE.search(s):
+            return f"\"{m.group(0)}\": no such value was given to the model"
+        if reason := numbers(s):
+            return reason
+        if facts.get("financial_company") and (m := _INDUSTRIAL.search(s)):
+            return f"\"{m.group(0)}\" is not a measure of a lender or an insurer"
+        about: list[str] = []
+        for clause in re.split(_CLAUSE, s):
+            if reason := multiples(clause, about):
+                return reason
+            if _HYPOTHETICAL.search(clause):
+                continue
+            if _CASH_SUBJECT.search(clause) and _clash(_direction_of(clause), facts.get("cfo"), facts.get("cfo_before")):
+                return f"operating cash flow went from {crore(facts['cfo_before'])} to {crore(facts['cfo'])}"
+            if (m := _NET_CASH.search(clause)) and (facts.get("net_debt") or 0) > 0 and not re.search(r"\bnot\b|\bno longer\b", clause, re.I):
+                return f"\"{m.group(0)}\" with net debt of {crore(facts['net_debt'])}"
+            if (m := _DEBT_FALLING.search(clause)) and facts.get("borrowings") is not None and facts.get("borrowings_before"):
+                if facts["borrowings"] >= facts["borrowings_before"] * 0.99:
+                    return f"\"{m.group(0)}\" while borrowings went from {crore(facts['borrowings_before'])} to {crore(facts['borrowings'])}"
+            conv, cash = facts.get("fcf_to_pat"), facts.get("cash_score")
+            if (m := _GOOD_CASH.search(clause)) and ((conv is not None and conv < 40) or (cash is not None and cash < 45)):
+                return f"\"{m.group(0)}\" with free cash flow at {conv:.0f}% of net profit" if conv is not None else f"\"{m.group(0)}\" with a cash-flow score of {cash:.0f}"
+            if (m := _WEAK_CASH.search(clause)) and conv is not None and conv > 80 and (cash is None or cash >= 60):
+                return f"\"{m.group(0)}\" with free cash flow at {conv:.0f}% of net profit"
+            growth = [g for g in (facts.get("revenue_cagr_3y"), facts.get("pat_cagr_3y")) if g is not None]
+            if (m := _GROWTH_STRONG.search(clause)) and growth and max(growth) < 8:
+                return f"\"{m.group(0)}\" with three-year growth of {max(growth):.1f}% a year at best"
+        view = facts.get("valuation_view")
+        if view in ("EXPENSIVE", "VERY_EXPENSIVE") and (m := _CHEAP.search(s)) and not re.search(r"\bnot\b", s, re.I):
+            return f"\"{m.group(0)}\" while the report's own valuation reading is {view.replace('_', ' ').lower()}"
+        if view in ("CHEAP", "ATTRACTIVE") and (m := _DEAR.search(s)) and not re.search(r"\bnot\b", s, re.I):
+            return f"\"{m.group(0)}\" while the report's own valuation reading is {view.lower()}"
+        return None
+
+    return _drop_sentences(ai, why, "facts", "They contradicted the report's own figures, invented a value, or gave advice.")

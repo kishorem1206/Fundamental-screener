@@ -6,6 +6,7 @@ import WaterfallChart from "../../../shared/charts/WaterfallChart";
 import DonutChart from "../../../shared/charts/DonutChart";
 import PercentileBar from "../../../shared/charts/PercentileBar";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
+import { basisWords, directionWords, readable } from "../words";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -15,12 +16,6 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function fmtCr(v: number | null | undefined) {
   if (v === null || v === undefined) return "—";
   return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`;
-}
-
-// "PREMIUM_QUALITY_GROWTH_EFFICIENCY_LEADER" -> "Premium Quality Growth Efficiency Leader"
-function readable(s: string | null | undefined): string {
-  if (!s) return "—";
-  return s.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 }
 
 function scoreColor(score: number | null): string {
@@ -149,11 +144,13 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
 
   const latest = pli.cascade[pli.period];
   const score = pli.score;
+  const financial = !!pli.not_applicable;     // a lender or an insurer: no operating margin, no core-income split
+  const basis = basisWords(pli.filed_basis ?? pli.statement_type, pli.single_statement_source);
+  const eqi = pli.earnings_quality.eqi ?? null;
   const cascadeSteps = latest
     ? [
         { label: "Revenue", value: latest.revenue },
-        { label: "EBITDA", value: latest.ebitda },
-        { label: "EBIT", value: latest.ebit },
+        ...(financial ? [] : [{ label: "EBITDA", value: latest.ebitda }, { label: "EBIT", value: latest.ebit }]),
         { label: "PBT", value: latest.pbt },
         { label: "PAT", value: latest.pat },
       ].filter((s): s is { label: string; value: number } => s.value !== null)
@@ -163,8 +160,12 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
     <div className="space-y-6">
       <div className="flex justify-end">{toggle}</div>
 
+      {financial && (
+        <div className="card-rich p-5 text-sm" style={{ color: "var(--text-secondary)" }}>{pli.not_applicable}</div>
+      )}
+
       {/* 1. Score card */}
-      <div className="card-rich p-5">
+      {!financial && <div className="card-rich p-5">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <p className="eyebrow">P&L Master Score</p>
@@ -177,7 +178,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
             <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>{readable(score.classification)}</p>
           </div>
           <span className="text-xs text-right" style={{ color: "var(--text-dim)" }}>
-            Algorithm {score.algorithm_version}<br />{pli.period} · {pli.statement_type}
+            Algorithm {score.algorithm_version}<br />{pli.period} · {basis}
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
@@ -187,23 +188,19 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           <PlScoreTile label="M4 · Earnings Quality" value={score.components.M4} color="var(--accent-gold-bright)" />
           <PlScoreTile label="M5 · Structural Ratio" value={score.components.M5} color="var(--accent-sky)" />
         </div>
-      </div>
+      </div>}
 
       {/* 2. Income cascade */}
-      <ChartCard eyebrow="Income Cascade" title={`${pli.period} · ${pli.statement_type}`}>
+      <ChartCard eyebrow="Income Cascade" title={`${pli.period} · ${basis}`}>
         {cascadeSteps.length ? <WaterfallChart steps={cascadeSteps} formatter={fmtCr} /> : <ChartEmptyState />}
-        <p className="text-xs mt-2" style={{ color: "var(--text-dim)" }}>
-          Gross Profit isn't shown — Screener.in's P&L view has no material-cost/COGS breakdown for any sector, so
-          it's never estimated.
-        </p>
       </ChartCard>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 3. Margin trend & stability */}
         <ChartCard eyebrow="Margin Quality" title="Margin trend & stability">
           <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="EBITDA Margin" value={fmt(pli.margins.ebitda_margin, "%")} sub={readable(pli.margins.ebitda_margin_direction)} />
-            <StatBlock label="PAT Margin" value={fmt(pli.margins.pat_margin, "%")} sub={readable(pli.margins.margin_direction)} />
+            {!financial && <StatBlock label="EBITDA Margin" value={fmt(pli.margins.ebitda_margin, "%")} sub={directionWords(pli.margins.ebitda_margin_direction, pli.margins.ebitda_margin_window)} />}
+            <StatBlock label="PAT Margin" value={fmt(pli.margins.pat_margin, "%")} sub={directionWords(pli.margins.margin_direction, pli.margins.margin_window)} />
             <StatBlock label="5Y Avg PAT Margin" value={fmt(pli.margins.stability.avg_5y, "%")} />
             <StatBlock label="Stability" value={readable(pli.margins.stability.classification)} />
           </div>
@@ -230,11 +227,11 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
                         <td className="py-2 text-right tabular-nums">{fmt(pli.peer_percentiles.pat_margin.company_value, "%")}</td>
                         <td className="py-2 pl-4"><PercentileBar value={pli.peer_percentiles.pat_margin.percentile} /></td>
                       </tr>
-                      <tr>
+                      {pli.peer_percentiles.ebitda_margin && <tr>
                         <td className="py-2" style={{ color: "var(--text-muted)" }}>EBITDA Margin</td>
                         <td className="py-2 text-right tabular-nums">{fmt(pli.peer_percentiles.ebitda_margin.company_value, "%")}</td>
                         <td className="py-2 pl-4"><PercentileBar value={pli.peer_percentiles.ebitda_margin.percentile} /></td>
-                      </tr>
+                      </tr>}
                     </>
                   )}
                   {fpp?.gtv_growth.percentile !== null && fpp && (
@@ -289,18 +286,18 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 8. Earnings quality */}
-        <ChartCard eyebrow="Earnings Quality" title={pli.earnings_quality.eqi !== null ? `EQI ${(pli.earnings_quality.eqi * 100).toFixed(0)}%` : "EQI"}>
-          {pli.earnings_quality.eqi !== null ? (
+        {!financial && <ChartCard eyebrow="Earnings Quality" title={eqi !== null ? `EQI ${(eqi * 100).toFixed(0)}%` : "EQI"}>
+          {eqi !== null ? (
             <DonutChart
               data={[
-                { name: "Core operating income", value: pli.earnings_quality.eqi, color: "var(--accent-green)" },
-                { name: "Non-core / other income", value: 1 - pli.earnings_quality.eqi, color: "var(--accent-red)" },
+                { name: "Core operating income", value: eqi, color: "var(--accent-green)" },
+                { name: "Non-core / other income", value: 1 - eqi, color: "var(--accent-red)" },
               ]}
               formatter={(v) => `${(v * 100).toFixed(0)}%`}
             />
           ) : <ChartEmptyState />}
           <p className="text-xs mt-2" style={{ color: "var(--text-dim)" }}>{readable(pli.earnings_quality.classification)}</p>
-        </ChartCard>
+        </ChartCard>}
 
         {/* 9. Red flags */}
         <ChartCard eyebrow="Diagnostics" title="Flags & signals">

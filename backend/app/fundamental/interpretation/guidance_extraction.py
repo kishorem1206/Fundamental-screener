@@ -79,7 +79,7 @@ _BATCH_SIZE = 4
 _CANONICAL_METRICS = (
     "revenue", "revenue_growth", "ebitda", "ebitda_margin", "ebit", "ebit_margin",
     "pat", "pat_margin", "eps", "roe", "roce", "fcf", "fcf_to_pat",
-    "nim", "casa_ratio", "credit_growth", "deposit_growth", "gnpa", "nnpa",
+    "nim", "casa_ratio", "credit_growth", "deposit_growth", "gnpa", "nnpa", "credit_cost", "roa",
     "provision_coverage", "cost_to_income", "capital_adequacy",
     "retail_mix", "borrowing_mix", "cost_of_funds", "asset_quality",
     "volume", "utilization", "capacity", "production", "store_count", "customers",

@@ -4,6 +4,7 @@ import type { FullAnalysis, QuarterlyIntelligence, QuarterlySectorKpiMetric } fr
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import ComboTrendChart from "../../../shared/charts/ComboTrendChart";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
+import { basisWords, readable } from "../words";
 
 function fmtSectorKpiValue(value: number | null | undefined, unit: string): string {
   if (value === null || value === undefined) return "—";
@@ -93,11 +94,6 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function fmtCr(v: number | null | undefined) {
   if (v === null || v === undefined) return "—";
   return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`;
-}
-
-function readable(s: string | null | undefined): string {
-  if (!s) return "—";
-  return s.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 }
 
 function trendColor(direction: string | undefined): string {
@@ -256,7 +252,7 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
           <div>
             <p className="eyebrow">Latest Quarter</p>
             <p className="text-lg font-semibold mt-1" style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>
-              {qi.period} · {qi.statement_type}
+              {qi.period} · {basisWords(qi.statement_type, qi.single_statement_source)}
             </p>
           </div>
           <span className="text-xs text-right" style={{ color: "var(--text-dim)" }}>
@@ -266,19 +262,20 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
           <StatBlock label="Sales QoQ" value={fmt(latestQoqSales, "%")} color={growthColor(latestQoqSales)} />
           <StatBlock label="Sales YoY" value={fmt(latestYoySales, "%")} color={growthColor(latestYoySales)} />
-          <StatBlock label="Net Profit QoQ" value={fmt(latestQoqNetProfit, "%")} color={growthColor(latestQoqNetProfit)} />
-          <StatBlock label="Net Profit YoY" value={fmt(latestYoyNetProfit, "%")} color={growthColor(latestYoyNetProfit)} />
+          {/* growth from or to a loss has no meaning; the backend sends none */}
+          <StatBlock label="Net Profit QoQ" value={latestQoqNetProfit != null ? fmt(latestQoqNetProfit, "%") : "n.m."} color={growthColor(latestQoqNetProfit)} />
+          <StatBlock label="Net Profit YoY" value={latestYoyNetProfit != null ? fmt(latestYoyNetProfit, "%") : "n.m."} color={growthColor(latestYoyNetProfit)} />
         </div>
       </div>
 
       {/* 2. Trailing quarters chart */}
-      <ChartCard eyebrow="Trailing Quarters" title="Sales, Operating Margin & Net Margin">
+      <ChartCard eyebrow="Trailing Quarters" title={qi.financial_company ? "Income & Net Margin" : "Sales, Operating Margin & Net Margin"}>
         <ComboTrendChart
           barData={qi.series.sales || {}}
-          lineData={qi.series.opm || {}}
-          lineData2={netMargin}
-          barLabel="Sales"
-          lineLabel="OPM %"
+          lineData={qi.financial_company ? netMargin : qi.series.opm || {}}
+          lineData2={qi.financial_company ? undefined : netMargin}
+          barLabel={qi.financial_company ? "Income" : "Sales"}
+          lineLabel={qi.financial_company ? "Net Margin %" : "OPM %"}
           line2Label="Net Margin %"
           barFormatter={(v) => fmtCr(v)}
           lineFormatter={(v) => fmt(v, "%")}
@@ -289,9 +286,10 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
         {/* 3. Margin trend */}
         <ChartCard eyebrow="Margin Trend" title={`Trailing ${qi.quarters_available > 8 ? 8 : qi.quarters_available} quarters`}>
           <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="OPM Direction" value={readable(qi.margin_trend.opm_direction)} color={trendColor(qi.margin_trend.opm_direction)} />
+            {!qi.financial_company && <StatBlock label="OPM Direction" value={readable(qi.margin_trend.opm_direction)} color={trendColor(qi.margin_trend.opm_direction)} />}
             <StatBlock label="Net Margin Direction" value={readable(qi.margin_trend.net_margin_direction)} color={trendColor(qi.margin_trend.net_margin_direction)} />
           </div>
+          <p className="text-xs mt-3" style={{ color: "var(--text-dim)" }}>The last four quarters against the four before them.</p>
         </ChartCard>
 
         {/* 4. Flags */}

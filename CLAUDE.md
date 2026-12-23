@@ -22,8 +22,8 @@ Rollback steps: `docs/development/rollback-runbook.md`.
   Gemini stay). Tests pin groq (`tests/conftest.py`).
 - Never export the backend's `ANTHROPIC_API_KEY` in a shell: Claude Code runs on the user's claude.ai login
   and would switch to API billing.
-- NSE first for anything NSE publishes; Screener for statements; ROCE from Screener only; credit ratings
-  never affect scores.
+- NSE first for anything NSE publishes, except P/E and promoter holding: those, ROCE and ROE are the figures Screener
+  prints (user, 23 Dec 2026). Screener for statements; credit ratings never affect scores.
 - Exact factual values: gold sets in `backend/tests/gold/` (verified against page text, NSE XBRL, Screener).
 - Never recommend individual stocks. Never place, change or cancel orders; brokers and portfolios are read only.
 

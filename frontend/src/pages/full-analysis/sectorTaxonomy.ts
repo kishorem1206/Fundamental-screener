@@ -47,6 +47,7 @@ export const FRAMEWORK_TO_MAIN: Record<string, string> = {
   "Microfinance": "Financial Services",
   "Gold Loans": "Financial Services",
   "Insurance": "Financial Services",
+  "Asset Management": "Financial Services",
   "Fintech": "Financial Services",
 
   "Capital Goods": "Capital Goods",

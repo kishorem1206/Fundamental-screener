@@ -48,6 +48,15 @@ def archive(
     basename = re.sub(r"[^A-Za-z0-9._-]", "_", url.split("?")[0].rstrip("/").rsplit("/", 1)[-1])[:80] or "document"
     owner = (company_id or "global").replace(":", "_")
     storage_key = f"bie/{owner}/{document_type}/{sha256[:16]}_{basename}"
+    # The same file from a new address: NSE moved its archive from nsearchives.nseindia.com to .nseindia.in in 2026, and every
+    # filing read again failed on the unique storage key, taking the deep report's results step down with it. It is the same
+    # document, so the row stays and takes the address that works.
+    moved = db.query(Document).filter_by(storage_key=storage_key).first()
+    if moved is not None:
+        moved.url = url
+        moved.human_url = human_url or moved.human_url
+        moved.link_status = moved.link_checked_at = None
+        return moved
     if put_document(storage_key, content, content_type=content_type) is None:
         logger.warning("bie: could not archive document", url=url)
         return None

@@ -1,0 +1,103 @@
+"""Does a row of management guidance say what its label says? (23 Dec 2026)
+
+The language model chooses a label from a fixed list, and the number was only checked for being somewhere in the statement. So
+CreditAccess's "for the full year, we should be within 4%", said of credit cost, was printed as "Cost to income FY27: 4 percent"
+(it guides to 29-30%), and "let's wait for the quarter to close because things are so volatile" as positive demand guidance.
+
+Here the words around the figure decide. The label stays when its own name stands near the figure; otherwise the nearest named
+measure takes its place; a figure with no name near it is "other". A row without a figure must look ahead and must name its subject.
+Read-side, so rows already stored are corrected too."""
+from __future__ import annotations
+
+import re
+
+# the words that must stand near the figure for the label to hold
+_NAMES: dict[str, str] = {
+    "credit_cost": r"credit costs?", "cost_to_income": r"cost[- ]to[- ]income|cost[ /-]+income|\bc ?/ ?i\b", "cost_of_funds": r"cost of (?:funds|borrowings?)|borrowing (?:cost|rate)s?",
+    "nim": r"\bnims?\b|interest margins?", "casa_ratio": r"\bcasa\b", "gnpa": r"\bgnpas?\b|gross npas?|gross stage", "nnpa": r"\bnnpas?\b|net npas?|net stage",
+    "provision_coverage": r"\bpcr\b|provision coverage|coverage ratio", "capital_adequacy": r"\bcrar\b|\bcar\b|capital adequacy", "asset_quality": r"asset quality|\bpar\b|stage (?:2|3)|npas?|slippages?|collection",
+    "credit_growth": r"(?:credit|loan|advance|aum|glp|book|disbursement)\w* (?:book )?(?:growth|grow)|grow\w* (?:in |of )?(?:the |our )?(?:aum|loan|advance|book)|\baum\b",
+    "deposit_growth": r"deposits?", "roe": r"\broe\b|return on equity", "roa": r"\broa\b|return on assets", "roce": r"\broce\b|return on capital",
+    "ebitda_margin": r"ebitda|margins?", "ebit_margin": r"\bebit\b|margins?", "pat_margin": r"\bpat\b|net (?:profit )?margin|margins?", "ebitda": r"ebitda", "ebit": r"\bebit\b",
+    "pat": r"\bpat\b|net profit|profit after tax|profits?", "eps": r"\beps\b|earnings per share", "fcf": r"free cash|\bfcf\b", "fcf_to_pat": r"free cash|\bfcf\b",
+    "revenue": r"revenues?|sales|top ?line|turnover|income", "revenue_growth": r"revenues?|sales|top ?line|turnover|growth|grow", "capex": r"cap ?ex|capital (?:expenditure|infusion)|invest\w*",
+    "debt": r"debt|borrowings?|leverage", "net_debt": r"net debt|debt|cash", "dividend": r"dividend|pay ?out", "buyback": r"buy ?back", "attrition": r"attrition", "headcount": r"headcount|people|employees|hir(?:e|ing)|team",
+    "order_book": r"order ?book|backlog|orders", "order_intake": r"orders?|inflows?|intake|wins?|\btcv\b", "pipeline": r"pipeline|bids?|tenders?", "utilization": r"utili[sz]ation|occupancy",
+    "capacity": r"capacit|plants?|tpa\b|mwh?\b|gwh?\b|(?:mega|giga) ?watt", "new_capacity": r"capacit|plants?|tpa\b|mwh?\b|gwh?\b|(?:mega|giga) ?watt|expansion|commission", "production": r"production|produce|output|tonnes?|tons?",
+    "store_count": r"stores?|outlets?|restaurants?|branches|showrooms?", "customers": r"customers?|clients?|subscribers?|users?|borrowers?|merchants?", "market_share": r"market share|share",
+    "product_launch": r"launch\w*|new (?:product|variant|model|brand)s?|introduc\w*", "expansion": r"expan\w*|new (?:market|geograph|region|state|cit)\w*|enter(?:ing)?\b|roll(?:ing)? ?out|foray",
+    "retail_mix": r"retail", "borrowing_mix": r"borrowings?|bank (?:loan|line)s?|bonds?|ncds?", "segments": r"segments?|business(?:es)?|division",
+    "volume": r"volumes?|units?|tonnes?|tons?|vehicles?", "demand": r"demand|volumes?|consumption", "pricing": r"pric(?:e|es|ing)|hikes?|tariffs?|yields?|rates?",
+}
+_NAME = {k: re.compile(rf"(?<![a-z])(?:{v})", re.I) for k, v in _NAMES.items()}      # "unit" stands inside "opportunities"
+_EXACT = {k: _NAME[k] for k in ("credit_cost", "cost_to_income", "cost_of_funds", "nim", "gnpa", "nnpa", "roe", "roa", "roce", "attrition")} | {
+    "ebitda_margin": re.compile(r"(?:ebitda|operating) margins?", re.I)}
+_NEAR, _BESIDE = 160, 70
+_AHEAD = re.compile(r"\b(?:will|would|expect\w*|should|going forward|outlook|target\w*|plan\w*|aim\w*|confident|guid\w+|next (?:year|quarter|few|two|three|\d)|by (?:fy|20|the end)|anticipat\w*|"
+                    r"likely|intend\w*|hope\w*|coming (?:year|quarter)s?|over the (?:next|medium)|forward|visibility|on track|continue to|remain\w*)\b", re.I)
+_NOTHING_SAID = re.compile(r"let'?s wait|wait (?:it )?out|wait and (?:see|watch)|difficult (?:one )?to (?:say|comment|predict)|too early to|can(?:'?t|not) (?:comment|say|share|give)|"
+                           r"not (?:in a position|able) to|(?:do(?:n'?t| not)) (?:give|provide|share) (?:any )?(?:specific |such )?guidance|we will (?:come|get) back", re.I)
+_HOUSEKEEPING = re.compile(r"\b(?:go through the|the deck|presentation|q&a|question|hand(?:ing)? (?:it )?over|next speaker|moderator|as you (?:would|may) know|call it a day)\b", re.I)
+_OPENING = re.compile(r"^\W*(?:thank(?:s| you)|good (?:morning|afternoon|evening)|hi\b|hello|welcome)", re.I)
+
+
+_ASKED = re.compile(r"\b(?:i have|i had|my|one more|couple of|another|first|second|last|follow[- ]?up) question|\bquestion (?:is|was|which|on|for)\b|\bcould you\b|\bcan you\b|\?\s*$|\bsir\b|\bthanks for (?:the|taking)\b", re.I)
+
+
+def asked(text: str) -> bool:
+    """An analyst's question, not something the company said (IndiGo's outlook opened with "Sir, I have a question")."""
+    return bool(_ASKED.search(text or ""))
+
+
+def _figures_at(statement: str, figures: list[float]) -> list[int]:
+    spots = []
+    for m in re.finditer(r"\d[\d,]*(?:\.\d+)?", statement):
+        try:
+            if any(abs(float(m.group(0).replace(",", "")) - abs(f)) < 0.05 for f in figures):
+                spots.append(m.start())
+        except ValueError:
+            continue
+    return spots
+
+
+def _ahead_on(metric: str, sentence: str) -> bool:
+    """One sentence that looks ahead and names the subject. Ahead in one sentence and the subject in another gave Britannia "Yes, I will finish
+    one year next month" as revenue growth, and "I will go through the deck" as revenue."""
+    name = _NAME.get(metric)
+    return bool(len(sentence) > 30 and _AHEAD.search(sentence) and not _HOUSEKEEPING.search(sentence) and (name is None or name.search(sentence)))
+
+
+def _sentences(text: str) -> list[str]:
+    return re.split(r"(?<=[.?!])\s+(?=[A-Z“\"'])", re.sub(r"\s+", " ", text or "").strip())
+
+
+def label_for(metric: str, statement: str, figures: list[float], unit: str | None = None) -> str | None:
+    """The label this statement supports, or None when the row should not be shown at all."""
+    text = statement or ""
+    if not figures:
+        if _NOTHING_SAID.search(text) or _OPENING.search(text) and len(text) > 400:
+            return None
+        return metric if any(_ahead_on(metric, x) for x in _sentences(text)) else None
+    spots = _figures_at(text, figures)
+    if not spots:
+        return None
+
+    def distance(name: re.Pattern) -> int | None:
+        return min((abs(m.start() - s) for m in name.finditer(text) for s in spots if abs(m.start() - s) <= _NEAR), default=None)
+
+    # the measures whose names can be mistaken for nothing else, when one stands right beside the figure
+    beside = {k: d for k in _EXACT if (d := distance(_EXACT[k])) is not None and d <= _BESIDE}
+    nearest = min(beside, key=beside.get) if beside and re.search(r"%|per ?cent|bps|basis", unit or "%", re.I) else None
+    own = distance(_NAME[metric]) if metric in _NAME else None
+    if own is not None:
+        # "a 5% run rate" twelve words after "cost of borrowings" but right after "credit cost"
+        return nearest if nearest and nearest != metric and metric in _EXACT and beside[nearest] + 40 < own else metric
+    return nearest or ("other" if metric in _NAME else metric)
+
+
+def excerpt(statement: str, figures: list[float], limit: int = 260, metric: str = "other") -> str:
+    """The sentence that carries the figure (an utterance can run to a page), or the first one that looks ahead on the subject."""
+    text = re.sub(r"\s+", " ", statement or "").strip()
+    fits = (lambda x: _figures_at(x, figures)) if figures else (lambda x: _ahead_on(metric, x))
+    chosen = next((x for x in _sentences(text) if fits(x)), None) or text
+    return chosen if len(chosen) <= limit else chosen[:limit].rsplit(" ", 1)[0] + " …"

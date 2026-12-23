@@ -19,11 +19,23 @@ additive, not a replacement, to avoid touching working, tested code.
 """
 from __future__ import annotations
 
+import re
+from datetime import date, timedelta
+
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.period_labels import quarter_before
+from app.fundamental.sectors.plausibility import problem
 from app.infrastructure.database import metric_store
+from app.logger import logger
 
 LEDGER_BRIDGE_KEY = "_ledger_metrics"
+LEDGER_NOTES_KEY = "_ledger_notes"          # {metric: "September 2026, investor presentation"} for the Sector section
+_SOURCE_WORDS = {"NSE_INVESTOR_PRESENTATION": "investor presentation", "NSE_PRESS_RELEASE": "results press release", "NSE_CONCALL": "results call",
+                 "BSE_EARNINGS_CALL": "results call", "NSE_ANNUAL_REPORT": "annual report", "NSE_XBRL": "results filed with NSE", "NSE_RESULTS_FILING": "results filed with NSE",
+                 "NSE_COMPANY_DISCLOSURE": "company filing with NSE", "SCREENER": "Screener", "CALCULATED": "worked out from filed figures",
+                 "TRAI_REPORT": "TRAI", "CEA_REPORT": "Central Electricity Authority", "PPAC_REPORT": "PPAC", "BSE_FILING_OCR": "results filed with BSE",
+                 "NSE_FILING_OCR": "results filed with NSE"}
 _SCORABLE_CONFIDENCE = {"HIGH", "MEDIUM"}
 
 
@@ -83,6 +95,11 @@ QUARTERLY_FALLBACKS: dict[str, str | tuple[str, ...]] = {
 _MARKET_SHARE_KEYS = ("qtr_consumer_durables_market_share", "qtr_automobile_market_share")
 
 
+# Sector metric -> the same figure in the company's results filed with NSE, used only when the ledger has no usable value
+_FROM_NSE_FILING = {"solvency_ratio": "solvency_ratio", "combined_ratio": "combined_ratio", "loss_ratio": "claims_ratio",
+                    "gwp_growth": "premium_growth", "gross_npa": "gross_npa", "net_npa": "net_npa"}
+
+
 def _quarterly_value(db: Session, company_id: str, sector_metric: str):
     mapped = QUARTERLY_FALLBACKS.get(sector_metric)
     keys = ([mapped] if isinstance(mapped, str) else list(mapped)) if mapped else (
@@ -95,18 +112,41 @@ def _quarterly_value(db: Session, company_id: str, sector_metric: str):
     return None
 
 
+def _note(row) -> str:
+    """Period and source in words. A figure for only part of the business says so ("the India business, not the whole company")."""
+    try:
+        end = date.fromisoformat(row.period)
+        # rows of before 23 Dec 2026 carry the day a call was filed
+        when = f"{(end if (end + timedelta(days=1)).day == 1 else quarter_before(end)):%B %Y}"
+    except ValueError:
+        when = row.period
+    part = re.search(r"\((the [^)]*, not the whole company)\)", row.source_document or "")
+    return ", ".join(x for x in (when, _SOURCE_WORDS.get(row.source, ""), part.group(1) if part else "") if x)
+
+
 def inject_ledger_bridge(financial_data: dict, db: Session, company_id: str, metric_ids: list[str]) -> dict:
     """Populate financial_data["_ledger_metrics"] with the authoritative
     ledger value for every metric_id in `metric_ids` that has one on file
     (skips anything missing or LOW-confidence — stays a real N/A, not a
     guess). Merges into any existing dict rather than overwriting."""
-    values = {}
+    values: dict[str, float] = {}
+    notes: dict[str, str] = financial_data.setdefault(LEDGER_NOTES_KEY, {})
     for metric_id in metric_ids:
-        row = metric_store.get_latest_period_value(db, company_id, metric_id)
-        if row is None:
-            row = _quarterly_value(db, company_id, metric_id)
+        row, quarterly = metric_store.get_latest_period_value(db, company_id, metric_id), _quarterly_value(db, company_id, metric_id)
+        # the later of the two (23 Dec 2026): a figure from an earlier call or annual report used to hide the newest quarter's
+        if quarterly is not None and quarterly.confidence in _SCORABLE_CONFIDENCE and (row is None or quarterly.period > row.period):
+            row = quarterly
         if row is not None and row.confidence in _SCORABLE_CONFIDENCE:
+            if (why := problem(db, metric_id, row)) is not None:
+                logger.warning("Stored figure withheld", company_id=company_id, reason=why)
+                continue
             values[metric_id] = float(row.value)
+            notes[metric_id] = _note(row)
+    missing = [m for m in metric_ids if m in _FROM_NSE_FILING and m not in values]
+    if missing:
+        from app.fundamental.ratios.calculator import filed_figures
+        filed = filed_figures(db, company_id)
+        values |= {m: filed[_FROM_NSE_FILING[m]] for m in missing if _FROM_NSE_FILING[m] in filed}
     existing = financial_data.get(LEDGER_BRIDGE_KEY, {})
     existing.update(values)
     financial_data[LEDGER_BRIDGE_KEY] = existing

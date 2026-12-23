@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric
+from app.fundamental.calculations.statement_type_resolution import basis_of
 
 _METRIC_KEYS = {
     "revenue": ("qtr_sales", "revenue_cagr_3y"),
@@ -128,20 +129,16 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     falls back to the annual-only growth score, same degrade-gracefully
     contract as every other calc module here.
 
-    `allow_fallback=False` (quick_analysis's DB-persisted Screener path,
-    2026-09-28 — see fundamental/quick_analysis/screener_quarterly_fallback.py) disables
-    the STANDALONE fallback below: that caller's own brief is "consolidated
-    only, leave it blank otherwise," same `allow_fallback` contract
-    `quarterly_intelligence/__init__.py::compute_quarterly_intelligence()`
-    already uses for the identical concept."""
+    `allow_fallback=False` reads exactly the side asked for; otherwise the
+    company's current side is used (statement_type_resolution.basis_of)."""
     per_metric_growth: dict[str, float] = {}
     per_metric_scores: dict[str, float] = {}
     quarters_used = 0
+    if allow_fallback and statement_type != "STANDALONE":
+        statement_type = basis_of(db, company_id, "qtr_sales")      # standalone when it is the more current side; one basis for every line
 
     for name, (metric_key, config_key) in _METRIC_KEYS.items():
         series = quarter_series(db, company_id, metric_key, statement_type)
-        if not series and allow_fallback and statement_type != "STANDALONE":
-            series = quarter_series(db, company_id, metric_key, "STANDALONE")
         periods = sorted(series.keys())[-_FULL_WINDOW:]
         values = [series[p] for p in periods]
         quarters_used = max(quarters_used, len(values))
@@ -158,8 +155,6 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     # 8-quarter bar this function still returns None regardless of
     # whether margin data happens to be available.
     margin_series = quarter_series(db, company_id, _MARGIN_METRIC_KEY, statement_type)
-    if not margin_series and allow_fallback and statement_type != "STANDALONE":
-        margin_series = quarter_series(db, company_id, _MARGIN_METRIC_KEY, "STANDALONE")
     margin_periods = sorted(margin_series.keys())[-_FULL_WINDOW:]
     margin_values = [margin_series[p] for p in margin_periods]
     margin_delta = _weighted_growth_pct(_block_avg_delta_pp(margin_values))

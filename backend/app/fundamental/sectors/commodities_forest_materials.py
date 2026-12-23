@@ -76,78 +76,51 @@ class ForestMaterialsSector(SectorFramework):
                 "Plant utilization — below 65% signals demand weakness or structural overcapacity",
                 thresholds=[(40, 10), (55, 28), (65, 48), (72, 65), (80, 80), (87, 92), (93, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A production/capacity "
-                           "disclosure to have been ingested (app/ingestion/annual_report_ingestion.py's "
-                           "paper_operating_metrics area) — not on Screener or yfinance; not every "
-                           "company discloses this in extractable text form",
             ),
             SectorMetric(
                 "realisation_per_tonne", "Realisation per Tonne (INR)", 0.10, "high",
                 "higher_is_better", "INR",
-                "Net realisation per tonne of paper sold — reflects pricing power and product mix. "
-                "Computed (annual-report ingestion layer) as Screener's pnl_sales / annual-report "
-                "sales volume, same statement_type.",
+                "Sales per tonne of paper sold: pricing power and product mix",
                 thresholds=[(35000, 15), (42000, 32), (48000, 52), (55000, 68), (62000, 82),
                             (70000, 92), (78000, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A sales-volume disclosure to "
-                           "have been ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "cost_per_tonne", "Cost per Tonne (INR)", 0.08, "medium",
                 "lower_is_better", "INR",
-                "Total production cost per tonne (pulp/fibre + energy + chemicals + freight + other). "
-                "Derived as realisation_per_tonne - ebitda_per_tonne, not a sum of individually-"
-                "extracted cost components (same conservative-derivation precedent as CementSector).",
+                "Sales per tonne less EBITDA per tonne: pulp, energy, chemicals, freight and other costs",
                 thresholds=[(28000, 100), (34000, 82), (40000, 65), (46000, 48), (52000, 30),
                             (58000, 12), (65000, 0)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A sales-volume disclosure to "
-                           "have been ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "ebitda_per_tonne", "EBITDA per Tonne (INR)", 0.10, "high",
                 "higher_is_better", "INR",
-                "EBITDA/tonne — the core paper-industry unit-economics metric. Computed "
-                "(annual-report ingestion layer) as Screener's pnl_operating_profit / annual-report "
-                "sales volume, same statement_type.",
+                "Operating profit per tonne of paper sold, the core measure of a paper maker",
                 thresholds=[(3000, 10), (5000, 28), (7000, 48), (9000, 65), (12000, 80),
                             (15000, 92), (18000, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A sales-volume disclosure to "
-                           "have been ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "raw_material_cost_pct", "Raw Material Cost / Revenue", 0.10, "high",
                 "lower_is_better", "%",
-                "Cost of Materials Consumed as % of revenue — pulp/wood/waste-paper/chemicals spread "
-                "pressure indicator. Sourced from the universal raw_material annual-report area "
-                "(built for Chemicals, reused as-is here — same Ind-AS note structure).",
+                "Cost of materials as a share of sales: pulp, wood, waste paper and chemicals. From the annual report",
                 thresholds=[(30, 100), (40, 85), (50, 65), (60, 45), (70, 25), (80, 10), (90, 0)],
                 available_from_yfinance=False,
-                na_message="Cost of Materials Consumed requires this company's annual report to "
-                           "have been ingested",
             ),
             SectorMetric(
                 "energy_cost_pct", "Energy Cost / Revenue", 0.08, "medium",
                 "lower_is_better", "%",
-                "Power & fuel cost as % of revenue — paper is energy-intensive (pulping, drying). "
-                "Sourced from the universal energy_cost annual-report area (built for Chemicals, "
-                "reused as-is here).",
+                "Power and fuel as a share of sales; paper takes a lot of energy. From the annual report",
                 thresholds=[(1, 100), (2, 85), (4, 65), (6, 45), (9, 22), (13, 5)],
                 available_from_yfinance=False,
-                na_message="Power & Fuel cost requires this company's annual report to have been ingested",
             ),
             SectorMetric(
                 "export_revenue_pct", "Export Revenue %", 0.05, "low",
                 "higher_is_better", "%",
-                "Export revenue as % of total — diversification signal against domestic pricing cycles. "
-                "Sourced from the universal revenue_geography annual-report area (built for Chemicals, "
-                "reused as-is here).",
+                "Sales made outside India, as a share of all sales: a cushion against domestic price cycles. From the annual report",
                 thresholds=[(0, 30), (10, 45), (20, 60), (35, 75), (50, 88), (70, 96), (85, 100)],
                 available_from_yfinance=False,
-                na_message="Revenue geography split requires this company's annual report to have "
-                           "been ingested",
             ),
             SectorMetric(
                 "ebitda_margin", "EBITDA Margin", 0.10, "high",

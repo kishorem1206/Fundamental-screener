@@ -16,10 +16,12 @@ class SectorMetric:
     # higher_is_better: low value → low score; lower_is_better: reverse meaning is built in
     thresholds: list[tuple[float, float]] = field(default_factory=list)
     available_from_yfinance: bool = True   # False → operational/filing data needed
-    na_message: str = "Operational data required"
+    na_message: str = "Not stated in the company's filings read so far"
     # Which sector types this metric applies to. ["all"] means universal.
     # Examples: ["bank"], ["nbfc"], ["bank", "nbfc"], ["insurance"]
     applicable_to: list[str] = field(default_factory=lambda: ["all"])
+    # NSE basic industries the framework covers but this metric does not fit (an order book for a port).
+    not_for: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -103,6 +105,12 @@ def _eval_condition(condition: str, metrics: dict) -> bool | None:
     return ops.get(op, None)
 
 
+# `applicable_to` tags that name a whole framework family instead of an NSE basic industry. The Banks, NBFCs (with
+# Housing Finance, Microfinance and Gold Loans) and Insurance frameworks tag every metric this way, so such a metric
+# applies to every company its framework covers. NSE never uses these words as a basic industry.
+_FRAMEWORK_FAMILY_TAGS = frozenset({"bank", "nbfc", "insurance"})
+
+
 class SectorFramework:
     """Base class for all sector frameworks."""
     sector_name: str = "Generic"
@@ -124,7 +132,9 @@ class SectorFramework:
     def key_metrics_for(self, basic_industry: str | None) -> list[SectorMetric]:
         """`key_metrics()`, filtered to the ones applicable to this specific
         `basic_industry` sub-type (a metric with `applicable_to=["all"]`
-        always stays in). Needed for framework classes that cover several
+        always stays in, and so does one tagged with its own framework family,
+        see `_FRAMEWORK_FAMILY_TAGS`: comparing "bank" with NSE's "Private
+        Sector Bank" hid every lender and insurer metric). Needed for framework classes that cover several
         genuinely different business models under one `sector_name` — e.g.
         PharmaSector spans both hospitals and drugmakers, and a hospital
         has no ANDA pipeline or R&D/revenue ratio, just as a pure-play
@@ -141,7 +151,9 @@ class SectorFramework:
         out wouldn't change the score — only what gets shown."""
         if not basic_industry:
             return self.key_metrics()
-        return [m for m in self.key_metrics() if "all" in m.applicable_to or basic_industry in m.applicable_to]
+        return [m for m in self.key_metrics()
+                if basic_industry not in m.not_for and ("all" in m.applicable_to or basic_industry in m.applicable_to
+                                                        or _FRAMEWORK_FAMILY_TAGS.intersection(m.applicable_to))]
 
     def red_flag_rules_for(self, basic_industry: str | None) -> list[SectorRedFlag]:
         """`red_flag_rules()` without the rules marked `not_for` this NSE basic industry (case-insensitive). Red flags
@@ -210,7 +222,7 @@ class SectorFramework:
                 result[m.name] = computed
         return result
 
-    def compute_sector_score(self, metrics: dict, financial_data: dict) -> float | None:
+    def compute_sector_score(self, metrics: dict, financial_data: dict, basic_industry: str | None = None) -> float | None:
         """
         Weighted average of per-metric scores for available metrics.
         Normalises weight over available metrics so N/A fields don't zero the score.
@@ -234,7 +246,7 @@ class SectorFramework:
         total_weight = 0.0
         weighted_score = 0.0
         for sm in self.key_metrics():
-            if not sm.thresholds:
+            if not sm.thresholds or basic_industry in sm.not_for:
                 continue
             if sm.available_from_yfinance:
                 val = metrics.get(sm.name)
@@ -254,6 +266,15 @@ class SectorFramework:
             return None
         return round(weighted_score / total_weight, 1)
 
+    def metrics_with_ledger(self, metrics: dict, financial_data: dict | None) -> dict:
+        """What a red-flag rule is checked against: `metrics` plus this framework's stored filing values (never written
+        back). Used by `identify_risks()` and by the Sector tab's flag list, so the two always agree."""
+        ledger_bridge = (financial_data or {}).get("_ledger_metrics", {})
+        if not ledger_bridge:
+            return metrics
+        return {**metrics, **{m.name: ledger_bridge[m.name] for m in self.key_metrics()
+                              if not m.available_from_yfinance and m.name in ledger_bridge}}
+
     def identify_risks(self, metrics: dict, financial_data: dict, basic_industry: str | None = None) -> list[dict]:
         """Same ledger-bridge merge fix as `compute_sector_score()`
         (2026-09-17), same underlying bug: a red flag `condition` string
@@ -267,13 +288,7 @@ class SectorFramework:
         fully-resolved values `extract_sector_metrics()` already computes
         for display — no framework needs its own ledger lookup just to
         make a red flag work."""
-        ledger_bridge = (financial_data or {}).get("_ledger_metrics", {})
-        if ledger_bridge:
-            augmented = dict(metrics)
-            for m in self.key_metrics():
-                if not m.available_from_yfinance and m.name in ledger_bridge:
-                    augmented[m.name] = ledger_bridge[m.name]
-            metrics = augmented
+        metrics = self.metrics_with_ledger(metrics, financial_data)
         risks = []
         for rule in self.red_flag_rules_for(basic_industry):
             try:

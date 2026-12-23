@@ -53,7 +53,6 @@ class TelecomSector(SectorFramework):
                 "Average Revenue per User — most important telecom metric; ₹200+ is the 5G breakeven zone",
                 thresholds=[(80, 10), (120, 28), (160, 48), (200, 65), (230, 80), (260, 92), (300, 100)],
                 available_from_yfinance=False,
-                na_message="ARPU from telecom operator quarterly disclosures; not in yfinance",
             ),
             SectorMetric(
                 "subscriber_growth_yoy", "Subscriber Net Additions (YoY)", 0.10, "high",
@@ -118,7 +117,6 @@ class TelecomSector(SectorFramework):
                 "Service FCF margin — EBITDA after capex; key for 5G-investing operators",
                 thresholds=[(0, 10), (5, 28), (10, 48), (14, 65), (18, 80), (22, 92), (28, 100)],
                 available_from_yfinance=False,
-                na_message="Requires EBITDA and capex data (capex partially in yfinance)",
             ),
             SectorMetric(
                 "net_debt_to_ebitda", "Net Debt / EBITDA", 0.14, "high",

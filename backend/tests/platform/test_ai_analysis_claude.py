@@ -98,4 +98,5 @@ def test_gpt_oss_path_is_unchanged(monkeypatch):
     out = orch._run_ai_analysis(**ARGS)
     assert '"rating": "STRONG|GOOD|FAIR|WEAK|POOR"' in seen["user"]  # the inline schema prompt, as before
     assert seen["user"].rstrip().endswith("say so explicitly in the relevant fields.")
-    assert out["_token_count"] == 1234 and "_model" not in out and "_cost_usd" not in out
+    assert out["_token_count"] == 1234 and "_cost_usd" not in out
+    assert out["_model"] == llm.llm_client.last_model        # the model that really answered is named, not the one configured

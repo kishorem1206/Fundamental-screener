@@ -19,6 +19,9 @@ EPC contractors, road builders, bridge constructors, water/irrigation projects.
 InfrastructureSector inherits this — adds concession/BOT revenue layer.
 """
 from __future__ import annotations
+
+from dataclasses import replace
+
 from app.fundamental.sectors.base import SectorFramework, SectorMetric, SectorRedFlag
 
 
@@ -52,7 +55,6 @@ class ConstructionSector(SectorFramework):
                 "Order book cover — 3-4x revenue provides ~2.5-3 years of visibility",
                 thresholds=[(1.0, 15), (1.5, 30), (2.0, 48), (2.5, 62), (3.0, 76), (3.5, 88), (4.5, 100)],
                 available_from_yfinance=False,
-                na_message="Order book from company quarterly disclosures; not in yfinance",
             ),
             SectorMetric(
                 "order_inflow_growth", "Order Inflow Growth (YoY)", 0.12, "high",
@@ -207,3 +209,17 @@ class InfrastructureSector(ConstructionSector):
         "efficiency": 0.08,
         "valuation": 0.03,
     }
+
+    # A port earns from the cargo it handles and has no orders; five order-book measures were listed as missing for one
+    # until 23 Dec 2026. Toll and annuity road companies keep them: most also build roads for others.
+    _PORTS = ["Port & Port services"]
+    _OF_ORDERS = {"order_book_to_revenue", "order_inflow_growth", "book_to_bill", "export_order_pct", "international_backlog_pct"}
+
+    def key_metrics(self) -> list[SectorMetric]:
+        metrics = [replace(m, not_for=self._PORTS) if m.name in self._OF_ORDERS else m for m in super().key_metrics()]
+        metrics.insert(1, SectorMetric(
+            "volume_growth_yoy", "Cargo Volume Growth (YoY)", 0.14, "high", "higher_is_better", "%",
+            "Tonnes of cargo handled against the same period a year ago",
+            thresholds=[(-10, 0), (0, 25), (4, 45), (8, 62), (12, 76), (18, 90), (25, 100)], available_from_yfinance=False,
+            na_message="The company's latest filings do not state how fast its cargo volumes grew", applicable_to=self._PORTS))
+        return metrics

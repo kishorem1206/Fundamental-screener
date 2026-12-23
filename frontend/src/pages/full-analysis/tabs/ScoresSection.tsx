@@ -148,7 +148,7 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
     ? Object.entries(s.weights)
         .filter(([, w]) => w !== null && w !== undefined && w > 0)
         .map(([key, w]) => ({
-          name: CATEGORY_LABELS[key] || key.replace(/_/g, " "),
+          name: s?.component_notes?.[key]?.label || CATEGORY_LABELS[key] || key.replace(/_/g, " "),
           value: w as number,
           color: CATEGORY_COLORS[key] || "var(--text-dim)",
         }))
@@ -203,6 +203,17 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
                 for direction: {Object.entries(s.profitability_direction.signals)
                   .map(([k, v]) => `${k.replace(/_/g, " ").replace("roce", "ROCE").replace("roe", "ROE").replace("roa", "ROA").replace("ebitda", "EBITDA").replace("pat", "PAT")} ${v.toLowerCase().replace(/_/g, " ")}`).join(", ")}.
                 The level sets the score; a falling return or margin pulls it down and a rising one lifts it.
+              </p>
+            )}
+            {Object.entries(s?.component_notes ?? {}).map(([key, n]) => n && (
+              <p key={key} className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
+                <b>{CATEGORY_LABELS[key] || key}{n.label !== (CATEGORY_LABELS[key] || key) ? ` = ${n.label.toLowerCase()}` : ""}.</b> {n.note}
+              </p>
+            ))}
+            {!!s?.refinement?.governance?.penalty && (
+              <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
+                <b style={{ color: "var(--accent-red)" }}>−{s.refinement.governance.penalty.toFixed(1)} points</b> off the overall score for the promoters:{" "}
+                {s.refinement.governance.flags.map((f) => `${f.description} (−${f.points.toFixed(1)})`).join("; ")}.
               </p>
             )}
           </ChartCard>

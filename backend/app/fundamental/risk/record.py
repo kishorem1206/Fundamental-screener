@@ -36,6 +36,7 @@ from datetime import date, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.fundamental.risk.rating_text import spoken_short
 from app.infrastructure.database.models import CreditRating, SebiOrder, SebiOrderMatch
 
 WINDOW_DAYS = 3 * 365
@@ -96,7 +97,7 @@ def regulatory_record(rows: list[tuple[SebiOrder, SebiOrderMatch]], as_of: date,
 
 
 def _row(r: CreditRating, excerpt: bool = True) -> dict:
-    return {"date": r.announced_on.isoformat(), "agency": r.agency, "instrument": r.instrument, "rating": r.rating,
+    return {"date": r.announced_on.isoformat(), "agency": r.agency, "instrument": r.instrument, "rating": None if spoken_short(r.rating, r.excerpt) else r.rating,
             "short_term": r.short_term, "outlook": r.outlook, "action": r.action, "previous_rating": r.previous_rating,
             "previous_outlook": r.previous_outlook, "parsed": r.parsed, "filing_url": r.filing_url,
             "rationale_url": r.rationale_url, **({"excerpt": r.excerpt} if excerpt else {})}

@@ -56,54 +56,34 @@ class CementSector(SectorFramework):
                 "Cement dispatches growth — key demand metric; tracks infrastructure cycle",
                 thresholds=[(-5, 0), (0, 20), (3, 40), (6, 60), (9, 76), (12, 88), (15, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A Production/Capacity table to "
-                           "have been ingested (app/ingestion/annual_report_ingestion.py's "
-                           "cement_operating_metrics area) — not on Screener or yfinance",
             ),
             SectorMetric(
                 "realisation_per_tonne", "Realisation per Tonne (INR)", 0.10, "high",
                 "higher_is_better", "INR",
-                "Net realisation per tonne — reflects pricing power and regional mix. Computed "
-                "(annual-report ingestion layer) as Screener's pnl_sales / annual-report-extracted "
-                "production volume, same statement_type — never derived here, no DB access at this layer.",
+                "Sales per tonne sold: pricing power and regional mix. Screener's sales on the volume the company reports",
                 thresholds=[(3500, 15), (4000, 32), (4500, 52), (5000, 68), (5500, 82), (6000, 92), (6500, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A Production table to have been "
-                           "ingested (production volume, MMT) — not on Screener or yfinance",
             ),
             SectorMetric(
                 "cost_per_tonne", "Cost per Tonne (INR)", 0.10, "high",
                 "lower_is_better", "INR",
-                "Total production cost per tonne — energy + logistics key cost drivers. Derived as "
-                "realisation_per_tonne - ebitda_per_tonne (the Realization - Costs = EBITDA bridge), "
-                "not a sum of individually-extracted cost components — see annual_report_ingestion.py's "
-                "cement_operating_metrics prompt comment for why per-component costs aren't extracted.",
+                "Sales per tonne less EBITDA per tonne: energy and freight are the main costs",
                 thresholds=[(2800, 100), (3200, 82), (3600, 65), (4000, 48), (4400, 30), (4800, 12), (5200, 0)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A Production table to have been "
-                           "ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "ebitda_per_tonne", "EBITDA per Tonne (INR)", 0.12, "high",
                 "higher_is_better", "INR",
-                "EBITDA/tonne — most important cement metric; ₹800-1400+ is healthy. Computed "
-                "(annual-report ingestion layer) as Screener's pnl_operating_profit / annual-report "
-                "production volume, same statement_type.",
+                "Operating profit per tonne, the most important cement measure; ₹800-1,400 and more is healthy",
                 thresholds=[(300, 10), (500, 25), (700, 45), (900, 62), (1100, 78), (1300, 90), (1500, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A Production table to have been "
-                           "ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "capacity_utilization", "Capacity Utilization", 0.08, "high",
                 "higher_is_better", "%",
-                "Plant utilization — below 65% is demand-weak; above 85% signals tight supply. Reported "
-                "directly by the company in its annual report MD&A (Production / Installed Capacity "
-                "table), extracted and stored as-is, not recomputed.",
+                "Output against capacity, as the company reports it: below 65% demand is weak, above 85% supply is tight",
                 thresholds=[(40, 10), (55, 28), (65, 48), (72, 65), (80, 80), (87, 92), (93, 100)],
                 available_from_yfinance=False,
-                na_message="Requires this company's annual report MD&A Production/Capacity table to "
-                           "have been ingested — not on Screener or yfinance",
             ),
             SectorMetric(
                 "ebitda_margin", "EBITDA Margin", 0.12, "high",

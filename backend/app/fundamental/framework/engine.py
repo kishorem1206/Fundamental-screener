@@ -39,16 +39,11 @@ def score_company(db: Session, stock_id: str, basis: str, category_scores: dict,
         relative["why_holding_up"] = holding_up
     technical = compute_technical(db, stock_id, end)
     stock = db.get(Stock, stock_id)
-    # multiples are compared within the industry when it is big enough (banks with banks), else the sector
-    peer_label, peer_ids = None, []
-    for column in ("industry", "sector"):
-        value = getattr(stock, column, None) if stock else None
-        if value:
-            ids = [sid for (sid,) in db.query(Stock.id).filter(getattr(Stock, column) == value, Stock.is_active.is_(True),
-                                                               Stock.id != stock_id)]
-            if len(ids) >= 8 or column == "sector":
-                peer_label, peer_ids = value, ids
-                break
+    # multiples are compared within the industry (banks with banks), never the broad sector: with fewer than five
+    # comparable companies that part has no score and the others carry the weight
+    peer_label, peer_ids = (stock.industry or None) if stock else None, []
+    if peer_label:
+        peer_ids = [sid for (sid,) in db.query(Stock.id).filter(Stock.industry == peer_label, Stock.is_active.is_(True), Stock.id != stock_id)]
     valuation = compute_valuation(db, stock_id, series, metrics, lender, end, peer_label, peer_ids)
     if valuation.get("view") and quality.get("score") is not None:
         valuation["interpretation"] = INTERPRETATION[(quality["score"] >= 65, valuation["view"])]

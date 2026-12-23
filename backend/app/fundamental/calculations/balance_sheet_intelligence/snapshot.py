@@ -11,6 +11,7 @@ import re
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.bie.latest import LATEST_FILED
 from app.fundamental.calculations.balance_sheet_intelligence.canonical_fields import BORROWINGS_KEY_ALIASES, CANONICAL_FIELD_TO_CASH_FLOW_KEY, CANONICAL_FIELD_TO_RATIOS_KEY, CANONICAL_FIELD_TO_SCREENER_KEY
 from app.infrastructure.database import metric_store
 
@@ -72,6 +73,16 @@ def build_cash_flow_series(db: Session, company_id: str, statement_type: str) ->
     }
 
 
+def build_schedule_series(db: Session, company_id: str, metric_key: str, statement_type: str, ttm: bool = False) -> dict[str, float]:
+    """{period: value} of one line of Screener's breakdowns (`bs_sched_*`), or, with `ttm`, of a P&L line including "TTM"."""
+    _require_statement_type(statement_type)
+    out: dict[str, float] = {}
+    for row in metric_store.get_metric_history(db, company_id, metric_key, statement_type=statement_type):   # newest read first
+        if row.value is not None and row.period not in out and (ttm or row.period != "TTM"):
+            out[row.period] = float(row.value)
+    return out
+
+
 def screener_ratios_history(db: Session, company_id: str, statement_type: str) -> dict[str, dict[str, float]]:
     """{canonical_field: {period: value}} for EVERY year Screener's
     `.ratios()` endpoint has on record — not just the latest one.
@@ -121,7 +132,6 @@ def screener_ratios_history(db: Session, company_id: str, statement_type: str) -
         if series:
             out[field] = series
     return out
-    return out
 
 
 def nse_payable_days(db: Session, company_id: str, statement_type: str) -> dict[str, float]:
@@ -137,7 +147,7 @@ def nse_payable_days(db: Session, company_id: str, statement_type: str) -> dict[
             "where company_id = :c and statement_type = :s and value_num is not null and coalesce(dimension, '') = '' "
             "and ((key in ('TradePayablesCurrent', 'TradePayablesNoncurrent') and period_type = 'INSTANT') "
             "  or (key = 'RevenueFromOperations' and period_type = 'FY')) "
-            "order by period_end, key, created_at desc, id desc"), {"c": company_id, "s": statement_type}).all()
+            f"order by period_end, key, {LATEST_FILED}, id desc"), {"c": company_id, "s": statement_type}).all()
     except Exception:  # noqa: BLE001 - no deep-report facts table: nothing to prefer
         db.rollback()
         return {}

@@ -87,7 +87,6 @@ class ITServicesSector(SectorFramework):
                 "Revenue growth in USD constant currency — strips out FX benefit/headwind",
                 thresholds=[(-2, 5), (0, 22), (3, 42), (6, 62), (9, 78), (12, 90), (15, 100)],
                 available_from_yfinance=False,
-                na_message="CC growth disclosed quarterly by companies; not in yfinance statements",
             ),
             SectorMetric(
                 "deal_wins_tcv", "Deal Wins (TCV, USD Bn)", 0.10, "high",
@@ -103,7 +102,6 @@ class ITServicesSector(SectorFramework):
                 "Trailing 12-month employee attrition — below 15% is healthy; above 20% is elevated",
                 thresholds=[(8, 100), (12, 88), (15, 72), (18, 55), (22, 35), (28, 15), (35, 0)],
                 available_from_yfinance=False,
-                na_message="Attrition disclosed in quarterly results; not in yfinance financial statements",
             ),
             SectorMetric(
                 "utilization_rate", "Billable Utilization Rate", 0.08, "high",

@@ -12,6 +12,7 @@ import SummarySection from "./tabs/SummarySection";
 import FinancialsSection from "./tabs/FinancialsSection";
 import ScoresSection from "./tabs/ScoresSection";
 import SectorSection from "./tabs/SectorSection";
+import BusinessModelCard from "../../shared/components/metrics/BusinessModelCard";
 import PeerSection from "./tabs/PeerSection";
 import RisksSection from "./tabs/RisksSection";
 import NewsSection from "./tabs/NewsSection";
@@ -72,8 +73,9 @@ export default function AnalysisDashboard({ analysis }: Props) {
   const score = analysis.overall_score;
   const confidence = analysis.confidence_score;
   const dq = analysis.data_quality_score;
-  const aiRating = analysis.ai_analysis?.rating || analysis.ai_rating;
-  const valRating = analysis.ai_analysis?.valuation_view || analysis.valuation_rating;
+  // the rating and valuation view worked out from the score, not the language model's own
+  const aiRating = scores?.overall_rating || analysis.ai_rating;
+  const valRating = analysis.valuation_rating || scores?.valuation_view;
 
   const handleGeneratePdf = async () => {
     setGeneratingPdf(true);
@@ -281,6 +283,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
         {tab === "cash_flow_intelligence" && <div className="mt-6"><CapitalQuality stockId={analysis.stock_id} parts={["roiic", "capex", "gap"]} /></div>}
         {tab === "scores" && <ResearchPanel stockId={analysis.stock_id} kind="scores" />}
         {tab === "scores" && <ScoresSection analysis={analysis} />}
+        {tab === "sector" && <div className="mb-4"><BusinessModelCard stockId={analysis.stock_id} /></div>}
         {tab === "sector" && <SectorSection analysis={analysis} />}
         {tab === "sector" && <div className="mt-4"><ResearchPanel stockId={analysis.stock_id} kind="sector" /></div>}
         {tab === "peers" && <PeerSection analysis={analysis} />}

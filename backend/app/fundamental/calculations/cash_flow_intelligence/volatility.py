@@ -4,6 +4,7 @@ from __future__ import annotations
 import statistics
 
 _DECLINING_TOLERANCE_PCT = 5.0
+_RECENT_YEARS = 5      # a negative year counts against the company for this long (L&T was flagged for years before FY18)
 
 
 def classify_cfo_volatility(cfo_series: dict[str, float]) -> dict:
@@ -37,7 +38,8 @@ def classify_cfo_volatility(cfo_series: dict[str, float]) -> dict:
     upward_share = sum(1 for d in deltas if d > 0) / len(deltas) if deltas else 0.0
     monotonic_growth = upward_share >= 0.75
 
-    if negative_count >= 2:
+    recent_negative = [p for p, v in values_by_period[-_RECENT_YEARS:] if v < 0]
+    if len(recent_negative) >= 2:
         classification = "NEGATIVE_CFO_PATTERN"
     elif declining:
         classification = "DECLINING_CFO"
@@ -53,6 +55,7 @@ def classify_cfo_volatility(cfo_series: dict[str, float]) -> dict:
         "periods_available": len(values),
         "positive_period_pct": positive_pct,
         "negative_period_count": negative_count,
+        "recent_negative_periods": recent_negative,
         "stdev": stdev,
         "coefficient_of_variation": coefficient_of_variation,
     }

@@ -16,21 +16,16 @@ from typing import Literal
 
 from fastapi import APIRouter
 
+from app.fundamental.pipeline import analysis_in_hand
 from app.fundamental.calculations.quarterly_intelligence import compute_quarterly_intelligence
 from app.fundamental.calculations.quarterly_sector_kpis import compute_quarterly_sector_kpis
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import FundamentalAnalysis
 
 router = APIRouter(prefix="/api/quarterly-intelligence")
 
 
 def _latest_sector_name(db, company_id: str) -> str | None:
-    analysis = (
-        db.query(FundamentalAnalysis)
-        .filter_by(stock_id=company_id, status="COMPLETED")
-        .order_by(FundamentalAnalysis.completed_at.desc())
-        .first()
-    )
+    analysis = analysis_in_hand.latest(db, company_id)
     return (analysis.sector_analysis or {}).get("sector_name") if analysis else None
 
 

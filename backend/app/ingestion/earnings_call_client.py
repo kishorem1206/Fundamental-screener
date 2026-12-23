@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 import pdfplumber
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.period_labels import quarter_before
 from app.ingestion import nse_client
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Document
@@ -288,7 +289,9 @@ def ingest_earnings_call_transcript(
         return {"stored": True, "metrics_inserted": 0}
 
     fallback_date = _filing_datetime(filing)
-    period = fallback_date.date().isoformat()
+    # the quarter the call is about, not the day the transcript was filed (until 23 Dec 2026 a figure for the September
+    # quarter was stored as "2026-11-12" and could not be set beside other September figures)
+    period = quarter_before(fallback_date.date()).isoformat()
     source_url = filing.get("attchmntFile")
     source_document = (filing.get("attchmntText") or "NSE earnings call transcript")[:250]
 

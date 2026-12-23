@@ -4,15 +4,23 @@ repairs a weak business (the decision engine applies that rule, phase 9).
 
 How market value is measured: Screener's market cap on the day it was read,
 moved to the as-of date with the stored split-adjusted close, so share-count
-quirks (splits, bonuses) cannot distort a ratio. Earnings are the last four
-quarters' net profit from Screener (consolidated first); book value is
-Screener's latest net worth.
+quirks (splits, bonuses) cannot distort a ratio. Book value is Screener's
+latest net worth.
+
+The P/E is Screener's own (fundamental/calculations/screener_pe.py, user 23 Dec
+2026): that market value ÷ the earnings Screener's P/E divides by, which leave
+out the outside shareholders' part and exceptional items. Only a company whose
+Screener page has never been read falls back to its last four quarters' profit.
+For past quarter ends, where Screener gives no P/E: the split-adjusted close ÷
+the last four quarters' EPS (Screener's, the owners' part, restated for splits
+and bonuses), leaving out a quarter that dwarfs the other three.
 
   P/E vs own history      today's P/E against the P/E at each quarter end of the
                           last three years (as far back as the price store goes)
-  P/E vs sector           percentile among same-sector stocks with profits
+  P/E vs sector           percentile among same-industry stocks with profits
   PEG                     P/E divided by three-year profit growth (Screener)
-  EV/EBITDA               Yahoo's figure (Screener shows no enterprise value)
+  EV/EBITDA               market cap + borrowings + outside interest − cash, over
+                          Screener's last four quarters (screener_statements.py)
   free-cash-flow yield    Screener free cash flow of the latest year / market cap
   deep report value       the deep report's blended value per share against the
                           price, where that report has been built
@@ -20,8 +28,7 @@ For a lender, P/B against its own history and its sector lead, with P/E second.
 
 "Sector" for the multiples is the stock's industry when it has at least eight
 listed peers (banks against banks, not against NBFCs and brokers), otherwise
-its sector. A quarter that dwarfs the other three (a one-off gain or loss) is
-left out of trailing profit and the other three are annualised.
+its sector.
 
 Earnings yield is not scored separately: it is the inverse of P/E.
 """
@@ -35,6 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.scoring import VALUATION_SCORE_CONFIG, _score_metric
+from app.fundamental.calculations.statement_type_resolution import choose_basis
 from app.fundamental.framework.screener_series import cagr
 
 _WEIGHTS = {"pe_vs_history": 0.25, "pe_vs_sector": 0.20, "peg": 0.15, "ev_ebitda": 0.10, "fcf_yield": 0.15, "deep_report": 0.15}
@@ -63,18 +71,23 @@ INTERPRETATION = {  # section 8, keyed by (quality is strong, valuation view)
 
 @lru_cache(maxsize=4)
 def _universe(end: date) -> dict[str, dict]:
-    """{stock_id: {"mcap": crore at `end`, "mcap_source", "ttm_profit", "pe", "quarters": {period: profit}}}"""
+    """{stock_id: {"mcap": crore at `end`, "mcap_source", "pe", "pe_source", "ttm_profit": the earnings under that P/E,
+    "quarters": {period: profit}, "eps": {period: EPS}}}"""
+    from app.fundamental.calculations import screener_pe
     from app.infrastructure.database.client import get_db
 
     db = get_db()
     try:
         profits: dict[str, dict[str, dict[str, float]]] = {}
-        for sid, basis, period, value in db.execute(text(
-                "select company_id, statement_type, period, value from fa_metric_data_points "
-                "where metric_key = 'qtr_net_profit' and source = 'SCREENER' and value is not null "
+        per_share: dict[str, dict[str, dict[str, float]]] = {}
+        for sid, basis, key, period, value in db.execute(text(
+                "select company_id, statement_type, metric_key, period, value from fa_metric_data_points "
+                "where metric_key in ('qtr_net_profit', 'qtr_eps') and source = 'SCREENER' and value is not null "
                 "order by retrieved_at desc")):
             if len(period) == 10:
-                profits.setdefault(sid, {}).setdefault(basis, {}).setdefault(period, float(value))
+                table = profits if key == "qtr_net_profit" else per_share
+                table.setdefault(sid, {}).setdefault(basis, {}).setdefault(period, float(value))
+        printed = screener_pe.snapshots(db)
         last_close = dict(db.execute(text(
             "select distinct on (stock_id) stock_id, close from price_bars_daily where bar_date <= :d and bar_date > :f "
             "order by stock_id, bar_date desc"), {"d": end, "f": end - timedelta(days=10)}).all())
@@ -97,11 +110,18 @@ def _universe(end: date) -> dict[str, dict]:
                 continue
             mcap = cap * float(now) / close_then
             by_basis = profits.get(sid, {})
-            quarters = by_basis.get("CONSOLIDATED") if len(by_basis.get("CONSOLIDATED", {})) >= 4 else by_basis.get("STANDALONE", {})
-            qs = sorted(quarters or {})
-            ttm, note = core_ttm([quarters[p] for p in qs[-4:]]) if len(qs) >= 4 else (None, None)
-            out[sid] = {"mcap": mcap, "mcap_source": source, "ttm_profit": ttm, "ttm_note": note, "quarters": quarters or {},
-                        "pe": mcap / ttm if ttm and ttm > 0 else None}
+            basis = choose_basis({b: list(q) for b, q in by_basis.items()}, 4)
+            quarters = by_basis.get(basis) or {}
+            out[sid] = {"mcap": mcap, "mcap_source": source, "quarters": quarters, "eps": per_share.get(sid, {}).get(basis) or {}, "close": float(now)}
+            page = printed.get(sid)
+            if page:
+                out[sid] |= {"ttm_profit": page["earnings"], "ttm_note": None if page["earnings"] else "Screener shows no P/E: a loss over the last four quarters",
+                             "pe": mcap / page["earnings"] if page["earnings"] else None, "pe_source": screener_pe.SOURCE_LABEL}
+            else:
+                qs = sorted(quarters)
+                ttm, note = core_ttm([quarters[p] for p in qs[-4:]]) if len(qs) >= 4 else (None, None)
+                out[sid] |= {"ttm_profit": ttm, "ttm_note": note, "pe": mcap / ttm if ttm and ttm > 0 else None,
+                             "pe_source": "market value ÷ the last four quarters' profit (Screener's page not read yet)"}
         return out
     finally:
         db.close()
@@ -137,6 +157,13 @@ def _history(db: Session, stock_id: str, me: dict, end: date, series: dict, fiel
     days = sorted(closes)
     now_close = float(closes[days[-1]])
     qs = sorted(me["quarters"])
+    eps = me.get("eps") or {}
+    # EPS and prices must stand on one share count: a split made after Screener was last read halves the price, not the EPS.
+    # The share count the two imply is then well under today's, and the whole-company profit is used instead.
+    pairs = [(me["quarters"][p], eps[p]) for p in qs[-4:] if p in eps]
+    shares_now = me["mcap"] / now_close if now_close else None
+    implied = sum(p for p, _ in pairs) / sum(e for _, e in pairs) if len(pairs) == 4 and sum(e for _, e in pairs) > 0 else None
+    use_eps = bool(implied and shares_now and implied >= 0.75 * shares_now)
     out = []
     for i, q in enumerate(qs):
         qd = date.fromisoformat(q)
@@ -149,7 +176,13 @@ def _history(db: Session, stock_id: str, me: dict, end: date, series: dict, fiel
         if field == "pe":
             if i < 3:
                 continue
-            ttm, _ = core_ttm([me["quarters"][p] for p in qs[i - 3:i + 1]])
+            four = qs[i - 3:i + 1]
+            if use_eps and all(p in eps for p in four):
+                ttm_eps, _ = core_ttm([eps[p] for p in four])
+                if ttm_eps > 0:
+                    out.append((q, float(closes[on[-1]]) / ttm_eps))
+                continue
+            ttm, _ = core_ttm([me["quarters"][p] for p in four])
             if ttm > 0:
                 out.append((q, mcap / ttm))
         else:
@@ -175,7 +208,7 @@ def _vs_sector(name: str, current: float | None, peers: list[float], sector: str
     if current is None:
         return {"score": None, "reason": f"no current {name} (loss-making or no data)"}
     if len(peers) < 5:
-        return {"score": None, "reason": f"fewer than 5 same-sector stocks with a {name}"}
+        return {"score": None, "reason": f"fewer than 5 same-industry stocks with a {name}"}
     pct = _percentile(current, peers)
     return {"score": round(100 - pct, 1), f"current_{name.lower()}": round(current, 1),
             f"sector_median_{name.lower()}": round(statistics.median(peers), 1), "percentile_in_sector": round(pct, 1),
@@ -223,7 +256,7 @@ def compute_valuation(db: Session, stock_id: str, series: dict, metrics: dict, l
     else:
         ev = metrics.get("ev_to_ebitda")
         parts["ev_ebitda"] = ({"score": round(_score_metric(ev, VALUATION_SCORE_CONFIG["ev_ebitda_inv"]), 1), "ev_to_ebitda": round(ev, 1),
-                               "source": "Yahoo (Screener shows no enterprise value)"} if ev and ev > 0
+                               "source": "market cap + borrowings + outside interest − cash, over Screener's last four quarters"} if ev and ev > 0
                               else {"score": None, "reason": "no positive EV/EBITDA"})
         parts["fcf_yield"] = _fcf_yield(series, me, metrics)
     weights = _WEIGHTS_LENDER if lender else _WEIGHTS
@@ -237,7 +270,7 @@ def compute_valuation(db: Session, stock_id: str, series: dict, metrics: dict, l
             **({"reason": reason} if reason else {}),
             "market_cap_cr": round(me["mcap"], 1), "market_cap_source": me["mcap_source"],
             "ttm_profit_cr": me["ttm_profit"] and round(me["ttm_profit"], 1), "ttm_note": me.get("ttm_note"),
-            "pe": pe and round(pe, 1), "as_of": end.isoformat()}
+            "pe": pe and round(pe, 1), "pe_source": me.get("pe_source"), "as_of": end.isoformat()}
 
 
 def _pb_vs_sector(db: Session, pb: float | None, sector_ids: list[str], table: dict, sector: str | None) -> dict:

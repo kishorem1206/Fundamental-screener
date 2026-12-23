@@ -42,9 +42,11 @@ of these too, until `FintechSector` (app/fundamental/sectors/fintech.py) was bui
 built 2026-09-20, `"garments & apparels"`/`"other textile products"`
 similarly until `TextilesSector` (app/fundamental/sectors/textiles.py) was built
 2026-09-20, and `"diversified"`/`"holding company"` similarly until
-`DiversifiedSector` (app/fundamental/sectors/diversified.py) was built 2026-09-20 —
-update the entries below the same way if Capital Markets/Asset Management
-get dedicated frameworks later.
+`DiversifiedSector` (app/fundamental/sectors/diversified.py) was built 2026-09-20,
+and `"asset management company"` until `AssetManagementSector`
+(app/fundamental/sectors/asset_management.py) was built 2026-12-23 —
+update the entries below the same way if Capital Markets get a dedicated
+framework later.
 
 Separately, a real (not "no framework yet") bug fixed 2026-09-20:
 `"lpg/cng/png/lng supplier"` (Adani Total Gas, Petronet LNG, IGL, MGL,
@@ -70,7 +72,7 @@ BASIC_INDUSTRY_TO_FRAMEWORK: dict[str, str] = {
     'aluminium, copper & zinc products': 'Metals',
     'amusement parks/ other recreation': 'Hotels & Restaurants',
     'animal feed': 'Fast Moving Consumer Goods',
-    'asset management company': 'Generic',
+    'asset management company': 'Asset Management',
     'auto components & equipments': 'Auto Ancillaries',
     'auto dealer': 'Automobile',
     'biotechnology': 'Healthcare',

@@ -22,6 +22,7 @@ from app.fundamental.sectors.auto_ancillaries import AutoAncillariesSector
 from app.fundamental.sectors.banking import BankingSector
 from app.fundamental.sectors.nbfc import NBFCSector, HousingFinanceSector, MicrofinanceSector, GoldLoanSector
 from app.fundamental.sectors.insurance import InsuranceSector
+from app.fundamental.sectors.asset_management import AssetManagementSector
 from app.fundamental.sectors.it_services import ITServicesSector
 from app.fundamental.sectors.pharma import PharmaSector
 from app.fundamental.sectors.fmcg import FMCGSector
@@ -63,6 +64,7 @@ _FRAMEWORKS: list[SectorFramework] = [
     GoldLoanSector(),
     NBFCSector(),
     InsuranceSector(),
+    AssetManagementSector(),
 
     # Industrials — more specific before broader
     AutoAncillariesSector(),   # before AutomobileSector

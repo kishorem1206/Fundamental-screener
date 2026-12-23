@@ -37,7 +37,7 @@ def test_compute_master_score_full_weighted_sum():
     result = compute_master_score(m1=100.0, m2=80.0, m3=100.0, m4=100.0, m5=100.0)
     # 0.25*100 + 0.20*80 + 0.20*100 + 0.20*100 + 0.15*100 = 25+16+20+20+15 = 96
     assert result["master_pl_score"] == 96.0
-    assert result["classification"] == "PREMIUM_QUALITY_GROWTH_EFFICIENCY_LEADER"
+    assert result["classification"] == "STRONG_P_AND_L_SCORE"
     assert result["components"] == {"M1": 100.0, "M2": 80.0, "M3": 100.0, "M4": 100.0, "M5": 100.0}
     assert result["algorithm_version"] == ALGORITHM_VERSION
 
@@ -60,6 +60,8 @@ def test_compute_master_score_renormalizes_over_missing_components():
 
 
 def test_classification_bands():
-    assert compute_master_score(80, 80, 80, 80, 80)["classification"] == "PREMIUM_QUALITY_GROWTH_EFFICIENCY_LEADER"
-    assert compute_master_score(60, 60, 60, 60, 60)["classification"] == "STABLE_COMPOUNDER_MARGIN_EXPANSION_CANDIDATE"
-    assert compute_master_score(40, 40, 40, 40, 40)["classification"] == "HIGH_OVERHEAD_NON_CORE_TRAP_STAGNANT_PERFORMER"
+    """The names say how high the score is and nothing the score does not know: Sun TV was a "margin expansion candidate" while its
+    margin fell from 63% to 50% (23 Dec 2026)."""
+    assert compute_master_score(80, 80, 80, 80, 80)["classification"] == "STRONG_P_AND_L_SCORE"
+    assert compute_master_score(60, 60, 60, 60, 60)["classification"] == "MIDDLING_P_AND_L_SCORE"
+    assert compute_master_score(40, 40, 40, 40, 40)["classification"] == "WEAK_P_AND_L_SCORE"

@@ -140,7 +140,6 @@ class ChemicalsSector(SectorFramework):
                 "perfectly apples-to-apples cross-company comparison.",
                 thresholds=[(35, 100), (45, 85), (55, 65), (65, 45), (75, 25), (85, 10), (95, 0)],
                 available_from_yfinance=False,
-                na_message="Cost of Materials Consumed requires this company's annual report to have been ingested",
             ),
             SectorMetric(
                 "energy_cost_pct", "Energy (Power & Fuel) Cost / Revenue", 0.05, "medium",
@@ -149,17 +148,13 @@ class ChemicalsSector(SectorFramework):
                 "disadvantage if persistently high relative to peers",
                 thresholds=[(1, 100), (2, 85), (3, 65), (5, 45), (8, 22), (12, 5)],
                 available_from_yfinance=False,
-                na_message="Power & Fuel expense requires this company's annual report to have been ingested",
             ),
             SectorMetric(
                 "export_revenue_pct", "Export Revenue %", 0.05, "medium",
                 "higher_is_better", "%",
-                "Export revenue as % of total — geographic diversification away from pure domestic-"
-                "demand dependency; very high export concentration on one destination market carries "
-                "its own currency/trade-policy risk the engine doesn't separately score here",
+                "Sales made outside India, as a share of all sales: less dependence on domestic demand, but exposure to currency and trade policy",
                 thresholds=[(0, 30), (10, 45), (20, 60), (35, 75), (50, 88), (70, 96), (85, 100)],
                 available_from_yfinance=False,
-                na_message="Domestic/export revenue split requires this company's annual report to have been ingested",
             ),
             SectorMetric(
                 "rd_to_revenue_pct", "R&D / Revenue", 0.05, "medium",

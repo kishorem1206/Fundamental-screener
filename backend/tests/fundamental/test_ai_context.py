@@ -31,6 +31,12 @@ def ledger(monkeypatch):
     monkeypatch.setattr(ac, "quarter_series", fake)
 
 
+@pytest.fixture(autouse=True)
+def _basis(monkeypatch):
+    """Which accounts are the company's current ones is read from the database."""
+    monkeypatch.setattr(ac, "basis_of", lambda *a, **k: "CONSOLIDATED")
+
+
 class FakeDb:
     """Answers the two SQL reads by table name; records savepoints."""
 

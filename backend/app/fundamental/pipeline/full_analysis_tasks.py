@@ -48,6 +48,9 @@ _SECTOR_INGEST = [
     ("quarterly_results", ("ledger:screener_quarterly", "cache:quarterly_results"), "screener", 300, ()),
     ("business_segments", ("business_segments", "cache:business_segments"), "web", 300, ("pnl_history",)),
     ("valuation_history", ("valuation_history", "cache:valuation_history"), "yahoo", 300, ()),
+    # last (23 Dec 2026): the industry's own figures, which the framework scores next
+    ("industry_figures", ("ledger:quarterly_sector_kpis", "ledger:industry_figures", "cache:quarterly_sector_kpis", "financial_data"), "nse", 1500,
+     ("banking_bridge", "annual_report", "earnings_call", "quarterly_results")),
 ]
 
 # After the sector stage the old pipeline ran each stage on the previous one's results: a chain.

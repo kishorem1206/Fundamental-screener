@@ -1,0 +1,1527 @@
+{
+ "Reported ROCE": {
+  "uses": 46,
+  "first_level_uses": 39,
+  "comparison": {
+   "Higher relative to peers": 46
+  },
+  "definitions": {
+   "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.": 46
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Semiconductor design services",
+   "Discrete semiconductor devices",
+   "Chip packaging & testing (OSAT)",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Real estate developers",
+   "Paper & paper products",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Hotels & resorts",
+   "Hospitals"
+  ]
+ },
+ "Reported OPM": {
+  "uses": 46,
+  "first_level_uses": 45,
+  "comparison": {
+   "Higher relative to peers": 46
+  },
+  "definitions": {
+   "Provider reported OPM %, kept separate from EBIT and EBITDA margin.": 46
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Semiconductor design services",
+   "Discrete semiconductor devices",
+   "Chip packaging & testing (OSAT)",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Paper & paper products",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Hotels & resorts",
+   "Hospitals",
+   "Logistics & freight services"
+  ]
+ },
+ "Operating cash flow / reported operating profit": {
+  "uses": 46,
+  "first_level_uses": 46,
+  "comparison": {
+   "Higher relative to peers": 46
+  },
+  "definitions": {
+   "Same-period operating cash flow divided by positive provider-reported operating profit.": 46
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Discrete semiconductor devices",
+   "Chip packaging & testing (OSAT)",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Real estate developers",
+   "Paper & paper products",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Hotels & resorts",
+   "Hospitals",
+   "Logistics & freight services"
+  ]
+ },
+ "Revenue growth, annual YoY": {
+  "uses": 45,
+  "first_level_uses": 40,
+  "comparison": {
+   "Higher relative to peers": 45
+  },
+  "definitions": {
+   "Latest fiscal-year revenue vs previous fiscal-year revenue.": 45
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Fabless chip design",
+   "Semiconductor design services",
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Semiconductor equipment",
+   "Memory semiconductor manufacturing",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Automotive components",
+   "Steel downstream products",
+   "Specialty chemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Real estate developers",
+   "Paper & paper products",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Hotels & resorts",
+   "Hospitals",
+   "Logistics & freight services"
+  ]
+ },
+ "Asset turnover (average assets)": {
+  "uses": 39,
+  "first_level_uses": 13,
+  "comparison": {
+   "Higher relative to peers": 39
+  },
+  "definitions": {
+   "Total revenue / average total assets.": 39
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Semiconductor design services",
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Real estate developers",
+   "Household appliances",
+   "Paints & coatings",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Hotels & resorts",
+   "Hospitals",
+   "Logistics & freight services"
+  ]
+ },
+ "Cash conversion cycle": {
+  "uses": 37,
+  "first_level_uses": 9,
+  "comparison": {
+   "Context only": 36,
+   "band-unrated": 1
+  },
+  "definitions": {
+   "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.": 25,
+   "Receivables + inventory days − payables days based on same-period data. Milestone receivables, retention and customer advances can change cash needs.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Inventory can grow with metal prices; compare stock turnover and credit terms.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.": 1,
+   "Receivables + inventory days − payables days based on same-period data. OEM credit terms and tooling/inventory differ by component programme.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Seasonal inventory and channel credit require same-season comparisons.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Subsidy receivables can stretch the cycle.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Supplier credit and cash sales can produce negative days; check supplier dependence.": 1,
+   "Receivables + inventory days − payables days based on same-period data. Gold inventory, credit and hedging explain working-capital needs.": 1,
+   "Inventory + receivable days − payable days Cash sales and supplier credit may create negative cycles; check supplier dependence.": 1,
+   "Inventory + receivable days − payable days Inventory turnover and supplier terms matter; negative working capital is not automatically healthy.": 1,
+   "Inventory + receivable days − payable days Dealer credit, seasonality and inventory mix affect the cycle.": 1
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Power equipment & systems",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Paper & paper products",
+   "Household appliances",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "FMCG",
+   "Vehicle manufacturers",
+   "Retail",
+   "Paints"
+  ]
+ },
+ "Reported working capital days": {
+  "uses": 34,
+  "first_level_uses": 5,
+  "comparison": {
+   "Context only": 34
+  },
+  "definitions": {
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.": 24,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Milestone receivables, retention and customer advances can change cash needs.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare turbine/project mix and milestone collections rather than a fixed number of days.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Inventory can grow with metal prices; compare stock turnover and credit terms.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. OEM credit terms and tooling/inventory differ by component programme.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Seasonal inventory and channel credit require same-season comparisons.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Subsidy receivables can stretch the cycle.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Supplier credit and cash sales can produce negative days; check supplier dependence.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Gold inventory, credit and hedging explain working-capital needs.": 1,
+   "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Land and unfinished projects distort working capital; track collections and bookings.": 1
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "Packaged food & consumer brands",
+   "Personal care brands",
+   "Sugar & integrated ethanol",
+   "Specialty retail",
+   "Jewellery retail & manufacturing",
+   "Real estate developers",
+   "Paper & paper products",
+   "Household appliances",
+   "Paints & coatings",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Logistics & freight services"
+  ]
+ },
+ "ROCE (average capital employed)": {
+  "uses": 33,
+  "first_level_uses": 33,
+  "comparison": {
+   "Higher relative to peers": 33
+  },
+  "definitions": {
+   "Operating income / average (total assets − current liabilities) × 100.": 33
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Fabless chip design",
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Semiconductor equipment",
+   "Memory semiconductor manufacturing",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Textile products & materials",
+   "Sugar & integrated ethanol",
+   "Paper & paper products",
+   "Pharmaceutical API & intermediates",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing"
+  ]
+ },
+ "Reported receivable days": {
+  "uses": 27,
+  "first_level_uses": 0,
+  "comparison": {
+   "Context only": 27
+  },
+  "definitions": {
+   "Provider-reported debtor days; inspect collection terms and trends. Milestone receivables, retention and customer advances can change cash needs.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. Inventory can grow with metal prices; compare stock turnover and credit terms.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.": 20,
+   "Provider-reported debtor days; inspect collection terms and trends. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. OEM credit terms and tooling/inventory differ by component programme.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. Seasonal inventory and channel credit require same-season comparisons.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. Subsidy receivables can stretch the cycle.": 1,
+   "Provider-reported debtor days; inspect collection terms and trends. Receivable days and unbilled revenue matter more than inventory days.": 1
+  },
+  "frameworks": [
+   "Power equipment & systems",
+   "Electrical cables & wires",
+   "Industrial pumps, compressors & engines",
+   "Castings & forgings",
+   "Civil construction & EPC",
+   "Automotive components",
+   "Steel downstream products",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Crop protection & agrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Garments & apparel manufacturing",
+   "Textile products & materials",
+   "IT consulting & services",
+   "IT-enabled & business process services",
+   "Sugar & integrated ethanol",
+   "Paper & paper products",
+   "Household appliances",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Logistics & freight services"
+  ]
+ },
+ "Capacity utilisation": {
+  "uses": 26,
+  "first_level_uses": 8,
+  "comparison": {
+   "Higher relative to peers": 20,
+   "band-unrated": 3,
+   "band": 3
+  },
+  "definitions": {
+   "Reported capacity utilisation; no estimates.": 20,
+   "Output ÷ capacity (from filings)": 3
+  },
+  "frameworks": [
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Memory semiconductor manufacturing",
+   "Wind turbine manufacturing & projects",
+   "Castings & forgings",
+   "Automotive components",
+   "Steel production",
+   "Specialty chemicals",
+   "Commodity chemicals & petrochemicals",
+   "Fertilizers",
+   "Packaging manufacturing",
+   "Textile products & materials",
+   "Breweries & distilleries",
+   "Sugar & integrated ethanol",
+   "Paper & paper products",
+   "Pharmaceutical API & intermediates",
+   "Vehicle manufacturers",
+   "Plastic & polymer products",
+   "Cement manufacturing",
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Power & utilities",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components"
+  ]
+ },
+ "FCF ÷ profit, 5-yr": {
+  "uses": 21,
+  "first_level_uses": 4,
+  "comparison": {
+   "band-unrated": 17,
+   "band": 4
+  },
+  "definitions": {
+   "How much reported profit turns into free cash": 4
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Power & utilities",
+   "Telecom",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Paints",
+   "Logistics",
+   "Airlines",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "Exchanges, depositories, AMCs & ratings",
+   "General industry"
+  ]
+ },
+ "Revenue growth, 5-yr CAGR": {
+  "uses": 21,
+  "first_level_uses": 6,
+  "comparison": {
+   "band-unrated": 15,
+   "band": 6
+  },
+  "definitions": {
+   "Top-line growth": 6
+  },
+  "frameworks": [
+   "Cement",
+   "Power & utilities",
+   "Telecom",
+   "Real estate",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Paints",
+   "Logistics",
+   "Airlines",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "Exchanges, depositories, AMCs & ratings",
+   "General industry"
+  ]
+ },
+ "Net debt / EBITDA": {
+  "uses": 18,
+  "first_level_uses": 12,
+  "comparison": {
+   "band": 12,
+   "band-unrated": 6
+  },
+  "definitions": {
+   "Years of operating cash earnings to repay net debt": 12
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Power & utilities",
+   "Telecom",
+   "Real estate",
+   "Pharmaceuticals",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Logistics",
+   "Airlines",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "General industry"
+  ]
+ },
+ "P/E (normalised)": {
+  "uses": 17,
+  "first_level_uses": 8,
+  "comparison": {
+   "band-unrated": 9,
+   "band": 8
+  },
+  "definitions": {
+   "Price ÷ earnings stripped of one-offs": 8
+  },
+  "frameworks": [
+   "Insurance",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Paints",
+   "Logistics",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "Exchanges, depositories, AMCs & ratings",
+   "General industry"
+  ]
+ },
+ "EV / EBITDA": {
+  "uses": 17,
+  "first_level_uses": 11,
+  "comparison": {
+   "band": 11,
+   "band-unrated": 6
+  },
+  "definitions": {
+   "Enterprise value ÷ operating cash earnings; fair across different debt levels": 11
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Power & utilities",
+   "Telecom",
+   "Pharmaceuticals",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Logistics",
+   "Airlines",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "General industry"
+  ]
+ },
+ "Operating margin": {
+  "uses": 17,
+  "first_level_uses": 16,
+  "comparison": {
+   "band": 16,
+   "band-unrated": 1
+  },
+  "definitions": {
+   "EBITDA ÷ revenue": 16
+  },
+  "frameworks": [
+   "Telecom",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Vehicle manufacturers",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Paints",
+   "Logistics",
+   "Airlines",
+   "Diagnostics & healthcare services",
+   "Semiconductors",
+   "Exchanges, depositories, AMCs & ratings",
+   "General industry"
+  ]
+ },
+ "EBIT margin": {
+  "uses": 16,
+  "first_level_uses": 8,
+  "comparison": {
+   "Higher relative to peers": 16
+  },
+  "definitions": {
+   "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.": 16
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Fabless chip design",
+   "Semiconductor design services",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Semiconductor equipment",
+   "Memory semiconductor manufacturing",
+   "Defence aerospace & maintenance",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Garments & apparel manufacturing",
+   "IT consulting & services",
+   "Software products",
+   "IT-enabled & business process services",
+   "Logistics & freight services"
+  ]
+ },
+ "EBITDA margin": {
+  "uses": 14,
+  "first_level_uses": 13,
+  "comparison": {
+   "Higher relative to peers": 14
+  },
+  "definitions": {
+   "Reported EBITDA / total revenue × 100; never substitutes EBIT.": 14
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Fabless chip design",
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Memory semiconductor manufacturing",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Steel production",
+   "Commodity chemicals & petrochemicals",
+   "Cement manufacturing"
+  ]
+ },
+ "ROCE": {
+  "uses": 14,
+  "first_level_uses": 13,
+  "comparison": {
+   "band-unrated": 1,
+   "band": 13
+  },
+  "definitions": {
+   "Operating profit ÷ capital employed (debt + equity)": 13
+  },
+  "frameworks": [
+   "Power & utilities",
+   "Telecom",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Paints",
+   "Logistics",
+   "Diagnostics & healthcare services",
+   "General industry"
+  ]
+ },
+ "Operating cash flow / EBITDA": {
+  "uses": 13,
+  "first_level_uses": 13,
+  "comparison": {
+   "Higher relative to peers": 13
+  },
+  "definitions": {
+   "Same fiscal year operating cash flow divided by reported positive EBITDA.": 13
+  },
+  "frameworks": [
+   "High-volume EMS",
+   "High-value EMS",
+   "Fabless chip design",
+   "Semiconductor design services",
+   "Discrete semiconductor devices",
+   "Semiconductor foundry",
+   "Chip packaging & testing (OSAT)",
+   "Semiconductor equipment",
+   "Memory semiconductor manufacturing",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding"
+  ]
+ },
+ "Order book / revenue": {
+  "uses": 10,
+  "first_level_uses": 7,
+  "comparison": {
+   "Higher relative to peers": 10
+  },
+  "definitions": {
+   "Reported order book divided by comparable annual revenue.": 10
+  },
+  "frameworks": [
+   "High-value EMS",
+   "Semiconductor equipment",
+   "Defence aerospace & maintenance",
+   "Defence electronics",
+   "Defence weapons systems",
+   "Defence shipbuilding",
+   "Power equipment & systems",
+   "Wind turbine manufacturing & projects",
+   "Civil construction & EPC",
+   "Contract research & pharmaceutical manufacturing"
+  ]
+ },
+ "R&D / revenue": {
+  "uses": 9,
+  "first_level_uses": 2,
+  "comparison": {
+   "Context only": 9
+  },
+  "definitions": {
+   "Reported R&D / revenue; context-dependent, not a quality ranking.": 9
+  },
+  "frameworks": [
+   "Fabless chip design",
+   "Semiconductor equipment",
+   "Defence electronics",
+   "Specialty chemicals",
+   "Crop protection & agrochemicals",
+   "Software products",
+   "Pharmaceutical API & intermediates",
+   "Branded / finished formulations",
+   "Contract research & pharmaceutical manufacturing"
+  ]
+ },
+ "Profit growth, 5-yr CAGR": {
+  "uses": 9,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 8,
+   "band": 1
+  },
+  "definitions": {
+   "Bottom-line growth": 1
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance",
+   "Insurance",
+   "Real estate",
+   "IT services",
+   "FMCG",
+   "Pharmaceuticals",
+   "Exchanges, depositories, AMCs & ratings",
+   "General industry"
+  ]
+ },
+ "P/B": {
+  "uses": 8,
+  "first_level_uses": 6,
+  "comparison": {
+   "band": 6,
+   "band-unrated": 2
+  },
+  "definitions": {
+   "Price ÷ book value per share": 6
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance",
+   "Insurance",
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Power & utilities",
+   "Real estate",
+   "General industry"
+  ]
+ },
+ "Dividend yield": {
+  "uses": 7,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 6,
+   "band": 1
+  },
+  "definitions": {
+   "Dividend ÷ price": 1
+  },
+  "frameworks": [
+   "Banks",
+   "Insurance",
+   "Metals & mining (capital-intensive, cyclical)",
+   "Power & utilities",
+   "IT services",
+   "FMCG",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "ROCE, 5-yr average": {
+  "uses": 6,
+  "first_level_uses": 5,
+  "comparison": {
+   "band": 5,
+   "band-unrated": 1
+  },
+  "definitions": {
+   "Return on capital through a full cycle": 5
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Chemicals",
+   "Vehicle manufacturers",
+   "Semiconductors",
+   "General industry"
+  ]
+ },
+ "Asset turnover": {
+  "uses": 6,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 5,
+   "band": 1
+  },
+  "definitions": {
+   "Revenue ÷ total assets: how hard assets work": 1
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Chemicals",
+   "Hospitals",
+   "Hotels",
+   "Retail",
+   "Logistics"
+  ]
+ },
+ "Occupancy": {
+  "uses": 5,
+  "first_level_uses": 5,
+  "comparison": {
+   "Higher relative to peers": 2,
+   "band": 3
+  },
+  "definitions": {
+   "Reported occupancy for the period; sector-specific definition and reporting scope must match.": 2,
+   "Utilisation of beds / rooms (from filings)": 3
+  },
+  "frameworks": [
+   "Hotels & resorts",
+   "Hospitals",
+   "Hospitals",
+   "Hotels",
+   "Airlines"
+  ]
+ },
+ "ROE": {
+  "uses": 5,
+  "first_level_uses": 5,
+  "comparison": {
+   "band": 5
+  },
+  "definitions": {
+   "Net profit ÷ shareholders' equity": 5
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance",
+   "Insurance",
+   "Power & utilities",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "Margin stability (std dev, pts)": {
+  "uses": 5,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 4,
+   "band": 1
+  },
+  "definitions": {
+   "How much operating margin swings year to year": 1
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "FMCG",
+   "Paints",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "Working capital days": {
+  "uses": 5,
+  "first_level_uses": 2,
+  "comparison": {
+   "band-unrated": 3,
+   "Context only": 2
+  },
+  "definitions": {
+   "Provider reported working capital days; operating cycles, customer advances and supplier terms differ. Not a fixed quality threshold. OEM payment terms, tooling and product inventory vary by component programme.": 1,
+   "Provider reported working capital days; operating cycles, customer advances and supplier terms differ. Not a fixed quality threshold. Engineering contracts have milestones, retention and customer advances; compare equivalent project mixes.": 1
+  },
+  "frameworks": [
+   "Real estate",
+   "Chemicals",
+   "Auto components",
+   "Capital goods, construction & defence",
+   "General industry"
+  ]
+ },
+ "Debtor days": {
+  "uses": 5,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 4,
+   "Context only": 1
+  },
+  "definitions": {
+   "Days of sales waiting to be collected Regulatory approvals, product mix and distributor credit affect collection periods.": 1
+  },
+  "frameworks": [
+   "IT services",
+   "Pharmaceuticals",
+   "Capital goods, construction & defence",
+   "Logistics",
+   "Diagnostics & healthcare services"
+  ]
+ },
+ "Solvency ratio": {
+  "uses": 4,
+  "first_level_uses": 4,
+  "comparison": {
+   "Higher relative to peers": 4
+  },
+  "definitions": {
+   "Available solvency margin divided by required margin.": 4
+  },
+  "frameworks": [
+   "Life insurance",
+   "General insurance",
+   "Health insurance",
+   "Reinsurance"
+  ]
+ },
+ "ROE (average equity)": {
+  "uses": 4,
+  "first_level_uses": 4,
+  "comparison": {
+   "Higher relative to peers": 4
+  },
+  "definitions": {
+   "Net income / average shareholders' equity × 100; Screener.in uses equity capital plus reserves.": 4
+  },
+  "frameworks": [
+   "Life insurance",
+   "General insurance",
+   "Health insurance",
+   "Reinsurance"
+  ]
+ },
+ "Premium growth": {
+  "uses": 4,
+  "first_level_uses": 3,
+  "comparison": {
+   "Higher relative to peers": 4
+  },
+  "definitions": {
+   "Comparable reported annual premium growth.": 4
+  },
+  "frameworks": [
+   "Life insurance",
+   "General insurance",
+   "Health insurance",
+   "Reinsurance"
+  ]
+ },
+ "Interest coverage": {
+  "uses": 4,
+  "first_level_uses": 2,
+  "comparison": {
+   "band": 2,
+   "band-unrated": 2
+  },
+  "definitions": {
+   "Operating profit ÷ interest": 2
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Power & utilities",
+   "Telecom",
+   "Real estate"
+  ]
+ },
+ "Operating margin, 5-yr average": {
+  "uses": 4,
+  "first_level_uses": 3,
+  "comparison": {
+   "band-unrated": 1,
+   "band": 3
+  },
+  "definitions": {
+   "Margin through a cycle": 3
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement",
+   "Chemicals",
+   "Semiconductors"
+  ]
+ },
+ "Dividend payout": {
+  "uses": 4,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 4
+  },
+  "definitions": {},
+  "frameworks": [
+   "IT services",
+   "FMCG",
+   "Paints",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "Combined ratio": {
+  "uses": 3,
+  "first_level_uses": 3,
+  "comparison": {
+   "Lower relative to peers": 3
+  },
+  "definitions": {
+   "Claims plus expenses as a share of earned premiums; definition must match.": 3
+  },
+  "frameworks": [
+   "General insurance",
+   "Health insurance",
+   "Reinsurance"
+  ]
+ },
+ "ROE, 3-yr average": {
+  "uses": 3,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 2,
+   "band": 1
+  },
+  "definitions": {
+   "Smooths one-off years; better than a single year for cyclicals": 1
+  },
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Real estate",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "Volume growth": {
+  "uses": 3,
+  "first_level_uses": 3,
+  "comparison": {
+   "band": 3
+  },
+  "definitions": {
+   "Growth in quantity sold, not price (from filings)": 3
+  },
+  "frameworks": [
+   "FMCG",
+   "Vehicle manufacturers",
+   "Paints"
+  ]
+ },
+ "Claims ratio": {
+  "uses": 2,
+  "first_level_uses": 2,
+  "comparison": {
+   "Context only": 2
+  },
+  "definitions": {
+   "Incurred claims divided by earned premiums; context-dependent.": 2
+  },
+  "frameworks": [
+   "General insurance",
+   "Health insurance"
+  ]
+ },
+ "ROA": {
+  "uses": 2,
+  "first_level_uses": 2,
+  "comparison": {
+   "band": 2
+  },
+  "definitions": {
+   "Net profit ÷ total assets (5-yr average for lenders): profit per rupee of balance sheet": 2
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "Gross NPA": {
+  "uses": 2,
+  "first_level_uses": 2,
+  "comparison": {
+   "band": 2
+  },
+  "definitions": {
+   "Bad loans as % of gross advances": 2
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "Net NPA": {
+  "uses": 2,
+  "first_level_uses": 1,
+  "comparison": {
+   "band": 1,
+   "band-unrated": 1
+  },
+  "definitions": {
+   "Bad loans after provisions": 1
+  },
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "NII ÷ total assets (margin proxy)": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "Equity ÷ assets": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "P/B per point of ROE": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks",
+   "NBFCs & housing finance"
+  ]
+ },
+ "Debt / equity": {
+  "uses": 2,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 1,
+   "band": 1
+  },
+  "definitions": {
+   "Borrowings ÷ equity": 1
+  },
+  "frameworks": [
+   "NBFCs & housing finance",
+   "Real estate"
+  ]
+ },
+ "EBITDA per tonne": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "Metals & mining (capital-intensive, cyclical)",
+   "Cement"
+  ]
+ },
+ "Quarterly sales growth (YoY)": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "IT services",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "R&D, % of sales": {
+  "uses": 2,
+  "first_level_uses": 1,
+  "comparison": {
+   "band": 1,
+   "band-unrated": 1
+  },
+  "definitions": {
+   "Pipeline investment (from filings)": 1
+  },
+  "frameworks": [
+   "Pharmaceuticals",
+   "Semiconductors"
+  ]
+ },
+ "Order book ÷ revenue": {
+  "uses": 2,
+  "first_level_uses": 1,
+  "comparison": {
+   "band-unrated": 1,
+   "band": 1
+  },
+  "definitions": {
+   "Years of revenue already won (from filings)": 1
+  },
+  "frameworks": [
+   "Auto components",
+   "Capital goods, construction & defence"
+  ]
+ },
+ "Revenue growth, latest year": {
+  "uses": 2,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 2
+  },
+  "definitions": {},
+  "frameworks": [
+   "Semiconductors",
+   "Exchanges, depositories, AMCs & ratings"
+  ]
+ },
+ "VNB margin": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Higher relative to peers": 1
+  },
+  "definitions": {
+   "Value of new business divided by annualised premium equivalent.": 1
+  },
+  "frameworks": [
+   "Life insurance"
+  ]
+ },
+ "APE growth": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Higher relative to peers": 1
+  },
+  "definitions": {
+   "Growth in annualised premium equivalent.": 1
+  },
+  "frameworks": [
+   "Life insurance"
+  ]
+ },
+ "Persistency": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Higher relative to peers": 1
+  },
+  "definitions": {
+   "Policy persistency at a stated duration.": 1
+  },
+  "frameworks": [
+   "Life insurance"
+  ]
+ },
+ "Sales bookings": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Context only": 1
+  },
+  "definitions": {
+   "Reported contracted property sales for the fiscal year.": 1
+  },
+  "frameworks": [
+   "Real estate developers"
+  ]
+ },
+ "Customer collections": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Context only": 1
+  },
+  "definitions": {
+   "Reported collections for the fiscal year.": 1
+  },
+  "frameworks": [
+   "Real estate developers"
+  ]
+ },
+ "Revenue per available room": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Context only": 1
+  },
+  "definitions": {
+   "Reported revenue per available room at a stated period and property scope.": 1
+  },
+  "frameworks": [
+   "Hotels & resorts"
+  ]
+ },
+ "Revenue per bed": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "Context only": 1
+  },
+  "definitions": {
+   "Reported revenue per bed with stated period and scope.": 1
+  },
+  "frameworks": [
+   "Hospitals"
+  ]
+ },
+ "Net interest margin": {
+  "uses": 1,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 1
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks"
+  ]
+ },
+ "CASA ratio": {
+  "uses": 1,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 1
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks"
+  ]
+ },
+ "Deposit growth, 5-yr CAGR": {
+  "uses": 1,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 1
+  },
+  "definitions": {},
+  "frameworks": [
+   "Banks"
+  ]
+ },
+ "Loan / AUM growth": {
+  "uses": 1,
+  "first_level_uses": 1,
+  "comparison": {
+   "band": 1
+  },
+  "definitions": {
+   "Book growth (from filings)": 1
+  },
+  "frameworks": [
+   "NBFCs & housing finance"
+  ]
+ },
+ "PEG": {
+  "uses": 1,
+  "first_level_uses": 0,
+  "comparison": {
+   "band-unrated": 1
+  },
+  "definitions": {},
+  "frameworks": [
+   "Semiconductors"
+  ]
+ }
+}

@@ -318,10 +318,13 @@ def compute_quarterly_sector_kpis(
     single_statement_source = False
     company_defs = [d for d in metric_defs if d[0] not in _STATEMENT_AGNOSTIC]
     series_by_key = {key: quarter_series(db, company_id, key, statement_type) for key, _, _ in company_defs}
-    if not any(series_by_key.values()):
-        statement_type = "STANDALONE"
-        single_statement_source = True
-        series_by_key = {key: quarter_series(db, company_id, key, statement_type) for key, _, _ in company_defs}
+    # Consolidated, unless the company's own (standalone) figures run to a later quarter: a filing read under the other label
+    # used to stay hidden behind an older quarter (23 Dec 2026).
+    own = {key: quarter_series(db, company_id, key, "STANDALONE") for key, _, _ in company_defs}
+    newest = {side: max((p for s in table.values() for p in s), default="") for side, table in (("C", series_by_key), ("S", own))}
+    if newest["S"] > newest["C"]:
+        single_statement_source = not newest["C"]
+        statement_type, series_by_key = "STANDALONE", own
     agnostic_type: dict[str, str] = {}
     for key, _, _ in metric_defs:
         if key in _STATEMENT_AGNOSTIC:

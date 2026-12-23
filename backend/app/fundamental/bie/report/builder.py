@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.fundamental.bie.facts import EXCEPTIONAL_KEYS, PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, LINE_PREMIUM, LINE_RESULTS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import BieFact, Document, Stock
 from app.fundamental.bie.peers import segment_peer_plan, select_peers
-from app.fundamental.bie.sector import DEFAULT_DRIVER, DRIVERS, benchmark_industry, benchmarks_for
+from app.fundamental.bie.sector import benchmark_industry, benchmarks_for, driver_for
 
 CRORE = 1e7
 _EVENT_LABELS = {
@@ -240,7 +240,7 @@ def build_report(db: Session, company_id: str, narrative: bool = True) -> dict:
         peers.sort(key=lambda r: r["revenue"] or 0, reverse=True)
 
     # ── Phase 3: driver framework, industry benchmarks, lender measures ──
-    equation, driver_list = DRIVERS.get(stock.basic_industry) or DRIVERS.get(stock.sector, DEFAULT_DRIVER)
+    equation, driver_list = driver_for(stock.basic_industry, stock.industry, stock.sector)
     bench_rows = []
     targets = [("Whole company", stock.basic_industry, stock.industry, None)]
     for row in segment_peer_plan(db, stock, book):

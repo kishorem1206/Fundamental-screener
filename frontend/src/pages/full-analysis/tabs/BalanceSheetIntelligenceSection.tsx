@@ -3,6 +3,7 @@ import { api } from "../../../api";
 import type { FullAnalysis, BalanceSheetIntelligence, BsRiskFlag } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
+import { basisWords, readable } from "../words";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -12,11 +13,6 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function fmtCr(v: number | null | undefined) {
   if (v === null || v === undefined) return "—";
   return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`;
-}
-
-function readable(s: string | null | undefined): string {
-  if (!s) return "—";
-  return s.toLowerCase().split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
 }
 
 function archetypeColor(classification: string): string {
@@ -205,6 +201,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
   }
 
   const dm = bsi.derived_metrics;
+  const basis = basisWords(bsi.filed_basis ?? bsi.statement_type, bsi.single_statement_source);
   const isBank = bsi.archetype.classification === "NOT_APPLICABLE";
   const triggeredFlags = bsi.risk_flags.filter((f) => f.status === "TRIGGERED");
   const otherFlags = bsi.risk_flags.filter((f) => f.status !== "TRIGGERED");
@@ -230,7 +227,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
             )}
           </div>
           <span className="text-xs text-right" style={{ color: "var(--text-dim)" }}>
-            {bsi.period} · {bsi.statement_type}
+            {bsi.period} · {basis}
           </span>
         </div>
       </div>
@@ -257,7 +254,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 3. Leverage & ROCE */}
-        <ChartCard eyebrow="Leverage & Capital Efficiency" title={`${bsi.period} · ${bsi.statement_type}`}>
+        <ChartCard eyebrow="Leverage & Capital Efficiency" title={`${bsi.period} · ${basis}`}>
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="Debt/Equity" value={fmt(dm.debt_to_equity, "x", 3)} />
             <StatBlock label="Liabilities/Equity" value={fmt(dm.liabilities_to_equity, "x", 2)} />
@@ -267,6 +264,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
                        sub={dm.roce_source ? "as published by Screener.in" : dm.capital_employed_methodology ? "computed: Total Assets − Current Liabilities" : undefined} />
             <StatBlock label="EBIT Margin × Turnover" value={`${fmt(dm.ebit_margin, "%")} × ${fmt(dm.capital_employed_turnover, "x", 2)}`} />
           </div>
+          {bsi.finance_arm && <p className="text-xs mt-3" style={{ color: "var(--text-muted)" }}>{bsi.finance_arm.sentence}</p>}
         </ChartCard>
 
         {/* 4. Working capital */}
@@ -277,18 +275,17 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
             <>
               <div className="grid grid-cols-2 gap-4">
                 <StatBlock label="DSO" value={fmt(bsi.working_capital.dso_series?.[bsi.working_capital.latest_period || ""], " days", 0)}
-                  sub={bsi.working_capital.single_period_fallback?.dso ? "Screener (preferred)" : undefined} />
+                  sub={bsi.working_capital.single_period_fallback?.dso ? "Screener" : undefined} />
                 <StatBlock label="Inventory Days" value={fmt(bsi.working_capital.dio_series?.[bsi.working_capital.latest_period || ""], " days", 0)}
-                  sub={bsi.working_capital.single_period_fallback?.dio ? "Screener (preferred)" : undefined} />
+                  sub={bsi.working_capital.single_period_fallback?.dio ? "Screener" : undefined} />
                 <StatBlock label="DPO" value={fmt(bsi.working_capital.dpo_series?.[bsi.working_capital.latest_period || ""], " days", 0)}
-                  sub={bsi.working_capital.single_period_fallback?.dpo ? "Screener (preferred)" : undefined} />
+                  sub={bsi.working_capital.single_period_fallback?.dpo ? "Screener" : undefined} />
                 <StatBlock label="Cash Conversion Cycle" value={fmt(bsi.working_capital.ccc_latest, " days", 0)}
-                  sub={bsi.working_capital.single_period_fallback?.ccc ? "Screener (preferred)" : undefined} />
+                  sub={bsi.working_capital.single_period_fallback?.ccc ? "Screener" : undefined} />
               </div>
               <p className="text-xs mt-3" style={{ color: "var(--text-dim)" }}>
-                Closing-balance / total-revenue methodology (not average balance / credit sales).
-                {Object.values(bsi.working_capital.single_period_fallback || {}).some(Boolean) &&
-                  " Figures marked \"Screener (preferred)\" use Screener's own reported latest-period value, which is preferred over the yfinance-based multi-year series for the most recent period (older periods still come from yfinance)."}
+                Year-end balance against the year's sales, not the average balance.
+                {Object.values(bsi.working_capital.single_period_fallback || {}).some(Boolean) && " Figures marked \"Screener\" are its own for the latest year."}
               </p>
             </>
           )}

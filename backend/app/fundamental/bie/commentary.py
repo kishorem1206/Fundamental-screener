@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.fundamental.bie.annual_report_extract import page_texts
 from app.fundamental.bie.documents import content_of
 from app.fundamental.bie.evidence import record_fact
+from app.fundamental.interpretation.guidance_sense import label_for
 from app.infrastructure.database.models import BieFact, ConcallTranscript, Document, ManagementGuidance
 
 
@@ -28,6 +29,11 @@ def import_guidance(db: Session, company_id: str) -> dict:
     documents: dict[str, Document] = {}
     written = skipped = 0
     for guidance, transcript in rows:
+        label = label_for(guidance.metric, guidance.statement or "", [float(x) for x in (guidance.target_low, guidance.target_high, guidance.target_value) if x is not None],
+                          guidance.unit)
+        if label is None:       # the words do not support the row (guidance_sense.py)
+            skipped += 1
+            continue
         doc = db.get(Document, transcript.document_id) if transcript.document_id else None
         if doc is None or not doc.url:
             skipped += 1
@@ -45,7 +51,7 @@ def import_guidance(db: Session, company_id: str) -> dict:
             continue
         quote = statement[:70]
         record_fact(
-            db, scope="COMPANY", company_id=company_id, fact_type="guidance", key=guidance.metric,
+            db, scope="COMPANY", company_id=company_id, fact_type="guidance", key=label,
             dimension=f"{transcript.quarter or ''} {guidance.id[:8]}".strip(), value_text=statement[:1500],
             value_num=float(guidance.target_value) if guidance.target_value is not None else None, unit=guidance.unit,
             attributes={"for_period": guidance.period, "speaker_role": guidance.speaker_role, "status": guidance.status,

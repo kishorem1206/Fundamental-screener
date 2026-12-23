@@ -1,6 +1,9 @@
 import type { ReportBlueprint } from "./company";
 
 export interface Metrics {
+  pe_note?: string | null;      // why there is no P/E (a loss over the last four quarters)
+  pe_as_of?: string | null;
+  roce_basis?: string | null;
   // backend app/reporting/report_check.py: figures printed in more than one place, compared after every build
   _report_check?: { status: "OK" | "MISMATCH"; checks: { figure: string; status: "OK" | "MISMATCH" | "SKIPPED"; values: Record<string, number> }[] };
   years_available: string[];
@@ -25,6 +28,7 @@ export interface Metrics {
   ebit_margin: number | null;
   pat_margin: number | null;
   roe: number | null;
+  roa?: number | null;
   roce: number | null;
   roic: number | null;
   normalized_eps: number | null;
@@ -164,6 +168,13 @@ export interface Scores {
   profitability_direction?: { adjustment: number; signals: Record<string, string> };
   red_flags: string[];
   weights: Record<string, number>;
+  // What a component holds where it is not what its name says (a lender's "cash flow" slot is its net margin). `ranked`
+  // false: a stand-in or fixed number, never called the strongest or weakest side of the business.
+  component_notes?: Partial<Record<string, { label: string; note: string; ranked: boolean }>>;
+  refinement?: {
+    pre_refinement_overall?: number | null;
+    governance?: { penalty: number; flags: { event_type: string; severity: string; event_date: string; description: string; points: number }[] } | null;
+  } & Record<string, unknown>;
 }
 
 export interface Risk {
@@ -193,6 +204,7 @@ export interface AIAnalysis {
   confidence?: number;
   valuation_view?: string;
   model?: string;
+  unavailable?: string;     // why there is no commentary (the free models were out of allowance)
   // Quantitative sub-scores
   business_quality?: number;
   growth_quality?: number;
@@ -229,6 +241,7 @@ export interface SectorMetric {
   description?: string;
   available?: boolean;
   na_message?: string | null;
+  source_note?: string | null;    // "September 2026, investor presentation" for a figure read from a filing
   applicable_to?: string[];
   sector_median?: number | null;
   sector_percentile?: number | null;

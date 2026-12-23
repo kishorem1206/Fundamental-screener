@@ -21,14 +21,22 @@ def cfi_breakdown(cfi_period: dict[str, float | None]) -> dict:
 
 
 def asset_sale_dependency(cfi: float | None, fixed_assets_sold: float | None,
-                           investments_sold: float | None) -> dict:
+                           investments_sold: float | None, investments_purchased: float | None = None,
+                           cfo: float | None = None) -> dict:
     """Spec §22: flags when CFI is positive primarily BECAUSE assets/
     investments were sold, not from an operating-linked investing gain —
-    descriptive, never automatically negative (spec's own instruction)."""
+    descriptive, never automatically negative (spec's own instruction).
+
+    Investments count net of what was bought (a treasury that rolls over
+    mutual funds sells and buys every month), and what was sold has to be
+    more than the operations brought in. Until 23 Dec 2026 neither was
+    checked: Cummins India, with no debt and ₹1,734 Cr of operating cash
+    flow, was called "asset liquidation supported"."""
     if cfi is None:
         return {"status": "MISSING_DATA", "triggered": False}
-    liquidation_proceeds = (fixed_assets_sold or 0) + (investments_sold or 0)
-    triggered = cfi > 0 and liquidation_proceeds > 0 and liquidation_proceeds >= cfi * 0.5
+    net_investments_sold = max(0.0, (investments_sold or 0) + (investments_purchased or 0))     # purchases are negative
+    liquidation_proceeds = (fixed_assets_sold or 0) + net_investments_sold
+    triggered = cfi > 0 and liquidation_proceeds > 0 and liquidation_proceeds >= cfi * 0.5 and (cfo is None or liquidation_proceeds > abs(cfo))
     return {
         "status": "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "triggered": triggered,

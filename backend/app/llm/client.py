@@ -5,8 +5,9 @@ Two entry points:
 1. `LLMClient.chat` / `chat_json` (unchanged behaviour): Groq gpt-oss and local Ollama. Every existing
    call site uses these. Two configurations share the class:
 
-   - `llm_client` (`primary="groq"`, the default): Groq (gpt-oss-20b) primary, local Ollama
-     (llama3.2:3b) fallback. Groq's rate limit (429) was hit repeatedly throughout this project;
+   - `llm_client` (`primary="groq"`, the default): Groq (gpt-oss-20b) primary, then Groq's larger free
+     model (gpt-oss-120b, whose limits are counted separately; 23 Dec 2026), then local Ollama
+     (llama3.2:3b). Groq's rate limit (429) was hit repeatedly throughout this project;
      every extraction call already has to survive Groq's own SDK-level retry-with-backoff, which still
      sometimes stalls a pipeline stage for minutes when several calls collide (2026-09 sessions). The
      fallback only triggers on an actual rate-limit error, not any failure: a malformed prompt or
@@ -78,6 +79,7 @@ class LLMClient:
     def __init__(self, primary: str = "groq"):
         self._primary_name = primary
         self._tls = threading.local()
+        self._second_model: str | None = None
 
         groq_client = OpenAI(
             api_key=config.llm_api_key,
@@ -107,6 +109,10 @@ class LLMClient:
             self._client, self._model = groq_client, config.llm_model
             self._fallback_client, self._fallback_model = ollama_client, config.llm_fallback_model
             self._fallback_exceptions = (RateLimitError,)
+            # Groq counts each model's limits separately, so its larger free model usually still has room when the
+            # first one's day is used up. Tried before the small local model, whose answers are much weaker.
+            if config.assistant_fallback_model and config.assistant_fallback_model != self._model:
+                self._second_model = config.assistant_fallback_model
 
     # Per-thread "what happened on my last call" (see module docstring).
     @property
@@ -125,8 +131,21 @@ class LLMClient:
     def last_token_count(self, value: int | None) -> None:
         self._tls.token_count = value
 
+    @property
+    def last_model(self) -> str | None:
+        """The model that wrote this thread's last answer, for logs and for what the reader is told."""
+        return getattr(self._tls, "model", None)
+
+    def _answer(self, client, model: str, used_fallback: bool, max_tokens: int | None, kwargs: dict) -> str:
+        response = client.chat.completions.create(model=model, max_tokens=max_tokens or config.llm_max_tokens, **kwargs)
+        self.last_token_count = (response.usage.total_tokens if response.usage else None)
+        self.last_used_fallback = used_fallback
+        self._tls.model = model
+        return response.choices[0].message.content or ""
+
     def chat(self, system_prompt: str, user_prompt: str, json_mode: bool = False,
-              max_tokens: int | None = None) -> str:
+              max_tokens: int | None = None, allow_local: bool = True) -> str:
+        """`allow_local=False`: no answer rather than one from the small local model (raises RateLimitError)."""
         kwargs = {
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -138,25 +157,26 @@ class LLMClient:
             kwargs["response_format"] = {"type": "json_object"}
 
         try:
-            response = self._client.chat.completions.create(
-                model=self._model, max_tokens=max_tokens or config.llm_max_tokens, **kwargs,
-            )
-            self.last_token_count = (response.usage.total_tokens if response.usage else None)
-            self.last_used_fallback = False
-            return response.choices[0].message.content or ""
+            return self._answer(self._client, self._model, False, max_tokens, kwargs)
         except self._fallback_exceptions as e:
+            if self._second_model:
+                logger.warning("LLM primary rate-limited, trying the second free model", primary_model=self._model, second_model=self._second_model)
+                try:
+                    return self._answer(self._client, self._second_model, False, max_tokens, kwargs)
+                except RateLimitError as second_error:
+                    e = second_error
+                except Exception as second_error:  # noqa: BLE001 - e.g. the request is too large for it: the usual fallback still applies
+                    logger.warning("LLM second model failed", model=self._second_model, error=str(second_error))
+            if not allow_local and self._fallback_model == config.llm_fallback_model:
+                logger.warning("LLM free models are rate-limited; the local model is not used for this call", error=str(e))
+                raise e
             if self._fallback_client is None:
                 logger.error("LLM call failed, no fallback configured", error=str(e), model=self._model)
-                raise
+                raise e
             logger.warning("LLM primary failed, falling back",
                             primary_model=self._model, fallback_model=self._fallback_model, error=str(e))
             try:
-                response = self._fallback_client.chat.completions.create(
-                    model=self._fallback_model, max_tokens=max_tokens or config.llm_max_tokens, **kwargs,
-                )
-                self.last_token_count = (response.usage.total_tokens if response.usage else None)
-                self.last_used_fallback = True
-                return response.choices[0].message.content or ""
+                return self._answer(self._fallback_client, self._fallback_model, True, max_tokens, kwargs)
             except Exception as fallback_error:
                 logger.error("LLM fallback call also failed", error=str(fallback_error), model=self._fallback_model)
                 raise
@@ -164,8 +184,8 @@ class LLMClient:
             logger.error("LLM call failed", error=str(e), model=self._model)
             raise
 
-    def chat_json(self, system_prompt: str, user_prompt: str, max_tokens: int | None = None) -> dict:
-        raw = self.chat(system_prompt, user_prompt, json_mode=True, max_tokens=max_tokens)
+    def chat_json(self, system_prompt: str, user_prompt: str, max_tokens: int | None = None, allow_local: bool = True) -> dict:
+        raw = self.chat(system_prompt, user_prompt, json_mode=True, max_tokens=max_tokens, allow_local=allow_local)
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
@@ -689,6 +709,8 @@ def _ask_groq(result: LLMCallResult, system, user, *, output, max_tokens, deadli
         kwargs["response_format"] = {"type": "json_object"}
 
     attempts = [("groq", llm_client._client, llm_client._model)]
+    if not as_fallback and getattr(llm_client, "_second_model", None):
+        attempts.append(("groq", llm_client._client, llm_client._second_model))      # its limits are counted separately
     if not as_fallback and llm_client._fallback_client is not None:
         attempts.append(("ollama", llm_client._fallback_client, llm_client._fallback_model))  # today's rule
     for provider, client, model in attempts:

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from app.fundamental.pipeline import analysis_in_hand
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import FundamentalAnalysis
 from app.reporting.premium_report_data import build_premium_extras
 
 router = APIRouter(prefix="/api/premium")
@@ -25,12 +25,7 @@ router = APIRouter(prefix="/api/premium")
 def get_premium_extras(company_id: str):
     db = get_db()
     try:
-        analysis = (
-            db.query(FundamentalAnalysis)
-            .filter_by(stock_id=company_id, status="COMPLETED")
-            .order_by(FundamentalAnalysis.completed_at.desc())
-            .first()
-        )
+        analysis = analysis_in_hand.latest(db, company_id)
         if analysis is None:
             raise HTTPException(status_code=404, detail=f"No completed analysis found for '{company_id}'")
         extras = build_premium_extras(db, company_id, analysis)

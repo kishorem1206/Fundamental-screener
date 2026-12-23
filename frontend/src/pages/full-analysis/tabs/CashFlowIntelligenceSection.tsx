@@ -3,6 +3,7 @@ import { api } from "../../../api";
 import type { FullAnalysis, CashFlowIntelligence, CfRiskFlag, CfForensicPattern } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
+import { basisWords, readable } from "../words";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -13,11 +14,6 @@ function fmtCr(v: number | null | undefined) {
   if (v === null || v === undefined) return "—";
   const sign = v < 0 ? "-" : "";
   return `${sign}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`;
-}
-
-function readable(s: string | null | undefined): string {
-  if (!s) return "—";
-  return s.toLowerCase().split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
 }
 
 function archetypeColor(classification: string): string {
@@ -212,6 +208,29 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
     );
   }
 
+  const basis = basisWords(cfi.filed_basis ?? cfi.statement_type, cfi.single_statement_source);
+  // A lender's operating cash flow is its lending: only the statement's own totals are shown, with the reason.
+  if (cfi.not_applicable) {
+    return (
+      <div className="space-y-6">
+        <div className="flex justify-end">{toggle}</div>
+        <div className="card-rich p-5">
+          <p className="eyebrow">Cash flow</p>
+          <p className="text-sm mt-2" style={{ color: "var(--text-secondary)" }}>{cfi.not_applicable}</p>
+          <p className="text-xs mt-2" style={{ color: "var(--text-dim)" }}>{cfi.period} · {basis}</p>
+        </div>
+        <ChartCard eyebrow="From the cash flow statement" title={cfi.period}>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatBlock label="From operations" value={fmtCr(cfi.reconciliation.cash_bridge.cfo)} />
+            <StatBlock label="From investing" value={fmtCr(cfi.reconciliation.cash_bridge.cfi)} />
+            <StatBlock label="From financing" value={fmtCr(cfi.reconciliation.cash_bridge.cff)} />
+            <StatBlock label="Dividends paid" value={fmtCr(cfi.financing.dividend_analysis?.dividends_paid)} />
+          </div>
+        </ChartCard>
+      </div>
+    );
+  }
+
   const triggeredFlags = cfi.risk_flags.filter((f) => f.status === "TRIGGERED");
   const otherFlags = cfi.risk_flags.filter((f) => f.status !== "TRIGGERED");
   const activePatterns = cfi.forensic_patterns.filter((p) => p.status === "TRIGGERED" || p.status === "OBSERVED");
@@ -241,7 +260,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
             <p className="text-xs mt-2" style={{ color: "var(--text-dim)" }}>Analytical classification, not an investment rating.</p>
           </div>
           <span className="text-xs text-right" style={{ color: "var(--text-dim)" }}>
-            {cfi.period} · {cfi.statement_type}
+            {cfi.period} · {basis}
           </span>
         </div>
       </div>
@@ -258,7 +277,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
         </ChartCard>
 
         {/* 3. Conversion */}
-        <ChartCard eyebrow="Cash Conversion" title={`${cfi.period} · ${cfi.statement_type}`}>
+        <ChartCard eyebrow="Cash Conversion" title={`${cfi.period} · ${basis}`}>
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="CFO / Operating Profit" value={fmt(cfi.conversion.latest.ratio_pct, "%")} sub={cfi.conversion.latest.band} />
             <StatBlock label="Prior Period" value={fmt(cfi.conversion.prior_ratio_pct, "%")} />
@@ -277,7 +296,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
             <StatBlock label="Investments (net)" value={fmtCr((cfi.investing.breakdown.investments_purchased ?? 0) + (cfi.investing.breakdown.investments_sold ?? 0))} />
             <StatBlock label="Interest Received" value={fmtCr(cfi.investing.breakdown.interest_received)} />
           </div>
-          {cfi.investing.asset_sale_dependency.triggered && (
+          {cfi.investing.asset_sale_dependency?.triggered && (
             <p className="text-xs mt-3" style={{ color: "var(--accent-gold)" }}>Investing cash flow relies materially on asset/investment sales this period.</p>
           )}
         </ChartCard>
@@ -294,12 +313,12 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 5. Free Cash Flow & Cash Bridge */}
-        <ChartCard eyebrow="Free Cash Flow" title={readable(cfi.free_cash_flow.quality.classification)}>
+        <ChartCard eyebrow="Free Cash Flow" title={readable(cfi.free_cash_flow.quality?.classification)}>
           <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="Reported FCF" value={fmtCr(cfi.free_cash_flow.reconciliation.reported_fcf)} />
-            <StatBlock label="CFO − Capex" value={fmtCr(cfi.free_cash_flow.reconciliation.computed_fcf)} />
+            <StatBlock label="Reported FCF" value={fmtCr(cfi.free_cash_flow.reconciliation?.reported_fcf)} />
+            <StatBlock label="CFO − Capex" value={fmtCr(cfi.free_cash_flow.reconciliation?.computed_fcf)} />
           </div>
-          {cfi.free_cash_flow.reconciliation.divergent && (
+          {cfi.free_cash_flow.reconciliation?.divergent && (
             <p className="text-xs mt-3" style={{ color: "var(--accent-yellow)" }}>Reported and computed FCF diverge by {fmt(cfi.free_cash_flow.reconciliation.divergence_pct, "%")}.</p>
           )}
         </ChartCard>
@@ -315,6 +334,9 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
                 <StatBlock label="Net Cash Flow" value={fmtCr((cb.cfo ?? 0) + (cb.cfi ?? 0) + (cb.cff ?? 0))} />
                 <StatBlock label="Other Adjustment" value={fmtCr(cb.other_adjustment)} />
               </div>
+              {cb.status === "OTHER_BANK_BALANCES" && (
+                <p className="text-xs mt-3" style={{ color: "var(--text-dim)" }}>Closing cash here includes bank deposits that the cash flow statement leaves out, so the two differ by those deposits.</p>
+              )}
               {cb.status === "CASH_FLOW_RECONCILIATION_ERROR" && (
                 <p className="text-xs mt-3" style={{ color: "var(--accent-red)" }}>Cash bridge residual is beyond rounding-noise tolerance — a line may be missing or misclassified.</p>
               )}

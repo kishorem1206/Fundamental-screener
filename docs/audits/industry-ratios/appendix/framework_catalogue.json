@@ -1,0 +1,6043 @@
+{
+ "source": "Mindful Finance, Ratios by industry (saved page, 23 Dec 2026), engine business-model-context-v3",
+ "counts": {
+  "business_model": 55,
+  "industry_band": 25,
+  "under_review": 2
+ },
+ "frameworks": [
+  {
+   "type": "business_model",
+   "name": "High-volume EMS",
+   "economics": "Thin unit margins can coexist with high turnover and returns on capital.",
+   "examples": {
+    "IN": [
+     "DIXON",
+     "ELIN",
+     "PGEL"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "High-value EMS",
+   "economics": "Complex products, engineering, product mix and cash conversion matter.",
+   "examples": {
+    "IN": [
+     "KAYNES",
+     "SYRMA",
+     "AVALON",
+     "CYIENTDLM",
+     "CENTUM"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Fabless chip design",
+   "economics": "Design IP, growth, margins and research spending drive economics.",
+   "examples": {
+    "US": [
+     "NVDA",
+     "AMD",
+     "QCOM"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Semiconductor design services",
+   "economics": "Engineering services and design contracts differ from proprietary chip product economics.",
+   "examples": {
+    "IN": [
+     "MOSCHIP"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Discrete semiconductor devices",
+   "economics": "Device manufacturing and asset utilisation drive returns.",
+   "examples": {
+    "IN": [
+     "RIR"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 1,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Semiconductor foundry",
+   "economics": "Capital-intensive capacity and capital returns matter.",
+   "examples": {
+    "US": [
+     "TSM"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Chip packaging & testing (OSAT)",
+   "economics": "Factory utilisation, throughput and returns drive economics.",
+   "examples": {
+    "US": [
+     "AMKR"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Semiconductor equipment",
+   "economics": "Orders, innovation and capital returns matter.",
+   "examples": {
+    "US": [
+     "ASML",
+     "AMAT",
+     "LRCX",
+     "KLAC"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Memory semiconductor manufacturing",
+   "economics": "Cyclical prices and capacity require through-cycle context.",
+   "examples": {
+    "US": [
+     "MU"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Life insurance",
+   "economics": "Policy value, new business, retention and solvency are central.",
+   "examples": {
+    "IN": [
+     "HDFCLIFE",
+     "SBILIFE",
+     "ICICIPRULI",
+     "LICI"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "VNB margin",
+     "definition": "Value of new business divided by annualised premium equivalent.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "APE growth",
+     "definition": "Growth in annualised premium equivalent.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Persistency",
+     "definition": "Policy persistency at a stated duration.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Solvency ratio",
+     "definition": "Available solvency margin divided by required margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROE (average equity)",
+     "definition": "Net income / average shareholders' equity × 100; Screener.in uses equity capital plus reserves.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Premium growth",
+     "definition": "Comparable reported annual premium growth.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 1,
+   "valuation_context": [
+    {
+     "measure": "Price / embedded value",
+     "definition": "Market value divided by reported embedded value at a stated date."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "General insurance",
+   "economics": "Underwriting and solvency are central.",
+   "examples": {
+    "IN": [
+     "ICICIGI",
+     "NIACL",
+     "GODIGIT"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Combined ratio",
+     "definition": "Claims plus expenses as a share of earned premiums; definition must match.",
+     "comparison": "Lower relative to peers"
+    },
+    {
+     "ratio": "Claims ratio",
+     "definition": "Incurred claims divided by earned premiums; context-dependent.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Premium growth",
+     "definition": "Comparable reported annual premium growth.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Solvency ratio",
+     "definition": "Available solvency margin divided by required margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROE (average equity)",
+     "definition": "Net income / average shareholders' equity × 100; Screener.in uses equity capital plus reserves.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [],
+   "supporting_count_stated": null,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": "Market value relative to book value; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Health insurance",
+   "economics": "Claims experience, retention, pricing and solvency are central.",
+   "examples": {
+    "IN": [
+     "NIVABUPA",
+     "STARHEALTH"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Claims ratio",
+     "definition": "Incurred claims divided by earned premiums; context-dependent.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Combined ratio",
+     "definition": "Claims plus expenses as a share of earned premiums; definition must match.",
+     "comparison": "Lower relative to peers"
+    },
+    {
+     "ratio": "Premium growth",
+     "definition": "Comparable reported annual premium growth.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Solvency ratio",
+     "definition": "Available solvency margin divided by required margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROE (average equity)",
+     "definition": "Net income / average shareholders' equity × 100; Screener.in uses equity capital plus reserves.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [],
+   "supporting_count_stated": null,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": "Market value relative to book value; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Reinsurance",
+   "economics": "Risk transfer, underwriting cycles and solvency are central.",
+   "examples": {
+    "IN": [
+     "GICRE"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Combined ratio",
+     "definition": "Claims plus expenses as a share of earned premiums; definition must match.",
+     "comparison": "Lower relative to peers"
+    },
+    {
+     "ratio": "Premium growth",
+     "definition": "Comparable reported annual premium growth.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Solvency ratio",
+     "definition": "Available solvency margin divided by required margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROE (average equity)",
+     "definition": "Net income / average shareholders' equity × 100; Screener.in uses equity capital plus reserves.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [],
+   "supporting_count_stated": null,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": "Market value relative to book value; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Defence aerospace & maintenance",
+   "economics": "Long product and service cycles, orders and execution drive returns.",
+   "examples": {
+    "IN": [
+     "HAL"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Defence electronics",
+   "economics": "Design-led electronics, contracts and cash collection drive outcomes.",
+   "examples": {
+    "IN": [
+     "BEL",
+     "DATAPATTNS",
+     "ASTRAMICRO"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Defence weapons systems",
+   "economics": "Contract milestones, execution and working capital drive results.",
+   "examples": {
+    "IN": [
+     "BDL"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Defence shipbuilding",
+   "economics": "Multi-year orders, milestone receipts and execution drive returns.",
+   "examples": {
+    "IN": [
+     "MAZDOCK",
+     "GRSE",
+     "COCHINSHIP"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / EBITDA",
+     "definition": "Same fiscal year operating cash flow divided by reported positive EBITDA.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "under_review",
+   "name": "Business model awaiting review",
+   "economics": "The exchange industry alone does not establish a comparable business model.",
+   "examples": {},
+   "first_level": [],
+   "supporting": [],
+   "supporting_count_stated": null,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": [
+    "No generic peer rating until the business model is identified."
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Power equipment & systems",
+   "economics": "Large engineered equipment and long delivery milestones; examine orders, receivables and capital returns.",
+   "examples": {
+    "IN": [
+     "BHEL",
+     "VOLTAMP",
+     "HITACHIEN"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Milestone receivables, retention and customer advances can change cash needs.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Milestone receivables, retention and customer advances can change cash needs.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Milestone receivables, retention and customer advances can change cash needs.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Wind turbine manufacturing & projects",
+   "economics": "Turbine deliveries, manufacturing capacity, project execution and service mix drive cash.",
+   "examples": {
+    "IN": [
+     "SUZLON",
+     "INOXWIND"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare turbine/project mix and milestone collections rather than a fixed number of days.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Electrical cables & wires",
+   "economics": "Copper/aluminium prices, throughput, credit terms and product mix affect returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Inventory can grow with metal prices; compare stock turnover and credit terms.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Inventory can grow with metal prices; compare stock turnover and credit terms.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Inventory can grow with metal prices; compare stock turnover and credit terms.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: cables - electricals"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Industrial pumps, compressors & engines",
+   "economics": "Equipment sales, spares and installed-base servicing support returns; inventory is part of the operating model.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: compressors, pumps & diesel engines"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Castings & forgings",
+   "economics": "Tooling, capacity and customer contracts drive asset returns and cash conversion.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: castings & forgings"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Civil construction & EPC",
+   "economics": "Contract milestones, advances, retention and delayed collections matter more than a universal working-capital target.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Contract assets, retention, unbilled revenue and advances matter; compare similar contract mixes.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: civil construction"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Automotive components",
+   "economics": "OEM programmes, tooling and production volumes; returns and working-capital requirements depend on the product mix.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. OEM credit terms and tooling/inventory differ by component programme.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. OEM credit terms and tooling/inventory differ by component programme.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. OEM credit terms and tooling/inventory differ by component programme.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: auto components & equipments"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Steel downstream products",
+   "economics": "Value-added fabrication/conversion, material prices and inventory funding drive economics, unlike upstream commodity steel.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: iron & steel products"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Steel production",
+   "economics": "Commodity prices, utilisation and capital intensity require multi-year rather than peak-cycle assessment.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: iron & steel"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Specialty chemicals",
+   "economics": "Product chemistry, qualification cycles, capacity additions and cash conversion differ from bulk commodity chemicals.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: specialty chemicals"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Commodity chemicals & petrochemicals",
+   "economics": "Input spreads and utilisation drive cyclical earnings; inspect margins and returns across a cycle.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: commodity chemicals · petrochemicals"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Crop protection & agrochemicals",
+   "economics": "Seasonal demand, channel inventories, credit and research make cash conversion important.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Seasonal inventory and channel credit require same-season comparisons.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Seasonal inventory and channel credit require same-season comparisons.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Seasonal inventory and channel credit require same-season comparisons.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: pesticides & agrochemicals"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Fertilizers",
+   "economics": "Feedstock, production capacity and subsidy-related receivables affect earnings and cash.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Subsidy receivables can stretch the cycle.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Subsidy receivables can stretch the cycle.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Subsidy receivables can stretch the cycle.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: fertilizers"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Packaging manufacturing",
+   "economics": "Raw-material costs, customer contracts and production throughput drive margins and cash.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: packaging"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Garments & apparel manufacturing",
+   "economics": "Product mix, seasonality, inventory and buyer credit terms drive turnover and cash.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: garments & apparels"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Textile products & materials",
+   "economics": "Materials, processing and product mix determine the operating cycle; compare similar production methods.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: other textile products"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "IT consulting & services",
+   "economics": "People-based contracts, utilisation, receivables and cash conversion determine returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Receivable days and unbilled revenue matter more than inventory days.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: computers - software & consulting"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Software products",
+   "economics": "Product development, recurring revenue and distribution differ from billed employee hours.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: software products"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "IT-enabled & business process services",
+   "economics": "Service contracts and labour utilisation; revenue and margin growth with receivable discipline.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: it enabled services · business process outsourcing (bpo)/ knowledge process outsourcing (kpo)"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Packaged food & consumer brands",
+   "economics": "Brand/distribution economics, raw-material prices and inventory turnover.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: packaged foods"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Personal care brands",
+   "economics": "Brand, distribution, repeat purchases and relatively asset-light manufacturing.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: personal care"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Breweries & distilleries",
+   "economics": "Brand mix, regulation, plant capacity and working-capital cycle determine returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: breweries & distilleries"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Sugar & integrated ethanol",
+   "economics": "Seasonal crushing, cane costs, inventories and diversification into ethanol require cycle context.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: sugar"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Specialty retail",
+   "economics": "Store economics, inventory turnover and supplier credit matter; negative working capital is not automatically superior.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Supplier credit and cash sales can produce negative days; check supplier dependence.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Supplier credit and cash sales can produce negative days; check supplier dependence.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: speciality retail"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Jewellery retail & manufacturing",
+   "economics": "Gold inventory, credit, hedging and product mix drive cash requirements; compare like formats.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Gold inventory, credit and hedging explain working-capital needs.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Gold inventory, credit and hedging explain working-capital needs.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: gems, jewellery and watches"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Real estate developers",
+   "economics": "Project completion, bookings, collections and debt matter; reported margin timing can be uneven.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Sales bookings",
+     "definition": "Reported contracted property sales for the fiscal year.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Customer collections",
+     "definition": "Reported collections for the fiscal year.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Land and unfinished projects distort working capital; track collections and bookings.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": "Market value relative to book value; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: residential, commercial projects"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Paper & paper products",
+   "economics": "Pulp/fuel input prices, capacity and inventory create cyclical returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: paper & paper products"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Household appliances",
+   "economics": "Product mix, channel inventory, seasonality and manufacturing/distribution efficiency.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: household appliances"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Paints & coatings",
+   "economics": "Brand distribution, input costs and credit/inventory terms drive margins and cash.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: paints"
+   ]
+  },
+  {
+   "type": "under_review",
+   "name": "Pharmaceutical business mix awaiting review",
+   "economics": "Branded formulations, APIs, generics and CDMO contracts do not share one benchmark. Identify the business mix first.",
+   "examples": {},
+   "first_level": [],
+   "supporting": [],
+   "supporting_count_stated": null,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    },
+    {
+     "measure": "EV/EBITDA",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "Debt/equity",
+     "why": "Not the appropriate primary measure for this business model."
+    },
+    {
+     "measure": "ROCE",
+     "why": "Not the appropriate primary measure for this business model."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: pharmaceuticals",
+    "No generic peer rating until the business model is identified."
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Pharmaceutical API & intermediates",
+   "economics": "Chemical processing, batch utilisation, customer approvals and working capital drive returns.",
+   "examples": {
+    "IN": [
+     "DIVISLAB"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Branded / finished formulations",
+   "economics": "Product portfolio, distribution, regulatory approvals and R&D drive margins and cash.",
+   "examples": {
+    "IN": [
+     "ABBOTINDIA",
+     "MANKIND",
+     "AJANTPHARM"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "P/E",
+     "definition": "Market price relative to earnings; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Contract research & pharmaceutical manufacturing",
+   "economics": "Customer programmes, milestone revenue and long-term manufacturing capacity drive cash.",
+   "examples": {
+    "IN": [
+     "SYNGENE"
+    ]
+   },
+   "first_level": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D / revenue",
+     "definition": "Reported R&D / revenue; context-dependent, not a quality ranking.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Order book / revenue",
+     "definition": "Reported order book divided by comparable annual revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "business_model",
+   "name": "Vehicle manufacturers",
+   "economics": "Production volume, product mix, capacity and supplier credit determine margins; finance subsidiaries need separate assessment.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: 2/3 wheelers · passenger cars & utility vehicles"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Plastic & polymer products",
+   "economics": "Polymer input costs, distribution and manufacturing throughput drive inventory and returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: plastic products - industrial"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Cement manufacturing",
+   "economics": "Regional pricing, fuel costs, capacity and asset returns determine outcomes.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE (average capital employed)",
+     "definition": "Operating income / average (total assets − current liabilities) × 100.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBITDA margin",
+     "definition": "Reported EBITDA / total revenue × 100; never substitutes EBIT.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Reported capacity utilisation; no estimates.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Receivables + inventory days − payables days based on same-period data. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: cement & cement products"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Hotels & resorts",
+   "economics": "Occupancy, room rates and owned versus managed assets shape margins and cash.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Occupancy",
+     "definition": "Reported occupancy for the period; sector-specific definition and reporting scope must match.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue per available room",
+     "definition": "Reported revenue per available room at a stated period and property scope.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: hotels & resorts"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Hospitals",
+   "economics": "Bed occupancy, revenue per bed and capacity ramp-up determine capital returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Occupancy",
+     "definition": "Reported occupancy for the period; sector-specific definition and reporting scope must match.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue per bed",
+     "definition": "Reported revenue per bed with stated period and scope.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Reported ROCE",
+     "definition": "Provider-reported ROCE; not mixed with the separately calculated average-capital ROCE.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: hospital"
+   ]
+  },
+  {
+   "type": "business_model",
+   "name": "Logistics & freight services",
+   "economics": "Network density, owned versus leased assets, fuel and customer credit drive margins.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Reported OPM",
+     "definition": "Provider reported OPM %, kept separate from EBIT and EBITDA margin.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "EBIT margin",
+     "definition": "Reported operating income / revenue; for Screener.in, operating profit less reported depreciation / revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Revenue growth, annual YoY",
+     "definition": "Latest fiscal-year revenue vs previous fiscal-year revenue.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Operating cash flow / reported operating profit",
+     "definition": "Same-period operating cash flow divided by positive provider-reported operating profit.",
+     "comparison": "Higher relative to peers"
+    },
+    {
+     "ratio": "Asset turnover (average assets)",
+     "definition": "Total revenue / average total assets.",
+     "comparison": "Higher relative to peers"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Reported working capital days",
+     "definition": "Provider-reported working capital days; compare business model, contract terms and trend, not a fixed threshold. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    },
+    {
+     "ratio": "Reported receivable days",
+     "definition": "Provider-reported debtor days; inspect collection terms and trends. Compare the same operating cycle and company history.",
+     "comparison": "Context only"
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": "Enterprise value relative to reported EBITDA; separate valuation context."
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Generic OPM",
+     "why": "Never mix EBITDA and EBIT margins or use an unrelated industry threshold."
+    }
+   ],
+   "notes": [
+    "Provisional industry mapping: logistics solution provider"
+   ]
+  },
+  {
+   "type": "industry_band",
+   "name": "Banks",
+   "economics": "Lenders earn a thin spread on a balance sheet ~10× their equity, so returns on ASSETS, asset quality and capital matter most; debt is the raw material, not a risk signal.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROA",
+     "definition": "Net profit ÷ total assets (5-yr average for lenders): profit per rupee of balance sheet",
+     "good": "≥ 1.5%",
+     "fair": "≥ 1.0%"
+    },
+    {
+     "ratio": "ROE",
+     "definition": "Net profit ÷ shareholders' equity",
+     "good": "≥ 15.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Gross NPA",
+     "definition": "Bad loans as % of gross advances",
+     "good": "≤ 2.0%",
+     "fair": "≤ 4.0%"
+    },
+    {
+     "ratio": "Net NPA",
+     "definition": "Bad loans after provisions",
+     "good": "≤ 0.7%",
+     "fair": "≤ 1.5%"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 2.00x",
+     "fair": "≤ 3.50x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "NII ÷ total assets (margin proxy)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Net interest margin",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "CASA ratio",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Equity ÷ assets",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Deposit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/B per point of ROE",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 8,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Debt / equity",
+     "why": "Deposits are a bank's raw material: debt/equity is always high and says nothing about risk."
+    },
+    {
+     "measure": "Interest coverage",
+     "why": "Interest IS the cost of goods for a bank; coverage ratios don't apply."
+    },
+    {
+     "measure": "EV / EBITDA",
+     "why": "There is no meaningful EBITDA or enterprise value for a lender."
+    },
+    {
+     "measure": "FCF yield",
+     "why": "Loan growth consumes 'cash flow' by design; FCF is not a useful measure for banks."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "NBFCs & housing finance",
+   "economics": "Like banks, but wholesale-funded: ROA, asset quality, cost of funds and capital adequacy decide value.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROA",
+     "definition": "Net profit ÷ total assets (5-yr average for lenders): profit per rupee of balance sheet",
+     "good": "≥ 2.5%",
+     "fair": "≥ 1.5%"
+    },
+    {
+     "ratio": "ROE",
+     "definition": "Net profit ÷ shareholders' equity",
+     "good": "≥ 16.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Gross NPA",
+     "definition": "Bad loans as % of gross advances",
+     "good": "≤ 2.5%",
+     "fair": "≤ 4.5%"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 2.50x",
+     "fair": "≤ 4.00x"
+    },
+    {
+     "ratio": "Loan / AUM growth",
+     "definition": "Book growth (from filings)",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Net NPA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "NII ÷ total assets (margin proxy)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Equity ÷ assets",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/B per point of ROE",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Debt / equity",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 6,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Interest coverage",
+     "why": "Interest is the main cost line for a lender, so coverage is structurally low."
+    },
+    {
+     "measure": "EV / EBITDA",
+     "why": "No meaningful EBITDA for a lender."
+    },
+    {
+     "measure": "FCF yield",
+     "why": "Disbursements consume cash by design."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Insurance",
+   "economics": "Valued on embedded value and new-business margins (not in our sources); ROE and P/B are the available first look.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROE",
+     "definition": "Net profit ÷ shareholders' equity",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 3.00x",
+     "fair": "≤ 6.00x"
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": "Bottom-line growth",
+     "good": "≥ 15.0%",
+     "fair": "≥ 8.0%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Debt / equity",
+     "why": "Policy liabilities are not borrowings."
+    },
+    {
+     "measure": "EV / EBITDA",
+     "why": "Not meaningful for insurers."
+    },
+    {
+     "measure": "Operating margin",
+     "why": "Operating margin isn't defined the same way for insurers."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Metals & mining (capital-intensive, cyclical)",
+   "economics": "Huge fixed assets and commodity prices: judge returns through the cycle, balance-sheet strength and what you pay for the assets.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": "Return on capital through a full cycle",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 6.00x",
+     "fair": "≤ 9.00x"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 1.50x",
+     "fair": "≤ 2.50x"
+    },
+    {
+     "ratio": "Interest coverage",
+     "definition": "Operating profit ÷ interest",
+     "good": "≥ 6.00x",
+     "fair": "≥ 3.00x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "ROE, 3-yr average",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Operating margin, 5-yr average",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Margin stability (std dev, pts)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EBITDA per tonne",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Asset turnover",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 8,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Cyclical P/E is lowest at the earnings peak and highest at the bottom: a 'cheap' P/E often means peak profits."
+    },
+    {
+     "measure": "ROE",
+     "why": "A single year's ROE swings with prices; use the 3-yr average or ROCE through the cycle."
+    },
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "One year's growth mostly reflects commodity prices, not volume."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Cement",
+   "economics": "Capital-heavy, regional, cyclical pricing: returns on capital, unit economics and replacement cost of capacity.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": "Return on capital through a full cycle",
+     "good": "≥ 14.0%",
+     "fair": "≥ 9.0%"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 12.0x",
+     "fair": "≤ 18.0x"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "Operating margin, 5-yr average",
+     "definition": "Margin through a cycle",
+     "good": "≥ 20.0%",
+     "fair": "≥ 14.0%"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Output ÷ capacity (from filings)",
+     "good": "≥ 75.0%",
+     "fair": "≥ 65.0%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "EBITDA per tonne",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/B",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Margin stability (std dev, pts)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Earnings swing with fuel costs and prices; EV/EBITDA and EV per tonne of capacity are the trade's anchors."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Power & utilities",
+   "economics": "Regulated or contracted returns on large assets funded with debt: the regulated ROE, debt service and payout matter.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROE",
+     "definition": "Net profit ÷ shareholders' equity",
+     "good": "≥ 14.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 4.00x",
+     "fair": "≤ 6.00x"
+    },
+    {
+     "ratio": "Interest coverage",
+     "definition": "Operating profit ÷ interest",
+     "good": "≥ 3.00x",
+     "fair": "≥ 2.00x"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 2.00x",
+     "fair": "≤ 3.50x"
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": "Dividend ÷ price",
+     "good": "≥ 3.0%",
+     "fair": "≥ 1.5%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "ROCE",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Debt / equity",
+     "why": "High debt is normal for asset-backed utilities; judge it by debt service (net debt/EBITDA, coverage)."
+    },
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "Revenue tracks fuel pass-through, not growth."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Telecom",
+   "economics": "Spectrum and network capex: EBITDA, leverage and pricing (ARPU) decide value.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 8.00x",
+     "fair": "≤ 12.0x"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 2.50x",
+     "fair": "≤ 4.00x"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 45.0%",
+     "fair": "≥ 35.0%"
+    },
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 12.0%",
+     "fair": "≥ 7.0%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Interest coverage",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Heavy depreciation and amortisation distort earnings; use EV/EBITDA."
+    },
+    {
+     "measure": "P/B",
+     "why": "Book value is mostly spectrum and network at historical cost."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Real estate",
+   "economics": "Project accounting makes profit lumpy: sales bookings, collections, debt and the value of land / projects matter more than P/E.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 2.00x",
+     "fair": "≤ 4.00x"
+    },
+    {
+     "ratio": "P/B",
+     "definition": "Price ÷ book value per share",
+     "good": "≤ 2.50x",
+     "fair": "≤ 4.00x"
+    },
+    {
+     "ratio": "ROE, 3-yr average",
+     "definition": "Smooths one-off years; better than a single year for cyclicals",
+     "good": "≥ 12.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "Debt / equity",
+     "definition": "Borrowings ÷ equity",
+     "good": "≤ 0.50x",
+     "fair": "≤ 1.00x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Interest coverage",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Working capital days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "P/B",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Revenue is recognised on project completion; P/E jumps around and lags bookings."
+    },
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "Lumpy project completions, not demand."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "IT services",
+   "economics": "Asset-light, people-based: growth, margins and cash conversion drive value; capital is barely needed.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 12.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 22.0%",
+     "fair": "≥ 16.0%"
+    },
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 30.0%",
+     "fair": "≥ 20.0%"
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": "How much reported profit turns into free cash",
+     "good": "≥ 0.90x",
+     "fair": "≥ 0.70x"
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 25.0x",
+     "fair": "≤ 35.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Debtor days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend payout",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Quarterly sales growth (YoY)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Assets are people and contracts, not book value: P/B is always high and uninformative."
+    },
+    {
+     "measure": "Debt / equity",
+     "why": "Usually debt-free; leverage ratios add nothing."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "FMCG",
+   "economics": "Brands, distribution and pricing power: high returns on little capital, steady margins and real volume growth.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 40.0%",
+     "fair": "≥ 25.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 20.0%",
+     "fair": "≥ 14.0%"
+    },
+    {
+     "ratio": "Volume growth",
+     "definition": "Growth in quantity sold, not price (from filings)",
+     "good": "≥ 6.0%",
+     "fair": "≥ 3.0%"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Inventory + receivable days − payable days Cash sales and supplier credit may create negative cycles; check supplier dependence.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 45.0x",
+     "fair": "≤ 60.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Margin stability (std dev, pts)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend payout",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 6,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Brands aren't on the balance sheet, so P/B looks extreme for the best companies."
+    },
+    {
+     "measure": "Debt / equity",
+     "why": "Usually cash-rich; leverage ratios add little."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Pharmaceuticals",
+   "economics": "R&D-led: returns, margin of the product mix, US approvals and cash conversion (receivables) matter.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 20.0%",
+     "fair": "≥ 14.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 22.0%",
+     "fair": "≥ 16.0%"
+    },
+    {
+     "ratio": "R&D, % of sales",
+     "definition": "Pipeline investment (from filings)",
+     "good": "≥ 6.0%",
+     "fair": "≥ 3.0%"
+    },
+    {
+     "ratio": "Debtor days",
+     "definition": "Days of sales waiting to be collected Regulatory approvals, product mix and distributor credit affect collection periods.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 30.0x",
+     "fair": "≤ 40.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Intellectual property isn't on the balance sheet."
+    },
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "One-off US launches (exclusivity) inflate a single year."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Chemicals",
+   "economics": "Capex-led growth with cyclical pricing: returns on capital through the cycle, capacity use and balance sheet.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": "Return on capital through a full cycle",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Operating margin, 5-yr average",
+     "definition": "Margin through a cycle",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Output ÷ capacity (from filings)",
+     "good": "≥ 80.0%",
+     "fair": "≥ 65.0%"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 15.0x",
+     "fair": "≤ 22.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Working capital days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Specialty chemical earnings swing with Chinese pricing; P/E at a trough looks expensive and vice versa."
+    },
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "Price-driven in the short run."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Vehicle manufacturers",
+   "economics": "Cyclical demand on large plants: volume vs capacity, margins, cash and returns through the cycle.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Volume growth",
+     "definition": "Growth in quantity sold, not price (from filings)",
+     "good": "≥ 8.0%",
+     "fair": "≥ 3.0%"
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": "Output ÷ capacity (from filings)",
+     "good": "≥ 80.0%",
+     "fair": "≥ 65.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 12.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": "Return on capital through a full cycle",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 12.0x",
+     "fair": "≤ 18.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Cyclical: lowest at peak earnings."
+    },
+    {
+     "measure": "Debt / equity",
+     "why": "Consolidated finance arms inflate debt; look at net debt of the auto business."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Auto components",
+   "economics": "Contract manufacturing for OEMs: returns on capital, margins, working capital and order wins.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 14.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Working capital days",
+     "definition": "Provider reported working capital days; operating cycles, customer advances and supplier terms differ. Not a fixed quality threshold. OEM payment terms, tooling and product inventory vary by component programme.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 12.0x",
+     "fair": "≤ 18.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Order book ÷ revenue",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Capacity utilisation",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Revenue growth, latest year",
+     "why": "Follows OEM production cycles; look at multi-year growth and order wins."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Capital goods, construction & defence",
+   "economics": "Order-led businesses: order book cover, execution, working capital and returns.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Order book ÷ revenue",
+     "definition": "Years of revenue already won (from filings)",
+     "good": "≥ 3.00x",
+     "fair": "≥ 1.50x"
+    },
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Working capital days",
+     "definition": "Provider reported working capital days; operating cycles, customer advances and supplier terms differ. Not a fixed quality threshold. Engineering contracts have milestones, retention and customer advances; compare equivalent project mixes.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 12.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 35.0x",
+     "fair": "≤ 50.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Debtor days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 5,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Engineering know-how isn't book value."
+    },
+    {
+     "measure": "Net margin",
+     "why": "Mix of EPC and product businesses distorts margins across peers."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Hospitals",
+   "economics": "Bed capacity and how hard it works (occupancy, revenue per bed), funded by long-gestation capex.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Occupancy",
+     "definition": "Utilisation of beds / rooms (from filings)",
+     "good": "≥ 70.0%",
+     "fair": "≥ 60.0%"
+    },
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 22.0%",
+     "fair": "≥ 16.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 20.0x",
+     "fair": "≤ 30.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Asset turnover",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "New hospitals depress earnings for 3-4 years; EV/EBITDA per bed is the trade's anchor."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Hotels",
+   "economics": "Fixed-cost assets: occupancy and room rates (RevPAR), operating leverage and how asset-light growth is.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Occupancy",
+     "definition": "Utilisation of beds / rooms (from filings)",
+     "good": "≥ 70.0%",
+     "fair": "≥ 60.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 30.0%",
+     "fair": "≥ 20.0%"
+    },
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 14.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 2.00x",
+     "fair": "≤ 4.00x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 20.0x",
+     "fair": "≤ 30.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Asset turnover",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Depreciation on owned hotels distorts earnings; EV/EBITDA is the anchor."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Retail",
+   "economics": "Thin margins on fast-turning inventory: asset turnover, same-store growth and working capital.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 20.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Asset turnover",
+     "definition": "Revenue ÷ total assets: how hard assets work",
+     "good": "≥ 2.00x",
+     "fair": "≥ 1.20x"
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 20.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 10.0%",
+     "fair": "≥ 6.0%"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Inventory + receivable days − payable days Inventory turnover and supplier terms matter; negative working capital is not automatically healthy.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Net margin",
+     "why": "Low by design; turnover makes the return."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Paints",
+   "economics": "Brand + distribution business with crude-linked costs: returns, gross / operating margin, volume vs value growth.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 35.0%",
+     "fair": "≥ 22.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 18.0%",
+     "fair": "≥ 13.0%"
+    },
+    {
+     "ratio": "Volume growth",
+     "definition": "Growth in quantity sold, not price (from filings)",
+     "good": "≥ 8.0%",
+     "fair": "≥ 4.0%"
+    },
+    {
+     "ratio": "Cash conversion cycle",
+     "definition": "Inventory + receivable days − payable days Dealer credit, seasonality and inventory mix affect the cycle.",
+     "fair": null,
+     "comparison": "Context only",
+     "good": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 50.0x",
+     "fair": "≤ 70.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Margin stability (std dev, pts)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend payout",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Brand value isn't on the balance sheet."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Logistics",
+   "economics": "Network businesses: volume growth, asset turnover and returns on the fleet / terminals.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 15.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 2.00x",
+     "fair": "≤ 3.50x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 14.0x",
+     "fair": "≤ 20.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Asset turnover",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Debtor days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 4,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Airlines",
+   "economics": "Leases, fuel and fares: load factor, unit costs and lease-adjusted leverage.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Occupancy",
+     "definition": "Utilisation of beds / rooms (from filings)",
+     "good": "≥ 85.0%",
+     "fair": "≥ 80.0%"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 7.00x",
+     "fair": "≤ 10.0x"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 3.00x",
+     "fair": "≤ 5.00x"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 15.0%",
+     "fair": "≥ 8.0%"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 2,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Often negative or tiny equity after losses."
+    },
+    {
+     "measure": "P/E (normalised)",
+     "why": "Earnings swing with fuel and currency."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Diagnostics & healthcare services",
+   "economics": "Asset-light networks: volume, pricing per test and very high returns on capital.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 25.0%",
+     "fair": "≥ 15.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 25.0%",
+     "fair": "≥ 18.0%"
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 12.0%",
+     "fair": "≥ 7.0%"
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": "How much reported profit turns into free cash",
+     "good": "≥ 0.90x",
+     "fair": "≥ 0.60x"
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 40.0x",
+     "fair": "≤ 55.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Debtor days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 3,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/B",
+     "why": "Brand and network aren't book value."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Semiconductors",
+   "economics": "Cyclical, R&D-heavy and increasingly winner-take-most: growth, gross / operating margin through the cycle, R&D intensity and cash generation.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 15.0%",
+     "fair": "≥ 8.0%"
+    },
+    {
+     "ratio": "Operating margin, 5-yr average",
+     "definition": "Margin through a cycle",
+     "good": "≥ 30.0%",
+     "fair": "≥ 18.0%"
+    },
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": "Return on capital through a full cycle",
+     "good": "≥ 20.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": "How much reported profit turns into free cash",
+     "good": "≥ 0.90x",
+     "fair": "≥ 0.70x"
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": "Enterprise value ÷ operating cash earnings; fair across different debt levels",
+     "good": "≤ 20.0x",
+     "fair": "≤ 30.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "R&D, % of sales",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, latest year",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "PEG",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 6,
+   "valuation_context": [
+    {
+     "measure": "EV / EBITDA",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "P/E (normalised)",
+     "why": "Earnings peak with the chip cycle: P/E looks cheapest at the top."
+    },
+    {
+     "measure": "P/B",
+     "why": "IP and design teams aren't book value."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "Exchanges, depositories, AMCs & ratings",
+   "economics": "Fee businesses on market activity, not lenders: volumes and assets under management drive revenue, costs are mostly fixed, so margins, returns on equity and cash decide value. No loan book, so bank ratios (NIM, NPA) don't apply.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 45.0%",
+     "fair": "≥ 30.0%"
+    },
+    {
+     "ratio": "ROE",
+     "definition": "Net profit ÷ shareholders' equity",
+     "good": "≥ 22.0%",
+     "fair": "≥ 15.0%"
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": "Top-line growth",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Margin stability (std dev, pts)",
+     "definition": "How much operating margin swings year to year",
+     "good": "≤ ±5.0 pts",
+     "fair": "≤ ±10.0 pts"
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 35.0x",
+     "fair": "≤ 50.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, latest year",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Quarterly sales growth (YoY)",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend payout",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Dividend yield",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "ROE, 3-yr average",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 7,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [
+    {
+     "measure": "Net interest margin",
+     "why": "There is no loan book, so net interest margin says nothing about these businesses."
+    },
+    {
+     "measure": "Gross NPA",
+     "why": "No lending, so asset quality (NPA) does not apply."
+    },
+    {
+     "measure": "P/B",
+     "why": "Value sits in the franchise and fee streams, not book value: P/B runs high and says little."
+    }
+   ],
+   "notes": []
+  },
+  {
+   "type": "industry_band",
+   "name": "General industry",
+   "economics": "Returns on capital, margins, cash conversion, balance sheet and growth, valued on earnings.",
+   "examples": {},
+   "first_level": [
+    {
+     "ratio": "ROCE",
+     "definition": "Operating profit ÷ capital employed (debt + equity)",
+     "good": "≥ 18.0%",
+     "fair": "≥ 12.0%"
+    },
+    {
+     "ratio": "Operating margin",
+     "definition": "EBITDA ÷ revenue",
+     "good": "≥ 15.0%",
+     "fair": "≥ 10.0%"
+    },
+    {
+     "ratio": "Net debt / EBITDA",
+     "definition": "Years of operating cash earnings to repay net debt",
+     "good": "≤ 1.50x",
+     "fair": "≤ 3.00x"
+    },
+    {
+     "ratio": "FCF ÷ profit, 5-yr",
+     "definition": "How much reported profit turns into free cash",
+     "good": "≥ 0.80x",
+     "fair": "≥ 0.50x"
+    },
+    {
+     "ratio": "P/E (normalised)",
+     "definition": "Price ÷ earnings stripped of one-offs",
+     "good": "≤ 25.0x",
+     "fair": "≤ 40.0x"
+    }
+   ],
+   "supporting": [
+    {
+     "ratio": "ROCE, 5-yr average",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Revenue growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Profit growth, 5-yr CAGR",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "Working capital days",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "EV / EBITDA",
+     "definition": null,
+     "good": null,
+     "fair": null
+    },
+    {
+     "ratio": "P/B",
+     "definition": null,
+     "good": null,
+     "fair": null
+    }
+   ],
+   "supporting_count_stated": 6,
+   "valuation_context": [
+    {
+     "measure": "P/E (normalised)",
+     "definition": null
+    }
+   ],
+   "misleading": [],
+   "notes": []
+  }
+ ]
+}

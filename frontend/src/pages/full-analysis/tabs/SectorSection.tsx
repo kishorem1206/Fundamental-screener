@@ -1,4 +1,5 @@
 import type { FullAnalysis } from "../../../types";
+import { ordinal } from "../words";
 import { peBenchmarkCell } from "../peBenchmark";
 
 const STATUS_CFG: Record<string, { color: string; label: string; score: number }> = {
@@ -11,6 +12,15 @@ const STATUS_CFG: Record<string, { color: string; label: string; score: number }
   POOR: { color: "var(--accent-red)", label: "Poor", score: 20 },
   FAIL: { color: "var(--accent-red)", label: "Fail", score: 10 },
 };
+
+// Red-flag colours, the same as on the Risks tab. The rules use HIGH, MEDIUM and LOW.
+const FLAG_RED = { bg: "rgba(var(--accent-red-rgb),0.1)", border: "rgba(var(--accent-red-rgb),0.3)", text: "var(--accent-red)", icon: "▲" };
+const FLAG_CFG: Record<string, typeof FLAG_RED> = {
+  CRITICAL: FLAG_RED,
+  HIGH: FLAG_RED,
+  MEDIUM: { bg: "rgba(var(--accent-yellow-rgb),0.08)", border: "rgba(var(--accent-yellow-rgb),0.25)", text: "var(--accent-yellow)", icon: "⚠" },
+};
+const FLAG_OTHER: typeof FLAG_RED = { bg: "rgba(var(--text-dim-rgb),0.1)", border: "rgba(var(--text-dim-rgb),0.2)", text: "var(--text-secondary)", icon: "⚠" };
 
 function StatusDot({ status }: { status: "PASS" | "WARN" | "FAIL" | string }) {
   const c = STATUS_CFG[status?.toUpperCase()] || { color: "var(--text-secondary)", label: status, score: 0 };
@@ -72,6 +82,8 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
             {sa.key_metrics.map((m: {
               name: string;
+              label?: string;
+              source_note?: string | null;
               value?: number | string | null;
               unit?: string;
               status?: string;
@@ -83,10 +95,11 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
             }) => (
               <div key={m.name} className="metric-row">
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm" style={{ color: "var(--text-secondary)" }}>{m.name}</div>
+                  <div className="text-sm" style={{ color: "var(--text-secondary)" }}>{m.label || m.name}</div>
                   {m.description && (
                     <div className="text-xs" style={{ color: "var(--text-dim)" }}>{m.description}</div>
                   )}
+                  {m.source_note && <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{m.source_note}</div>}
                 </div>
                 <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
                   <div className="flex items-center gap-3">
@@ -102,7 +115,7 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                         ? `vs peers ${peBenchmarkCell(m.sector_aggregate, m.sector_median)}`
                         : `vs sector avg ${m.sector_median}${m.unit || ""}`}
                       {m.sector_percentile !== null && m.sector_percentile !== undefined && (
-                        <span> · {m.sector_percentile}th pct</span>
+                        <span> · {ordinal(m.sector_percentile)} percentile</span>
                       )}
                     </div>
                   )}
@@ -125,18 +138,13 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
               triggered: boolean;
               severity?: string;
               message?: string;
-            }, i: number) => (
-              rf.triggered && (
-                <div key={i} className="rounded-lg p-3"
-                     style={{
-                       background: rf.severity === "CRITICAL"
-                         ? "rgba(var(--accent-red-rgb),0.1)" : "rgba(var(--accent-yellow-rgb),0.08)",
-                       border: `1px solid ${rf.severity === "CRITICAL"
-                         ? "rgba(var(--accent-red-rgb),0.3)" : "rgba(var(--accent-yellow-rgb),0.25)"}`,
-                     }}>
-                  <div className="flex items-center gap-2 text-sm font-medium"
-                       style={{ color: rf.severity === "CRITICAL" ? "var(--accent-red)" : "var(--accent-yellow)" }}>
-                    <span>{rf.severity === "CRITICAL" ? "▲" : "⚠"}</span>
+            }, i: number) => {
+              if (!rf.triggered) return null;
+              const c = FLAG_CFG[rf.severity?.toUpperCase() ?? ""] ?? FLAG_OTHER;
+              return (
+                <div key={i} className="rounded-lg p-3" style={{ background: c.bg, border: `1px solid ${c.border}` }}>
+                  <div className="flex items-center gap-2 text-sm font-medium" style={{ color: c.text }}>
+                    <span>{c.icon}</span>
                     {rf.name}
                     {rf.severity && (
                       <span className="text-xs font-normal ml-auto">{rf.severity}</span>
@@ -146,8 +154,8 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                     <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{rf.message}</p>
                   )}
                 </div>
-              )
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

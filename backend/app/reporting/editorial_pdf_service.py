@@ -38,6 +38,12 @@ _FOOTER_TEMPLATE = """
 # orient the reader; a repeated running header would duplicate that.
 _HEADER_TEMPLATE = '<div></div>'
 
+_SIDE_MARGIN_MM = 12
+# The printed width in CSS pixels (A4 less the side margins). The page is laid out at this width before it is printed:
+# with Playwright's default 1,280 the charts were measured for a screen, did not shrink with the page, and Chromium then
+# scaled the whole report down to fit them: 22 pages of small print where the same report without them ran to 40 (23 Dec 2026).
+_PRINT_WIDTH = int((210 - 2 * _SIDE_MARGIN_MM) * 96 / 25.4)
+
 
 def _newer_than(path: Path, *sources: Path) -> bool:
     """True when `path` exists and is at least as new as every source that exists."""
@@ -80,7 +86,7 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
-            page = browser.new_page()
+            page = browser.new_page(viewport={"width": _PRINT_WIDTH, "height": 1000})
             page.goto(print_url, wait_until="load")
             # The export bundle embeds all data inline (no network fetches
             # to wait on), but Google Fonts (Fraunces/Inter) load over the
@@ -104,7 +110,7 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
                 display_header_footer=True,
                 header_template=_HEADER_TEMPLATE,
                 footer_template=_FOOTER_TEMPLATE,
-                margin={"top": "16mm", "bottom": "14mm", "left": "12mm", "right": "12mm"},
+                margin={"top": "16mm", "bottom": "14mm", "left": f"{_SIDE_MARGIN_MM}mm", "right": f"{_SIDE_MARGIN_MM}mm"},
             )
         finally:
             browser.close()

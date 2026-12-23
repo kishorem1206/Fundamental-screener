@@ -70,7 +70,6 @@ class FMCGSector(SectorFramework):
                 "Underlying volume growth — key demand indicator; separates pricing from real demand",
                 thresholds=[(-5, 0), (0, 22), (2, 42), (4, 62), (6, 78), (8, 90), (10, 100)],
                 available_from_yfinance=False,
-                na_message="Volume growth disclosed quarterly by FMCG companies; not in yfinance",
             ),
             SectorMetric(
                 "price_mix_growth", "Price / Mix Growth", 0.08, "medium",
@@ -86,7 +85,6 @@ class FMCGSector(SectorFramework):
                 "Revenue from rural India — high rural share = high monsoon/agri-cycle exposure",
                 thresholds=[(15, 55), (25, 68), (35, 78), (45, 78), (55, 68), (65, 55), (75, 42)],
                 available_from_yfinance=False,
-                na_message="Rural/urban revenue split from management commentary; not in yfinance",
             ),
             SectorMetric(
                 "premiumization_pct", "Premium Products Revenue %", 0.06, "medium",
@@ -94,7 +92,6 @@ class FMCGSector(SectorFramework):
                 "Premium SKUs as % of revenue — higher = better margins and differentiation",
                 thresholds=[(5, 20), (10, 38), (20, 56), (30, 72), (40, 84), (50, 94), (60, 100)],
                 available_from_yfinance=False,
-                na_message="Premium mix data from investor presentations; not in yfinance",
             ),
             # ── Profitability (available) ─────────────────────────────────────
             SectorMetric(

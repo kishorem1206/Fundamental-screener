@@ -5,8 +5,8 @@ Backs the "ROE & Valuation" tab. The slider re-simulation runs client-side
 it keeps working in the offline HTML export); this endpoint returns the
 company's starting state, diagnostics and the five preset scenarios. All maths lives in
 `app/fundamental/calculations/bank_roe_engine.py` (a tested port of the mentor's
-IDFC FIRST ROE simulator); this module only assembles inputs from the
-yfinance snapshot, the Screener-sourced quarterly ledger and the historical
+IDFC FIRST ROE simulator); this module only assembles inputs from Screener's
+statements and quarterly results in the ledger, NSE's close and the historical
 valuation table. Compute-on-read, no persistence.
 """
 from __future__ import annotations
@@ -14,7 +14,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app.fundamental.calculations import bank_roe_engine as eng
-from app.ingestion import yfinance_client
+from app.fundamental.calculations import screener_pe, screener_statements
+from app.fundamental.sectors.banking_data_bridge import quarterly_owners_profit
+from app.fundamental.sectors.plausibility import problem
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import Stock, ValuationHistory
@@ -29,45 +31,37 @@ _LENDER_FRAMEWORKS = {"Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold
 _RATIO_KEYS = ("cost_to_income_ratio", "credit_cost", "roa")
 
 
-def _year_map(series) -> dict:
-    return {fy: v for fy, v in (series or []) if v is not None}
+def _assemble_inputs(db, stock: Stock, sector_name: str | None = None) -> dict | None:
+    """Profit, equity, assets and book value from Screener's statements, all on one basis; the price is NSE's last close."""
+    stmts = screener_statements.load(db, stock.id)
+    if stmts is None or not stock.market_cap or not stock.shares_outstanding:
+        return None
+    market = screener_statements.market_ratios(
+        {"market_cap": float(stock.market_cap), "shares_outstanding": float(stock.shares_outstanding)}, stmts, financial_company=True)
+    years, rows = stmts["years"][-6:], stmts["rows"]
 
-
-def _assemble_inputs(db, stock: Stock) -> dict | None:
-    data = yfinance_client.fetch_financial_data(stock.exchange, stock.symbol)
-    market = data.get("market") or {}
-    inc, bal = data.get("income") or {}, data.get("balance") or {}
-    ni = inc.get("net_income") or {}
-    if isinstance(ni, list):
-        ni = _year_map(ni)
-
-    quarterly = []
-    for st in ("STANDALONE", "CONSOLIDATED"):  # a bank's own ROE: standalone first
-        hist = metric_store.get_metric_history(db, stock.id, "qtr_net_profit", statement_type=st)
-        rows = sorted({r.period: float(r.value) for r in hist if r.period != "TTM"}.items())
-        if len(rows) >= 2:
-            quarterly = rows
-            break
+    def rupees(get) -> dict[str, float]:
+        return {f"FY{y[:4]}": v * screener_statements.CR for y in years if (v := get(rows[y])) is not None}
 
     ratios = {}
     for k in _RATIO_KEYS:
         row = metric_store.get_latest_period_value(db, stock.id, k)
-        if row is not None and row.confidence in ("HIGH", "MEDIUM"):
+        if row is not None and row.confidence in ("HIGH", "MEDIUM") and problem(db, k, row) is None:
             ratios[k] = float(row.value)
 
     bvps_by_fy = {
-        r.period_end: float(r.book_value_per_share)
+        f"FY{r.period_end[:4]}": float(r.book_value_per_share)
         for r in db.query(ValuationHistory).filter_by(company_id=stock.id).all()
         if r.book_value_per_share is not None
     }
 
     return {
-        "price": market.get("current_price"), "bvps": market.get("book_value"),
-        "shares": market.get("shares_outstanding"), "payout_ratio": market.get("payout_ratio"),
-        "trailing_eps": market.get("trailing_eps"),
-        "equity": _year_map(bal.get("total_equity")) if isinstance(bal.get("total_equity"), list) else (bal.get("total_equity") or {}),
-        "assets": _year_map(bal.get("total_assets")) if isinstance(bal.get("total_assets"), list) else (bal.get("total_assets") or {}),
-        "net_income": ni, "quarterly_pat_cr": quarterly, "bvps_by_fy": bvps_by_fy, "ratios": ratios,
+        "price": round(float(stock.market_cap) / float(stock.shares_outstanding), 2), "bvps": market.get("book_value"),
+        "shares": float(stock.shares_outstanding), "payout_ratio": market.get("payout_ratio"), "trailing_eps": market.get("trailing_eps"),
+        "pe": screener_pe.for_stock(db, stock.id)["pe"], "basis": stmts["basis"], "company_noun": "bank" if sector_name == "Banks" else "company",
+        "equity": rupees(screener_statements.net_worth), "assets": rupees(lambda r: r.get("total_assets")),
+        "net_income": rupees(screener_statements.owners_profit), "quarterly_pat_cr": quarterly_owners_profit(db, stock.id, stmts["basis"]),
+        "bvps_by_fy": bvps_by_fy, "ratios": ratios,
     }
 
 
@@ -91,7 +85,7 @@ def get_bank_roe(company_id: str):
         return {"available": False, "sector_name": sector_name,
                 "reason": "ROE/P-B modelling applies to lenders (banks, NBFCs, HFCs, MFIs) only"}
     try:
-        inputs = _assemble_inputs(db, stock)
+        inputs = _assemble_inputs(db, stock, sector_name)
         result = eng.compute_bank_roe_analysis(inputs or {})
         result["sector_name"] = sector_name
         return result
@@ -110,7 +104,7 @@ def bank_roe_for_stock(db, stock: Stock) -> dict | None:
         fw = get_framework(stock.sector, stock.industry, stock.basic_industry)
         if fw.sector_name not in _LENDER_FRAMEWORKS:
             return None
-        result = eng.compute_bank_roe_analysis(_assemble_inputs(db, stock) or {})
+        result = eng.compute_bank_roe_analysis(_assemble_inputs(db, stock, fw.sector_name) or {})
         result["sector_name"] = fw.sector_name
         return result if result.get("available") else None
     except Exception as e:

@@ -18,12 +18,14 @@ import re
 from datetime import date
 from statistics import median
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.bie.evidence import record_fact
 from app.fundamental.bie.facts import PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
 from app.fundamental.bie.peers import segment_peer_plan, select_peers
 from app.fundamental.bie.sector import benchmark_industry, benchmarks_for
+from app.fundamental.calculations import screener_pe
 from app.infrastructure.database.models import BieFact, Stock
 
 YEARS = 5
@@ -99,6 +101,19 @@ PATH_METRICS = {"revenue_growth", "margin"}  # per unit, per forecast year, per 
 UNIT_METRICS = {"ev_ebit_multiple"}  # per segment
 
 
+def _how_chosen(stock: Stock, used: list[dict]) -> str | None:
+    """Where the peers behind the multiple come from. The report said they "share the company's NSE basic industry" even where
+    they did not (Bajaj Finance for L&T, Container Corporation for JSW Infrastructure)."""
+    if not used:
+        return None
+    if any(p.get("segment") for p in used):
+        return "Peers were chosen for each of the company's business segments, so they work in different industries"
+    others = sorted({p["basic_industry"] for p in used if p.get("basic_industry") and p["basic_industry"] != stock.basic_industry})
+    if not others:
+        return f"Peers share the company's NSE basic industry ({stock.basic_industry})"
+    return f"Too few listed companies share the company's NSE basic industry ({stock.basic_industry}), so some peers come from: {', '.join(others)}"
+
+
 def value_company(db: Session, company_id: str, *, use_overrides: bool = True, extra_overrides: list | None = None) -> dict:
     """Build the forecast and valuation and store them. Analyst overrides
     (`bie_assumption_overrides`, plus any `extra_overrides` for a what-if)
@@ -154,6 +169,10 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
                      "override_id": getattr(o, "id", None) if o is not None else None})
         return value
 
+    # The valuation is rewritten both by the background build and whenever a report is drawn. The two used to block each other in
+    # the database (Tata Steel, Bharti Airtel, 23 Dec 2026: "No deep report has been built"). One at a time per company;
+    # the lock is let go with the transaction.
+    db.execute(text("select pg_advisory_xact_lock(hashtext('bie:valuation:' || :c))"), {"c": company_id})
     db.query(BieFact).filter(BieFact.company_id == company_id, BieFact.fact_type.in_(_FACT_TYPES)).delete(synchronize_session=False)
     db.flush()
     book = FactBook(db, company_id)
@@ -653,17 +672,25 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
         pends = pb.period_ends("FY", pbasis) if pbasis else []
         cap = max((f for f in pb.of_type("identity") if f.key == "market_cap"), key=lambda f: f.created_at, default=None)
         earn = pb.first(PROFIT_KEYS, "FY", pends[0], pbasis) if pends else None
-        # A multiple above 60 reflects depressed earnings, not a price the market pays for a rupee of profit.
-        if cap is not None and earn is not None and (_v(earn) or 0) > 0 and _v(cap) / _v(earn) <= 60:
-            peer_pes.append(_v(cap) / _v(earn))
-            peer_inputs += [cap, earn]
-            peers_used.append({"symbol": peer.symbol, "name": peer.company_name, "pe": round(_v(cap) / _v(earn), 1)})
-            if peer_segment:
-                pe_by_segment.setdefault(peer_segment, []).append(_v(cap) / _v(earn))
+        # The peer's P/E is Screener's, like every P/E in the app (user, 23 Dec 2026): market value ÷ the owners' profit of the
+        # last four quarters. The filed full-year profit after tax is used only for a peer Screener has not been read for.
+        shown = screener_pe.for_stock(db, peer.id)
+        if shown["as_of"]:
+            multiple, missing = shown["pe"], "loss over the last four quarters"
         else:
-            why = ("no market value on file" if cap is None else "no full-year statements on file" if earn is None
-                   else "loss in the latest year" if (_v(earn) or 0) <= 0 else f"{_v(cap) / _v(earn):.1f}×, above the 60× limit")
-            peers_left_out.append({"symbol": peer.symbol, "name": peer.company_name, "why": why})
+            multiple = _v(cap) / _v(earn) if cap is not None and earn is not None and (_v(earn) or 0) > 0 else None
+            missing = "no market value on file" if cap is None else "no full-year statements on file" if earn is None else "loss in the latest year"
+        # A multiple above 60 reflects depressed earnings, not a price the market pays for a rupee of profit.
+        if multiple is not None and multiple <= 60:
+            peer_pes.append(multiple)
+            peer_inputs += [f for f in (cap, earn) if f is not None]
+            peers_used.append({"symbol": peer.symbol, "name": peer.company_name, "pe": round(multiple, 1), "basic_industry": peer.basic_industry,
+                               "segment": peer_segment})
+            if peer_segment:
+                pe_by_segment.setdefault(peer_segment, []).append(multiple)
+        else:
+            peers_left_out.append({"symbol": peer.symbol, "name": peer.company_name,
+                                   "why": missing if multiple is None else f"{multiple:.1f}×, above the 60× limit"})
     peer_pe = median(peer_pes) if len(peer_pes) >= 2 else None
     pe_parts: list[dict] = []
     if peer_pe and by_segment and pe_by_segment:
@@ -679,7 +706,7 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
             peer_pe = sum(part["weight"] * part["multiple"] for part in pe_parts)
     if peer_pe:
         peer_pe = scalar("peer_price_to_earnings", peer_pe)
-    pe_f = calc("valuation", "peer_price_to_earnings_median", peer_pe, "x", "peers' market value ÷ latest full-year profit after tax: the median, or where segments have their own peers the "
+    pe_f = calc("valuation", "peer_price_to_earnings_median", peer_pe, "x", "peers' price-to-earnings as Screener shows it at the last close: the median, or where segments have their own peers the "
                 "profit-weighted mean of each segment's multiple",
                 inputs=peer_inputs, attributes={"peers": len(peer_pes)}) if peer_pe else None
 
@@ -780,14 +807,17 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
             s["relative"] = peer_pe * rows[0]["eps"]
             calc("valuation", "peer_value_per_share", s["relative"], "INR/share", "peers' median price-to-earnings × year-1 earnings per share",
                  dimension=name, inputs=list(assumptions.values()) + [pe_f])
-        lenses = [k for k in ("dcf", "sotp", "relative") if k in s]
+        # A method that gives nothing or less than nothing per share is not a value to average in: NTPC's cash-flow value of
+        # −₹43 and Godrej Industries' −₹323 each kept their 40% of the blend (23 Dec 2026). It stays visible, with no weight.
+        s["left_out"] = {k: s[k] for k in ("dcf", "sotp", "relative") if s.get(k) is not None and s[k] <= 0}
+        lenses = [k for k in ("dcf", "sotp", "relative") if s.get(k) is not None and s[k] > 0]
         if lenses:
             weight = sum(BLEND[k] for k in lenses)
             s["weights"] = {k: BLEND[k] / weight for k in lenses}
             s["average"] = sum(s[k] * s["weights"][k] for k in lenses)
             s["gap"] = s["average"] / price - 1
             calc("valuation", "average_value_per_share", s["average"], "INR/share",
-                 "blend of the lenses available at fixed weights (cash flow 40, sum of the parts 45, peer multiple 15, rescaled to those present); "
+                 "blend of the lenses that give a positive value, at fixed weights (cash flow 40, sum of the parts 45, peer multiple 15, rescaled to those present); "
                  "the weights are a convention, not a statistical estimate",
                  dimension=name, attributes={"gap_to_price": s["gap"], "lenses": len(lenses), "weights": s["weights"]})
         out["scenarios"][name] = s
@@ -842,7 +872,7 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
     out.update({
         "price": price, "price_date": price_f.period_end, "fy": fy, "basis": basis, "net_liquid": net_liquid, "shares": shares,
         "sotp_unallocated": unallocated, "sheet0": sheet0, "associates": associates, "pe_parts": pe_parts,
-        "peer_multiple": {"multiple": peer_pe, "used": peers_used, "left_out": peers_left_out},
+        "peer_multiple": {"multiple": peer_pe, "used": peers_used, "left_out": peers_left_out, "chosen": _how_chosen(stock, peers_used)},
         "payout": payout, "liquid0": liquid0, "roc": locals().get("roc"),
         "equity_bridge": {"items": bridge_items, "added": added, "minority": minority, "fact_ids": [f.id for f in bridge_facts]},
         "deals": {k: [{**{x: y for x, y in d.items() if x != "facts"}, "fact_ids": [f.id for f in d["facts"]]} for d in v] for k, v in deals.items()},

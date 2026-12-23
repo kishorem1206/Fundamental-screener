@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import BulkMetrics, Stock, ValuationHistory
+from app.infrastructure.database.models import Stock, ValuationHistory
 from app.logger import logger
 
 router = APIRouter(prefix="/api/valuation")
@@ -41,9 +41,9 @@ def get_valuation_history(company_id: str):
 @router.get("/{company_id:path}/position")
 def get_valuation_position(company_id: str):
     """Current P/E and (if available) P/B vs this company's own historical
-    median/percentile. Current P/E is read from fa_bulk_metrics if present
-    (Stage 2's cache), falling back to a live yfinance fetch."""
-    from app.fundamental.calculations.historical_valuation import compute_valuation_position
+    median/percentile. Both are Screener's: its P/E and book value, at the
+    last close."""
+    from app.fundamental.calculations.historical_valuation import compute_valuation_position, current_multiples
 
     db = get_db()
     try:
@@ -51,22 +51,10 @@ def get_valuation_position(company_id: str):
         if stock is None:
             raise HTTPException(status_code=404, detail=f"Stock {company_id} not found")
 
-        bulk = db.query(BulkMetrics).filter_by(stock_id=company_id).first()
-        current_pe = (bulk.metrics or {}).get("pe_ratio") if bulk else None
-        current_pb = (bulk.metrics or {}).get("pb_ratio") if bulk else None
-        if current_pe is None:
-            from app.fundamental.calculations.engine import compute_metrics
-            from app.ingestion.yfinance_client import fetch_financial_data
-            try:
-                metrics = compute_metrics(fetch_financial_data(stock.exchange, stock.symbol))
-                current_pe = metrics.get("pe_ratio")
-                current_pb = metrics.get("pb_ratio")
-            except Exception as e:
-                logger.warning("valuation: live pe fetch failed", company_id=company_id, error=str(e))
-
+        now = current_multiples(db, company_id)
         return {
             "company_id": company_id,
-            **compute_valuation_position(db, company_id, current_pe, current_pb),
+            **compute_valuation_position(db, company_id, now["pe"], now["pb"]),
         }
     except HTTPException:
         raise

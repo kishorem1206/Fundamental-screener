@@ -1,0 +1,110 @@
+# Ratio definitions (roadmap I1). One id per ratio; `page` lists the labels of the reference framework (Mindful
+# Finance, "Ratios by industry", saved 23 Dec 2026) that mean it. Rules for editing:
+#  - direction: higher | lower | context (context is never ranked)
+#  - kind: provider (as published by Screener) | calculated (calculator.py) | reported (company filing, stored KPI)
+#          | entity (one company's regulatory figure, always standalone, from its NSE filing)
+#          | current (today's price-based figure) | missing (no source yet: `why` says so, and nothing replaces it)
+#  - provider: SCREENER unless it says NSE. A ratio has one provider, for the company and its peers alike
+#  - class: A official definition | B reference framework | C the app's own choice (SOURCE_VERIFICATION_REGISTER.md)
+# Raise `version` on any change to a formula, direction or class.
+version: "1.2.0"
+ratios:
+  # ── returns ──
+  roce_reported: {label: "ROCE (Screener)", unit: "%", direction: higher, kind: provider, key: bs_ratio_roce_percent, class: C, ref: S-R04,
+    page: ["Reported ROCE", "ROCE"], formula: "ROCE as Screener publishes it. The app's only ROCE source"}
+  roce_avg_5y: {label: "ROCE, 5-year average", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R03,
+    page: ["ROCE, 5-yr average"], formula: "Mean of Screener's ROCE over five consecutive fiscal years"}
+  roce_avg_capital: {label: "ROCE on average capital employed", unit: "%", direction: higher, kind: calculated, provider: NSE, class: A, ref: S-R01,
+    page: ["ROCE (average capital employed)"], formula: "Profit before tax and exceptional items + finance costs − other income, ÷ average (total assets − current liabilities). From the company's results filed with NSE; shown beside Screener's ROCE, never in its place"}
+  roe_avg: {label: "ROE on average equity", unit: "%", direction: higher, kind: calculated, class: A, ref: S-R14,
+    page: ["ROE", "ROE (average equity)"], formula: "Net profit ÷ average of opening and closing (equity capital + reserves)"}
+  roe_avg_3y: {label: "ROE, 3-year average", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R15,
+    page: ["ROE, 3-yr average"], formula: "Mean of ROE on average equity over three consecutive fiscal years"}
+  roa_5y: {label: "ROA, 5-year average", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R31,
+    page: ["ROA"], formula: "Mean over five consecutive fiscal years of net profit ÷ closing total assets"}
+  # ── margins ──
+  opm_reported: {label: "Operating margin (Screener OPM)", unit: "%", direction: higher, kind: provider, key: pnl_opm, class: C, ref: S-R05,
+    page: ["Reported OPM", "Operating margin"], formula: "Operating profit before depreciation ÷ sales, as Screener publishes it. Not verified EBITDA"}
+  opm_avg_5y: {label: "Operating margin, 5-year average", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R06,
+    page: ["Operating margin, 5-yr average"], formula: "Mean of Screener's OPM over five consecutive fiscal years"}
+  margin_stability: {label: "Margin swing (standard deviation)", unit: "pts", direction: lower, kind: calculated, class: B, ref: S-R26,
+    page: ["Margin stability (std dev, pts)"], formula: "Population standard deviation of Screener's OPM over five consecutive fiscal years"}
+  ebit_margin: {label: "EBIT margin", unit: "%", direction: higher, kind: calculated, class: A, ref: S-R07,
+    page: ["EBIT margin"], formula: "(Operating profit − depreciation) ÷ sales. Other income is left out"}
+  ebitda_margin: {label: "EBITDA margin", unit: "%", direction: higher, kind: calculated, provider: NSE, class: B, ref: S-R08,
+    page: ["EBITDA margin"], formula: "Profit before tax and exceptional items + finance costs + depreciation − other income, ÷ revenue from operations. From the company's results filed with NSE. Lease rent is mostly outside it (Ind AS 116)"}
+  # ── cash ──
+  ocf_to_operating_profit: {label: "Operating cash flow ÷ operating profit", unit: "x", direction: higher, kind: calculated, class: B, ref: S-R09,
+    page: ["Operating cash flow / reported operating profit"], formula: "Cash from operations ÷ operating profit, same fiscal year. Not given when operating profit is zero or less"}
+  ocf_to_ebitda: {label: "Operating cash flow ÷ EBITDA", unit: "x", direction: higher, kind: calculated, provider: NSE, class: B, ref: S-R09,
+    page: ["Operating cash flow / EBITDA"], formula: "Cash from operations ÷ EBITDA, both from the company's results filed with NSE. Not given when EBITDA is zero or less"}
+  fcf_to_pat_5y: {label: "Free cash flow ÷ profit, 5 years", unit: "x", direction: higher, kind: calculated, class: B, ref: S-R10,
+    page: ["FCF ÷ profit, 5-yr"], formula: "Sum of free cash flow ÷ sum of net profit over five consecutive fiscal years. Not given when total profit is zero or less"}
+  # ── growth ──
+  revenue_growth_yoy: {label: "Revenue growth, latest year", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R20,
+    page: ["Revenue growth, annual YoY", "Revenue growth, latest year"], formula: "Sales ÷ previous fiscal year's sales − 1"}
+  revenue_cagr_5y: {label: "Revenue growth, 5-year CAGR", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R20,
+    page: ["Revenue growth, 5-yr CAGR"], formula: "(Sales ÷ sales five fiscal years earlier)^(1/5) − 1. The window is never shortened"}
+  pat_cagr_5y: {label: "Profit growth, 5-year CAGR", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R20,
+    page: ["Profit growth, 5-yr CAGR"], formula: "(Net profit ÷ net profit five fiscal years earlier)^(1/5) − 1. Not given unless both are positive"}
+  revenue_growth_qoq_yoy: {label: "Quarterly sales growth (YoY)", unit: "%", direction: higher, kind: missing, class: B, ref: S-R20,
+    page: ["Quarterly sales growth (YoY)"], formula: "Latest quarter's sales ÷ the same quarter a year earlier − 1", why: "Shown on the Quarterly tab; this view uses complete fiscal years only"}
+  volume_growth: {label: "Volume growth", unit: "%", direction: higher, kind: reported, key: qtr_volume_growth_yoy, class: B, ref: S-R21,
+    page: ["Volume growth"], formula: "Growth in quantity sold, as the company reports it"}
+  # ── capital use ──
+  asset_turnover_avg: {label: "Asset turnover on average assets", unit: "x", direction: higher, kind: calculated, class: A, ref: S-R16,
+    page: ["Asset turnover (average assets)", "Asset turnover"], formula: "Sales ÷ average of opening and closing total assets"}
+  working_capital_days: {label: "Working capital days", unit: "days", direction: context, kind: provider, key: bs_ratio_working_capital_days, class: C, ref: S-R18,
+    page: ["Reported working capital days", "Working capital days"], formula: "As Screener publishes it"}
+  receivable_days: {label: "Receivable days", unit: "days", direction: context, kind: provider, key: bs_ratio_debtor_days, class: C, ref: S-R17,
+    page: ["Reported receivable days", "Debtor days"], formula: "Debtor days as Screener publishes them"}
+  cash_conversion_cycle: {label: "Cash conversion cycle", unit: "days", direction: context, kind: provider, key: bs_ratio_cash_conversion_cycle, class: B, ref: S-R19,
+    page: ["Cash conversion cycle"], formula: "Receivable days + inventory days − payable days, as Screener publishes it"}
+  capacity_utilisation: {label: "Capacity utilisation", unit: "%", direction: higher, kind: reported, key: capacity_utilization, class: B, ref: S-R22,
+    page: ["Capacity utilisation"], formula: "As the company reports it"}
+  order_book_to_revenue: {label: "Order book ÷ revenue", unit: "x", direction: higher, kind: reported, key: qtr_capgoods_order_backlog_to_ttm_revenue, class: B, ref: S-R24,
+    page: ["Order book / revenue", "Order book ÷ revenue"], formula: "Reported order book ÷ trailing-12-month revenue"}
+  rd_to_revenue: {label: "R&D ÷ revenue", unit: "%", direction: context, kind: missing, class: B, ref: S-R25,
+    page: ["R&D / revenue", "R&D, % of sales"], formula: "Reported R&D ÷ revenue", why: "R&D spending is not stored"}
+  ebitda_per_tonne: {label: "EBITDA per tonne", unit: "₹", direction: higher, kind: reported, key: ebitda_per_tonne, class: B, ref: S-R23,
+    page: ["EBITDA per tonne"], formula: "From the annual report's production volume"}
+  # ── balance sheet ──
+  debt_to_equity: {label: "Debt ÷ equity", unit: "x", direction: lower, kind: calculated, class: A, ref: S-R13,
+    page: ["Debt / equity"], formula: "Borrowings ÷ (equity capital + reserves), closing. Not given when equity is zero or less"}
+  net_debt_to_ebitda: {label: "Net debt ÷ EBITDA", unit: "x", direction: lower, kind: calculated, provider: NSE, class: B, ref: S-R11,
+    page: ["Net debt / EBITDA"], formula: "(Borrowings − cash, bank balances and current investments) ÷ EBITDA, from the company's results filed with NSE. Lease liabilities are not counted as debt. Below zero means net cash"}
+  interest_coverage: {label: "Interest coverage", unit: "x", direction: higher, kind: calculated, class: A, ref: S-R12,
+    page: ["Interest coverage"], formula: "(Operating profit + other income − depreciation) ÷ interest. Not given when there is no interest cost"}
+  equity_to_assets: {label: "Equity ÷ assets", unit: "%", direction: higher, kind: calculated, class: B, ref: S-R36,
+    page: ["Equity ÷ assets"], formula: "(Equity capital + reserves) ÷ total assets, closing"}
+  # ── lenders ──
+  gross_npa: {label: "Gross NPA", unit: "%", direction: lower, kind: entity, provider: NSE, class: A, ref: S-R29, page: ["Gross NPA"], formula: "Gross NPAs ÷ gross advances. From the bank's results filed with NSE, for the bank itself (standalone)"}
+  net_npa: {label: "Net NPA", unit: "%", direction: lower, kind: entity, provider: NSE, class: A, ref: S-R30, page: ["Net NPA"], formula: "Net NPAs ÷ net advances. From the bank's results filed with NSE, for the bank itself (standalone)"}
+  nim: {label: "Net interest margin", unit: "%", direction: higher, kind: reported, key: nim, class: A, ref: S-R33, page: ["Net interest margin"], formula: "As disclosed. Lenders do not all use the same denominator"}
+  casa_ratio: {label: "CASA ratio", unit: "%", direction: higher, kind: reported, key: casa_ratio, class: A, ref: S-R34, page: ["CASA ratio"], formula: "Current and savings deposits ÷ total deposits, as disclosed"}
+  nii_to_assets: {label: "NII ÷ total assets", unit: "%", direction: higher, kind: missing, class: B, ref: S-R32, page: ["NII ÷ total assets (margin proxy)"], formula: "Net interest income ÷ total assets", why: "Interest earned is not stored apart from other revenue"}
+  deposit_cagr_5y: {label: "Deposit growth, 5-year CAGR", unit: "%", direction: higher, kind: missing, class: B, ref: S-R35, page: ["Deposit growth, 5-yr CAGR"], formula: "(Deposits ÷ deposits five years earlier)^(1/5) − 1", why: "Deposits are not stored apart from borrowings"}
+  loan_growth: {label: "Loan / AUM growth", unit: "%", direction: higher, kind: missing, class: B, ref: S-R35, page: ["Loan / AUM growth"], formula: "Growth in the loan book", why: "The loan book is not stored"}
+  # ── insurers ──
+  solvency_ratio: {label: "Solvency ratio", unit: "x", direction: higher, kind: entity, provider: NSE, class: A, ref: S-R37, page: ["Solvency ratio"], formula: "Available ÷ required solvency margin. As the insurer files it with NSE, for the company itself (standalone). The regulator's control level is 1.50x"}
+  claims_ratio: {label: "Claims ratio", unit: "%", direction: context, kind: entity, provider: NSE, class: A, ref: S-R38, page: ["Claims ratio"], formula: "Net incurred claims ÷ net earned premium. As the insurer files it with NSE, for the company itself (standalone)"}
+  combined_ratio: {label: "Combined ratio", unit: "%", direction: lower, kind: entity, provider: NSE, class: A, ref: S-R39, page: ["Combined ratio"], formula: "Claims, commission and expense ratios together. As the insurer files it with NSE, for the company itself (standalone)"}
+  premium_growth: {label: "Premium growth", unit: "%", direction: higher, kind: entity, provider: NSE, class: A, ref: S-R40, page: ["Premium growth"], formula: "Gross premium written ÷ the previous fiscal year's − 1. As the insurer files it with NSE, for the company itself (standalone)"}
+  vnb_margin: {label: "VNB margin", unit: "%", direction: higher, kind: missing, class: A, ref: S-R41, page: ["VNB margin"], formula: "Value of new business ÷ annualised premium equivalent", why: "Insurers' public disclosures are not read yet"}
+  ape_growth: {label: "APE growth", unit: "%", direction: higher, kind: missing, class: B, ref: S-R41, page: ["APE growth"], formula: "Growth in annualised premium equivalent", why: "Insurers' public disclosures are not read yet"}
+  persistency: {label: "Persistency", unit: "%", direction: higher, kind: missing, class: A, ref: S-R42, page: ["Persistency"], formula: "Policies still in force at a stated month", why: "Insurers' public disclosures are not read yet"}
+  # ── operating figures ──
+  occupancy: {label: "Occupancy", unit: "%", direction: higher, kind: reported, key: qtr_healthcare_bed_occupancy, class: B, ref: S-R43, page: ["Occupancy"], formula: "Occupied ÷ available beds or rooms, as reported"}
+  revpar: {label: "Revenue per available room", unit: "₹", direction: context, kind: reported, key: qtr_hotels_revpar, class: B, ref: S-R44, page: ["Revenue per available room"], formula: "As the company reports it"}
+  revenue_per_bed: {label: "Revenue per occupied bed", unit: "₹", direction: context, kind: reported, key: qtr_healthcare_arpob, class: B, ref: S-R45, page: ["Revenue per bed"], formula: "ARPOB as the company reports it"}
+  sales_bookings: {label: "Sales bookings", unit: "₹ Cr", direction: context, kind: missing, class: B, ref: S-R46, page: ["Sales bookings"], formula: "Contracted sales in the year", why: "Only quarterly figures are stored, for a few developers"}
+  customer_collections: {label: "Customer collections", unit: "₹ Cr", direction: context, kind: missing, class: B, ref: S-R46, page: ["Customer collections"], formula: "Cash collected from buyers in the year", why: "Only quarterly figures are stored, for a few developers"}
+  # ── valuation: separate context, never a quality measure and never ranked ──
+  pe: {label: "P/E", unit: "x", direction: context, kind: current, class: B, ref: S-R27b, page: ["P/E (normalised)", "P/E"], formula: "Market value ÷ profit of the last four quarters, every company on the same closing price. A quarter that dwarfs the other three is left out as a one-off and the rest annualised. Not given for a loss"}
+  pb: {label: "P/B", unit: "x", direction: context, kind: current, class: A, ref: S-R27a, page: ["P/B"], formula: "Market value on the latest closing price ÷ (equity capital + reserves) at the last fiscal year end"}
+  dividend_yield: {label: "Dividend yield", unit: "%", direction: context, kind: current, key: sr_dividend_yield, class: A, ref: S-R27a, page: ["Dividend yield"], formula: "As Screener publishes it"}
+  ev_to_ebitda: {label: "EV ÷ EBITDA", unit: "x", direction: context, kind: current, provider: NSE, class: B, ref: S-R11, page: ["EV / EBITDA"], formula: "(Market value on the latest closing price + net debt at the last fiscal year end) ÷ that year's EBITDA, from the company's results filed with NSE. Minority interest is not added"}
+  dividend_payout: {label: "Dividend payout", unit: "%", direction: context, kind: missing, class: A, ref: S-R27a, page: ["Dividend payout"], formula: "Dividend ÷ net profit", why: "Dividends per fiscal year are not stored for every company"}
+  pb_per_roe: {label: "P/B per point of ROE", unit: "x", direction: context, kind: missing, class: B, ref: S-R28, page: ["P/B per point of ROE"], formula: "P/B ÷ ROE", why: "The reference page gives no definition; the lender ROE & Valuation tab covers this question"}
+  peg: {label: "PEG", unit: "x", direction: context, kind: missing, class: B, ref: S-R28, page: ["PEG"], formula: "P/E ÷ growth", why: "The reference page does not say which growth rate"}
+  price_to_embedded_value: {label: "Price ÷ embedded value", unit: "x", direction: context, kind: missing, class: B, ref: S-R41, page: ["Price / embedded value"], formula: "Market value ÷ embedded value", why: "Insurers' public disclosures are not read yet"}

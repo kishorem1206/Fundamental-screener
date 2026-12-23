@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.fundamental.calculations.plain_text import plain
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import (
     CompanyNews, CorporateAction, EarningsCalendar, ForwardEstimate, InsiderActivity,
@@ -100,7 +101,7 @@ def get_company_news(company_id: str):
             "company_id": company_id, "source": "YAHOO_FINANCE",
             "news": [
                 {
-                    "headline": r.headline, "summary": r.summary, "provider": r.provider,
+                    "headline": plain(r.headline), "summary": plain(r.summary), "provider": r.provider,
                     "url": r.url, "published_at": r.published_at.isoformat() if r.published_at else None,
                 }
                 for r in rows

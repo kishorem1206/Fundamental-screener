@@ -9,8 +9,11 @@ fabricate a summary that doesn't exist".
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from sqlalchemy.orm import Session
 
+from app.fundamental.interpretation.guidance_sense import excerpt, label_for
 from app.infrastructure.database.models import (
     ConcallTopicSentiment, ConcallTranscript, ManagementCredibility, ManagementGuidance, ManagementPromise,
 )
@@ -21,6 +24,22 @@ _TOPIC_LABELS = {
     "market_share": "Market Share", "competition": "Competition", "guidance": "Guidance",
 }
 _SENTIMENT_ARROW = {"POSITIVE": "↑", "NEGATIVE": "↓", "NEUTRAL": "→", "MIXED": "↕"}
+
+
+_GUIDANCE_FIELDS = ("id", "metric", "category", "period", "guidance_type", "target_low", "target_high", "target_value", "unit", "tone", "confidence",
+                    "certainty", "conditional", "status", "statement", "quarter", "speaker_role", "retrieved_at")
+
+
+def _as_said(rows: list[ManagementGuidance]) -> list[ManagementGuidance]:
+    """Rows whose own words support them, under the label those words support (guidance_sense.py). Nothing is written back."""
+    out = []
+    for g in rows:
+        label = label_for(g.metric, g.statement or "", [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None], g.unit)
+        if label is None:
+            continue
+        # a corrected copy for the page; the stored row stays as it was read
+        out.append(g if label == g.metric else SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {"metric": label}))
+    return out
 
 
 def _dedupe_guidance(rows: list[ManagementGuidance]) -> list[ManagementGuidance]:
@@ -46,7 +65,7 @@ def _dedupe_guidance(rows: list[ManagementGuidance]) -> list[ManagementGuidance]
     was retrieved most recently (rows already arrive sorted newest-first)."""
     seen: set[tuple] = set()
     out = []
-    for g in rows:
+    for g in _as_said(rows):
         key = (g.metric, g.target_low, g.target_high, g.target_value,
                (g.statement or "").strip()[:120])
         if key in seen:
@@ -193,6 +212,7 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
                 # shows real context instead of just the word "qualitative"
                 # with nothing to distinguish one row from another.
                 "statement": g.statement,
+                "excerpt": excerpt(g.statement or "", [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None], metric=g.metric),
             }
             for g in guidance_rows
         ],

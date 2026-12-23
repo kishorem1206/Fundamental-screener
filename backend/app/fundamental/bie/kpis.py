@@ -17,9 +17,11 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.interpretation.guidance_sense import asked
 from app.fundamental.bie.annual_report_extract import page_texts
 from app.fundamental.bie.documents import archive, content_of
 from app.fundamental.bie.evidence import clear_document_facts, quote_on_page, record_fact
+from app.fundamental.calculations.period_labels import when
 from app.infrastructure.database.models import BieFact, Document, Stock
 
 _N = r"(-?\d[\d,]*(?:\.\d+)?)"
@@ -27,16 +29,28 @@ _RUPEE = r"(?:₹|`|Rs\.?|INR)\s*"
 _SCALE = r"(lakh\s+crores?|lakh\s+cr\b|crores?|cr\b|billion|bn\b|trillion|million|mn\b)"
 _TO_CRORE = {"lakh crore": 1e5, "lakh cr": 1e5, "crore": 1.0, "cr": 1.0, "billion": 100.0, "bn": 100.0, "trillion": 1e5, "million": 0.1, "mn": 0.1}
 # How a stated scale converts to the unit a measure is stored in.
-_SCALES = {"INR crore": _TO_CRORE, "GW": {"gw": 1.0, "mw": 0.001}, "USD billion": {"billion": 1.0, "bn": 1.0, "million": 0.001, "mn": 0.001}}
+_SCALES = {"INR crore": _TO_CRORE, "GW": {"gw": 1.0, "mw": 0.001}, "USD billion": {"billion": 1.0, "bn": 1.0, "million": 0.001, "mn": 0.001},
+           "x": {"%": 0.01, "x": 1.0, "time": 1.0}, "units": {"million": 1e6, "mn": 1e6, "lakh": 1e5}}
 _USD = r"(?:US\s*\$|USD|\$)\s*"
 _WINDOW = timedelta(days=240)
+_BEFORE = r"(?P<before>\d[\d,]*(?:\.\d+)?)"         # the same measure a year earlier, where the filing prints the two together
+
+
+def _quarter_row(measure: str) -> str:
+    """The row of a measure under the heading "2QFY27 1QFY27 2QFY26": this quarter, the last one, and the same quarter a year ago.
+    Exactly three numbers, so the row of a table with two blocks side by side (India, Consolidated) is not taken."""
+    return (r"(?m)\b(?P<q>[1-4])Q\s?FY\d\d\s+[1-4]Q\s?FY\d\d\s+(?P=q)Q\s?FY\d\d[ \t]*\n(?:[^\n]*\n){0,4}?[ \t]*" + measure
+            + r"[^\n\d]{0,30}(?:(?<=\))\d)?\s+(?P<now>\d[\d,]*(?:\.\d+)?)[ \t]+[\d.,]+[ \t]+" + _BEFORE + r"[ \t]*$")
+
+
 MAX_FILINGS = 7
 
 # (group, pattern on sector + basic industry, measures). A measure is (key, label, unit, lowest, highest, patterns);
 # a pattern's first group is the number and an optional second group its scale.
 GROUPS = (
     ("Stores", r"retail|restaurant|e-retail", (
-        ("stores", "Stores", "count", 5, 200000, (rf"(?:total\s+)?(?:store|outlet|restaurant)\s+count\s+(?:to|of|at|stood\s+at|is)\s+{_N}", rf"{_N}\s+(?:stores|outlets|restaurants)\s+as\s+(?:on|of|at)",
+        ("stores", "Stores", "count", 5, 200000, (rf"portfolio\s+of\s+(?:over|more\s+than|about|around)?\s*{_N}\+?\s+[^\n.]{{0,40}}?(?:stores|outlets|restaurants)",
+                                                  rf"(?:total\s+)?(?:store|outlet|restaurant)\s+count\s+(?:to|of|at|stood\s+at|is)\s+{_N}", rf"{_N}\s+(?:stores|outlets|restaurants)\s+as\s+(?:on|of|at)",
                                                   rf"(?:network|total)\s+of\s+{_N}\s+(?:stores|outlets|restaurants)", rf"operat(?:es|ing|ed)\s+{_N}\s+(?:stores|outlets|restaurants)")),
         ("stores_added", "Stores added in the period", "count", 1, 5000, (rf"(?:added|opened)\s+{_N}\s+(?:new\s+)?(?:stores|outlets|restaurants)", rf"{_N}\s+(?:new\s+)?(?:stores|outlets|restaurants)\s+(?:were\s+)?(?:added|opened)")),
         ("like_for_like_growth", "Like-for-like sales growth", "%", -60, 100, (rf"(?:like[- ]for[- ]like|\bLFL\b|same[- ]stores?\s+sales?)[^.\n%]{{0,70}}?{_N}\s*%",)),
@@ -47,12 +61,25 @@ GROUPS = (
         ("capacity", "Capacity", "million tonnes a year", 0.5, 1000, (rf"capacity[^\n\d]{{0,60}}{_N}\s*(?:mtpa|mnt\b|million\s+tonnes)",)),
         ("ebitda_per_tonne", "EBITDA per tonne", "INR", 100, 5000, (rf"EBITDA\s*(?:/|per)\s*(?:mt|t(?:onne)?)\b[^\n\d]{{0,30}}{_RUPEE}?{_N}",)),
     )),
+    ("Coal", r"\bcoal\b", (
+        ("production", "Coal production", "million tonnes", 1, 1500, (rf"coal\s+production\s*\(MT\)\s+{_N}\s+(?:H1|Q[1-4]|FY)[^\n]*\n\s*(?:H1|Q[1-4]|FY)\s+[\d-]+:\s*{_BEFORE}",)),
+        ("deliveries", "Coal supplied (offtake)", "million tonnes", 1, 1500, (rf"coal\s+offtake\s*\(MT\)\s+{_N}\b",)),
+    )),
     ("Steel", r"iron|steel|alumin|zinc|copper|metal", (
-        ("production", "Crude steel or metal production", "million tonnes", 0.05, 200, (rf"(?:crude\s+steel|metal|aluminium|zinc)\s+production[^\n\d]{{0,60}}{_N}\s*(?:mn\b|million|mt\b)",)),
-        ("deliveries", "Deliveries or sales volume", "million tonnes", 0.05, 200, (rf"(?:deliveries|sales\s+volumes?)[^\n\d]{{0,60}}{_N}\s*(?:mn\b|million|mt\b)",)),
+        ("production", "Crude steel or metal production", "million tonnes", 0.05, 200, (_quarter_row(r"(?:crude\s+steel\s+|saleable\s+steel\s+)?production"),
+                                                                                       rf"(?:crude\s+steel|metal|aluminium|zinc)\s+production[^\n\d]{{0,60}}{_N}\s*(?:mn\b|million|mt\b)")),
+        ("deliveries", "Deliveries or sales volume", "million tonnes", 0.05, 200, (_quarter_row(r"(?:deliveries|sales\s+volumes?)"),
+                                                                                  rf"deliveries\s+(?:were\s+)?(?:up|down|higher|lower)\s+(?:by\s+)?[\d.]+\s*%\s*(?:YoY|QoQ)?\s*(?:to|at)\s+{_N}\s*(?:mn\b|million|mt\b)",
+                                                                                  rf"(?:deliveries|sales\s+volumes?)[^\n\d]{{0,60}}{_N}\s*(?:mn\b|million|mt\b)")),
+    )),
+    ("Ports", r"\bport\b", (
+        ("cargo_handled", "Cargo handled", "million tonnes", 0.5, 2000, (rf"total\s+cargo\s+handled\s*:?\s*{_N}\s*(?:MMT|MT)\b", rf"cargo\s+volumes?\s+(?:stood\s+at|of)\s+{_N}\s+million\s+tonnes")),
+        ("volume_growth", "Volume growth", "%", -60, 300, (rf"cargo\s+volumes?[^.%]{{0,80}}?(?:grew|up|increased|rose|higher)\s+(?:by\s+)?{_N}\s*%",)),
     )),
     ("Vehicles", r"passenger cars|2/3 wheelers|commercial vehicles|tractor", (
-        ("units_sold", "Units sold in the period", "units", 500, 5e7, (rf"total\s+(?:sales|volumes?|dispatches)[^\n\d]{{0,50}}{_N}\s+(?:units|vehicles)", rf"sold\s+(?:a\s+total\s+of\s+)?{_N}\s+(?:units|vehicles)",
+        ("volume_growth", "Volume growth", "%", -60, 300, (rf"sales\s+(?:grew|increased|rose|were\s+up)\s+(?:by\s+)?{_N}\s*%\s+(?:at|to|with|registering|recording)\s+[\d.,]+\s*(?:lakhs?|million|mn)?\s*(?:units|vehicles)",
+                                                           rf"volumes?\s+(?:grew|growth\s+of|increased|rose|were\s+up|up)\s+(?:by\s+)?{_N}\s*%", rf"{_N}\s*%\s+(?:YoY\s+)?volume\s+growth")),
+        ("units_sold", "Units sold in the period", "units", 500, 5e7, (rf"sales\s+of\s+{_N}\s+(million|mn|lakhs?)\s+units", rf"total\s+(?:sales|volumes?|dispatches)[^\n\d]{{0,50}}{_N}\s+(?:units|vehicles)", rf"sold\s+(?:a\s+total\s+of\s+)?{_N}\s+(?:units|vehicles)",
                                                                        rf"(?m)^\s*(?:grand\s+)?total(?:\s+sales)?\s*(?:\([^)\n]*\))?\s+{_N}\b")),
     )),
     ("Hospitals", r"hospital|healthcare service", (
@@ -101,11 +128,27 @@ GROUPS = (
         ("gross_bad_loans", "Gross bad loans", "%", 0.01, 30, (rf"\bGNPA\b[^\n\d]{{0,45}}{_N}\s*%",)),
         ("net_bad_loans", "Net bad loans", "%", 0.01, 20, (rf"\bGNPA\s*(?:and|&)\s*NNPA\b[^\n\d]{{0,45}}[\d.]+\s*%\s*(?:and|&)\s*{_N}\s*%", rf"\bNNPA\b(?!\s*(?:and|&))[^\n\d]{{0,45}}{_N}\s*%")),
         ("cost_of_funds", "Cost of funds", "%", 2, 20, (rf"cost\s+of\s+funds[^\n\d]{{0,30}}{_N}\s*%",)),
+        ("capital_ratio", "Capital adequacy ratio", "%", 9, 100, (rf"\b(?:CRAR|CAR)\b\s*(?:%|\(%\)|of|at|was|stood\s+at|:)*\s*{_N}\s*%", rf"capital\s+adequacy(?:\s+ratio)?[^\n\d%]{{0,30}}{_N}\s*%")),
+        ("interest_margin", "Net interest margin", "%", 0.3, 25, (rf"net\s+interest\s+margin(?:\s*\(NIM\))?[^\n\d%]{{0,40}}{_N}\s*%", rf"\bNIM\b\s*(?:%|\(%\)|of|at|was|stood\s+at|:)*\s*{_N}\s*%")),
         ("customers", "Customers", "million", 0.05, 2000, (rf"customer\s+franchise[^\n\d]{{0,30}}{_N}\s*(?:MM\b|million|mn\b)",)),
     )),
     ("Asset managers", r"asset management", (
         ("assets_managed", "Quarterly average assets managed", "INR crore", 100, 2e7, (rf"\bQAAUM\s+of\s+{_RUPEE}{_N}\s*{_SCALE}",)),
         ("market_share", "Share of industry assets", "%", 0.05, 60, (rf"\bQAAUM\s+market\s+share\s+of\s+{_N}\s*%",)),
+    )),
+    ("Hotels", r"hotel|resort", (
+        ("occupancy_hotel", "Room occupancy", "%", 20, 100, (rf"occupancy\*?\s*(?:%|of|at|was|stood\s+at|:)*\s*{_N}\s*%",)),
+        ("room_rate", "Average room rate", "INR", 1000, 200000, (rf"(?:\bARR\b|\bADR\b|average\s+(?:room|daily)\s+rate)[^\n\d%]{{0,40}}{_RUPEE}{_N}",)),
+        ("revpar", "Revenue per available room", "INR", 500, 150000, (rf"\bRevPAR\b[^\n\d%]{{0,40}}{_RUPEE}{_N}",)),
+    )),
+    ("Refining", r"refiner", (
+        ("refining_margin", "Gross refining margin", "USD a barrel", -20, 60, (rf"\bGRMs?\b[^\n\d]{{0,30}}US\s*\$\s*/\s*(?:bbl|barrel)\s+{_N}",
+                                                                              rf"(?:\bGRMs?\b|gross\s+refining\s+margins?)[^\n%]{{0,90}}?(?:US\s*\$|USD|\$)\s*{_N}\s*(?:per|/)\s*(?:bbl|barrel)")),
+    )),
+    ("Life insurance", r"life insurance", (
+        ("new_business_margin", "Margin on new business", "%", 0, 60, (rf"(?:VoNB|VNB|new\s+business)\s+margin\s*\)?\s*(?:of|at|is|was|stands\s+at|stood\s+at|:)*\s*{_N}\s*%",)),
+        ("persistency_13m", "Policies still paid after 13 months", "%", 40, 100, (rf"13(?:th)?\s*[- ]?month\s+persistency[^\n\d%]{{0,30}}{_N}\s*%",)),
+        ("solvency", "Solvency ratio", "x", 0.5, 10, (rf"solvency\s+ratio\s*(?:of|at|is|was|stands\s+at|stood\s+at|:)*\s*{_N}\s*(%|x|times)?",)),
     )),
     ("Order book", r"capital goods|civil construction|aerospace|defen[cs]e|heavy electrical|engineering|shipbuilding|railway|water supply", (
         ("order_book", "Order book", "INR crore", 50, 2e6, (rf"order\s*book[^.\n]{{0,110}}?{_RUPEE}{_N}\s*{_SCALE}", rf"order\s+backlog[^.\n]{{0,110}}?{_RUPEE}{_N}\s*{_SCALE}")),
@@ -135,13 +178,19 @@ _OUTLOOK = re.compile(r"\b(?:guidance|we\s+(?:expect|are\s+targeting|aim|intend|
 _FIGURE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|per\s*cent|crores?|\bcr\b|billion|million|\bbps\b|x\b)|FY\s?\d{2}", re.I)
 
 
+_A_PART = re.compile(r"\b(?:addition(?:al)?|new|expan\w+|commission\w*|greenfield|brownfield|upcoming|under\s+construction|target\w*|by\s+(?:FY|20)\s?\d\d|will|"
+                     r"subsidiary|proposed?|setting\s+up|acquir\w+)\b", re.I)
+_TO_COME = re.compile(r"\b(?:will|targets?|targeted|targeting|aims?|aiming|expect(?:s|ed|ing)?|guidance|aspir\w+|guided)\b", re.I)
+_OF_ONE_PLACE = {"production", "deliveries"}
+_PLACE = re.compile(r"\b(?:Netherlands|UK|United\s+Kingdom|Thailand|Europe|South\s+East\s+Asia|Italy|Ohio)\b")
+_WHOLE = {"capacity", "stores", "beds", "retail_area", "fleet"}      # measures a filing also states for one plant, brand or addition
 # Measures that are a level at a date; the rest are a flow over a period.
-_LEVELS = {"market_share", "network", "order_book", "stores", "retail_area", "capacity", "under_construction", "beds", "fleet", "customers", "headcount", "andas_filed",
+_LEVELS = {"capital_ratio", "solvency", "market_share", "network", "order_book", "stores", "retail_area", "capacity", "under_construction", "beds", "fleet", "customers", "headcount", "andas_filed",
            "andas_pending", "net_debt", "rental_portfolio", "assets_under_management", "gross_bad_loans", "net_bad_loans"}
 _DATE = r"(\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]+,?\s+\d{4}|[A-Z][a-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})"
 _CUES = (
-    ("quarter", r"\bQ[1-4]\s*'?\s*FY\s*'?\d{2,4}\b|\bQ[1-4]\b|quarter\s+ended[^.\n]{0,30}|(?:for|during|in)\s+the\s+quarter|\bquarterly\b|\bQE\b"),
-    ("half year", r"\bH[12]\s*'?\s*FY\s*'?\d{2,4}\b|half[- ]year(?:\s+ended[^.\n]{0,30})?|six\s+months"),
+    ("quarter", r"\b(?:first|second|third|fourth)\s+quarter\s+of\s+(?:the\s+)?(?:financial\s+year\s+)?(?:FY\s*'?)?\d{2,4}(?:-\d{2})?|\bQ[1-4]\s*'?\s*FY\s*'?\d{2,4}\b|\bQ[1-4]\b|quarter\s+ended[^.\n]{0,30}|(?:for|during|in)\s+the\s+quarter|\bquarterly\b|\bQE\b"),
+    ("half year", r"\b(?:first|second)\s+half\s+of\s+(?:the\s+)?(?:financial\s+year\s+)?(?:FY\s*'?)?\d{2,4}(?:-\d{2})?|\bH[12]\s*'?\s*FY\s*'?\d{2,4}\b|half[- ]year(?:\s+ended[^.\n]{0,30})?|six\s+months"),
     ("nine months", r"\b9M\s*'?\s*FY\s*'?\d{2,4}\b|nine\s+months"),
     ("year to date", r"year[- ]to[- ]date|\bYTD\b|April\s*(?:to|-|–)\s*[A-Z][a-z]+"),
     ("year", r"\bFY\s*'?\d{2,4}\b|(?:for|during|in)\s+the\s+(?:financial\s+|fiscal\s+|full\s+)?year|full[- ]year|year\s+ended[^.\n]{0,30}|\bfiscal\s+\d{4}\b"),
@@ -153,6 +202,9 @@ def period_of(page: str, start: int, end: int, key: str, title: str = "", filed:
     """(kind, words) for the period a figure refers to: 'level' with its date for a balance, otherwise the period cue
     nearest the figure on the page ('quarter', 'year', 'month', …), then the filing's title, else 'not stated'."""
     before, after = page[max(0, start - 260):start], page[end:end + 140]
+    own = when(page[start:end])
+    if own and own[0] != "AT" and key not in _LEVELS:
+        return {"Q": "quarter", "H1": "half year", "9M": "nine months", "FY": "year"}[own[0]], f"to {own[1]:%B %Y}"
     if key in _LEVELS:
         m = re.search(r"as\s+(?:on|of|at)\s+" + _DATE, page[max(0, start - 200):end + 160])
         return "level", (f"as at {' '.join(m.group(1).split())}" if m else "level at the filing date")
@@ -163,8 +215,10 @@ def period_of(page: str, start: int, end: int, key: str, title: str = "", filed:
             if best is None or distance < best[0]:
                 best = (distance, kind, " ".join(m.group(0).split()))
         m = re.search(pattern, after, re.I)
-        if m and (best is None or m.start() + 40 < best[0]):
-            best = (m.start() + 40, kind, " ".join(m.group(0).split()))
+        # "10,199.57 crores for H1FY27": words right after the figure say more than those in the sentence before it
+        distance = (m.start() if m.start() <= 14 else m.start() + 40) if m else 0
+        if m and (best is None or distance < best[0]):
+            best = (distance, kind, " ".join(m.group(0).split()))
     if best is not None:
         return best[1], best[2]
     # Nothing beside the figure. A filing made in the weeks after a June, September or December quarter is about that
@@ -224,22 +278,36 @@ def read_measures(pages: list[str], measures: tuple, title: str = "", filed: dat
         for pattern in patterns:
             for page, text in enumerate(pages):
                 for m in re.finditer(pattern, text, re.I):
+                    named = m.groupdict()
+                    at = "now" if named.get("now") else 1
                     try:
-                        value = float(m.group(1).replace(",", ""))
+                        value = float(m.group(at).replace(",", ""))
                     except ValueError:
                         continue
-                    if _PRIOR.search(text[max(0, m.start(1) - 40):m.start(1)]):
+                    if _PRIOR.search(text[max(0, m.start(at) - 40):m.start(at)]):
                         continue  # "grew from 314,015 to …": the first number is last period's
+                    if _TO_COME.search(text[max(0, m.start() - 45):m.end(at)]):
+                        continue  # "volume targets. We will reach 27 million tonnes"
+                    if key in _OF_ONE_PLACE and not named.get("before") and _PLACE.search(text[max(0, m.start() - 230):m.start()]):
+                        continue  # "Netherlands revenues were … deliveries were 1.30 mn tons"
                     if unit in _SCALES and m.lastindex and m.lastindex >= 2 and m.group(2):
                         scale = re.sub(r"s$", "", re.sub(r"\s+", " ", m.group(2).lower()))
                         value *= _SCALES[unit].get(scale, 1.0)
+                    if unit in ("units", "count") and value != int(value):
+                        continue  # "Total 19,581.61" is a rupee table, not a count of vehicles
+                    if key in _WHOLE and _A_PART.search(text[max(0, m.start() - 70):m.end() + 25]):
+                        continue  # "commissioned a new 3 MTPA mill" is an addition, not the company's capacity
                     if lowest <= value <= highest:
                         kind, words = period_of(text, m.start(), m.end(), key, title, filed)
                         scope, sentence = scope_of(text, m.start(), m.end()) if key in _MAY_HAVE_SCOPE else (None, "")
-                        hit = {"key": key, "label": label, "unit": unit, "value": value, "quote": m.group(0), "page": page, "period_kind": kind, "period": words,
-                               "scope": scope, "sentence": sentence}
-                        break
-                if hit:
+                        this = {"key": key, "label": label, "unit": unit, "value": value, "quote": m.group(0), "page": page, "period_kind": kind, "period": words,
+                                "scope": scope, "sentence": sentence, "year_before": float(named["before"].replace(",", "")) if named.get("before") else None}
+                        # the same row stands on the standalone and the consolidated page: the larger is the whole company
+                        if hit is None or value > hit["value"]:
+                            hit = this
+                        if not named.get("before"):
+                            break
+                if hit and hit["year_before"] is None:
                     break
             if hit:
                 break
@@ -254,7 +322,7 @@ def read_outlook(pages: list[str], limit: int = 6) -> list[dict]:
     for page, text in enumerate(pages):
         for sentence in re.split(r"(?<=[.?!])\s+", re.sub(r"\s+", " ", text)):
             # Management speaking about itself, not an analyst asking: "we" or "our", no question, no "you".
-            if 60 <= len(sentence) <= 420 and _OUTLOOK.search(sentence) and _FIGURE.search(sentence) and sentence[:60] not in seen \
+            if 60 <= len(sentence) <= 420 and _OUTLOOK.search(sentence) and _FIGURE.search(sentence) and sentence[:60] not in seen and not asked(sentence) \
                     and re.search(r"\b(?:we|our)\b", sentence, re.I) and not re.search(r"\?|\byou\b|\bI'm\b|\bmy question\b|^\W*(?:sir|hi|hello|thanks|thank you)\b", sentence, re.I):
                 seen.add(sentence[:60])
                 out.append({"text": sentence.strip(), "page": page})
@@ -334,7 +402,7 @@ def ingest_sector_measures(db: Session, nse, stock: Stock, touch=lambda d: d) ->
                 period_type="INSTANT", period_end=when, value_num=hit["value"], unit=hit["unit"],
                 attributes={"label": hit["label"], "group": group[0] if group else "General", "filing_kind": kind, "filing_title": title,
                             "period_kind": hit["period_kind"], "period": hit["period"], "read_by": "pattern",
-                            "scope": hit.get("scope"), "sentence": hit.get("sentence")},
+                            "scope": hit.get("scope"), "sentence": hit.get("sentence"), "year_before": hit.get("year_before")},
                 nature="COMPANY_CLAIM", document=document, locator_type="PAGE", page=hit["page"] + 1, quote=hit["quote"],
                 extraction_method="PDF_TEXT", source_tier=1, confidence="MEDIUM", replace=False)
             summary["measures"] += 1

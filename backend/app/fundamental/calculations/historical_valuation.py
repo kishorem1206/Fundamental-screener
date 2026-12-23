@@ -42,6 +42,17 @@ def _position(current: float, median: float) -> tuple[float, str]:
     return premium_pct, label
 
 
+def current_multiples(db: Session, company_id: str) -> dict:
+    """{"pe", "pb"} today: Screener's P/E, and the market cap over Screener's latest equity."""
+    from app.fundamental.calculations import screener_pe, screener_statements
+    from app.infrastructure.database.models import Stock
+
+    stock = db.get(Stock, company_id)
+    stmts = screener_statements.load(db, company_id)
+    market = screener_statements.market_ratios({"market_cap": float(stock.market_cap)}, stmts) if stock and stock.market_cap and stmts else {}
+    return {"pe": screener_pe.for_stock(db, company_id)["pe"], "pb": market.get("price_to_book")}
+
+
 def compute_valuation_position(
     db: Session, company_id: str, current_pe: float | None, current_pb: float | None = None
 ) -> dict:

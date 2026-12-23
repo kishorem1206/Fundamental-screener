@@ -35,6 +35,12 @@ TestClient.__init__ = _signed_in
 # reached a real client could bill the API).
 config.llm_primary = "groq"
 
+# Screener pages are kept for a quarter of an hour between the steps of one analysis (app/ingestion/screener_pages.py). In
+# tests a page faked by one test must not be served to the next.
+from app.ingestion import screener_pages  # noqa: E402
+
+screener_pages.KEEP_SECONDS = 0
+
 
 @pytest.fixture()
 def db() -> Session:

@@ -33,13 +33,12 @@ def _compare(name: str, places: dict[str, float | None], *, rel: float | None = 
 
 
 def _screener_latest(db: Session, company_id: str, sector_name: str | None) -> dict:
+    from app.fundamental.calculations import screener_roce
     from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
-    from app.routes.analysis.history_charts import _screener_ratio_series
 
     pnl = compute_pnl_analysis(db, company_id)
     t, years = pnl.get("table") or {}, pnl.get("fiscal_years") or []
     y = next((y for y in reversed(years) if (t.get("sales") or {}).get(y) and (t.get("operating_profit") or {}).get(y) is not None), None)
-    roce = _screener_ratio_series(db, company_id, "bs_ratio_roce_percent")
     pli_pct = None
     try:
         from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
@@ -51,8 +50,21 @@ def _screener_latest(db: Session, company_id: str, sector_name: str | None) -> d
     return {
         "pat_percentile": pli_pct,
         "opm": round(t["operating_profit"][y] / t["sales"][y] * 100, 2) if y else None,
-        "roce": roce[max(roce)] if roce else None,
+        "roce": screener_roce.latest(db, company_id),
     }
+
+
+def _screener_pe(db: Session, company_id: str, market_cap: float | None) -> float | None:
+    """Screener's P/E at the market value this report was drawn at (user, 23 Dec 2026: the P/E is Screener's everywhere)."""
+    from app.fundamental.calculations import screener_pe
+
+    try:
+        snapshot = screener_pe.snapshots(db, [company_id]).get(company_id)
+        return screener_pe.current(db, company_id, market_cap / 1e7, snapshot).get("pe") if snapshot and market_cap else None
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        logger.warning("report check: Screener P/E unavailable", company_id=company_id, error=str(exc))
+        return None
 
 
 def run(db: Session, analysis) -> dict:
@@ -74,11 +86,11 @@ def run(db: Session, analysis) -> dict:
         _compare("Share price", {"cover": cp.get("price"), "market data": market.get("current_price")}, rel=0.001),
         _compare("Market cap", {"cover": ci.get("market_cap"), "quote": cp.get("market_cap"), "metrics": m.get("market_cap"),
                                 "market data": market.get("market_cap"), "peer table": pc.get("market_cap")}, rel=0.005),
-        _compare("P/E", {"quote": cp.get("pe"), "metrics": m.get("pe_ratio"), "market data": market.get("trailing_pe"),
-                         "peer table": pc.get("pe_ratio")}, rel=0.01),
+        _compare("P/E", {"Screener": _screener_pe(db, analysis.stock_id, _num(m.get("market_cap"))), "metrics": m.get("pe_ratio"),
+                         "market data": market.get("trailing_pe"), "peer table": pc.get("pe_ratio")}, rel=0.01),
         _compare("EBITDA margin %", {"metrics": m.get("ebitda_margin"), "income cascade (Screener)": scr.get("opm"),
                                      "peer table": pc.get("ebitda_margin")}, abs_=0.1),
-        _compare("ROCE %", {"metrics": m.get("roce"), "Screener ratios": scr.get("roce"), "peer table": pc.get("roce")}, abs_=0.1),
+        _compare("ROCE %", {"metrics": m.get("roce"), "Screener": scr.get("roce"), "peer table": pc.get("roce")}, abs_=0.1),
         _compare("Net debt / EBITDA", {"metrics": m.get("net_debt_to_ebitda"), "peer table": pc.get("net_debt_to_ebitda")}, abs_=0.01),
         _compare("PAT margin peer percentile", {"sector key metrics": ((analysis.peers or {}).get("company_percentiles") or {}).get("pat_margin"),
                                                 "P&L engine (M1)": scr.get("pat_percentile")}, abs_=10),

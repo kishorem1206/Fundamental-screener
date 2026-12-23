@@ -30,7 +30,7 @@ from dataclasses import dataclass
 # unlike most metrics in this registry (which are curated per-sector, e.g.
 # pe_ratio above lists only 18 of the 35).
 _ALL_SECTORS: tuple[str, ...] = (
-    "Auto Ancillaries", "Automobile", "Aviation", "Banks", "Capital Goods", "Cement",
+    "Asset Management", "Auto Ancillaries", "Automobile", "Aviation", "Banks", "Capital Goods", "Cement",
     "Chemicals", "Construction", "Consumer Durables", "Defence", "Electronics",
     "Fast Moving Consumer Goods", "Generic", "Gold Loans", "Healthcare",
     "Hotels & Restaurants", "Housing Finance", "Industrials", "Information Technology",
@@ -132,6 +132,12 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
         applicable_sectors=("Information Technology", "Services"),
         description="Trailing 12-month employee attrition — below 15% is healthy; above 20% is elevated",
     ),
+    "aum_growth_yoy": MetricDefinition(
+        id="aum_growth_yoy", label="Assets Managed, Growth over a Year", unit="%", category="growth", applicable_sectors=("Asset Management",),
+        description="Quarterly average assets managed against the same quarter a year ago"),
+    "revenue_yield_bps": MetricDefinition(
+        id="revenue_yield_bps", label="Fees as a Share of Assets", unit="bps", category="operational", applicable_sectors=("Asset Management",),
+        description="A quarter's sales, a year's worth, on the average assets managed"),
     "aum_growth_3y": MetricDefinition(
         id="aum_growth_3y",
         label="AUM Growth (3Y CAGR)",
@@ -538,7 +544,7 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
         label="Market Share",
         unit="%",
         category="operational",
-        applicable_sectors=("Automobile", "Consumer Durables"),
+        applicable_sectors=("Asset Management", "Automobile", "Consumer Durables"),
         description="Domestic market share by segment — stability or gain indicates competitive moat",
     ),
     "net_debt_to_ebitda": MetricDefinition(
@@ -1427,7 +1433,7 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
         label="Volume Growth (YoY)",
         unit="%",
         category="operational",
-        applicable_sectors=("Automobile", "Cement", "Consumer Durables", "Fast Moving Consumer Goods", "Logistics", "Textiles"),
+        applicable_sectors=("Automobile", "Cement", "Consumer Durables", "Fast Moving Consumer Goods", "Infrastructure", "Logistics", "Textiles"),
         description="Annual wholesale volume growth — core demand indicator for auto OEMs",
     ),
     "working_capital_days": MetricDefinition(

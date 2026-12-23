@@ -204,7 +204,7 @@ class TraceRecorder:
                 raise
             rec.add("llm", prompt=prompt, ok=True, json_mode=json_mode, response=sha(text),
                     used_fallback=client.last_used_fallback,
-                    info={"model": client._fallback_model if client.last_used_fallback else client._model,
+                    info={"model": client.last_model or client._model,
                           "tokens": client.last_token_count, "elapsed_s": round(time.monotonic() - started, 2)})
             return text
 

@@ -1,4 +1,4 @@
-"""Yahoo-only scoring of one company — see the package docstring."""
+"""Quick scoring of one company: Screener's stored statements, Yahoo for the rest — see the package docstring."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -33,8 +33,8 @@ def quick_score(symbol: str, financial_data: dict, sector: str | None,
                 industry: str | None = None, basic_industry: str | None = None,
                 db=None, company_id: str | None = None, screener_pacer=None) -> QuickScore:
     """`financial_data` is `app.ingestion.yfinance_client.fetch_financial_data()`'s
-    output (Yahoo, consolidated). Never raises — a company Yahoo can't serve
-    comes back with `error` set and empty scores, so a bulk run keeps going.
+    output (Yahoo, consolidated). Never raises — a company neither source
+    has comes back with `error` set and empty scores, so a bulk run keeps going.
 
     `db`/`company_id` (both optional — every current caller passes them,
     but a bare `financial_data`-only call, e.g. in a test, still works,
@@ -53,8 +53,14 @@ def quick_score(symbol: str, financial_data: dict, sector: str | None,
     this one hadn't been extended to cover yet."""
     framework_name = classify(sector, industry, basic_industry)
     try:
-        if not any(financial_data.get(k) for k in ("income", "balance", "cash_flow")):
-            return QuickScore(symbol, framework_name, {}, error=financial_data.get("error") or "no Yahoo statements")
+        if db is not None and company_id is not None:
+            # Screener's statements first; Yahoo only for the lines Screener does not publish (screener_statements.py)
+            from app.fundamental.calculations import screener_statements
+            financial_data, stmts = screener_statements.apply(financial_data, db, company_id, framework_name)
+        else:
+            stmts = None
+        if stmts is None and not any(financial_data.get(k) for k in ("income", "balance", "cash_flow")):
+            return QuickScore(symbol, framework_name, {}, error=financial_data.get("error") or "no statements from Screener or Yahoo")
         metrics = compute_metrics(financial_data)
         if db is not None and company_id is not None:
             # Screener first, Yahoo as fallback — the full analysis's own override
@@ -62,18 +68,11 @@ def quick_score(symbol: str, financial_data: dict, sector: str | None,
             # screener_annual.py; the runner refreshes them before scoring).
             from app.fundamental.quick_analysis.screener_annual import apply as apply_screener_first
             apply_screener_first(metrics, db, company_id, framework_name)
-        qg = compute_quarterly_growth(financial_data)
-        if qg is None and db is not None and company_id is not None:
-            # Yahoo had too few usable quarters (or the WeWork-shaped gap —
-            # see quarterly_growth.py's docstring). Screener consolidated
-            # quarterly_results() as a fallback (2026-09-28, explicit user
-            # request) — CONSOLIDATED only, no standalone attempt; if
-            # Screener doesn't have it either, `qg` just stays None and
-            # `_growth_score()` falls back to the annual score alone, same
-            # as if this fallback didn't exist.
-            if screener_pacer is not None:
-                screener_pacer.wait_turn()
-            qg = compute_quarterly_growth_from_screener(db, company_id, symbol)
+        # Screener's quarters first, from the ledger (read live only when none are stored), then Yahoo's. None from both
+        # leaves `_growth_score()` with the annual score alone.
+        qg = compute_quarterly_growth_from_screener(db, company_id, symbol, screener_pacer) if db is not None and company_id is not None else None
+        if qg is None:
+            qg = compute_quarterly_growth(financial_data)
         if qg is not None:
             metrics["quarterly_growth_score"] = qg["score"]
             metrics["quarterly_growth_pct"] = qg["growth_pct"]

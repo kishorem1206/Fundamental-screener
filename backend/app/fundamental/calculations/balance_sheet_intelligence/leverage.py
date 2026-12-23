@@ -23,10 +23,11 @@ def compute_leverage(
     total_assets: float | None,
     cash_value: float | None,
     ebitda: float | None,
+    cash_source: str = "YFINANCE_CASH",
 ) -> dict:
-    """All Screener-sourced except `cash_value` (yfinance, explicitly
-    cross-sourced and labeled) and `ebitda` (reused from
-    `pl_intelligence/cascade.py`, not recomputed)."""
+    """All Screener-sourced; `cash_source` says when the cash is Yahoo's
+    instead. `ebitda` is reused from `pl_intelligence/cascade.py`, not
+    recomputed."""
     total_equity = None
     if equity_capital is not None and reserves is not None:
         total_equity = equity_capital + reserves
@@ -55,7 +56,7 @@ def compute_leverage(
     if borrowings is not None:
         if cash_value is not None:
             net_debt = round(borrowings - cash_value, 2)
-            net_debt_source = "YFINANCE_CASH"
+            net_debt_source = cash_source
         else:
             # No cash figure for this period (half-year balance sheets usually): borrowings are NOT net debt,
             # so none is stated (ADANIPORTS report, 15 Nov 2026, printed gross debt as "net debt"). The report

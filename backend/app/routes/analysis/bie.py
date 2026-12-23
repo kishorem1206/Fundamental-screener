@@ -265,7 +265,11 @@ def research_context(symbol: str, start: bool = True):
             return hit
         out = build(db, stock, start_deep=start)
         db.commit()
-        cache_set_json(key, out, ttl_seconds=6 * 3600)
+        # an answer without the deep report (still building, or a part failed) is kept for a minute only: "No deep report has been
+        # built" used to be repeated for six hours after it had been
+        deep = out.get("deep") or {}
+        settled = deep.get("deep_report") or deep.get("deep_report_status") == "not built"
+        cache_set_json(key, out, ttl_seconds=6 * 3600 if settled else 60)
         return out
     finally:
         db.close()

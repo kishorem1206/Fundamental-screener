@@ -54,6 +54,13 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
 
     company_info = full_analysis.get("company_info") or {}
     cid = company_info.get("stock_id") or full_analysis["stock_id"]
+    from app.fundamental.pipeline.analysis_in_hand import reporting_on
+
+    with reporting_on(analysis_id):      # every section reads this analysis, also while it is still running
+        return full_analysis, _bundle_for(cid)
+
+
+def _bundle_for(cid: str) -> dict:
 
     from app.routes.analysis.premium import get_premium_extras
     from app.routes.analysis.history_charts import get_history_charts
@@ -108,8 +115,7 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
         bundle[f"/{prefix}/{cid}?statement_type=CONSOLIDATED"] = _safe(fn, cid, "CONSOLIDATED")
         bundle[f"/{prefix}/{cid}?statement_type=STANDALONE"] = _safe(fn, cid, "STANDALONE")
 
-    bundle = {k: v for k, v in bundle.items() if v is not None}
-    return full_analysis, bundle
+    return {k: v for k, v in bundle.items() if v is not None}
 
 
 def _inject(value) -> str:

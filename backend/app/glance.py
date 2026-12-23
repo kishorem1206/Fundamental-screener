@@ -8,6 +8,9 @@ Technical Screener's own indicator plugins and default settings.
 """
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -97,6 +100,13 @@ def technical(stock: Stock) -> dict | None:
         return None
     snap = indicator_engine.calculate(bars[-400:], ["rsi", "macd", "bollinger", "volume_strength"], symbol, exchange, "1D", "stored", "last 400 days")
     out = {"as_of": snap.data_date, "close": snap.last_price}
+    # A morning's volume is not a day's: during market hours the volume reading is the last finished day's ("3% of average" was
+    # printed at half past nine).
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    if str(snap.data_date)[:10] == now.date().isoformat() and (now.hour, now.minute) < (15, 45):
+        done = indicator_engine.calculate(bars[-401:-1], ["volume_strength"], symbol, exchange, "1D", "stored", "last 400 days")
+        snap.indicators["volume_strength"] = done.indicators["volume_strength"]
+        out["volume_as_of"] = done.data_date
     for name, values in snap.indicators.items():
         out[name] = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in values.items() if k != "params" and not isinstance(v, list | dict)}
     return out

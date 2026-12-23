@@ -93,7 +93,6 @@ class BankingSector(SectorFramework):
                 "NIM = Net Interest Income / Average Earning Assets — spread quality indicator",
                 thresholds=[(1.0, 20), (2.0, 45), (2.8, 65), (3.5, 80), (4.2, 92), (5.0, 100)],
                 available_from_yfinance=False,
-                na_message="NIM requires NII and earning-asset split from bank filings (not in yfinance)",
                 applicable_to=["bank"],
             ),
             SectorMetric(
@@ -102,7 +101,6 @@ class BankingSector(SectorFramework):
                 "Gross NPA / Gross Advances — measures portfolio credit quality",
                 thresholds=[(0, 100), (1, 90), (2, 75), (3, 55), (5, 35), (8, 15), (12, 0)],
                 available_from_yfinance=False,
-                na_message="Gross NPA ratio requires RBI quarterly filings, not available in yfinance",
                 applicable_to=["bank"],
             ),
             SectorMetric(
@@ -147,7 +145,6 @@ class BankingSector(SectorFramework):
                 "Total capital / Risk-weighted assets — RBI minimum 11.5%; above 15% is comfortable",
                 thresholds=[(8, 0), (11.5, 40), (13, 60), (15, 78), (17, 90), (20, 100)],
                 available_from_yfinance=False,
-                na_message="CAR/CRAR requires RBI regulatory filings, not in yfinance",
                 applicable_to=["bank"],
             ),
             SectorMetric(
@@ -192,7 +189,6 @@ class BankingSector(SectorFramework):
                 "the dilution that quietly eats per-share returns",
                 thresholds=[(-5, 100), (0, 90), (3, 75), (6, 55), (10, 35), (15, 15), (20, 0)],
                 available_from_yfinance=False,
-                na_message="Needs balance-sheet growth, payout and ROE — derived by the ROE engine",
                 applicable_to=["bank"],
             ),
             SectorMetric(
@@ -202,7 +198,6 @@ class BankingSector(SectorFramework):
                 "the market is paying for improvement not yet delivered; a discount can be a value trap or a bargain",
                 thresholds=[(-40, 45), (-20, 80), (0, 90), (25, 75), (50, 50), (100, 25), (200, 5)],
                 available_from_yfinance=False,
-                na_message="Needs P/B and run-rate ROE — derived by the ROE engine",
                 applicable_to=["bank"],
             ),
             # ── Leverage — banks are naturally highly leveraged via deposits ──

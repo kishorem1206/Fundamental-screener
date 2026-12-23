@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.financial_companies import FINANCIAL
 from app.logger import logger
 
 # Metrics with NO Screener source anywhere in this codebase today — listed
@@ -42,20 +43,17 @@ from app.logger import logger
 # glossed over. Not read by any code path; purely a reference for humans
 # auditing this module (and for the docs pass, Milestone 5).
 SCREENER_NOT_AVAILABLE: dict[str, str] = {
-    "gross_margin": "No material/COGS breakdown anywhere in Screener's P&L view (same gap pl_intelligence/cascade.py already documents).",
-    "roa": "No Screener source for Net Income/Total Assets.",
+    "gross_margin": "From Screener's material cost since 23 Dec 2026 (screener_statements.py), as are EV/EBITDA, EV/sales, P/B and net debt.",
+    "roa": "Calculated by engine.py from Screener's net profit and total assets.",
     "roic": "No Screener-sourced ROIC/DuPont decomposition anywhere this session.",
     "asset_turnover": "No Screener source.",
     "is_cyclical": "Cyclicality (coefficient-of-variation/peak-trough) not computed from Screener data.",
     "piotroski": "Piotroski F-Score not recomputed from Screener inputs this rollout.",
     "forward_pe": "No forward-estimate data on Screener's summary ratios strip (trailing P/E and book value only).",
-    "ev_to_ebitda": "No enterprise-value data on Screener's summary ratios strip.",
-    "ev_to_sales": "No enterprise-value data on Screener's summary ratios strip.",
     "peg_ratio": "No direct Screener PEG figure to override with — but see "
                  "`_recompute_peg_ratio_after_override()` below: whenever pe_ratio IS overridden, "
                  "peg_ratio is recomputed from that overridden P/E so the two stay consistent, "
                  "rather than left at engine.py's stale pre-override value.",
-    "earnings_yield": "Depends on trailing P/E only insofar as engine.py derives it — kept yfinance-sourced for consistency with the other EV-family metrics above, which stay yfinance-only.",
     "ev_to_fcf": "No enterprise-value data on Screener's summary ratios strip.",
     "p_fcf": "No enterprise-value data on Screener's summary ratios strip.",
     "fcf_yield": "cash_flow_intelligence has Screener-sourced FCF but no FCF/MarketCap ratio matching this key's exact shape yet — deferred to a follow-up milestone.",
@@ -71,6 +69,9 @@ SCREENER_NOT_AVAILABLE: dict[str, str] = {
 }
 
 
+METHOD = "2026-12-23"     # P/E, ROE, ROCE and the statements from Screener; the change log says so when two runs differ in it
+
+
 def _set(metrics: dict, sources: dict, key: str, value, source: str = "SCREENER") -> None:
     """Only overwrites when `value` is a real number — never replaces a
     working yfinance value with a Screener-sourced None (that would make
@@ -78,7 +79,7 @@ def _set(metrics: dict, sources: dict, key: str, value, source: str = "SCREENER"
     purpose)."""
     if value is None:
         return
-    if sources.get(key) == "NSE":   # NSE's own figure (price, market cap, P/E) outranks Screener's (15 Nov 2026)
+    if sources.get(key) == "NSE":   # NSE's own figure (the market cap) outranks Screener's (15 Nov 2026); the P/E does not (23 Dec 2026)
         return
     metrics[key] = value
     sources[key] = source
@@ -151,8 +152,24 @@ def _apply_pnl_overrides(metrics: dict, sources: dict, db: Session, company_id: 
     npm_current = (pnl.get("margins") or {}).get("npm", {}).get("current")
     _set(metrics, sources, "pat_margin", npm_current)
 
-    roe_latest = (pnl.get("roe") or {}).get("latest")
-    _set(metrics, sources, "roe", roe_latest)
+    # Screener's own ROE where its headline strip has one: the owners' profit before exceptional items ÷ average equity.
+    # The P&L engine's yearly series uses the same profit where Screener's breakdown is stored.
+    roe = pnl.get("roe") or {}
+    try:
+        strip = _sr_value(db, company_id, "sr_roe_percent")
+    except Exception as e:  # noqa: BLE001 - a failed read of the strip must not lose the engine's figure or the coverage below
+        logger.warning("screener_metrics_override: headline ROE not read", company_id=company_id, error=str(e))
+        strip = None
+    _set(metrics, sources, "roe", strip if strip is not None else roe.get("latest"))
+    by_year = {f"FY{p[:4]}": v for p, v in sorted((roe.get("by_year") or {}).items()) if len(p) == 10}
+    if len(by_year) >= 2:
+        from app.fundamental.calculations.engine import trend_direction
+        recent = dict(list(by_year.items())[-5:])
+        vals = list(recent.values())
+        _set(metrics, sources, "roe_series", recent)
+        _set(metrics, sources, "roe_trend", trend_direction(vals))
+        _set(metrics, sources, "roe_3y_avg", round(sum(vals[-3:]) / len(vals[-3:]), 2))
+        _set(metrics, sources, "roe_5y_avg", round(sum(vals) / len(vals), 2))
 
     interest_coverage_latest = (pnl.get("interest_coverage") or {}).get("latest")
     _set(metrics, sources, "interest_coverage", interest_coverage_latest)
@@ -182,17 +199,6 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
         return
 
     dm = bsi.get("derived_metrics") or {}
-    # ROCE is Screener's own published figure wherever Screener has one
-    # (fundamental/calculations/screener_roce.py). Only a company Screener publishes no
-    # ROCE for (banks, other lenders) keeps a computed figure, labelled as such.
-    from app.fundamental.calculations import screener_roce
-    try:
-        from_screener = screener_roce.apply_to_metrics(metrics, sources, db, company_id)
-    except Exception as e:
-        from_screener = False
-        logger.warning("Screener ROCE override skipped", company_id=company_id, error=str(e))
-    if not from_screener:
-        _set(metrics, sources, "roce", dm.get("roce"), source="COMPUTED (Screener has no ROCE for this company)")
     _set(metrics, sources, "debt_to_equity", dm.get("debt_to_equity"))
     _set(metrics, sources, "net_debt_to_ebitda", dm.get("net_debt_to_ebitda"))
 
@@ -220,28 +226,38 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
             _set(metrics, sources, "ebit_margin", round(ebit / revenue * 100, 2))
 
 
-def _apply_roce_history(metrics: dict, sources: dict, db: Session, company_id: str) -> None:
-    """ROCE series + trend from Screener's own yearly ROCE row (consolidated
-    first), replacing the yfinance-derived series. Real bug found on Force
-    Motors: the yfinance series (FY23 13.6 -> FY25 37.1 -> FY26 33.8) tripped a
-    "consistently declining" risk while Screener's ROCE (24 -> 30 -> 36) only
-    rose."""
-    from app.fundamental.calculations.engine import trend_direction
-    from app.infrastructure.database import metric_store
+# An industrial company's measures: for a lender or an insurer "operating profit" is before the cost of its deposits or its
+# claims, borrowings are its raw material and there is no stock or debtor cycle (23 Dec 2026: Kotak was shown an operating
+# margin of -10%, LIC Housing a 1,252% cash conversion).
+_NOT_FOR_FINANCIALS = (
+    "gross_margin", "ebitda_margin", "ebit_margin", "ev_to_ebitda", "ev_to_sales", "enterprise_value", "ev_to_fcf", "p_fcf", "fcf_yield",
+    "fcf_to_pat", "cfo_to_pat", "fcf_margin", "fcf_cagr_3y", "ebitda_cagr_3y", "net_debt", "net_debt_to_ebitda", "current_ratio", "quick_ratio", "cash_ratio",
+    "inventory_days", "receivable_days", "payable_days", "cash_conversion_cycle", "asset_turnover", "capex_to_revenue", "roic",
+    "working_capital_latest", "wc_to_revenue_latest", "nopat_margin_latest", "capital_turnover_latest", "nopat_margin_3y_avg", "capital_turnover_3y_avg",
+    "fcf_to_pat_3y_avg", "fcf_to_pat_5y_avg", "net_debt_to_ebitda_3y_avg", "net_debt_to_ebitda_5y_avg", "interest_coverage_3y_avg", "ebitda_margin_3y_avg",
+    "ebitda_margin_5y_avg", "asset_turnover_3y_avg", "inventory_days_3y_avg", "receivable_days_3y_avg", "gross_margin_3y_avg", "gross_margin_5y_avg",
+)
+_SERIES_NOT_FOR_FINANCIALS = (
+    "gross_margin_series", "ebitda_margin_series", "ebit_margin_series", "ebitda_series", "net_debt_series", "net_debt_ebitda_series", "int_cov_series",
+    "curr_ratio_series", "quick_ratio_series", "cash_ratio_series", "inventory_days_series", "receivable_days_series", "payable_days_series", "ccc_series",
+    "cfo_to_pat_series", "fcf_to_pat_series", "roic_series", "nopat_margin_series", "capital_turnover_series",
+)
 
-    for statement_type in ("CONSOLIDATED", "STANDALONE"):
-        series: dict[str, float] = {}
-        history = metric_store.get_metric_history(db, company_id, "bs_ratio_roce_percent", statement_type=statement_type)
-        for period in sorted({r.period for r in history if r.period and r.period != "TTM"}):
-            winner, _ = metric_store.get_authoritative_value(
-                db, company_id, "bs_ratio_roce_percent", period, statement_type=statement_type)
-            if winner is not None and winner.value is not None:
-                series[f"FY{period[:4]}"] = float(winner.value)
-        if len(series) >= 2:
-            recent = dict(list(series.items())[-5:])
-            _set(metrics, sources, "roce_series", recent)
-            _set(metrics, sources, "roce_trend", trend_direction(list(recent.values())[-3:]))  # last 3 FYs: a long turnaround series would read as "volatile"
-            return
+
+def _drop_industrial_measures(metrics: dict, sector_name: str | None) -> None:
+    """A lender's interest coverage stays (its scorer has a lender's scale for it); an insurer has none."""
+    if sector_name not in FINANCIAL:
+        return
+    for key in _NOT_FOR_FINANCIALS:
+        metrics[key] = None
+    for key in _SERIES_NOT_FOR_FINANCIALS:
+        metrics[key] = {}
+    for key in ("ebitda_margin_trend", "fcf_trend", "inventory_days_trend", "receivable_days_trend", "payable_days_trend", "ccc_trend", "wc_to_revenue_trend"):
+        metrics[key] = "INSUFFICIENT_DATA"
+    if sector_name == "Insurance":
+        metrics["interest_coverage"] = metrics["debt_to_equity"] = None
+        metrics["d_e_series"] = {}
+    metrics["measures_left_out"] = "industrial measures do not describe a lender or an insurer"
 
 
 def _sr_value(db: Session, company_id: str, metric_key: str) -> float | None:
@@ -265,38 +281,53 @@ def _sr_value(db: Session, company_id: str, metric_key: str) -> float | None:
     return float(row.value) if row is not None and row.value is not None else None
 
 
+def _apply_statement_ratios(metrics: dict, sources: dict, db: Session, company_id: str, sector_name: str | None) -> None:
+    """Three ratios the industry frameworks ask for that nothing worked out: every contractor, capital-goods maker and developer
+    read "not available" for them while the inputs stood in the same report (23 Dec 2026)."""
+    from app.fundamental.calculations import screener_statements
+    from app.infrastructure.database import metric_store
+
+    stmts = None if sector_name in FINANCIAL else screener_statements.load(db, company_id)
+    if stmts is None:
+        return
+    days = metric_store.get_latest_period_value(db, company_id, "bs_ratio_working_capital_days", statement_type=stmts["basis"])
+    if days is not None and days.value is not None:
+        _set(metrics, sources, "working_capital_days", float(days.value))
+    sheet = stmts["rows"].get(stmts["balance_date"]) or {}
+    debt, worth = screener_statements.net_debt(sheet), screener_statements.net_worth(sheet)
+    if debt is not None and worth and worth > 0:
+        _set(metrics, sources, "net_debt_to_equity", round(debt / worth, 2))
+    year = stmts["rows"][stmts["years"][-1]]
+    if year.get("cfo") is not None and (year.get("ebitda") or 0) > 0:
+        _set(metrics, sources, "ocf_to_ebitda", round(year["cfo"] / year["ebitda"] * 100, 1))
+
+
 def _apply_valuation_overrides(metrics: dict, sources: dict, db: Session, company_id: str) -> None:
-    """P/E, P/B, market cap, dividend yield — from Screener's `summary()`
-    "top ratios" strip (`sr_*` ledger keys, Milestone 1)."""
-    pe = _sr_value(db, company_id, "sr_pe_ratio")
-    _set(metrics, sources, "pe_ratio", pe)
+    """P/E (Screener's, always), dividend yield, and the market cap and P/B where nothing better is there."""
+    from app.fundamental.calculations import screener_pe
 
-    # Real bug found live-testing this exact milestone (same unit-mismatch
-    # class as the -364-billion-Capital-Employed and 994,094,028%-FCF-
-    # divergence bugs documented elsewhere this session): `sr_market_cap`
-    # is ingested in Crores (matching every other sr_*/pnl_*/bs_* ledger
-    # row), but `metrics["market_cap"]` is a yfinance-native RAW-RUPEE
-    # figure — confirmed by `AnalysisDashboard.tsx`'s `mc / 1e7` display
-    # conversion and `master_object.py`'s `company_info.get("market_cap")
-    # or metrics.get("market_cap")` fallback (interchangeable = same
-    # units). Writing Crores in unconverted would have displayed a market
-    # cap off by 7 orders of magnitude (e.g. "₹0 Cr" for a real ₹3.8
-    # lakh-Cr company). Convert back to raw Rupees to match the key's
-    # existing, established unit convention.
+    # `sr_market_cap` is in crore like every ledger row; `metrics["market_cap"]` is in rupees.
     market_cap_cr = _sr_value(db, company_id, "sr_market_cap")
-    market_cap_rupees = market_cap_cr * 1e7 if market_cap_cr is not None else None
-    _set(metrics, sources, "market_cap", market_cap_rupees)
+    _set(metrics, sources, "market_cap", market_cap_cr * 1e7 if market_cap_cr is not None else None)
+    _set(metrics, sources, "dividend_yield", _sr_value(db, company_id, "sr_dividend_yield"))
+    screener_pe.apply_to_metrics(metrics, sources, db, company_id)
 
-    dividend_yield = _sr_value(db, company_id, "sr_dividend_yield")
-    _set(metrics, sources, "dividend_yield", dividend_yield)
+    # market cap ÷ Screener's latest equity is already there (screener_statements.py), at today's price. The strip's own
+    # price ÷ book value, of the day it was read, fills in when no balance sheet is on file.
+    if metrics.get("pb_ratio") is None:
+        current_price, book_value = _sr_value(db, company_id, "sr_current_price"), _sr_value(db, company_id, "sr_book_value")
+        if current_price is not None and book_value and book_value > 0:
+            _set(metrics, sources, "pb_ratio", round(current_price / book_value, 4))
 
-    current_price = _sr_value(db, company_id, "sr_current_price")
-    book_value = _sr_value(db, company_id, "sr_book_value")
-    # Derived from ONE Screener snapshot (not yfinance's live price) so
-    # pb_ratio stays internally consistent with market_cap/pe_ratio above,
-    # all anchored to the same moment rather than mixing sources.
-    if current_price is not None and book_value:
-        _set(metrics, sources, "pb_ratio", round(current_price / book_value, 4))
+
+def _apply_roce(metrics: dict, sources: dict, db: Session, company_id: str) -> None:
+    from app.fundamental.calculations import screener_roce
+
+    if not screener_roce.apply_to_metrics(metrics, sources, db, company_id):
+        # no ROCE from Screener, no ROCE: a figure of our own would sit beside Screener's under one name
+        for key in ("roce", "roce_3y_avg", "roce_5y_avg", "roce_peak", "roce_trough", "roce_cycle_position"):
+            metrics[key] = None
+        metrics["roce_series"], metrics["roce_trend"] = {}, "INSUFFICIENT_DATA"
 
 
 def _recompute_peg_ratio_after_override(metrics: dict, sources: dict) -> None:
@@ -367,10 +398,24 @@ def apply_screener_primary_overrides(
                         company_id=company_id, error=str(e))
 
     try:
+        _apply_statement_ratios(metrics, sources, db, company_id, sector_name)
+    except Exception as e:
+        logger.warning("screener_metrics_override: statement ratios failed", company_id=company_id, error=str(e))
+
+    # its own step, not part of the balance-sheet one: ROCE does not depend on a balance sheet being on file
+    try:
+        _apply_roce(metrics, sources, db, company_id)
+    except Exception as e:
+        logger.warning("screener_metrics_override: ROCE override failed", company_id=company_id, error=str(e))
+
+    try:
         _recompute_peg_ratio_after_override(metrics, sources)
     except Exception as e:
         logger.warning("screener_metrics_override: PEG recompute failed, keeping engine.py's original value",
                         company_id=company_id, error=str(e))
+
+    _drop_industrial_measures(metrics, sector_name)
+    metrics["_method"] = METHOD
 
     if sources:
         metrics["_metric_sources"] = sources

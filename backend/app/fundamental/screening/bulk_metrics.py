@@ -21,7 +21,10 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations import screener_statements
 from app.fundamental.calculations.engine import compute_metrics
+from app.fundamental.calculations.screener_metrics_override import apply_screener_primary_overrides
+from app.fundamental.sectors.registry import get_framework
 from app.ingestion.yfinance_client import fetch_financial_data
 from app.infrastructure.database.models import BulkMetrics, Stock
 from app.logger import logger
@@ -53,11 +56,13 @@ def refresh_one(db: Session, stock: Stock) -> bool:
         financial_data = fetch_financial_data(stock.exchange, stock.symbol)
         if financial_data.get("error") and not any(
             financial_data.get(k) for k in ["income", "balance", "cash_flow"]
-        ):
+        ) and not screener_statements.load(db, stock.id):
             logger.info("bulk_metrics: no usable financial data", symbol=stock.symbol,
                         error=financial_data.get("error"))
             return False
-        metrics = compute_metrics(financial_data)
+        sector = get_framework(stock.sector or "", industry=stock.industry or "", basic_industry=stock.basic_industry or "").sector_name
+        financial_data, _ = screener_statements.apply(financial_data, db, stock.id, sector)
+        metrics = apply_screener_primary_overrides(compute_metrics(financial_data), db, stock.id, sector_name=sector)
     except Exception as e:
         logger.warning("bulk_metrics: compute failed", symbol=stock.symbol, error=str(e))
         return False

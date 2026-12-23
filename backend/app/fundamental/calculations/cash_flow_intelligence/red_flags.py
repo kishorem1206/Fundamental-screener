@@ -24,7 +24,7 @@ def rule_1_low_cfo_conversion(current_ratio_pct: float | None, prior_ratio_pct: 
     """Spec §39 Red Flag 1: <50% for 1 year -> WATCH, 2 consecutive years
     -> RED_FLAG."""
     if current_ratio_pct is None:
-        return _flag("LOW_CFO_CONVERSION", "WATCH", "NOT_TRIGGERED", "CFO / Operating Profit",
+        return _flag("LOW_CFO_CONVERSION", "WATCH", "NOT_TRIGGERED", "CFO / profit before working-capital changes",
                       None, _LOW_CONVERSION_THRESHOLD_PCT, period, 0, [], ["SCREENER"], "UNAVAILABLE")
 
     current_low = current_ratio_pct < _LOW_CONVERSION_THRESHOLD_PCT
@@ -39,7 +39,7 @@ def rule_1_low_cfo_conversion(current_ratio_pct: float | None, prior_ratio_pct: 
     else:
         severity, status, persistence, evidence = "WATCH", "NOT_TRIGGERED", 0, []
 
-    return _flag("LOW_CFO_CONVERSION", severity, status, "CFO / Operating Profit",
+    return _flag("LOW_CFO_CONVERSION", severity, status, "CFO / profit before working-capital changes",
                  current_ratio_pct, _LOW_CONVERSION_THRESHOLD_PCT, period, persistence, evidence, ["SCREENER"], "HIGH")
 
 
@@ -59,9 +59,11 @@ def rule_2_unallocated_capital_drag(other_investing: float | None, annual_cfo: f
                  period, 0, evidence, ["SCREENER"], "LOW" if triggered else "MEDIUM")
 
 
-def rule_3_cfo_negative_multiple_periods(cfo_volatility_classification: str | None, period: str | None) -> dict:
+def rule_3_cfo_negative_multiple_periods(cfo_volatility_classification: str | None, period: str | None,
+                                          negative_periods: list[str] | None = None) -> dict:
     triggered = cfo_volatility_classification == "NEGATIVE_CFO_PATTERN"
-    evidence = ["CFO was negative in 2 or more of the tracked periods"] if triggered else []
+    years = ", ".join(f"FY{p[2:4]}" for p in negative_periods or [])
+    evidence = [f"Operating cash flow was negative in {years or 'two or more'} of the last five years"] if triggered else []
     return _flag("CFO_NEGATIVE_MULTIPLE_PERIODS", "RED", "TRIGGERED" if triggered else "NOT_TRIGGERED",
                  "CFO volatility classification", cfo_volatility_classification, "NEGATIVE_CFO_PATTERN",
                  period, 0, evidence, ["SCREENER"], "HIGH" if cfo_volatility_classification else "UNAVAILABLE")
@@ -92,7 +94,7 @@ def evaluate_all_flags(facts: dict) -> list[dict]:
     return [
         rule_1_low_cfo_conversion(facts.get("current_conversion_pct"), facts.get("prior_conversion_pct"), period),
         rule_2_unallocated_capital_drag(facts.get("other_investing"), facts.get("annual_cfo"), period),
-        rule_3_cfo_negative_multiple_periods(facts.get("cfo_volatility_classification"), period),
+        rule_3_cfo_negative_multiple_periods(facts.get("cfo_volatility_classification"), period, facts.get("cfo_negative_periods")),
         rule_4_fcf_negative_multiple_periods(facts.get("fcf_quality_classification"), period),
         rule_5_cash_reconciliation_mismatch(facts.get("reconciliation_status"), facts.get("reconciliation_difference_pct"), period),
     ]

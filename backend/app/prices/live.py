@@ -11,8 +11,9 @@ Indices always come from NSE's list of every index (open, high, low, last).
 The candle goes into the ordinary daily tables, marked by `source` (`source_url` for indices),
 so charts and screens need no change. It is provisional: the nightly price job reads the final
 bar and replaces it (`store` leaves live rows out of "what is stored"). A stock whose previous
-close at NSE differs from the stored one by more than 2% gets no live candle: a split, bonus or
-large dividend went ex today and the stored history is not adjusted for it yet.
+close at NSE differs from the stored one by more than 2%, or whose price is more than 25% away from it,
+gets no live candle: a split, bonus or large dividend went ex today and the stored history is not adjusted
+for it yet.
 
 After each update the price-based screens are recalculated in the background, at most every
 `RECALC_SECONDS`. Nothing here runs outside the backend process (`main.py` starts `feed`).
@@ -216,6 +217,9 @@ def kite_quotes(symbols: list[str]) -> dict[str, dict] | None:
     return out
 
 
+_WIDER_THAN_ANY_BAND = 0.25      # NSE's widest daily band is 20%
+
+
 def _stored(db: Session, day: date) -> tuple[dict[str, tuple[str, float]], dict[str, float]]:
     """({stock_id: (symbol, close)}, {index: close}): the last bar before `day`, live or final, for
     everything without a final bar on `day` yet. A missed nightly run leaves yesterday's live candle,
@@ -247,7 +251,9 @@ def write(db: Session, snap: dict, day_ohlc: dict[str, dict] | None = None, kite
         q = (kite or {}).get(symbol) or snap["stocks"].get(symbol)
         if not q or not q["last"]:
             continue
-        if not agrees(q["previous"], last_close):
+        # NSE can still quote yesterday's unadjusted close on the ex-date itself (Bosch, 23 Dec 2026: 54,735, then 3,060 after
+        # its 20-for-1): a move wider than any daily band is that, not a fall, and waits for tonight's adjusted history
+        if not agrees(q["previous"], last_close) or abs(q["last"] / last_close - 1) > _WIDER_THAN_ANY_BAND:
             mismatched.append(symbol)
             continue
         own = {"open": q.get("open"), "high": q.get("high"), "low": q.get("low")} if q.get("open") else None

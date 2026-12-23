@@ -10,6 +10,8 @@ fields no source has at all, so nothing downstream ever estimates them.
 """
 from __future__ import annotations
 
+from app.fundamental.calculations.financial_companies import FINANCIAL
+
 # canonical field -> Screener's own `balance_sheet()` row key (already
 # ingested by `screener_client.ingest_balance_sheet()`). Screener's "Total
 # Liabilities" already sums to `total_assets` by construction — confirmed
@@ -148,7 +150,9 @@ STRUCTURALLY_ABSENT: dict[str, str] = {
 # Financial institutions Screener also reports `deposits` for (bank-sector
 # extra field, confirmed live for HDFC Bank) — sector_routing.py checks
 # sector name against this set to decide whether to look for it.
-FINANCIAL_INSTITUTION_SECTORS = {"Banks", "NBFCs", "Insurance", "Financial Services"}
+# Housing finance, microfinance and gold loans were missing until 23 Dec 2026, so LIC Housing and CreditAccess got an
+# industrial company's leverage and cash tests.
+FINANCIAL_INSTITUTION_SECTORS = FINANCIAL | {"Financial Services"}
 
 # Sectors where physical inventory is a material, core part of the balance
 # sheet story — user's explicit scope call (2026-09-20, prompted by GPT
@@ -179,7 +183,7 @@ INVENTORY_MATERIAL_SECTORS = {
 # whole purpose is to never silently hide a gap.
 INVENTORY_LIGHT_SECTORS = {
     "Aviation", "Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans", "Insurance",
-    "Financial Services", "Fintech", "Hotels & Restaurants", "Information Technology", "Logistics",
+    "Financial Services", "Asset Management", "Fintech", "Hotels & Restaurants", "Information Technology", "Logistics",
     "Media & Entertainment", "Diversified", "Renewable Energy", "Services", "Telecom", "Utilities",
     "Infrastructure",
 }

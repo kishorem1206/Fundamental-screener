@@ -23,6 +23,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.balance_sheet_intelligence import archetype as archetype_module, common_size as common_size_module, coverage as coverage_module, historical_trends as trends_module, leverage as leverage_module, red_flags as red_flags_module, roce as roce_module, sector_routing, snapshot, sources_applications, working_capital as working_capital_module
+from app.fundamental.calculations.financial_companies import framework_sector
 from app.fundamental.calculations.balance_sheet_intelligence.integrity import integrity_by_period, validate_accounting_identity
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
 from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
@@ -128,7 +129,7 @@ def compute_balance_sheet_intelligence(
         }
 
     stock = db.query(Stock).filter_by(id=company_id).first()
-    sector = sector_name or (stock.sector if stock else None)
+    sector = sector_name or (framework_sector(stock) if stock else None)
     is_bank = sector_routing.is_financial_institution(sector)
     # Financial institutions have no inventory concept at all (stronger than
     # "not material"); everyone else goes through the sector/basic_industry
@@ -144,8 +145,15 @@ def compute_balance_sheet_intelligence(
     # shares the year digits, so it used to take March's cash: TANLA's net debt was Sep borrowings ₹75 Cr − Mar cash
     # ₹748 Cr = −₹673 Cr, a figure for no date (Sep cash per NSE XBRL: ₹719 Cr). Cash is only paired at a year end;
     # otherwise net debt is withheld and the report shows the latest annual figure with its year.
-    cash_value = (snapshot.yfinance_value_in_crores(cash_series_yf, period)
-                  if snapshot.is_fiscal_year_end(series, period) else None)
+    # Since 23 Dec 2026 Screener's own cash line is used, half-years included, so net debt has one source and one date
+    # (Coromandel: net debt ₹6,106 Cr from Yahoo's debt stood beside Screener borrowings of ₹1,506 Cr). Yahoo's cash is
+    # only for a company whose breakdown has not been read yet.
+    cash_screener = snapshot.build_schedule_series(db, company_id, "bs_sched_cash_equivalents", statement_type)
+    cash_value, cash_source = cash_screener.get(period), "SCREENER_CASH"
+    if cash_value is None:
+        cash_source = "YFINANCE_CASH"
+        cash_value = (snapshot.yfinance_value_in_crores(cash_series_yf, period)
+                      if snapshot.is_fiscal_year_end(series, period) else None)
     current_liabilities_value = snapshot.yfinance_value_in_crores(cl_series_yf, period)
 
     # ── EBIT/EBITDA/revenue, reused from pl_intelligence (not recomputed) ──
@@ -209,6 +217,10 @@ def compute_balance_sheet_intelligence(
     # MISSING_INPUT for every company, not just ones needing the
     # statement-type fallback, since nothing ever populated this field.
     interest_expense = cascade.get(cascade_period, {}).get("finance_cost") if cascade_period else None
+    # a half-year balance sheet is set against the last four quarters' EBITDA, not last March's
+    if pnl_statement_type == statement_type and cascade_period != period:
+        ebitda_ttm = snapshot.build_schedule_series(db, company_id, "pnl_operating_profit", statement_type, ttm=True).get("TTM")
+        ebitda = ebitda_ttm if ebitda_ttm is not None else ebitda
 
     house = sources_applications.compute_house(p, cash_value=cash_value)
     common_size = common_size_module.compute_common_size(p)
@@ -221,21 +233,20 @@ def compute_balance_sheet_intelligence(
     # second borrowings figure on the P&L's basis.
     leverage = leverage_module.compute_leverage(
         p.get("equity_capital"), p.get("reserves"), p.get("borrowings"),
-        p.get("total_liabilities"), p.get("total_assets"), cash_value,
-        ebitda if pnl_statement_type == statement_type else None,
+        p.get("total_liabilities"), p.get("total_assets"), None if is_bank else cash_value,
+        ebitda if pnl_statement_type == statement_type and not is_bank else None, cash_source=cash_source,
     )
     roce = roce_module.compute_roce(roce_total_assets, current_liabilities_value, ebit, revenue)
-    # The ROCE shown is Screener's own published figure for this period, when
-    # Screener has one (fundamental/calculations/screener_roce.py — one ROCE on every
-    # page). This engine's own figure stays beside it as `roce_own_method`:
-    # the DuPont split below needs its capital-employed base.
+    # The ROCE shown is Screener's own published figure (fundamental/calculations/screener_roce.py — one ROCE on every
+    # page), or none: until 23 Dec 2026 a half-year balance sheet, which has no ROCE of its own, fell back to this
+    # engine's formula. That figure stays only as `roce_own_method`, for the margin × turnover split.
     try:
         from app.fundamental.calculations import screener_roce
-        _published = screener_roce.series(db, company_id)["values"].get(period)
+        _published = screener_roce.latest(db, company_id)
     except Exception:
         _published = None
-    if _published is not None:
-        roce = {**roce, "roce_own_method": roce.get("roce"), "roce": _published, "roce_source": screener_roce.SOURCE_LABEL}
+    roce = {**roce, "roce_own_method": roce.get("roce"), "roce": _published,
+            "roce_source": screener_roce.SOURCE_LABEL if _published is not None else None}
 
     financial_institution_summary = sector_routing.financial_institution_summary(p) if is_bank else None
 
@@ -257,12 +268,14 @@ def compute_balance_sheet_intelligence(
     # multi-year yfinance series isn't reliably period-aligned to Screener's
     # own without per-period cross-lookups this function doesn't need for
     # trends of Screener-native lines) ──────────────────────────────────────
+    # "1Y" must mean a year: the half-year column would make it six months, so only fiscal-year ends are compared
+    series_fy = {f: {pd: v for pd, v in s.items() if snapshot.is_fiscal_year_end(series, pd)} for f, s in series.items()}
     trend_fields = ("fixed_assets", "capital_work_in_progress", "investments", "other_assets",
                      "borrowings", "other_liabilities", "reserves", "equity_capital")
-    historical_trends = trends_module.compute_trends_for_lines({f: series.get(f, {}) for f in trend_fields})
+    historical_trends = trends_module.compute_trends_for_lines({f: series_fy.get(f, {}) for f in trend_fields})
     net_worth_series = {
-        yr: (series.get("equity_capital", {}).get(yr, 0) or 0) + (series.get("reserves", {}).get(yr, 0) or 0)
-        for yr in series.get("reserves", {})
+        yr: (series_fy.get("equity_capital", {}).get(yr, 0) or 0) + (series_fy.get("reserves", {}).get(yr, 0) or 0)
+        for yr in series_fy.get("reserves", {})
     }
     historical_trends["net_worth"] = trends_module.compute_trends(net_worth_series)
 
@@ -282,7 +295,7 @@ def compute_balance_sheet_intelligence(
         debt_pct_change_3y=debt_pct_change_3y,
         cash_pct_change_3y=cash_pct_change_3y,
         ccc_pct_change_3y=ccc_pct_change_3y,
-    ) if not is_bank else {"classification": "NOT_APPLICABLE", "evidence": ["Financial institution — see financial_institution_summary"], "confidence": "UNAVAILABLE"}
+    ) if not is_bank else {"classification": "NOT_APPLICABLE", "evidence": ["Tests of borrowings, stock and debtors are for companies that make or sell things. What funds a lender or an insurer is shown below"], "confidence": "UNAVAILABLE"}
 
     cfo_series = snapshot.build_cash_flow_series(db, company_id, statement_type).get("operating_cash_flow", {})
     cfo_latest = cfo_series.get(period)
@@ -297,7 +310,17 @@ def compute_balance_sheet_intelligence(
     if len(pat_3y_periods) == 3:
         cumulative_3y_pat = sum(pat_series[pd] for pd in pat_3y_periods)
 
+    def _last_two(name: str) -> tuple[float, float] | None:
+        s = working_capital.get(name) or {}
+        periods = sorted((p_ for p_ in s if s[p_] is not None), key=lambda pd: snapshot.fiscal_year(pd) or pd)
+        return (s[periods[-2]], s[periods[-1]]) if len(periods) >= 2 else None
+
+    from app.fundamental.calculations import finance_arm
+    arm = finance_arm.find(db, company_id) if not is_bank else None
+
     risk_flags = red_flags_module.evaluate_all_flags({
+        "is_lender": is_bank, "finance_arm": finance_arm.sentence(arm) if arm else None,
+        "dso_days": _last_two("dso_series"), "inventory_days": _last_two("dio_series"), "ccc_days": _last_two("ccc_series"),
         "period": period,
         "integrity_status": integrity_result["status"],
         "debt_to_equity": leverage.get("debt_to_equity"),
@@ -373,4 +396,6 @@ def compute_balance_sheet_intelligence(
         "historical_trends": historical_trends,
         "coverage": coverage,
         "financial_institution_summary": financial_institution_summary,
+        "finance_arm": {**arm, "sentence": finance_arm.sentence(arm)} if arm else None,
+        "filed_basis": statement_type,      # what the accounts are, where `statement_type` is only the toggle's label
     }

@@ -79,6 +79,9 @@ _BALANCE_SHEET_EXCLUDE = {"year"}
 # screener_metrics_override.py's override table — pnl_engine.py/roce.py
 # already give better-sourced equivalents with full formula control, not
 # just a headline number.
+#
+# Since 23 Dec 2026 the strip IS the app's P/E and ROCE (user: "PE, ROCE and promoter holdings should be same as in
+# Screener"): see fundamental/calculations/screener_pe.py and screener_roce.py.
 _SR_FIELDS = {
     "market_cap": ("sr_market_cap", "cr"),
     "current_price": ("sr_current_price", "INR"),
@@ -91,16 +94,20 @@ _SR_FIELDS = {
 }
 
 
-def _fmt_period(year_label: str) -> str:
-    """"Mar 2026" -> "2026-03-31" — the last calendar day of the given month
-    (Screener's balance sheet rows are always month-end snapshots; this
-    doesn't hardcode "31" since not every month has one)."""
+def _fmt_period(year_label: str) -> str | None:
+    """"Mar 2026" -> "2026-03-31": the last calendar day of the month (Screener's columns are month-end snapshots).
+
+    None for anything that is not a plain month and year, above all Screener's "Mar 2016 (S)". Screener shows a
+    standalone year in the consolidated table, marked "(S)", where the company filed no consolidated accounts (SBI Life
+    every year, IndiGo before FY17). Until 23 Dec 2026 those columns were stored on the consolidated side under the raw
+    label, and because periods are compared as text "Mar 2016 (S)" sorted after "2026-09-30": IndiGo's debt/equity was
+    read from 2016 (1.19x) instead of September 2026 (17x). The same figures are stored as STANDALONE from the
+    standalone page, where the label is a plain date, so nothing is lost by skipping them here."""
     try:
         dt = datetime.strptime(year_label.strip(), "%b %Y")
-        last_day = calendar.monthrange(dt.year, dt.month)[1]
-        return date(dt.year, dt.month, last_day).isoformat()
-    except ValueError:
-        return year_label
+    except (AttributeError, ValueError):
+        return None
+    return date(dt.year, dt.month, calendar.monthrange(dt.year, dt.month)[1]).isoformat()
 
 
 def ingest_balance_sheet(db: Session, company_id: str, symbol: str) -> list:
@@ -143,6 +150,8 @@ def ingest_balance_sheet(db: Session, company_id: str, symbol: str) -> list:
 
         for row in rows:
             period = _fmt_period(row.get("year", ""))
+            if period is None:
+                continue
             for field, value in row.items():
                 if field in _BALANCE_SHEET_EXCLUDE or value is None:
                     continue
@@ -217,6 +226,8 @@ def ingest_cash_flow(db: Session, company_id: str, symbol: str) -> list:
 
         for row in rows:
             period = _fmt_period(row.get("year", ""))
+            if period is None:
+                continue
             for field, value in row.items():
                 if field in _CASH_FLOW_EXCLUDE or value is None:
                     continue
@@ -312,11 +323,11 @@ def _parse_schedule_value(raw) -> float | None:
         return None
 
 
-def _fetch_schedule(company_id: str, parent: str, consolidated: bool) -> dict:
+def _fetch_schedule(company_id: str, parent: str, consolidated: bool, section: str = "cash-flow") -> dict:
     """One GET to the schedules endpoint. Never raises — returns {} on any
     failure (network, non-200, unparseable JSON), matching this module's
     established never-raise ingestion contract."""
-    params = {"parent": parent, "section": "cash-flow"}
+    params = {"parent": parent, "section": section}
     if consolidated:
         params["consolidated"] = ""
     try:
@@ -404,6 +415,8 @@ def ingest_cash_flow_schedules(db: Session, company_id: str, symbol: str) -> lis
                     if value is None:
                         continue
                     period = _fmt_period(period_label)
+                    if period is None:
+                        continue
                     inserted_row = metric_store.insert_metric_value(
                         db,
                         company_id=company_id,
@@ -425,6 +438,85 @@ def ingest_cash_flow_schedules(db: Session, company_id: str, symbol: str) -> lis
                         inserted.append(inserted_row)
 
     logger.info("screener_client: cash flow schedules ingested", symbol=symbol, rows_inserted=len(inserted))
+    return inserted
+
+
+# Screener's "+" breakdowns of the balance sheet and of net profit (23 Dec 2026), from the same endpoint as the cash-flow
+# schedules above. They hold what the main tables leave out and what the app used to take from Yahoo on another basis:
+#   cash equivalents, inventories, receivables, payables   -> net debt from one source (Coromandel's net debt, ₹6,106 Cr
+#                                                             from Yahoo, stood beside borrowings of ₹1,506 Cr)
+#   non-controlling interest, minority share                -> the owners' part of a group
+#   material cost                                          -> gross margin (Yahoo stopped sending it for Indian stocks)
+#   profit for PE, profit for EPS, exceptional items        -> Screener's P/E is market cap ÷ the last four quarters'
+#                                                             "Profit for PE" (after minorities, before exceptional items)
+_STATEMENT_SCHEDULES = (
+    ("balance-sheet", "Other Assets", "bs_sched_"),
+    ("balance-sheet", "Other Liabilities", "bs_sched_"),
+    ("balance-sheet", "Borrowings", "bs_sched_"),
+    ("profit-loss", "Net Profit", "pnl_sched_"),
+    ("profit-loss", "Expenses", "pnl_sched_"),
+    ("quarters", "Net Profit", "qtr_sched_"),
+)
+
+
+def _has_own_columns(rows: list[dict]) -> bool:
+    """The consolidated page really holds consolidated accounts for the latest year (not only "(S)" columns)."""
+    return bool(rows) and _fmt_period(str(rows[-1].get("year", ""))) is not None
+
+
+def ingest_statement_schedules(db: Session, company_id: str, symbol: str, parents: tuple[str, ...] | None = None) -> list:
+    """Stores Screener's breakdowns of the balance sheet and of net profit, for the one basis the app reads first:
+    consolidated where the company files it, otherwise standalone. "TTM" is stored under that literal period, as
+    pnl_history_client does. `parents` limits the reads (a bulk run needs only "Other Assets"). Never raises."""
+    try:
+        from openscreener import Stock  # noqa: F401
+        from app.ingestion.screener_pages import screener_stock
+    except ImportError:
+        logger.warning("screener_client: openscreener not installed", symbol=symbol)
+        return []
+
+    statement_type = screener_company_id = None
+    for candidate, consolidated in (("CONSOLIDATED", True), ("STANDALONE", False)):
+        try:
+            stock = screener_stock(symbol, consolidated)
+            if _has_own_columns(stock.balance_sheet()):
+                screener_company_id = _extract_screener_company_id(stock.page_html)
+                statement_type = candidate
+                break
+        except Exception as e:
+            logger.warning("screener_client: statement schedule page failed", symbol=symbol, statement_type=candidate, error=str(e))
+    if not screener_company_id:
+        return []
+
+    inserted = []
+    now = datetime.now(timezone.utc)
+    wanted = [t for t in _STATEMENT_SCHEDULES if parents is None or t[1] in parents]
+    for index, (section, parent, prefix) in enumerate(wanted):
+        if index > 0:
+            time.sleep(_SCREENER_REQUEST_DELAY_SECONDS)
+        schedule = _fetch_schedule(screener_company_id, parent, statement_type == "CONSOLIDATED", section)
+        for field, periods in schedule.items():
+            if field in _SCHEDULE_META_KEYS or not isinstance(periods, dict):
+                continue
+            metric_key = prefix + re.sub(r"[^a-z0-9]+", "_", field.lower()).strip("_")
+            # a cost row prints whole percentages of sales and gives the rupee amounts as tooltips: the amounts are kept
+            if isinstance(periods.get("tooltips"), dict):
+                periods = {label: str(v).replace("₹", "").replace("Cr", "") for label, v in periods["tooltips"].items()}
+            for label, raw_value in periods.items():      # growth and margin rows ("22%") do not parse, and are not needed
+                value = _parse_schedule_value(raw_value)
+                period = "TTM" if str(label).strip().upper() == "TTM" else _fmt_period(str(label))
+                if value is None or period is None:
+                    continue
+                row = metric_store.insert_metric_value(
+                    db, company_id=company_id, metric_key=metric_key, period=period, value=value, unit="cr",
+                    statement_type=statement_type, source=SOURCE, source_tier=SOURCE_TIER, reported_or_calculated="REPORTED",
+                    confidence=CONFIDENCE, source_url=f"https://www.screener.in/company/{symbol}/", source_date=now,
+                    source_document=f"Screener.in {section} schedule — {parent} ({statement_type.title()})",
+                    raw_reported_value=str(raw_value),
+                )
+                if row is not None:
+                    inserted.append(row)
+    logger.info("screener_client: statement schedules ingested", symbol=symbol, statement_type=statement_type, rows_inserted=len(inserted))
     return inserted
 
 
@@ -496,6 +588,8 @@ def ingest_ratios(db: Session, company_id: str, symbol: str) -> list:
 
         for row in rows:
             period = _fmt_period(str(row.get("year", "")))
+            if period is None:
+                continue
             for field, value in row.items():
                 if field in _RATIOS_EXCLUDE or value is None:
                     continue
@@ -526,20 +620,15 @@ def ingest_ratios(db: Session, company_id: str, symbol: str) -> list:
 
 
 def ingest_quarterly_metrics(db: Session, company_id: str, symbol: str) -> list:
-    """Fetch the latest standalone quarter from Screener.in's "Quarterly
-    Results" section and store what it directly reports for banks:
-    `gross_npa` and `net_npa` (Screener shows both as ready-made percentages
-    — no OCR, no LLM extraction, no digit-misread risk). Also derives
-    `cost_to_income_ratio` from the same quarter's P&L components (opex /
-    (net interest income + other income) * 100) — confidence MEDIUM, one
-    notch above the equivalent OCR-derived calculation in
-    banking_ingestion.py, since these inputs come from Screener's parsed
-    numeric table rather than an OCR pass over a scanned PDF.
+    """A lender's gross and net NPA, as Screener prints them in its quarterly results, for every quarter shown (percentages: no OCR,
+    no model, no misread digit). Standalone, as lenders report them.
 
-    Nothing else banking.md needs (CASA, PCR, slippage, CAR, ROA, CET1,
-    Tier1, credit_cost) appears in Screener's quarterly results for a bank —
-    those stay BSE/NSE-only. Never raises — logs and returns an empty list
-    on failure."""
+    Until 23 Dec 2026 this also worked out cost-to-income from the quarter's "Expenses" row. Screener counts provisions for bad
+    loans in that row, so the ratio came out far too high (Cholamandalam 55.0% against the 38.5% it reports, Kotak 52.1% against
+    45.2%). It is taken from the company's own presentation or its filed results now (`sectors/reported_figures.py`), and the old
+    rows are skipped by `metric_store`.
+
+    Nothing else a lender's framework needs (CASA, capital, credit cost) is on Screener's quarterly table. Never raises."""
     try:
         from openscreener import Stock  # noqa: F401
         from app.ingestion.screener_pages import screener_stock
@@ -554,66 +643,29 @@ def ingest_quarterly_metrics(db: Session, company_id: str, symbol: str) -> list:
         logger.warning("screener_client: quarterly_results fetch failed", symbol=symbol, error=str(e))
         return []
 
-    # Screener's last row is sometimes "TTM" (trailing twelve months) rather
-    # than a real quarter — skip it and take the latest dated quarter.
-    dated = [q for q in quarters if q.get("date") and str(q["date"]).upper() != "TTM"]
-    if not dated:
-        return []
-    latest = dated[-1]
-
     inserted = []
     now = datetime.now(timezone.utc)
-    source_url = f"https://www.screener.in/company/{symbol}/"
-    period = _fmt_period(str(latest.get("date", "")))
-    source_document = "Screener.in quarterly results (Standalone)"
-
-    for metric_key in ("gross_npa", "net_npa"):
-        value = latest.get(metric_key)
-        if value is None:
-            continue
-        row = metric_store.insert_metric_value(
-            db,
-            company_id=company_id,
-            metric_key=metric_key,
-            period=period,
-            value=float(value),
-            unit="%",
-            source=SOURCE,
-            source_tier=SOURCE_TIER,
-            reported_or_calculated="REPORTED",
-            confidence=CONFIDENCE,
-            source_url=source_url,
-            source_document=source_document,
-            source_date=now,
-            raw_reported_value=str(value),
-        )
-        if row is not None:
-            inserted.append(row)
-
-    revenue = latest.get("revenue")   # interest earned
-    interest = latest.get("interest")  # interest expended
-    opex = latest.get("expenses")
-    other_income = latest.get("other_income")
-    if None not in (revenue, interest, opex, other_income):
-        nii = revenue - interest
-        denom = nii + other_income
-        if denom:
+    for quarter in quarters:
+        period = _fmt_period(str(quarter.get("date") or ""))      # None for the "TTM" column
+        for metric_key in ("gross_npa", "net_npa"):
+            value = quarter.get(metric_key)
+            if period is None or value is None:
+                continue
             row = metric_store.insert_metric_value(
                 db,
                 company_id=company_id,
-                metric_key="cost_to_income_ratio",
+                metric_key=metric_key,
                 period=period,
-                value=round(opex / denom * 100, 2),
+                value=float(value),
                 unit="%",
-                source="CALCULATED",
+                source=SOURCE,
                 source_tier=SOURCE_TIER,
-                reported_or_calculated="CALCULATED",
+                reported_or_calculated="REPORTED",
                 confidence=CONFIDENCE,
-                calculation_formula="expenses / ((revenue - interest) + other_income) * 100, "
-                                     "from Screener.in's latest-quarter P&L",
-                source_url=source_url,
-                source_document=source_document,
+                source_url=f"https://www.screener.in/company/{symbol}/",
+                source_document="Screener.in quarterly results (Standalone)",
                 source_date=now,
+                raw_reported_value=str(value),
             )
             if row is not None:
                 inserted.append(row)
@@ -718,6 +770,59 @@ def _is_key_points_paywall(text: str | None) -> bool:
     return "upgrade to premium" in text.lower()
 
 
+def ingest_top_ratios(db: Session, company_id: str, symbol: str) -> int:
+    """Stores the strip at the top of Screener's page (P/E, ROCE, ROE, book value, market cap, price, dividend yield) under
+    `sr_*`, dated today. The user's rule (23 Dec 2026): the app's P/E and ROCE are Screener's own.
+
+    The consolidated page first. For a company with no consolidated accounts Screener leaves that page's strip blank
+    (SBI Life, Page Industries), so the standalone page is read instead. The rows keep the fixed label CONSOLIDATED that
+    every reader of `sr_*` uses; `source_document` says which page they came from. Returns the number of values stored.
+    Never raises."""
+    try:
+        from openscreener import Stock  # noqa: F401
+        from app.ingestion.screener_pages import screener_stock
+    except ImportError:
+        logger.warning("screener_client: openscreener not installed", symbol=symbol)
+        return 0
+    found: list[tuple[str, str, dict]] = []        # (latest quarter, page, ratios), the consolidated page first
+    for page, consolidated in (("consolidated", True), ("standalone", False)):
+        try:
+            stock = screener_stock(symbol, consolidated)
+            summary = stock.summary()
+            quarters = [_fmt_period(str(q.get("date") or "")) for q in stock.quarterly_results()]
+        except Exception as e:
+            logger.warning("screener_client: top ratios fetch failed", symbol=symbol, page=page, error=str(e))
+            continue
+        ratios = summary.get("ratios") if isinstance(summary, dict) else None
+        if isinstance(ratios, dict) and isinstance(ratios.get("market_cap"), (int, float)):
+            found.append((max((q for q in quarters if q), default=""), page, ratios))
+    if not found:
+        return 0
+    # A company that stopped filing consolidated accounts keeps a frozen consolidated page: Cera's P/E there is 24.0 on the
+    # profit to June 2025, and 28.9 on its current page (23 Dec 2026). max() keeps the first, consolidated, when both are current.
+    _, page, ratios = max(found, key=lambda f: f[0])
+    return _store_top_ratios(db, company_id, symbol, ratios, page)
+
+
+def _store_top_ratios(db: Session, company_id: str, symbol: str, ratios: dict, page: str) -> int:
+    now = datetime.now(timezone.utc)
+    stored = 0
+    for src_field, (metric_key, unit) in _SR_FIELDS.items():
+        value = ratios.get(src_field)
+        if not isinstance(value, (int, float)):
+            continue
+        row = metric_store.insert_metric_value(
+            db, company_id=company_id, metric_key=metric_key, period=now.date().isoformat(),
+            value=float(value), unit=unit, statement_type="CONSOLIDATED",
+            source=SOURCE, source_tier=SOURCE_TIER, reported_or_calculated="REPORTED",
+            confidence=CONFIDENCE, source_url=f"https://www.screener.in/company/{symbol}/",
+            source_document=f"Screener.in summary (top ratios, {page} page)", source_date=now,
+        )
+        stored += row is not None
+    db.flush()
+    return stored
+
+
 def ingest_company_summary(db, company_id: str, symbol: str):
     """Fetch Screener.in's free-text company description (`about`) and
     `key_points` — which for many companies (confirmed on TCS) includes a
@@ -773,23 +878,7 @@ def ingest_company_summary(db, company_id: str, symbol: str):
     if _is_key_points_paywall(key_points):
         key_points = None
 
-    ratios = summary.get("ratios") if isinstance(summary, dict) else None
-    if isinstance(ratios, dict):
-        now_sr = datetime.now(timezone.utc)
-        source_url = f"https://www.screener.in/company/{symbol}/"
-        period = now_sr.date().isoformat()
-        for src_field, (metric_key, unit) in _SR_FIELDS.items():
-            value = ratios.get(src_field)
-            if not isinstance(value, (int, float)):
-                continue
-            metric_store.insert_metric_value(
-                db, company_id=company_id, metric_key=metric_key, period=period,
-                value=float(value), unit=unit, statement_type="CONSOLIDATED",
-                source=SOURCE, source_tier=SOURCE_TIER, reported_or_calculated="REPORTED",
-                confidence=CONFIDENCE, source_url=source_url,
-                source_document="Screener.in summary (top ratios)", source_date=now_sr,
-            )
-        db.flush()
+    ingest_top_ratios(db, company_id, symbol)
 
     if not about and not key_points:
         return None
@@ -803,8 +892,11 @@ def ingest_company_summary(db, company_id: str, symbol: str):
     now = datetime.now(timezone.utc)
     existing = db.query(CompanySummary).filter_by(company_id=company_id).first()
     if existing:
-        existing.about = about
-        existing.key_points = key_points
+        existing.about = about or existing.about
+        # A free login may open 20 full overviews in 30 days; after that only a short preview comes back. It never replaces a
+        # longer text already on file (23 Dec 2026: LIC Housing's ratios disappeared from its report that way).
+        if len(key_points or "") >= len(existing.key_points or "") or key_points == full_key_points:
+            existing.key_points = key_points
         existing.retrieved_at = now
         row = existing
     else:

@@ -747,6 +747,20 @@ _INSURANCE_SECTORS = {"Insurance"}
 _FINTECH_SECTORS = {"Fintech"}
 
 
+def _component_notes(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: bool) -> dict:
+    """{component: {"label", "note", "ranked"}} for the slots filled with something else. `ranked` False: a fixed or stand-in
+    number that must not be called the strongest or weakest side of the business."""
+    if is_bank:
+        return {"cash_flow": {"label": "Cash flow", "ranked": False, "note": "Not measured for a bank, whose cash flow is its lending and deposits: fixed at 50."}}
+    if is_nbfc or is_insurance:
+        who = "an insurer" if is_insurance else "a lender"
+        return {"cash_flow": {"label": "Net margin", "ranked": False,
+                              "note": f"The operating cash flow of {who} is its business passing through, so the net profit margin stands in its place."}}
+    if is_fintech:
+        return {"efficiency": {"label": "Efficiency", "ranked": False, "note": "No stock or debtor cycle to measure: fixed at 50."}}
+    return {}
+
+
 def compute_scores(metrics: dict, sector: str = "") -> dict:
     """
     Compute component scores and overall score for a stock.
@@ -881,6 +895,9 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
             metrics.get("ev_to_ebitda"),
             metrics.get("pb_ratio"),
         ),
+        # What a component really holds where it is not what its name says (23 Dec 2026). LIC Housing's "Cash flow" was called its
+        # strongest dimension on an operating outflow of ₹8,504 Cr: for a lender the slot holds the net margin.
+        "component_notes": _component_notes(is_bank, is_nbfc, is_insurance, is_fintech),
         "sector_matched": False,  # Will be updated by orchestrator
         # how the direction of returns and margins moved the profitability score (points, and the labels behind it)
         "profitability_direction": profitability_direction(
@@ -890,8 +907,18 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
     }
 
 
-def compute_data_quality(financial_data: dict, metrics: dict) -> float:
+def _lender_checks(financial_data: dict, metrics: dict, insurer: bool) -> list[bool]:
+    """What a lender's or an insurer's analysis rests on. Judged by an industrial company's list it lost points for having no
+    EBITDA, capital expenditure or free cash flow, and got none for bad loans, capital or solvency being on file."""
+    filed = {**(financial_data.get("_ledger_metrics") or {}), **(financial_data.get("_banking_authoritative_metrics") or {})}
+    wanted = [("solvency_ratio",), ("gwp_growth",), ("vnb_margin", "combined_ratio")] if insurer else \
+        [("gross_npa",), ("net_npa",), ("capital_adequacy_ratio",), ("nim",), ("credit_cost", "provision_coverage_ratio")]
+    return [any(filed.get(k) is not None or metrics.get(k) is not None for k in keys) for keys in wanted]
+
+
+def compute_data_quality(financial_data: dict, metrics: dict, sector: str = "") -> float:
     """Score 0-100 for data quality based on completeness, depth, and freshness."""
+    financial_company = sector in _BANK_SECTORS | _NBFC_SECTORS | _INSURANCE_SECTORS
     checks = []
 
     inc = financial_data.get("income", {})
@@ -905,18 +932,23 @@ def compute_data_quality(financial_data: dict, metrics: dict) -> float:
     # Core income statement (weighted higher — 4 pts)
     checks.append(has_data(inc.get("revenue", {}), 3))
     checks.append(has_data(inc.get("net_income", {}), 3))
-    checks.append(has_data(inc.get("ebitda", {}), 2))
-    checks.append(has_data(inc.get("ebit", {}), 2))
+    if financial_company:
+        checks += _lender_checks(financial_data, metrics, sector in _INSURANCE_SECTORS)
+    else:
+        checks.append(has_data(inc.get("ebitda", {}), 2))
+        checks.append(has_data(inc.get("ebit", {}), 2))
 
     # Balance sheet
     checks.append(has_data(bal.get("total_assets", {}), 2))
     checks.append(has_data(bal.get("total_equity", {}), 2))
-    checks.append(has_data(bal.get("total_debt", {}), 2))
+    if sector not in _INSURANCE_SECTORS:
+        checks.append(has_data(bal.get("total_debt", {}), 2))
 
     # Cash flow
-    checks.append(has_data(cf.get("operating_cash_flow", {}), 2))
-    checks.append(has_data(cf.get("capital_expenditure", {}), 2))
-    checks.append(has_data(cf.get("free_cash_flow", {}), 2))
+    if not financial_company:
+        checks.append(has_data(cf.get("operating_cash_flow", {}), 2))
+        checks.append(has_data(cf.get("capital_expenditure", {}), 2))
+        checks.append(has_data(cf.get("free_cash_flow", {}), 2))
 
     # Market data
     mkt = financial_data.get("market", {})
@@ -925,10 +957,12 @@ def compute_data_quality(financial_data: dict, metrics: dict) -> float:
     checks.append(mkt.get("price_to_book") is not None)
 
     # Key metrics computed
-    checks.append(metrics.get("roce") is not None)
+    if not financial_company:
+        checks.append(metrics.get("roce") is not None)
     checks.append(metrics.get("roe") is not None)
     checks.append(metrics.get("revenue_cagr_3y") is not None)
-    checks.append(metrics.get("debt_to_equity") is not None)
+    if sector not in _INSURANCE_SECTORS:
+        checks.append(metrics.get("debt_to_equity") is not None)
 
     # Depth bonus: ≥5 years of revenue data
     revenue_vals = [v for v in inc.get("revenue", {}).values() if v is not None]
@@ -948,16 +982,14 @@ def compute_data_quality(financial_data: dict, metrics: dict) -> float:
     return round(score, 1)
 
 
-def compute_confidence(data_quality: float, metrics: dict, sector_matched: bool) -> float:
+def compute_confidence(data_quality: float, metrics: dict, sector_matched: bool, sector: str = "") -> float:
     """Compute analysis confidence score 0-100."""
     base = data_quality * 0.6
 
     # Bonus for validated metrics
-    n_metrics = sum(1 for v in [
-        metrics.get("roce"), metrics.get("roe"), metrics.get("ebitda_margin"),
-        metrics.get("revenue_cagr_3y"), metrics.get("fcf_to_pat"),
-        metrics.get("debt_to_equity"),
-    ] if v is not None)
+    keys = ("roe", "roa", "pat_margin", "revenue_cagr_3y", "pat_cagr_3y", "pb_ratio") if sector in _BANK_SECTORS | _NBFC_SECTORS | _INSURANCE_SECTORS \
+        else ("roce", "roe", "ebitda_margin", "revenue_cagr_3y", "fcf_to_pat", "debt_to_equity")
+    n_metrics = sum(1 for k in keys if metrics.get(k) is not None)
     metric_bonus = min(25.0, n_metrics * 4)
 
     sector_bonus = 5.0 if sector_matched else 0.0

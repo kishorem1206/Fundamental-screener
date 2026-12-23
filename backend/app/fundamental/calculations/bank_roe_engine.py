@@ -215,7 +215,8 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
     """inp keys (all optional except price/bvps/shares):
       price, bvps, shares (absolute count), payout_ratio (fraction), trailing_eps,
       equity {FY: INR}, assets {FY: INR}, net_income {FY: INR}   (yfinance, absolute INR)
-      quarterly_pat_cr [(period, INR cr)]  oldest->newest, preferred STANDALONE
+      quarterly_pat_cr [(period, INR cr)]  oldest->newest, on the same basis as `equity` and `bvps`
+      basis "CONSOLIDATED" | "STANDALONE", pe (Screener's), company_noun ("bank" for a bank, else "company")
       bvps_by_fy {FY: INR/share}, ratios {credit_cost, cost_to_income_ratio, roa, ...}
     Returns a JSON-safe dict; missing inputs degrade to nulls, never zeros."""
     price, bvps, shares = inp.get("price"), inp.get("bvps"), inp.get("shares")
@@ -237,7 +238,8 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
     run_rate_source, roe_run = None, None
     if q:
         roe_run = q[-1][1] * 4 / eq_cr * 100
-        run_rate_source = f"{q[-1][0]} PAT x4 / current equity"
+        basis = f", both {inp['basis'].lower()}" if inp.get("basis") else ""
+        run_rate_source = f"profit of the quarter to {q[-1][0]} x4 / current equity{basis}"
     elif inp.get("trailing_eps"):
         roe_run = inp["trailing_eps"] * sh_cr / eq_cr * 100
         run_rate_source = "trailing EPS x shares / current equity (understates a fast-improving bank)"
@@ -278,7 +280,8 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
          "value": r.get("cost_to_income_ratio"), "unit": "%"},
         {"key": "roa", "title": "Return on assets",
          "why": "Holding above ~1% through a full year, not just one good quarter.",
-         "value": r.get("roa") if r.get("roa") is not None else (round(latest_fy["roa"], 2) if latest_fy else None), "unit": "%"},
+         # the full year's; a quarterly filing states ROA for the three months alone (Kotak 0.5% against 2.05% for the year)
+         "value": round(latest_fy["roa"], 2) if latest_fy else r.get("roa"), "unit": f"% ({latest_fy['fy']})" if latest_fy else "%"},
         {"key": "credit_cost", "title": "Credit cost",
          "why": "Normalising after a clean-up, or creeping back up.",
          "value": r.get("credit_cost"), "unit": "%"},
@@ -289,20 +292,21 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
          "why": "Not just how much, but at what price and what the money earns once deployed.",
          "value": None, "unit": None},
         {"key": "governance", "title": "Internal controls",
-         "why": "A bank runs on trust; governance is a number too, it just has no decimal.",
+         "why": "A lender runs on trust; governance is a number too, it just has no decimal.",
          "value": None, "unit": None},
     ]
 
     insights = []
+    who = inp.get("company_noun") or "bank"
     gap = growth_setting - self_g
     if gap > 0:
         insights.append(
-            f"At {roe_run:.1f}% ROE and {payout_pct:.0f}% payout the bank funds about {self_g:.1f}% growth from "
+            f"At {roe_run:.1f}% ROE and {payout_pct:.0f}% payout the {who} funds about {self_g:.1f}% growth from "
             f"retained profit against ~{growth_setting:.0f}% balance-sheet growth — a {gap:.1f}-point gap that has "
             f"to come from new shares. It needs ~{crossover_roe(growth_setting, payout_pct):.1f}% ROE to stop asking.")
     else:
         insights.append(
-            f"At {roe_run:.1f}% ROE the bank funds ~{self_g:.1f}% growth from retained profit, covering the "
+            f"At {roe_run:.1f}% ROE the {who} funds ~{self_g:.1f}% growth from retained profit, covering the "
             f"~{growth_setting:.0f}% balance-sheet growth without new equity.")
     if imp_roe is not None:
         insights.append(
@@ -318,7 +322,7 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
         "start": {
             "price": price, "bvps": bvps, "shares_cr": sh_cr, "equity_cr": eq_cr, "pb": pb,
             "run_rate_roe": roe_run, "run_rate_source": run_rate_source,
-            "ttm_pat_cr": ttm_pat_cr, "ttm_pe": (price / inp["trailing_eps"]) if inp.get("trailing_eps") else None,
+            "ttm_pat_cr": ttm_pat_cr, "ttm_pe": inp["pe"] if "pe" in inp else (price / inp["trailing_eps"]) if inp.get("trailing_eps") else None,
             "payout_pct": payout_pct, "market_cap_cr": price * sh_cr, "balance_sheet_growth_pct": balance_growth,
             "eps_ttm": inp.get("trailing_eps"),
         },
@@ -352,8 +356,8 @@ def scoring_metrics(metrics: dict, financial_data: dict) -> dict[str, float | No
 
     * sustainable_growth_gap (percentage points) = balance-sheet growth minus
       ROE x (1 - payout). Positive = growth must be funded by fresh shares.
-      ROE is the run-rate (latest standalone quarter x4 over current equity)
-      when the ledger has that quarter, else the metrics-engine ROE.
+      ROE is the run-rate (latest quarter x4 over current equity, both on one
+      basis) when the ledger has that quarter, else the metrics-engine ROE.
     * pb_roe_premium_pct = current P/B vs the P/B the mentor's anchor curve
       assigns to that ROE, in %. High = the market is paying for hope, not
       current earnings.
@@ -363,9 +367,12 @@ def scoring_metrics(metrics: dict, financial_data: dict) -> dict[str, float | No
     price, bvps, shares = market.get("current_price"), market.get("book_value"), market.get("shares_outstanding")
 
     roe = metrics.get("roe")
-    qpat = (fd.get("_banking_authoritative_metrics") or {}).get(QTR_PAT_BRIDGE_KEY)
-    if qpat is not None and bvps and shares:
-        roe = qpat * 4 / (bvps * shares / 1e7) * 100
+    bridge = fd.get("_banking_authoritative_metrics") or {}
+    qpat, equity_cr = bridge.get(QTR_PAT_BRIDGE_KEY), bridge.get("bank_equity_cr")     # one basis (banking_data_bridge.py)
+    if equity_cr is None and bvps and shares:
+        equity_cr = bvps * shares / 1e7
+    if qpat is not None and equity_cr:
+        roe = qpat * 4 / equity_cr * 100
     out: dict[str, float | None] = {"sustainable_growth_gap": None, "pb_roe_premium_pct": None}
     if roe is None:
         return out

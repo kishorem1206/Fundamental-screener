@@ -132,6 +132,27 @@ def test_settings_round_trip_and_validation(db):
             store.save_settings(db, u, bad)
 
 
+def test_drawing_prefs_are_their_own_section(db):
+    """Templates, last looks and favourites (23 Dec 2026): checked, and never lost when the chart settings are saved,
+    reset, or sent back by a page that still holds an old copy of them."""
+    (u,) = _users(db)
+    look = {"color": "#2962ff", "width": 2, "levels": [{"v": 0.5, "on": True}]}
+    prefs = {"templates": {"trendline": {"Thick": look}}, "last": {"rect": {"color": "#111111"}}, "favorites": ["trendline", "rect", "trendline"], "favBar": False}
+    saved = store.save_drawing_prefs(db, u, prefs)
+    assert saved["favorites"] == ["trendline", "rect"]
+    store.save_settings(db, u, {"canvas": {"gridVert": False}, "drawing": {"templates": {}}, "ratios": {"r": "cfo / pat"}})
+    got = store.get_settings(db, u)["settings"]
+    assert got["drawing"] == saved and got["canvas"] == {"gridVert": False}
+    store.save_settings(db, u, {})                                       # "Reset to defaults"
+    got = store.get_settings(db, u)["settings"]
+    assert got["drawing"] == saved and got["ratios"] == {"r": "cfo / pat"} and "canvas" not in got
+    for bad in ("x", {"nope": {}}, {"templates": {"unknown_tool": {}}}, {"favorites": ["unknown_tool"]}, {"templates": {"rect": {"": look}}},
+                {"templates": {"rect": {"A": 3}}}, {"last": {"rect": 3}}, {"templates": {"rect": {str(i): {"x": "y" * 900} for i in range(120)}}}):
+        with pytest.raises(ValueError):
+            store.save_drawing_prefs(db, u, bad)
+    assert store.get_settings(db, u)["settings"]["drawing"] == saved
+
+
 def test_layout_accepts_custom_intervals_and_overlays(db):
     lay = {"grid": 1, "sync": {"symbol": False, "tf": False, "crosshair": True}, "active": 0,
            "charts": [{"symbol": "RELIANCE", "tf": "3M", "type": "candles", "specs": [], "compare": "INFY", "overlays": ["TCS"], "adj": True}]}

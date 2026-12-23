@@ -219,6 +219,7 @@ export interface ConcallGuidanceItem {
   // extracted from — real context for a generic/"other" row that has no
   // clean structured target.
   statement?: string | null;
+  excerpt?: string | null;    // the sentence that carries the figure, or the first one that looks ahead
 }
 export interface ConcallCredibilityItem {
   metric: string;

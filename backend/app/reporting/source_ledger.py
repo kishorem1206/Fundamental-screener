@@ -16,7 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import (
-    AnalystConsensus, BrokerResearchReport, BusinessSegment, CompanyNews,
+    AnalystConsensus, BrokerResearchReport, CompanyNews,
     CompanySummary, ConcallTranscript, MetricDataPoint,
 )
 
@@ -101,8 +101,12 @@ def build_source_ledger(db: Session, company_id: str) -> list[dict]:
         pass
 
     try:
-        seg_count = db.query(func.count()).select_from(BusinessSegment).filter_by(company_id=company_id).scalar()
-        if seg_count:
+        from app.fundamental.calculations import business_segments
+        found = business_segments.yearly(db, company_id)
+        seg_count = sum(len(rows) for rows in found["years"].values())
+        if seg_count and found["source"] == business_segments.NSE:
+            add("NSE (results filings)", "Segment note", "Business segment revenue", 1, min(found["years"]), max(found["years"]), seg_count)
+        elif seg_count:
             add("TradingView", "Segment financials", "Business segment revenue", _DEFAULT_TIER["TRADINGVIEW"], None, None, seg_count)
     except Exception:
         pass

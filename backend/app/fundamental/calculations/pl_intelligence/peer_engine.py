@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
 from app.infrastructure.database import metric_store
-from app.infrastructure.database.models import FundamentalAnalysis, Stock
+from app.infrastructure.database.models import Stock
 from app.fundamental.pipeline.peer_selection import select_peer_candidates
 
 _MARGIN_FIELDS = ("ebitda_margin", "pat_margin")
@@ -65,12 +65,8 @@ def _analysis_peer_margins(db: Session, stock_id: str) -> tuple[dict[str, list[f
     report — "I can see peers in the Peers tab but it's not injecting in
     P&L"): all 6 peers were listed, none had ledger data, so the whole
     Peer Benchmark card (and M1/M2 of the Master P&L Score) came back empty."""
-    analysis = (
-        db.query(FundamentalAnalysis)
-        .filter(FundamentalAnalysis.stock_id == stock_id, FundamentalAnalysis.status == "COMPLETED")
-        .order_by(FundamentalAnalysis.created_at.desc())
-        .first()
-    )
+    from app.fundamental.pipeline import analysis_in_hand
+    analysis = analysis_in_hand.latest(db, stock_id)
     peers_blob = (analysis.peers or {}) if analysis is not None else {}
     peer_values: dict[str, list[float]] = {field: [] for field in _MARGIN_FIELDS}
     for peer in (peers_blob.get("peers") or []):

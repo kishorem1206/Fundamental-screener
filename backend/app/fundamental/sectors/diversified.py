@@ -111,12 +111,10 @@ class DiversifiedSector(SectorFramework):
             SectorMetric(
                 "sotp_discount_pct", "SOTP Discount (%)", 0.08, "medium",
                 "lower_is_better", "%",
-                "Market cap's discount to an estimated sum-of-the-parts value — the spec explicitly warns not to "
-                "assume a universal holding discount is unjustified; a large one may reflect governance, "
-                "complexity or liquidity concerns rather than pure mispricing",
+                "The market value's discount to the sum of the parts. A large one may reflect governance, complexity or liquidity and need not be a mispricing",
                 thresholds=[(0, 100), (15, 80), (30, 60), (45, 40), (60, 20), (80, 5)],
                 available_from_yfinance=False,
-                na_message="Requires a segment-level SOTP estimate — not sourced from any structured feed today",
+                na_message="Not worked out as one figure: the valuation section sets the sum of the parts beside the price",
             ),
             SectorMetric(
                 "corporate_overhead_pct", "Corporate Overhead / Revenue", 0.08, "medium",
