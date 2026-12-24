@@ -184,7 +184,7 @@ def options(stock, expiry: str | None = None) -> dict:
 
 def volatility(db: Session, stock, expiry: str | None = None) -> dict:
     """The implied-volatility smile of one expiry (calls and puts by strike), the at-the-money IV, and the stock's
-    historical volatility (20 and 60 days, annualised as TradingView does) for comparison."""
+    historical volatility (20 and 60 days, a year is 252 trading days, as on the F&O pages) for comparison."""
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
     oc = options(stock, expiry)
@@ -194,7 +194,7 @@ def volatility(db: Session, stock, expiry: str | None = None) -> dict:
     atm = next((r for r in rows if r["strike"] == oc["atm"]), None)
     closes = np.array([c.close for c in ch.series(db, stock.id, "1D", datetime.now(IST))[-80:]], float)
     rets = np.diff(np.log(closes))
-    hv = {n: round(float(np.std(rets[-n:]) * math.sqrt(365) * 100), 2) for n in (20, 60) if len(rets) >= n}
+    hv = {n: round(float(np.std(rets[-n:]) * math.sqrt(252) * 100), 2) for n in (20, 60) if len(rets) >= n}
     return {"expiry": oc["expiry"], "expiries": oc["expiries"], "spot": oc["spot"], "smile": rows,
             "atm_iv": {"ce": atm and atm["ce_iv"], "pe": atm and atm["pe_iv"]}, "hv": hv, "source": oc["source"]}
 

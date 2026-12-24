@@ -229,7 +229,7 @@ export function VolatilityScreen({ symbol }: { symbol: string }) {
           </Box>
           <Stat k="Historical volatility, 20 days" v={hvNow == null ? (data.hv["20"] != null ? `${data.hv["20"]}%` : "—") : `${hvNow.toFixed(1)}%`}
                 s={hvPct != null ? `${ordinal(Math.round(hvPct))} percentile of the past year's 20-day readings` : "from NSE daily closes"} />
-          <Stat k="Historical volatility, 60 days" v={data.hv["60"] != null ? `${data.hv["60"]}%` : "—"} s="annualised over 365 days" />
+          <Stat k="Historical volatility, 60 days" v={data.hv["60"] != null ? `${data.hv["60"]}%` : "—"} s="annualised over 252 trading days" />
           <Stat k="Implied against historical" v={ivNow != null && data.hv["20"] != null ? `${signed(ivNow - data.hv["20"], 1, "")} pts` : "—"} s="ATM IV minus 20-day HV" />
         </div>
         <div className="cv-grid" style={{ gridTemplateColumns: "1.4fr 1fr", marginTop: 12 }}>
@@ -249,7 +249,7 @@ export function VolatilityScreen({ symbol }: { symbol: string }) {
         <Sect title="Every strike" sub="implied volatility of the call and the put" />
         <Box><div className="cv-scroll"><table aria-label="Implied volatility by strike"><thead><tr><th>Strike</th><th className="n">Distance</th><th className="n">Call IV %</th><th className="n">Put IV %</th></tr></thead>
           <tbody>{data.smile.filter((r) => r.ce_iv || r.pe_iv).map((r) => <tr key={r.strike}><td style={{ fontWeight: 600 }}>{num(r.strike)}</td><td className="n mut">{signed((r.strike / data.spot - 1) * 100)}</td><td className="n">{num(r.ce_iv)}</td><td className="n">{num(r.pe_iv)}</td></tr>)}</tbody></table></div></Box>
-        <Foot>Implied volatility by strike for one expiry, from NSE's option chain (read now, not stored). Historical volatility from NSE daily closes, annualised over 365 days.</Foot>
+        <Foot>Implied volatility by strike for one expiry, from NSE's option chain (read now, not stored). Historical volatility from NSE daily closes, annualised over 252 trading days.</Foot>
       </>}
     </div>
   );

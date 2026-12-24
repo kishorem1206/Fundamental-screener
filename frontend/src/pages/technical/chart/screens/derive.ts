@@ -187,13 +187,13 @@ export function stageRuns(rows: { month: string; stage: number | null }[]) {
 export const percentile = (xs: number[], v: number) => (xs.length ? (xs.filter((x) => x <= v).length / xs.length) * 100 : null);
 
 // ── Volatility ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Historical volatility over `n` days at each close: the standard deviation of daily log returns × √365, in % (as the
- *  backend's volatility screen and TradingView annualise it). null until there are `n` returns. */
+/** Historical volatility over `n` days at each close: the standard deviation of daily log returns × √252, in % (252 trading
+ *  days in a year, as the backend's volatility screen and the F&O pages have it). null until there are `n` returns. */
 export function hvSeries(closes: number[], n = 20): (number | null)[] {
   const r = closes.map((c, i) => (i ? Math.log(c / closes[i - 1]) : NaN));
   return closes.map((_, i) => {
     if (i < n) return null;
     const w = r.slice(i - n + 1, i + 1), m = w.reduce((s, x) => s + x, 0) / n;
-    return Math.sqrt(w.reduce((s, x) => s + (x - m) ** 2, 0) / n) * Math.sqrt(365) * 100;
+    return Math.sqrt(w.reduce((s, x) => s + (x - m) ** 2, 0) / n) * Math.sqrt(252) * 100;
   });
 }

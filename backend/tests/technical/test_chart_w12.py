@@ -1,8 +1,12 @@
 """W12: options (PCR, max pain, ATM by hand on a stubbed NSE answer), ETFs by index membership, bonds by ISIN issuer
 code, the option-OI indicator, and private notes. NSE is stubbed: no network."""
+import math
+from types import SimpleNamespace
+
 import pytest
 
 from app.ingestion import nse_live_pages as nse
+from app.technical.chart import candles as ch
 from app.technical.chart import screens
 from app.technical.chart.sector import resolve
 
@@ -33,6 +37,13 @@ def test_option_chain_maths(db, fake_nse):
     assert ("option-chain-v3", {"type": "Equity", "symbol": "RELIANCE", "expiry": "29-Dec-2026"}) in fake_nse
     idx = screens.options(resolve(db, "IDX:Nifty 50"))
     assert ("option-chain-v3", {"type": "Indices", "symbol": "NIFTY", "expiry": "29-Dec-2026"}) in fake_nse and idx["rows"]
+
+
+def test_historical_volatility_uses_252_trading_days(db, fake_nse, monkeypatch):
+    """The user's choice of 24 Dec 2026: the same year as the F&O pages, not TradingView's 365 days."""
+    closes = [100 * math.exp(0.01 * (i % 2)) for i in range(80)]     # up 1% and down 1% in turn: a daily deviation of 1%
+    monkeypatch.setattr(ch, "series", lambda *a: [SimpleNamespace(close=c) for c in closes])
+    assert screens.volatility(db, resolve(db, "RELIANCE"))["hv"] == {20: 15.87, 60: 15.87}      # 1% × √252
 
 
 def test_etfs_and_bonds(db, fake_nse):

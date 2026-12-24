@@ -125,5 +125,5 @@ test("volatility: HV series and its percentile", () => {
   const alt = Array.from({ length: 25 }, (_, i) => (i % 2 ? 101 : 100));      // ±1% every day
   const hv = d.hvSeries(alt, 20)[24];
   const lr = Math.log(101 / 100);                                              // returns alternate +lr, −lr: σ = lr
-  near(hv, lr * Math.sqrt(365) * 100, 0.01);
+  near(hv, lr * Math.sqrt(252) * 100, 0.01);                                   // 252 trading days, as on the F&O pages
 });
