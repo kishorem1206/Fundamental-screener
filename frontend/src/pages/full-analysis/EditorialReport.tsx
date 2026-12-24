@@ -1478,7 +1478,7 @@ export default function EditorialReport({ analysis }: Props) {
                       <strong>{governance.penalty > 0 ? `−${governance.penalty.toFixed(1)} points` : "nothing"}</strong>
                     </div>
                     {governance.flags.map((f, i) => (
-                      <p key={i} className="er-muted" style={{ fontSize: 11, margin: "4px 0 0" }}>{f.description} (−{f.points.toFixed(1)}, {f.event_date})</p>
+                      <p key={i} className="er-muted" style={{ fontSize: 11, margin: "4px 0 0" }}>{f.description} ({f.points == null ? "" : `−${f.points.toFixed(1)}, `}{f.event_date})</p>
                     ))}
                   </div>
                 )}

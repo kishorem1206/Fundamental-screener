@@ -173,7 +173,7 @@ export interface Scores {
   component_notes?: Partial<Record<string, { label: string; note: string; ranked: boolean }>>;
   refinement?: {
     pre_refinement_overall?: number | null;
-    governance?: { penalty: number; flags: { event_type: string; severity: string; event_date: string; description: string; points: number }[] } | null;
+    governance?: { penalty: number; flags: { event_type: string; severity: string; event_date: string; description: string; points?: number /* not in analyses stored before it was added */ }[] } | null;
   } & Record<string, unknown>;
 }
 

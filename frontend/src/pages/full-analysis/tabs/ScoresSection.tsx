@@ -213,7 +213,7 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
             {!!s?.refinement?.governance?.penalty && (
               <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
                 <b style={{ color: "var(--accent-red)" }}>−{s.refinement.governance.penalty.toFixed(1)} points</b> off the overall score for the promoters:{" "}
-                {s.refinement.governance.flags.map((f) => `${f.description} (−${f.points.toFixed(1)})`).join("; ")}.
+                {s.refinement.governance.flags.map((f) => f.points == null ? f.description.replace(/\.$/, "") : `${f.description} (−${f.points.toFixed(1)})`).join("; ")}.
               </p>
             )}
           </ChartCard>
