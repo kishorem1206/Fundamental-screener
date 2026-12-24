@@ -34,10 +34,10 @@ def _add_shareholding(db, company_id, period_end="2026-06-30"):
     db.flush()
 
 
-def _add_event(db, company_id, event_type, severity, event_date, description="test event"):
+def _add_event(db, company_id, event_type, severity, event_date, description="test event", evidence=None):
     db.add(GovernanceEvent(
         id=str(uuid.uuid4()), company_id=company_id, event_type=event_type, severity=severity,
-        event_date=event_date, description=description, evidence={}, source="NSE_SHAREHOLDING",
+        event_date=event_date, description=description, evidence=evidence or {}, source="NSE_SHAREHOLDING",
         created_at=datetime.now(timezone.utc),
     ))
     db.flush()
@@ -135,3 +135,26 @@ def test_a_small_fall_costs_nothing(db):
     _add_shareholding(db, company_id)
     _add_holding(db, company_id, {"2026-03-31": 55.0, "2026-06-30": 54.4})
     assert compute_governance_penalty(db, company_id)["penalty"] == 0.0
+
+
+def test_a_small_pledge_costs_its_share_of_the_low_points(db):
+    """0.01% cost the same 1.5 points as 10% (user, 24 Dec 2026)."""
+    for i, (pledge, points) in enumerate([(0.01, 0.0), (0.8, 0.12), (4.29, 0.64), (10.0, 1.5)]):
+        company_id = _synthetic_company_id(db, f"GOVTEST1{i}")
+        _add_shareholding(db, company_id)
+        _add_event(db, company_id, "PLEDGE_PRESENT", "LOW", "2026-06-30", evidence={"pledge_pct": pledge})
+        result = compute_governance_penalty(db, company_id)
+        assert result["penalty"] == points
+        assert len(result["flags"]) == (1 if points else 0)
+
+
+def test_a_small_rise_in_a_small_pledge_is_scaled_too_and_a_large_one_is_not(db):
+    a = _synthetic_company_id(db, "GOVTEST20")
+    _add_shareholding(db, a)
+    _add_event(db, a, "PLEDGE_PRESENT", "LOW", "2026-06-30", evidence={"pledge_pct": 1.31})
+    _add_event(db, a, "PLEDGE_INCREASE", "LOW", "2026-06-30", evidence={"prior_pledge_pct": 1.3, "current_pledge_pct": 1.31})
+    assert compute_governance_penalty(db, a)["penalty"] == 0.33        # was 2.5
+    b = _synthetic_company_id(db, "GOVTEST21")
+    _add_shareholding(db, b)
+    _add_event(db, b, "PLEDGE_PRESENT", "MEDIUM", "2026-06-30", evidence={"pledge_pct": 40.1})
+    assert compute_governance_penalty(db, b)["penalty"] == 4.0

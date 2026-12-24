@@ -99,9 +99,15 @@ Bosch differs on the test database only because its price fell by 10.55% that da
 
 ## Choices for the owner
 
-- A P/E is judged by the industry's own levels, so Indian Hotels at 62.7x reads "GOOD" in the industry table while a separate flag says
-  "Very High Valuation".
-- A promoter pledge of 0.01% still costs 1.5 points.
+Settled by the owner on 24 Dec 2026:
+
+- **P/E read two ways.** Indian Hotels at 62.7x reads "GOOD" by hotel levels while a flag says "Very High Valuation" (above 50x for every
+  company). Both stay, and each now says why the other differs.
+- **Small pledges.** A pledge of 0.01% cost the same 1.5 points as one of 10%. Up to 10%, the cost is now in proportion: 1.5 at 10%, 0.15
+  at 1%, nothing at 0.01%. The extra point for a rising pledge is scaled the same way. Above 10% nothing changed.
+
+Still open:
+
 - Production still holds results made before these fixes. Scores move when the companies are analysed again.
 
 ## How to run it again

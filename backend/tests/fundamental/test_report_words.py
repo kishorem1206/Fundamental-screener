@@ -79,6 +79,17 @@ def test_lenders_are_not_given_industrial_risks():
     assert {"High Debt-to-Equity", "Weak Interest Coverage"} <= {r["title"] for r in risks_catalysts.risks(metrics, "Capital Goods")}
 
 
+def test_a_high_pe_says_when_the_industry_table_reads_it_differently():
+    """Indian Hotels, 62.7x: "GOOD" by hotel levels and "Very High Valuation" by the one level for all."""
+    def text(pe, status):
+        return next((r["description"] for r in risks_catalysts.risks({"pe_ratio": pe}, "Hotels", pe_status=status) if r["title"] == "Very High Valuation"), None)
+    assert "for every company" in text(62.7, "GOOD") and "reads the same P/E as Good" in text(62.7, "GOOD")
+    assert "every company" not in text(120.0, "POOR") and "every company" not in text(62.7, None)      # they agree, or there is no table
+    assert text(40.0, "GOOD") is None
+    assert "above 50x" in risks_catalysts.pe_table_note(62.7, "GOOD")
+    assert risks_catalysts.pe_table_note(62.7, "POOR") is None and risks_catalysts.pe_table_note(40.0, "GOOD") is None
+
+
 def test_profit_above_profit_before_tax_is_said():
     """NTPC FY26: ₹27,546 Cr after tax on ₹24,669 Cr before it."""
     stmts = {"years": ["2025-03-31", "2026-03-31"], "rows": {"2025-03-31": {}, "2026-03-31": {"pbt": 24669.0, "net_profit": 27546.0}}}

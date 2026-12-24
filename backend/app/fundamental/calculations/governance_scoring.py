@@ -63,6 +63,10 @@ _SEVERITY_PENALTY = {
 }
 _MAX_PENALTY = 20.0
 
+# A LOW pledge (up to 10% of the promoters' shares, `_detect_events()`) costs its share of the LOW points: 1.5 at 10%, 0.15 at 1%
+# and nothing at 0.01%, which used to cost the full 1.5 (user, 24 Dec 2026). MEDIUM and HIGH are unchanged.
+_LOW_PLEDGE_MAX = 10.0
+
 
 def clamp_score(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
     return max(lo, min(hi, v))
@@ -76,6 +80,15 @@ def events(db: Session, company_id: str) -> list[dict]:
     out += [{**f, "source": promoter_holding.SOURCE_LABEL, "created_at": None}
             for f in promoter_holding.declines(promoter_holding.quarters(db, company_id))]
     return sorted(out, key=lambda e: e["event_date"], reverse=True)
+
+
+def _points(event: dict) -> float:
+    pts = _SEVERITY_PENALTY.get(event["event_type"], {}).get(event["severity"], 0.0)
+    evidence = event.get("evidence") or {}
+    pledge = evidence.get("pledge_pct", evidence.get("current_pledge_pct"))
+    if event["severity"] == "LOW" and pledge is not None:
+        pts *= min(1.0, max(0.0, float(pledge)) / _LOW_PLEDGE_MAX)
+    return round(pts, 2)
 
 
 def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
@@ -100,7 +113,7 @@ def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
     for row in rows:
         latest_by_type.setdefault(row.event_type, row)  # rows are DESC -> first seen per type is the most recent
 
-    current = [{"event_type": t, "severity": r.severity, "event_date": str(r.event_date), "description": r.description}
+    current = [{"event_type": t, "severity": r.severity, "event_date": str(r.event_date), "description": r.description, "evidence": r.evidence}
                for t, r in latest_by_type.items()]
     falls = [d for d in promoter_holding.declines(promoter_holding.quarters(db, company_id)) if d["event_date"] >= cutoff]
     if falls:
@@ -109,9 +122,9 @@ def compute_governance_penalty(db: Session, company_id: str) -> dict | None:
     penalty = 0.0
     flags: list[dict] = []
     for event in current:
-        pts = _SEVERITY_PENALTY.get(event["event_type"], {}).get(event["severity"], 0.0)
+        pts = _points(event)
         if pts:
             penalty += pts
-            flags.append({**event, "points": pts})
+            flags.append({**{k: v for k, v in event.items() if k != "evidence"}, "points": pts})
 
     return {"penalty": round(min(_MAX_PENALTY, penalty), 2), "flags": flags}

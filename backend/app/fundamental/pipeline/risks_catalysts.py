@@ -14,6 +14,7 @@ from app.fundamental.calculations.financial_companies import FINANCIAL
 from app.fundamental.calculations.money import crore
 from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction
 
+HIGH_PE = 50               # one level for every company; the Sector table judges a P/E by its industry's own levels
 _STILL_THERE_PP = 1.0      # the last four quarters may run this far below the year before a gain counts as gone
 
 
@@ -25,7 +26,18 @@ def _risk(severity: str, category: str, title: str, description: str, evidence: 
     return {"severity": severity, "category": category, "title": title, "description": description, "evidence": evidence, "confidence": confidence}
 
 
-def risks(metrics: dict, sector_name: str | None = None, arm: dict | None = None, stmts: dict | None = None) -> list[dict]:
+def _pe_differs(pe: float | None, status: str | None) -> bool:
+    """The flag says "very high" and the industry's levels do not (Indian Hotels at 62.7x: "GOOD" for a hotel company)."""
+    return pe is not None and pe > HIGH_PE and status in ("EXCELLENT", "GOOD", "FAIR")
+
+
+def pe_table_note(pe: float | None, status: str | None) -> str | None:
+    """For the Sector table's P/E row."""
+    return f"Judged by this industry's own levels. A separate flag calls any P/E above {HIGH_PE}x very high, whatever the industry." if _pe_differs(pe, status) else None
+
+
+def risks(metrics: dict, sector_name: str | None = None, arm: dict | None = None, stmts: dict | None = None, pe_status: str | None = None) -> list[dict]:
+    """`pe_status`: how the Sector table reads the P/E."""
     out: list[dict] = []
     group = ""
     if arm:
@@ -65,8 +77,12 @@ def risks(metrics: dict, sector_name: str | None = None, arm: dict | None = None
                          f"{_fy(year[-1])} net profit of {crore(after)} is above the {crore(before)} earned before tax: a tax credit of {crore(after - before)} "
                          "raised it, and with it the earnings per share the P/E is worked out on.", {"pbt": before, "net_profit": after}, 0.9))
     pe = metrics.get("pe_ratio")
-    if pe is not None and pe > 50:
-        out.append(_risk("MEDIUM", "VALUATION", "Very High Valuation", f"P/E of {pe:.1f}x (Screener) prices in a lot of growth.", {"pe_ratio": pe}, 0.82))
+    if pe is not None and pe > HIGH_PE:
+        text = f"P/E of {pe:.1f}x (Screener) prices in a lot of growth."
+        if _pe_differs(pe, pe_status):
+            text += (f" This flag uses one level, {HIGH_PE}x, for every company. The Sector table uses the usual levels of its industry"
+                     f"{f' ({sector_name})' if sector_name else ''} and reads the same P/E as {pe_status.title()}.")
+        out.append(_risk("MEDIUM", "VALUATION", "Very High Valuation", text, {"pe_ratio": pe, "threshold": HIGH_PE}, 0.82))
     return out
 
 

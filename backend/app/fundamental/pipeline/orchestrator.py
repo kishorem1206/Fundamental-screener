@@ -1323,6 +1323,9 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                         "score": framework.score_key_metric(sm.name, val if isinstance(val, (int, float)) else None),
                         "status": metric_status(val if isinstance(val, (int, float)) else None, sm),
                     }
+                    if sm.name == "pe_ratio":
+                        from app.fundamental.pipeline.risks_catalysts import pe_table_note
+                        entry["source_note"] = pe_table_note(val, entry["status"])
                     key_metrics_list.append(entry)
 
                 # Build red_flags array, checked against the same values as sector_risks above (stored filing values
@@ -1435,9 +1438,10 @@ def _task_risk_analysis(ctx: PipelineContext) -> None:
             from app.fundamental.calculations.financial_companies import FINANCIAL
             from app.fundamental.pipeline import risks_catalysts
             _sector_name = (sector_analysis or {}).get("sector_name")
+            _pe_status = next((m.get("status") for m in (sector_analysis or {}).get("key_metrics") or [] if m.get("name") == "pe_ratio"), None)
             _stmts = screener_statements.load(db, stock_id)
             _arm = finance_arm.find(db, stock_id, _stmts) if _sector_name not in FINANCIAL else None
-            risks = risks_catalysts.merge(risks_catalysts.risks(metrics, _sector_name, _arm, _stmts), sector_risks or [])
+            risks = risks_catalysts.merge(risks_catalysts.risks(metrics, _sector_name, _arm, _stmts, _pe_status), sector_risks or [])
             catalysts = risks_catalysts.catalysts(metrics, _sector_name, _stmts)
             _update_analysis(db, analysis, risks=risks, catalysts=catalysts)
             _set_stage(db, analysis, "risk_analysis", "COMPLETED", 100,
