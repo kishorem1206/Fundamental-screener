@@ -45,6 +45,11 @@ class NseData:
         return "NSE's website is not answering." if self._failing is not None and self._mono() - self._failing >= GIVE_UP else None
 
     @property
+    def silent(self) -> bool:
+        """Whether NSE left the last question without an answer."""
+        return self._failing is not None
+
+    @property
     def gives_prices(self) -> bool:
         """From the open until the day's official closing file is stored, which then takes over."""
         now = self._now()

@@ -30,6 +30,7 @@ from ..marketdata.candles import CandleStore
 from ..marketdata.flows import FlowStore
 from ..marketdata.hourly import HourlyCandles
 from ..marketdata.live import LiveCharts, Need, daily_board
+from ..marketdata.minutes import MinuteStore, SavedCharts
 from ..marketdata.models import INDICES, DataUnavailable
 from ..marketdata.service import MarketService, Result
 from .desk import LISTS, Desk, DeskStore
@@ -231,6 +232,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
                      "problem": service.dhan.problem if service.dhan else None},
             "nse": {"connected": bool(service.nse and service.nse.gives_prices), "problem": service.nse.problem if service.nse else None},
             "study": study_file.exists(), "closes": service.eod.coverage(),
+            "minutes": saved.store.status(),  # NSE's prices saved every minute by a job of its own (marketdata/record.py)
         }
 
     @app.get("/underlyings")
@@ -528,8 +530,9 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
 
     @app.post("/strategy-prices")
     def strategy_prices(body: LegsIn) -> dict:
-        """What one share of these trades cost in the past, with the future beside it: every 15 minutes with
-        Kite, otherwise each day's close. Moments when a leg had no price are left out."""
+        """What one share of these trades cost in the past, with the future beside it: every 15 minutes with Kite,
+        otherwise each day's close until the first day with saved minutes, and every 15 minutes from there.
+        Moments when a leg had no price are left out."""
         weights = [leg.lots * (1 if leg.side == "BUY" else -1) for leg in body.legs]
         now = datetime.now(IST)
         if kite():
@@ -543,15 +546,19 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
             return {"every": "15 minutes", "future": future and future.expiry, "points": points}
         options = [leg for leg in body.legs if leg.right != "FUT"]
         rows = service.eod.contract_closes(body.symbol, [(leg.expiry.isoformat(), leg.strike, leg.right) for leg in options], back(120))
-        points = []
+        within, beside = saved.closes(body.symbol, [(leg.right, leg.strike, leg.expiry.isoformat()) for leg in body.legs], (now.date() - timedelta(days=30)).isoformat())
+        first, points = within[0][0][:10] if within else "9999", []
         for day, future, expiry, closes in rows:
+            if day >= first:
+                break
             held = iter(closes)
             legs = [(future if expiry == leg.expiry.isoformat() else None) if leg.right == "FUT" else next(held) for leg in body.legs]
             if all(p is not None for p in legs):
                 points.append({"at": day, "price": sum(w * p for w, p in zip(weights, legs)), "future": future})
-        return {"every": "day", "future": rows[-1][2] if rows else None, "points": points}
+        points += [{"at": at, "price": sum(w * p for w, p in zip(weights, legs)), "future": future} for at, legs, future in within]
+        return {"every": "saved" if within else "day", "future": beside or (rows[-1][2] if rows else None), "points": points}
 
-    charts = LiveCharts(service)
+    charts, saved = LiveCharts(service), SavedCharts(MinuteStore(data / "minutes.sqlite"), service.eod)
 
     @lru_cache(maxsize=4)
     def closes(symbol: str, since: str, files: int) -> timecharts.Board:
@@ -559,7 +566,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
 
     @app.post("/live-charts")
     def live_charts(body: ChartsIn) -> dict:
-        """Figures over time for one symbol: a point a day from stored closes, or a point a candle from Kite."""
+        """Figures over time for one symbol: a point a day from stored closes, or within the day from Kite, else from saved minutes."""
         symbol, files, iso = body.symbol, service.eod.coverage()["files"], lambda e: e.isoformat() if e else None
         daily = closes(symbol, back(366 * body.years if body.every == "1d" else 60), files)
         listed = [e.isoformat() for e in service.expiries(symbol)]
@@ -569,6 +576,8 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         month = [e.isoformat() for part in (body.futures, body.futures_change) for e in part or []]
         if body.every == "1d":
             b = daily
+        elif not kite() and saved.covers(symbol):
+            b = saved.board(symbol, body.every, daily)
         else:
             price_of = service.futures(symbol)[0].expiry.isoformat() if body.future_price else None
             need = Need(
@@ -624,7 +633,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         return {
             "symbol": symbol, "every": body.every, "live": b.intraday, "at": b.at, "spot": b.spot, "spot_before": b.spot_before, "nearest": b.nearest,
             "atm": money[0].strike if money[0] else None, "expiries": listed,
-            "futures_listed": [f.expiry for f in service.futures(symbol)] if b.intraday else [],
+            "futures_listed": sorted(b.futures) if b.intraday and progress is None else [f.expiry for f in service.futures(symbol)] if b.intraday else [],
             "vix": b.vix if body.vix else None, **out,
             "loading": {"done": progress.done, "total": progress.total, "seconds": progress.seconds} if progress and progress.done < progress.total else None,
             "error": progress.error if progress else None}

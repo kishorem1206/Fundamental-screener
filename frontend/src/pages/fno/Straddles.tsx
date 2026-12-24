@@ -1,7 +1,7 @@
 /** Several option strategies compared over time, then the chosen one in detail: price, VWAP, each option and open interest. */
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ChartLeg } from './api'
-import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime } from './charttools'
+import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime, type Within } from './charttools'
 import { compact, num, signedPct, strike } from './format'
 import { icons } from './icons'
 import { colorOf, movedBy, MoveNote, nameOf, useSets } from './sets'
@@ -14,8 +14,8 @@ const priced = (v: number) => num(v), oi = (v: number) => compact(v), oiTick = (
 const Eyes = ({ items, off, onFlip }: { items: { id: string; name: string; color: string; hint?: string; no?: boolean }[]; off: string[]; onFlip: (id: string) => void }) =>
   <>{items.map(x => { const shown = !off.includes(x.id) && !x.no; return <button key={x.id} className={`btn eye ${shown ? '' : 'off'}`} aria-pressed={shown} disabled={x.no} title={x.hint} onClick={() => onFlip(x.id)}>{shown ? icons.eye : icons.hidden}<i style={{ background: x.color }} />{x.name}</button> })}</>
 
-export default function Straddles({ symbol, kite, onBuilder, info }: { symbol: string; kite: boolean; onBuilder: (legs: ChartLeg[]) => void; info: ReactNode }) {
-  const [look, setLook] = useLook(), time = useTime(kite), { every } = time
+export default function Straddles({ symbol, within, onBuilder, info }: { symbol: string; within: Within; onBuilder: (legs: ChartLeg[]) => void; info: ReactNode }) {
+  const [look, setLook] = useLook(), time = useTime(within), { every } = time
   const [hover] = useState(makeHover), [settings, setSettings] = useState(false), [narrow, setNarrow] = useState(false)
   const [first, setFirst] = useState<{ expiry?: string; atm: number | null }>({ atm: null })
   const [sets, change] = useSets(symbol, first.expiry, first.atm)
@@ -49,7 +49,7 @@ export default function Straddles({ symbol, kite, onBuilder, info }: { symbol: s
   const tall = HEIGHT[look.size]
   const price = d?.spot[last], was = d?.spot_before[last]
   return <>
-    <TimeNav every={every} onEvery={time.setEvery} kite={kite} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}<button className="btn" onClick={() => setSettings(true)}>{icons.gear}Settings</button></TimeNav>
+    <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}<button className="btn" onClick={() => setSettings(true)}>{icons.gear}Settings</button></TimeNav>
     <Loading d={d} error={error} />
     <div className={`straddles ${narrow ? 'narrow' : ''}`}>
       <Card label="Strategies" className="set-card"><header><h2>Strategies</h2><button className="x" aria-expanded={!narrow} aria-label={narrow ? 'Show the strategy list' : 'Hide the strategy list'} onClick={() => setNarrow(!narrow)}>{narrow ? '»' : '«'}</button></header>

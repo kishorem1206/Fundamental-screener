@@ -1,7 +1,7 @@
 /** Open interest five ways: what changed at each strike, what is held at each strike, chosen strikes over time, all options over time, and futures over time. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Chain, type Kind, type Roll, type StrikesAt } from './api'
-import { useTime } from './charttools'
+import { useTime, type Within } from './charttools'
 import { GroupedBars, Legend, LineChart } from './charts'
 import { icons } from './icons'
 import { compact, DASH, day, num, shortDay, signed, signedCompact, signedPct, strike, weekday } from './format'
@@ -16,7 +16,7 @@ import { Card, Dialog, Seg, Stats } from './ui'
 
 export const OI_TABS = { change: 'OI change', total: 'Open interest', strikes: 'Multi-strike OI', options: 'Option OI over time', futures: 'Futures OI over time' } as const
 export type OiTab = keyof typeof OI_TABS
-interface Props { symbol: string; kite: boolean; c: Chain | null; h: Past; expiries: string[]; info: ReactNode }
+interface Props { symbol: string; within: Within; c: Chain | null; h: Past; expiries: string[]; info: ReactNode }
 
 const RANGE = 6 // stored days in the first custom range
 const HELP = {
@@ -66,11 +66,11 @@ function useReplay() {
 }
 const REPLAYED = 12 // moments of a day asked for
 
-function ByStrike({ kind, symbol, kite, c, h, expiries, info }: Props & { kind: 'change' | 'total' }) {
+function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind: 'change' | 'total' }) {
   const change = kind === 'change'
   const [mode, setMode] = useState<'day' | 'range'>('day'), [between, setBetween] = useState<Between>(FULL_DAY), [range, setRange] = useState<Range | null>(null)
   const [on, setOn] = useState<string | null>(null), [split, setSplit] = useState(true), [fetching, setFetching] = useState(false), replay = useReplay()
-  const ranged = change && mode === 'range', past = !change && on != null, every = kite && !ranged && !past ? '1m' : '1d'
+  const ranged = change && mode === 'range', past = !change && on != null, every = within.fresh && !ranged && !past ? '1m' : '1d'
   // Closed days offer the expiries alive on that day, also ones that have ended since.
   const [alive, setAlive] = useState<string[]>([]), choices = every === '1d' && alive.length ? alive : expiries, usual1 = ranged || past || !choices.includes(expiries[0]) ? choices[0] : expiries[0]
   const [picked, setPicked] = usePicked(choices, usual1), [reach, setReach] = useState<Reach>(USUAL), [behind, setBehind] = useState(false), [help, setHelp] = useState<keyof typeof HELP | null>(null)
@@ -113,7 +113,7 @@ function ByStrike({ kind, symbol, kite, c, h, expiries, info }: Props & { kind: 
     <div className="oi-page">
       <Card label="Choices" className="oi-controls">
         {!change && days.length > 1 && <div className="ctl-group"><span className="mut">Date</span><DayPicker label="Open interest on" days={days} value={on ?? days[days.length - 1]} onChange={x => { replay.stop(); setOn(x === days[days.length - 1] ? null : x) }} /></div>}
-        {change && <div className="r wrap" role="radiogroup" aria-label="Period">{(['day', 'range'] as const).map(m => <label key={m} className="check"><input type="radio" name="oi-mode" checked={mode === m} onChange={() => setMode(m)} />{m === 'day' ? (kite ? 'Intraday' : 'Last day') : 'Custom range'}</label>)}</div>}
+        {change && <div className="r wrap" role="radiogroup" aria-label="Period">{(['day', 'range'] as const).map(m => <label key={m} className="check"><input type="radio" name="oi-mode" checked={mode === m} onChange={() => setMode(m)} />{m === 'day' ? (within.fresh ? 'Intraday' : 'Last day') : 'Custom range'}</label>)}</div>}
         {ranged && n > 1 && <><RangePicker label="From and to" days={at} value={range ?? usual} usual={usual} onChange={setRange} /><p className="note">From the start of the first day to the end of the last.</p></>}
         <Expiries all={choices} picked={picked} onPick={setPicked} />
         <StrikeRange strikes={b?.strikes ?? []} atm={(ranged || past ? b?.spot[1] : d?.atm) ?? null} reach={reach} onReach={setReach} />
@@ -166,8 +166,8 @@ const Ticks = <T extends string>({ label, names, on, onChange }: { label: string
   {names.map(([id, name]) => <label key={id} className="check"><input type="checkbox" checked={on.includes(id)} disabled={on.length === 1 && on[0] === id} onChange={() => onChange(on.includes(id) ? on.filter(x => x !== id) : [...on, id])} />{name}</label>)}</fieldset>
 
 const ROLLS: [Roll, string][] = [['week', 'Current week'], ['next_week', 'Next week'], ['month', 'Current month'], ['next_month', 'Next month']]
-function OptionsOverTime({ symbol, kite, expiries, info, help }: TimeProps) {
-  const time = useTime(kite), { every } = time, daily = every === '1d', [hover] = useState(makeHover)
+function OptionsOverTime({ symbol, within, expiries, info, help }: TimeProps) {
+  const time = useTime(within), { every } = time, daily = every === '1d', [hover] = useState(makeHover)
   const [basis, setBasis] = useState<'rolling' | 'fixed'>('rolling'), rolling = daily && basis === 'rolling', [rolls, setRolls] = useState<Roll[]>([]), [weekly, setWeekly] = useState(true)
   const [picked, setPicked] = usePicked(expiries, expiries[0]), [reach, setReach] = useState<Reach>({ each: null }), [moves, setMoves] = useState<'total' | 'change'>('total'), listed = useStrikes(symbol, rolling ? [] : picked)
   const names = weekly ? ROLLS : ROLLS.slice(2), kept = rolls.filter(r => names.some(([id]) => id === r)), wanted = kept.length ? kept : names.slice(0, 2).map(([id]) => id)
@@ -177,7 +177,7 @@ function OptionsOverTime({ symbol, kite, expiries, info, help }: TimeProps) {
   const span = d ? ends(time.span, d.at.length) : ([0, 0] as [number, number]), spot = useMemo(() => d && { name: symbol, values: d.spot, before: d.spot_before }, [d, symbol])
   const held = d?.[moves === 'total' ? 'oi' : 'oi_change'], lines = held && [...held.ce, ...held.pe].some(v => v != null) ? [{ name: 'CE OI', color: CALL, values: held.ce }, { name: 'PE OI', color: PUT, values: held.pe }] : [], r = d?.rolling
   return <>
-    <TimeNav every={every} onEvery={time.setEvery} kite={kite} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
+    <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
     <Loading d={d} error={error} />
     <div className="oi-page">
       <Card label="Choices" className="oi-controls">
@@ -205,8 +205,8 @@ export const KINDS: Record<Kind, { color: string; striped?: boolean; tone?: 'up'
   'Short buildup': { color: 'var(--k-sb)', tone: 'dn' }, 'Long unwinding': { color: 'var(--k-lu)', striped: true, tone: 'dn' }, 'No change': { color: 'var(--neutral)' },
 }
 const MONTHS: [Roll, string][] = ROLLS.slice(2)
-function FuturesOverTime({ symbol, kite, info, help }: TimeProps) {
-  const time = useTime(kite), { every } = time, daily = every === '1d', [hover] = useState(makeHover)
+function FuturesOverTime({ symbol, within, info, help }: TimeProps) {
+  const time = useTime(within), { every } = time, daily = every === '1d', [hover] = useState(makeHover)
   const [rolls, setRolls] = useState<Roll[]>(['month', 'next_month']), [months, setMonths] = useState<string[]>([]), [front, setFront] = useState<string[]>([]), [moves, setMoves] = useState<'total' | 'change'>('total')
   const kept = months.filter(m => front.includes(m)), wanted = kept.length ? kept : front.slice(0, 1)
   const { d, error } = useTimeCharts({ symbol, every, years: +time.years, ...(daily ? { rolling: { options: [], futures: rolls } } : { futures: wanted, futures_change: wanted }) })
@@ -215,7 +215,7 @@ function FuturesOverTime({ symbol, kite, info, help }: TimeProps) {
   const r = d?.rolling, held = moves === 'total' ? d?.futures : d?.futures_change, format = moves === 'change' ? signedCompact : compact, title = `Futures open interest${moves === 'change' ? ', change since the point before' : ' over time'}`
   const fills = useMemo(() => r?.kinds.map(k => k && KINDS[k]), [r])
   return <>
-    <TimeNav every={every} onEvery={time.setEvery} kite={kite} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
+    <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
     <Loading d={d} error={error} />
     <div className="oi-page">
       <Card label="Choices" className="oi-controls">

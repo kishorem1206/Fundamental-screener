@@ -40,6 +40,7 @@ export interface Payoff {
 /** One leg at the target price and day. Per share, with a sold leg's Greeks and decay as minus. */
 export interface LegValue { price: number; delta: number; gamma: number; theta: number; vega: number; decay: number }
 export interface Margin { final: number; initial: number; source: string | null }
+/** `every`: day, saved (closes, then every 15 minutes from saved ones) or 15 minutes. */
 export interface PastPrices { every: string; future: string | null; points: { at: string; price: number; future: number | null }[] }
 export interface CandlePattern { day: string; name: string; side: number; means: string; times: number; rose: number | null }
 export interface SymbolInfo {
@@ -74,6 +75,8 @@ export interface Status {
   /** `account`: logged in. `connected`: the key also gives prices, which needs Zerodha’s paid plan. */
   kite: { configured: boolean; account: boolean; connected: boolean }; dhan: { configured: boolean; connected: boolean; problem: string | null }; nse: { connected: boolean; problem: string | null }; study: boolean
   closes: { first: string | null; last: string | null; sessions: number }
+  /** NSE's prices saved every minute by a job of its own. */
+  minutes: { symbols: string[]; since: string | null; last: string | null; days: number; bytes: number; large: boolean }
 }
 export interface Underlying { symbol: string; kind: 'index' | 'stock' }
 export interface Day {

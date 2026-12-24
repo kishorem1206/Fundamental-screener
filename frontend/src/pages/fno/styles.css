@@ -97,6 +97,7 @@ html[data-theme="light"] .fno {
   .input { background: var(--panel); border: 0; border-radius: 14px; height: 38px; padding: 0 12px; font-weight: 400; font-size: 12.5px; color: var(--text); min-width: 0; }
   .notice { background: var(--sel-bg); color: var(--sel-fg); border-radius: 18px; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; font-weight: 400; }
   .notice .btn { background: var(--card); min-height: 32px; margin-left: auto; } .notice .btn + .btn { margin-left: 0; }
+  .note.source { padding-inline: 16px; } /* clear of the round corner of the page's edge */
   .notice.bad { background: var(--dn-soft); color: var(--dn-t); }
 
   /* cards */
@@ -545,7 +546,7 @@ html[data-theme="light"] .fno {
   main.lessons { display: grid; grid-template-columns: 236px minmax(0, 1fr); align-items: start; } .lesson { min-width: 0; }
   .lesson-list { position: sticky; top: 0; max-height: calc(100dvh - 156px); /* the page below the two top bars */ overflow: hidden auto; scrollbar-width: thin; } .lesson-list ul { display: grid; gap: 4px; margin-top: 10px; }
   .lesson-list li button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 14px; font-size: 12.5px; } .lesson-list li button:hover { background: var(--row-hover); } .lesson-list [aria-current] { background: var(--sel-bg); color: var(--sel-fg); }
-  .lesson-list small { display: block; } .lesson-list svg { flex: none; } .lesson-list > .seg { margin-bottom: 10px; } .lesson-list > .seg button { flex: 1; }
+  .lesson-list small { display: block; } .lesson-list svg { flex: none; } .lesson-list > .seg { margin-bottom: 10px; } .lesson-list > .seg button { flex: 1; padding-inline: 4px; }
   .lesson-top h2 { font-size: 22px; } .lesson-top .lead { margin-top: 8px; } .lesson .pair { align-items: stretch; } .lesson .facts.three { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .example .r { flex-wrap: nowrap; } .words { font-size: 13px; font-weight: 400; margin: 12px 0 16px; line-height: 1.6; }
   .about { font-size: 13px; font-weight: 400; line-height: 1.55; margin: 14px 0; max-width: 100ch; }

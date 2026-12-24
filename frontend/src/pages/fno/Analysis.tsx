@@ -1,6 +1,7 @@
 /** Working out a set of trades: its payoff at a chosen price and day, as a chart, tables, Greeks and past prices. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Chain, type Leg, type Margin, type OptionView, type PastPrices, type Payoff } from './api'
+import { pastFrom } from './broker'
 import { Legend, LineChart, PROFIT_LOSS, TwoPanels } from './charts'
 import { clock, compact, DASH, day, num, pct, rupees, shortDay, signed, signedPct, signedRupees, strike, tone, weekday } from './format'
 import { CALL, PUT, spotRef } from './Overview'
@@ -273,13 +274,13 @@ function PastChart({ c, w }: { c: Chain; w: Work }) {
   const p = got?.key === key ? got.p : null
   if (!p || typeof p === 'string') return <p className="empty">{p ?? 'Loading past prices…'}</p>
   if (p.points.length < 2) return <p className="empty">These options have not all traded on the same day at least twice yet, so there is nothing to draw.</p>
-  const received = p.points[p.points.length - 1].price < 0, flip = received !== turned ? -1 : 1, daily = p.every === 'day', at = p.points.map(x => x.at)
-  const starts = at.flatMap((t, i) => daily || !i || t.slice(0, 10) !== at[i - 1].slice(0, 10) ? [{ value: i, label: shortDay(t.slice(0, 10)) }] : [])
+  const received = p.points[p.points.length - 1].price < 0, flip = received !== turned ? -1 : 1, at = p.points.map(x => x.at), daily = p.every === 'day'
+  const starts = at.flatMap((t, i) => !i || t.slice(0, 10) !== at[i - 1].slice(0, 10) ? [{ value: i, label: shortDay(t.slice(0, 10)) }] : [])
   return <><div className="r wrap switches"><label className="check"><input type="checkbox" checked={turned} onChange={e => setTurned(e.target.checked)} />Invert price</label></div>
-    <TwoPanels label="Past price of these trades and of the future" titles={at.map(t => (daily ? weekday(t) : moment(t)))} ticks={starts}
+    <TwoPanels label="Past price of these trades and of the future" titles={at.map(t => (t.length === 10 ? weekday(t) : moment(t)))} ticks={starts}
       top={{ name: `${w.legs.length === 1 ? contractName(w.legs[0]) : 'These trades together'}, ${flip < 0 ? 'as received' : 'as paid'}`, color: 'var(--s1)', values: p.points.map(x => x.price * flip) }}
       bottom={{ name: `${c.symbol} future${p.future ? `, ${shortDay(p.future)}` : ''}`, color: 'var(--neutral)', values: p.points.map(x => x.future) }} />
-    <p className="note">{daily ? 'Closing prices, one point a day. Days when any of these did not trade are left out. With Kite connected this shows every 15 minutes.' : 'Every 15 minutes, from Kite.'} Per share, with each trade counted once per lot.</p></>
+    <p className="note">{pastFrom(p)} {daily && 'Days when any of these did not trade are left out. '}Per share, with each trade counted once per lot.</p></>
 }
 
 /** Volatility strike by strike: one can be changed alone, or all together with the offset. */

@@ -1,6 +1,6 @@
 /** What the Live charts and Straddles pages have in common: settings, the interval in use and the strategy list. */
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import type { ChartLeg, Every, StrategyLine, TimeCharts } from './api'
+import type { ChartLeg, Every, Status, StrategyLine, TimeCharts } from './api'
 import { icons } from './icons'
 import { colorOf, kindOf, MOST, movedBy, MoveNote, nameOf, priceText, SetDialog, setActions, type OptionSet } from './sets'
 import { usualSpan, type ChartAsk, type Span } from './timecharts'
@@ -24,9 +24,17 @@ export function useLook() {
 }
 
 let kept: { every: Every | null; years: string } = { every: null, years: '1' } // the same on both pages, until reload
-export function useTime(kite: boolean) {
+/** What charts within the day can use: Kite, or minutes saved from NSE. */
+export interface Within { on: boolean; fresh: boolean /* up to the newest day there is */; usual: Every }
+const YOUNG = 3 // saved days. Until then a point a day says more, so that is shown first.
+export function withinDay(s: Status | null, symbol: string): Within {
+  if (s?.kite.connected) return { on: true, fresh: true, usual: '5m' }
+  const m = s?.minutes, on = !!m?.symbols.includes(symbol)
+  return { on, fresh: on && (m!.last ?? '').slice(0, 10) >= (s!.closes.last ?? ''), usual: on && m!.days >= YOUNG ? '5m' : '1d' }
+}
+export function useTime(within: Within) {
   const [state, setState] = useState(kept)
-  const every: Every = kite ? state.every ?? '5m' : '1d'
+  const every: Every = within.on ? state.every ?? within.usual : '1d'
   const [span, setSpan] = useState<Span>(() => usualSpan(every)), was = useRef(every)
   if (was.current !== every) { was.current = every; setSpan(usualSpan(every)) } // Kite connected or dropped
   const put = (next: Partial<typeof kept>) => { kept = { ...kept, ...next }; setState(kept) }

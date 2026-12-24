@@ -4,7 +4,7 @@ import { BrokerMessage, KiteCard, TokenCard, useConnections } from '../portfolio
 import '../portfolio/pf.css'
 import type { Status } from './api'
 import { loginAddress } from './broker'
-import { day } from './format'
+import { clock, day, num } from './format'
 import { Card } from './ui'
 
 type Row = { name: string; state: string; on: boolean; gives: string }
@@ -20,6 +20,13 @@ function sources(s: Status): Row[] {
   ]
 }
 
+function Saved({ m }: { m: Status['minutes'] }) {
+  if (!m.since) return <p className="note">Nothing is saved yet. A job of its own starts at 9:10 am on trading days, also when the app is closed. This Mac has to be on and awake.</p>
+  return <><dl className="facts four"><div><dt>Since</dt><dd>{day(m.since)}</dd></div><div><dt>Last saved</dt><dd>{m.last ? `${day(m.last.slice(0, 10))}, ${clock(m.last)}` : '–'}</dd></div><div><dt>Trading days</dt><dd>{num(m.days, 0)}</dd></div><div><dt>On disk</dt><dd>{num(m.bytes / 1e6, 1)} MB</dd></div></dl>
+    {m.large && <p className="error">The file has passed 1 GB, which is more than expected.</p>}
+    <p className="note">Days older than a year are deleted by themselves. Minutes when this Mac was off or asleep are missing, because NSE keeps no past ones.</p></>
+}
+
 export default function BrokersPage({ status, onChange }: { status: Status | null; onChange: () => void }) {
   const { data, msg, busy, run, conn } = useConnections(null, onChange)
   const rows = status ? sources(status) : [], first = rows.find(r => r.on)
@@ -28,6 +35,8 @@ export default function BrokersPage({ status, onChange }: { status: Status | nul
       {!status ? <p className="empty">Loading…</p> : <ul className="sources">{rows.map((r, n) => <li key={r.name} aria-current={r === first || undefined}><b>{n + 1}. {r.name}</b>
         <span className={`tag ${r.on ? 'up' : ''}`}>{r.state}</span>{r === first && <span className="tag now">In use</span>}<p className="note">{r.gives}</p></li>)}</ul>}
     </Card>
+    {status && <Card title="Prices saved within the day" sub="NIFTY and BANKNIFTY options from NSE, every minute. Charts within the day use them when Kite gives no prices.">
+      <Saved m={status.minutes} /></Card>}
     <div className="dl-app"><div className="pf-root brokers">
       <BrokerMessage msg={msg} />
       {data && <KiteCard row={conn('KITE')} redirect={data.kite_redirect_url} busy={busy} run={run} login={loginAddress()} />}

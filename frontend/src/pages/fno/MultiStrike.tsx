@@ -1,7 +1,7 @@
 /** Open interest of chosen strikes over time: the most traded ones, any others, and named groups added up into one line. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Right } from './api'
-import { useTime } from './charttools'
+import { useTime, type Within } from './charttools'
 import { compact, day, shortDay, strike } from './format'
 import { chainOf, colorOf, MOST, useStrikes } from './sets'
 import { big, ends, Loading, makeHover, TimeChart, TimeNav, TimeStrip, useTimeCharts, type Points, type SetSpec, type TimeLine } from './timecharts'
@@ -64,8 +64,8 @@ function GroupDialog({ symbol, expiries, edit, count, onSave, onClose }: { symbo
   </Dialog>
 }
 
-export function MultiStrike({ symbol, kite, expiries, info, help }: { symbol: string; kite: boolean; expiries: string[]; info: ReactNode; help: ReactNode }) {
-  const time = useTime(kite), { every } = time, [hover] = useState(makeHover)
+export function MultiStrike({ symbol, within, expiries, info, help }: { symbol: string; within: Within; expiries: string[]; info: ReactNode; help: ReactNode }) {
+  const time = useTime(within), { every } = time, [hover] = useState(makeHover)
   const active = useActive(symbol, expiries[0] ?? ''), [kept, keep] = useKept(symbol, expiries), [price, setPrice] = useState<'spot' | 'future'>('spot')
   const [chosen, setTicked] = useState<{ symbol: string; slots: Record<string, number> } | null>(null), [form, setForm] = useState<{ edit?: Item } | null>(null)
   const busiest = (active ?? []).map(item), own = kept.own.map(item).filter(i => !busiest.some(b => b.id === i.id)), all = [...busiest, ...own, ...kept.groups]
@@ -102,7 +102,7 @@ export function MultiStrike({ symbol, kite, expiries, info, help }: { symbol: st
     return <li key={i.id}><label className="check grow"><input type="checkbox" checked={ticked} disabled={!ticked && full} onChange={() => put([i.id], !ticked)} /><i className="swatch" style={{ background: ticked ? colorOf(slots[i.id]) : 'var(--neutral-soft)' }} />{i.name}</label>{l != null && <b>{compact(l)}</b>}{extra}</li> }
   const each = busiest.length > 0 && busiest.every(i => slots[i.id] != null)
   return <>
-    <TimeNav every={every} onEvery={time.setEvery} kite={kite} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
+    <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
     <Loading d={d} error={error} />
     <div className="oi-page">
       <Card label="Choices" className="oi-controls">

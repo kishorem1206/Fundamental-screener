@@ -11,7 +11,8 @@ import DraftsPage from './Drafts'
 import ExpiryTrades from './ExpiryTrades'
 import Flows, { FLOW_TABS, type FlowTab } from './Flows'
 import { clock, day, num, shortDay, signed, signedPct } from './format'
-import { LoginButton, Notice, whyDaily } from './broker'
+import { LoginButton, Notice, savedSince, whyDaily } from './broker'
+import { withinDay } from './charttools'
 import BrokersPage from './Brokers'
 import { AccountMenu } from '../../app/TopBar'
 import { useTheme } from '../../app/theme'
@@ -217,7 +218,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   const indices = names.filter(n => n.kind === 'index')
   const isIndex = names.find(n => n.symbol === symbol)?.kind === 'index' || symbol === 'NIFTY'
   const change = c?.prev_close ? c.spot - c.prev_close : null
-  const kite = !!status?.kite.connected, account = !!status?.kite.account, go = (p: Page) => { setInfo(false); setPage(p) }
+  const kite = !!status?.kite.connected, within = withinDay(status, symbol), account = !!status?.kite.account, go = (p: Page) => { setInfo(false); setPage(p) }
   const goTo = (s: string, p: Place) => { pick(s); go(p) }
   const draftMenu = (name?: string, from?: Leg[]) => !drafts.doc ? [] : [...drafts.doc.portfolios.slice(0, 12).map(p => ({ label: `In ${p.name}`, go: () => saveDraft(p.id, name, from) })), { label: 'In a new portfolio', go: () => saveDraft(undefined, name, from) }]
   const save = drafts.doc && !work.error && work.legs.length > 0 && <Menu label="Add to drafts" button="Add to drafts" items={draftMenu()} />
@@ -264,10 +265,11 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
       : page === 'ivchart' ? <IvChart key={symbol} symbol={symbol} index={isIndex} h={h} onOverview={() => setPage('overview')} />
       : page === 'oi' || page === 'livecharts' || page === 'straddles' ? <main className="full charts-page">
         {error && <div className="notice bad" role="alert"><span>{error}</span></div>}
-        {status && !kite && <div className="notice"><span><b>One point a day, from stored closes.</b> {whyDaily(status)}</span>{status.kite.configured && !account && <LoginButton />}</div>}
-        {!status ? <Card><p className="empty">Loading…</p></Card> : page === 'oi' ? <><Seg label="Open interest" value={oiTab} onChange={setOiTab} options={(Object.keys(OI_TABS) as OiTab[]).map(id => ({ id, label: OI_TABS[id] }))} /><OpenInterest key={symbol} tab={oiTab} symbol={symbol} kite={kite} c={c} h={h} expiries={expiries} info={infoButton} /></>
-          : page === 'livecharts' ? <LiveCharts key={symbol} symbol={symbol} kite={kite} onBuilder={openCharted} onStraddles={() => setPage('straddles')} info={infoButton} />
-          : <Straddles key={symbol} symbol={symbol} kite={kite} onBuilder={openCharted} info={infoButton} />}
+        {status && !within.on && <div className="notice"><span><b>One point a day, from stored closes.</b> {whyDaily(status, symbol)}</span>{status.kite.configured && !account && <LoginButton />}</div>}
+        {status && within.on && !kite && <p className="note source">{savedSince(status)}</p>}
+        {!status ? <Card><p className="empty">Loading…</p></Card> : page === 'oi' ? <><Seg label="Open interest" value={oiTab} onChange={setOiTab} options={(Object.keys(OI_TABS) as OiTab[]).map(id => ({ id, label: OI_TABS[id] }))} /><OpenInterest key={symbol} tab={oiTab} symbol={symbol} within={within} c={c} h={h} expiries={expiries} info={infoButton} /></>
+          : page === 'livecharts' ? <LiveCharts key={symbol} symbol={symbol} within={within} onBuilder={openCharted} onStraddles={() => setPage('straddles')} info={infoButton} />
+          : <Straddles key={symbol} symbol={symbol} within={within} onBuilder={openCharted} info={infoButton} />}
         <p className="note foot">Analysis only. This app can’t place orders. Not investment advice.</p>
         {info && c && <ChainInfo c={c} h={h} onClose={() => setInfo(false)} onPage={go} />}</main>
       : page === 'drafts' ? <DraftsPage key={folder} d={drafts} folder={folder} onFolder={setFolder} names={names} symbol={symbol} notice={<Notice status={status} chain={c} />} onBuilder={openInBuilder} onSymbol={s => { pick(s); setPage('overview') }} />

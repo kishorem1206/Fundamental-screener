@@ -7,6 +7,8 @@ Personal equity-research app for Indian listed companies: FastAPI backend (`back
 The app has three sides, picked at the top middle: Investing, Trading and F&O (`frontend/src/daylight/WorkspaceSwitch.tsx`).
 F&O is the user's options app, copied in on 23 Dec 2026: `backend/app/fno/` (at `/api/fno`, owner only), `frontend/src/pages/fno/`, data in
 `backend/data/fno/` (not in git). Change it here only; the old folder is a backup. Its bot (`app/fno/paper`) is never started.
+A job of its own saves NSE's NIFTY and BANKNIFTY option prices every minute into `backend/data/fno/minutes.sqlite` (`app/fno/marketdata/record.py`,
+user 24 Dec 2026); it is separate from the nightly job.
 
 ## Claude migration (in progress)
 The app's model calls are moving from Groq GPT-OSS to Claude (Haiku for extraction, Opus for reasoning),

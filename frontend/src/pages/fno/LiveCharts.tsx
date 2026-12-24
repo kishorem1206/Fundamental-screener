@@ -1,7 +1,7 @@
 /** Eleven charts of one symbol on a shared time axis: straddles, open interest, PCR, max pain and volatility. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChartLeg, StrategyLine, TimeCharts } from './api'
-import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime } from './charttools'
+import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime, type Within } from './charttools'
 import { compact, DASH, num, shortDay, signed, signedCompact, strike } from './format'
 import { icons } from './icons'
 import { colorOf, movedBy, MoveNote, nameOf, useSets, useStrikes } from './sets'
@@ -79,8 +79,8 @@ function StrikePick({ value, onChange, known }: { value: Strikes; onChange: (s: 
 
 const last = (v: (number | null)[] | null | undefined) => v?.[v.length - 1]
 
-export default function LiveCharts({ symbol, kite, onBuilder, onStraddles, info }: { symbol: string; kite: boolean; onBuilder: (legs: ChartLeg[]) => void; onStraddles: () => void; info: ReactNode }) {
-  const [look, setLook] = useLook(), time = useTime(kite), { every } = time
+export default function LiveCharts({ symbol, within, onBuilder, onStraddles, info }: { symbol: string; within: Within; onBuilder: (legs: ChartLeg[]) => void; onStraddles: () => void; info: ReactNode }) {
+  const [look, setLook] = useLook(), time = useTime(within), { every } = time
   const [hover] = useState(makeHover), [settings, setSettings] = useState(false)
   const [autos, setAutos] = useState<{ expiry: string | null; slot: number }[]>([{ expiry: null, slot: 0 }])
   const [show, setShow] = useState<Record<'auto' | 'sets', [ltp: boolean, vwap: boolean]>>({ auto: [true, false], sets: [true, false] })
@@ -159,7 +159,7 @@ export default function LiveCharts({ symbol, kite, onBuilder, onStraddles, info 
   }
   const ids = (Object.keys(CHARTS) as Id[]).filter(on)
   return <>
-    <TimeNav every={every} onEvery={time.setEvery} kite={kite} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>
+    <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>
       {info}<button className="btn" onClick={() => setSettings(true)}>{icons.gear}Settings</button>
       <Menu label="Jump to a chart" button="Jump to ▾" items={ids.map(id => ({ label: CHARTS[id], go: () => document.getElementById(`chart-${id}`)?.scrollIntoView({ block: 'start' }) }))} /></TimeNav>
     <Loading d={d} error={error} />

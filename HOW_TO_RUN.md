@@ -389,9 +389,15 @@ Only the first admin account can open it, because it shows that person's positio
   - NSE gives the option chain and futures of NIFTY, BANKNIFTY and every stock, from 9:15 until the day's closing file is stored. SENSEX trades on BSE, so
     it needs Dhan or Kite. NSE's official MCP servers have no futures or options (checked 23 Dec 2026). Code: `app/fno/marketdata/nse.py`.
   - If NSE stops answering, the page says so; after three minutes closing prices stand in, and NSE is tried again every minute.
+- **Prices within the day** (Live charts, Straddles, Open interest and the Strategy chart), in this order: Kite's paid plan, then the minutes saved from
+  NSE since 24 Dec 2026, then one closing price a day. A job of its own saves NIFTY (nearest 6 expiries and the next 2 monthly ones) and BANKNIFTY
+  (nearest 3) every minute, also with the app closed; see Scheduled runs. NSE keeps no past minutes, so a minute that was not saved stays empty.
+  - File: `backend/data/fno/minutes.sqlite`, not in git and not in Postgres. The day is packed after the close, and days older than a year are deleted.
+    Expect 0.3 to 0.5 GB for a full year; Broker settings shows the size and warns above 1 GB.
+  - Code: `app/fno/marketdata/minutes.py` (the file) and `record.py` (the job). Tests: `backend/tests/fno/test_minutes.py`.
 - **Learn → Option strategies:** a lesson for each strategy, with an example made from the latest prices and the builder's five views. The text and
-  formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; the page lists every strategy that has a lesson. Bullish
-  and Bearish are done. Write Neutral and Others there in the order of `strategies.tsx`; their button appears by itself. Tests: `frontend/tests/ui/learn.test.ts`.
+  formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; the page lists every strategy that has a lesson. Bullish,
+  Bearish and Neutral are done. Write Others there in the order of `strategies.tsx`; its button appears by itself. Tests: `frontend/tests/ui/learn.test.ts`.
 - **Kite:** the same keys and daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within the day and hourly
   signals need the paid plan; F&O notices by itself when the key has it.
 - **On a new computer:** fetch the data once.
@@ -891,19 +897,24 @@ Weights and gates are on the page under Method. Saving rebuilds today's read; ea
 
 ## Scheduled runs
 
-Two `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
+Three `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
 
 - **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.fundamental.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; trendlines; convergence; macro, FPI, news; company KPIs from new filings; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
 - **Weekly, Sunday 09:00:** SEBI orders, rating letters, decisions, estimates, corporate actions, new IPOs, NSE's index lists. Log: `backend/cache/scheduled_weekly.log`
+- **F&O prices, Monday to Friday 9:10 to about 15:36:** saves NSE's option prices of NIFTY and BANKNIFTY every minute (F&O section above). It needs no
+  Docker, uses no AI model, and does nothing on holidays. It is not part of the nightly job, so pausing one does not pause the other. If the Mac wakes
+  or you log in later in the day, it starts then. It keeps the Mac from idle sleep until the close, but a closed lid still stops it.
+  Log: `backend/cache/scheduled_fno_minutes.log`
 
-They start Docker if it is off. A Mac that is asleep runs the job when it wakes; one
+The first two start Docker if it is off. A Mac that is asleep runs the job when it wakes; one
 that is shut down misses it, and the next run catches up.
 
 macOS protects `~/Downloads`, so each job runs through an app in `~/Applications`
-(Screener Daily, Screener Weekly) that asks once for access to Downloads: click Allow.
+(Screener Daily, Screener Weekly, Screener FnO Minutes) that asks once for access to Downloads: click Allow.
 
 ```bash
 launchctl list | grep fundamentalscreener                                # check they are loaded
 launchctl kickstart gui/$(id -u)/com.fundamentalscreener.daily           # run one now
 launchctl unload ~/Library/LaunchAgents/com.fundamentalscreener.daily.plist   # stop one
+launchctl unload ~/Library/LaunchAgents/com.fundamentalscreener.fno-minutes.plist   # stop saving F&O prices; what is saved stays
 ```

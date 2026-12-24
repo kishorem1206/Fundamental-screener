@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
 import AddOrders from './AddOrders'
 import { api, type DeskDoc, type DraftOrder, type Leg, type PastPrices, type Portfolio, type Underlying, type WatchAbout, type WatchItem, type WatchLeg, type WatchPrices } from './api'
+import { pastFrom } from './broker'
 import { useLoad } from './ChainInfo'
 import { LineChart } from './charts'
 import { type Desk, type Place } from './desk'
@@ -40,7 +41,7 @@ function usePrices(desk: Desk, list: number) {
   return { w: got?.list === list ? got.w : null, at: got?.at, error }
 }
 
-/** Follow a set of trades by closing prices, or every 15 minutes with Kite. */
+/** Follow a set of trades by closing prices, or every 15 minutes with Kite or saved minutes. */
 function SetChart({ item }: { item: WatchItem }) {
   const legs = item.legs.map((l, id) => ({ id, right: l.right, side: l.lots > 0 ? 'BUY' : 'SELL', strike: l.strike, expiry: l.expiry, lots: Math.abs(l.lots), lot_size: l.lot_size, entry: 0, iv: null }) as Leg)
   const got = useLoad<PastPrices>(s => api.strategyPrices(item.symbol, legs, s), JSON.stringify(item.legs))
@@ -49,7 +50,7 @@ function SetChart({ item }: { item: WatchItem }) {
   const at = got.points.map(p => p.at), n = at.length
   return <><LineChart label={`Past price of ${itemName(item)}`} height={420} xs={at.map((_, i) => i)} xTicks={at.map((d, value) => ({ value, label: shortDay(d.slice(0, 10)) })).filter((_, i) => i % Math.ceil(n / 8) === 0)} xFormat={i => at[i].length > 10 ? `${shortDay(at[i].slice(0, 10))}, ${clock(at[i])}` : day(at[i])}
     yFormat={v => num(v, 1)} tipFormat={v => num(v)} series={[{ name: 'Price', color: 'var(--s1)', values: got.points.map(p => p.price) }]} />
-    <p className="note">{got.every === 'day' ? 'Closing prices. With a Kite login this is every 15 minutes.' : 'Every 15 minutes, from Kite.'} Moments when a contract had no price are left out.</p></>
+    <p className="note">{pastFrom(got)} Moments when a contract had no price are left out.</p></>
 }
 
 function About({ i, p, onGo }: { i: WatchItem; p: WatchPrices['items'][string] | undefined; onGo: (s: string, p: Place) => void }) {

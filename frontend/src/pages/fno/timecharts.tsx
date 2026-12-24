@@ -234,13 +234,13 @@ function Overview({ at, spot, span, onSpan }: { at: string[]; spot: Points; span
   </div>
 }
 
-export function TimeNav({ every, onEvery, kite, d, span, onSpan, years, onYears, children }: {
-  every: Every; onEvery: (e: Every) => void; kite: boolean; d: TimeCharts | null; span: Span; onSpan: (s: Span) => void; years: string; onYears: (y: string) => void; children: ReactNode
+export function TimeNav({ every, onEvery, within, d, span, onSpan, years, onYears, children }: {
+  every: Every; onEvery: (e: Every) => void; within: boolean; d: TimeCharts | null; span: Span; onSpan: (s: Span) => void; years: string; onYears: (y: string) => void; children: ReactNode
 }) {
   const at = d?.at ?? [], n = at.length, shown = ends(span, n)
   const today = useMemo(() => (n ? at.filter(t => t.slice(0, 10) === at[n - 1].slice(0, 10)).length : 0), [at, n])
   return <div className="time-nav">
-    <div className="seg" role="group" aria-label="One point every">{(Object.keys(EVERY) as Every[]).map(e => <button key={e} aria-pressed={e === every} disabled={e !== '1d' && !kite} title={e !== '1d' && !kite ? 'Needs a Kite login with the market-data plan' : undefined} onClick={() => onEvery(e)}>{EVERY[e]}</button>)}</div>
+    <div className="seg" role="group" aria-label="One point every">{(Object.keys(EVERY) as Every[]).map(e => <button key={e} aria-pressed={e === every} disabled={e !== '1d' && !within} title={e !== '1d' && !within ? 'Within the day, prices come from Kite’s market-data plan, or for NIFTY and BANKNIFTY from saved minutes' : undefined} onClick={() => onEvery(e)}>{EVERY[e]}</button>)}</div>
     {every === '1d' ? <Seg label="How far back" value={years} onChange={onYears} options={[{ id: '1', label: '1Y' }, { id: '3', label: '3Y' }, { id: '5', label: '5Y' }]} />
       : <button className="btn" aria-pressed={!!n && span.end == null && span.size === today} title="Only the latest session" onClick={() => onSpan({ size: today, end: null })}>Intraday</button>}
     <button className="btn" title="Show the whole period" disabled={!n} onClick={() => onSpan({ size: n, end: null })}>All</button>

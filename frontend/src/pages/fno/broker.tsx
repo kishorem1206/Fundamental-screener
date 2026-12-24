@@ -1,6 +1,6 @@
 /** What a page says and offers when it needs a broker. The keys are the whole app's: Brokers.tsx here, and Portfolio, Broker settings. */
-import type { Chain, Status } from './api'
-import { day } from './format'
+import type { Chain, PastPrices, Status } from './api'
+import { clock, day, shortDay } from './format'
 
 /** Zerodha's login, which comes back to the page it was opened from. */
 export const loginAddress = () => {
@@ -18,8 +18,19 @@ export const SettingsButton = ({ dark }: { dark?: boolean }) =>
 export const NeedsLogin = ({ configured, what }: { configured: boolean; what: string }) =>
   <div className="empty"><p>{configured ? `Log in to Kite to see your ${what} here.` : `Save your Kite keys in Broker settings, then log in here to see your ${what}.`}</p>{configured ? <LoginButton dark /> : <SettingsButton dark />}</div>
 
-/** Why charts within the day are missing: they need Kite, with the plan that gives prices. */
-export const whyDaily = (s: Status) => s.kite.account ? 'Your Kite key has no market-data plan, which charts within the day need.' : s.kite.configured ? 'Charts within the day need a Kite login, with a key that has Zerodha’s market-data plan.' : 'Charts within the day need Kite keys with Zerodha’s market-data plan.'
+const SAVED = ['NIFTY', 'BANKNIFTY'] // the names record.py saves
+/** Why charts within the day are missing: they need Kite with the plan that gives prices, or saved minutes. */
+export const whyDaily = (s: Status, symbol: string) => SAVED.includes(symbol) ? 'NSE’s prices are saved every minute on trading days, and charts within the day appear with the first ones.' : s.kite.account ? 'Your Kite key has no market-data plan, which charts within the day need.' : s.kite.configured ? 'Charts within the day need a Kite login, with a key that has Zerodha’s market-data plan.' : 'Charts within the day need Kite keys with Zerodha’s market-data plan.'
+
+/** Since when prices within the day are there, and how new they are. */
+export const savedSince = ({ minutes: m }: Status) => `Within the day: saved from NSE every minute since ${shortDay(m.since!)}.${m.last ? ` Last saved ${shortDay(m.last.slice(0, 10))}, ${clock(m.last)}.` : ''} Minutes when this Mac was off or asleep are missing.`
+/** Where past prices of a set of trades come from. */
+export function pastFrom(p: PastPrices) {
+  if (p.every === 'day') return 'Closing prices, one point a day.'
+  if (p.every !== 'saved') return 'Every 15 minutes, from Kite.'
+  const since = shortDay(p.points.find(x => x.at.length > 10)!.at.slice(0, 10))
+  return p.points[0].at.length > 10 ? `Every 15 minutes, saved from NSE since ${since}.` : `Closing prices, then every 15 minutes from ${since}, saved from NSE.`
+}
 
 /** Says when the figures are not live, and what would make them so. */
 export function Notice({ status, chain }: { status: Status | null; chain: Chain | null }) {
