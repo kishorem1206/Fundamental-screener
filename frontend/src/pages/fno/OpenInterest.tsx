@@ -5,6 +5,7 @@ import { useTime, type Within } from './charttools'
 import { GroupedBars, Legend, LineChart } from './charts'
 import { icons } from './icons'
 import { compact, DASH, day, num, shortDay, signed, signedCompact, signedPct, strike, weekday } from './format'
+import { useExplain } from '../../insights/useExplain'
 import { DaySlider, Expiries, FULL_DAY, inReach, StrikeRange, USUAL, type Between, type Reach } from './OiControls'
 import { CALL, ChangesTable, PUT, SIDES } from './Overview'
 import { MultiStrike } from './MultiStrike'
@@ -74,7 +75,8 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
   // Closed days offer the expiries alive on that day, also ones that have ended since.
   const [alive, setAlive] = useState<string[]>([]), choices = every === '1d' && alive.length ? alive : expiries, usual1 = ranged || past || !choices.includes(expiries[0]) ? choices[0] : expiries[0]
   const [picked, setPicked] = usePicked(choices, usual1), [reach, setReach] = useState<Reach>(USUAL), [behind, setBehind] = useState(false), [help, setHelp] = useState<keyof typeof HELP | null>(null)
-  const { d, asked, error } = useTimeCharts({ symbol, every, years: every === '1d' ? 5 : 1, vix: true, by_strike: { expiries: picked, ...(ranged ? { start: range && plusDays(range[0], -1), end: range?.[1] ?? null } : past ? { start: null, end: on } : every === '1m' ? between : FULL_DAY) } })
+  const moments = ranged ? { start: range && plusDays(range[0], -1), end: range?.[1] ?? null } : past ? { start: null, end: on } : every === '1m' ? between : FULL_DAY
+  const { d, asked, error } = useTimeCharts({ symbol, every, years: every === '1d' ? 5 : 1, vix: true, by_strike: { expiries: picked, ...moments } })
   const at = d?.at ?? [], n = at.length, usual: Range = [at[Math.max(0, n - RANGE)] ?? '', at[n - 1] ?? '']
   useEffect(() => { if (ranged && !range && n) setRange([at[Math.max(0, n - RANGE)], at[n - 1]]) })
   // The figures on screen are for the last answer, which can be a moment behind the choices.
@@ -84,6 +86,7 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
   const today = useMemo(() => at.filter(t => t.slice(0, 10) === at[n - 1].slice(0, 10)), [at, n])
 
   const shown = b ? inReach(b.strikes, ranged || past ? b.spot[1] : d!.atm, reach) : [], from = b && shown.length ? b.strikes.indexOf(shown[0]) : 0, cut = (v: number[]) => v.slice(from, from + shown.length)
+  useExplain(change ? 'fno.oi.change' : null, shown.length ? { symbol, every, mode, expiries: picked, ...moments, each: reach.each, low: reach.min ?? null, high: reach.max ?? null } : null)
   const end = b ? { ce: cut(b.now.ce), pe: cut(b.now.pe) } : { ce: [], pe: [] }, now = !change && replay.now?.ce.length === shown.length ? replay.now : end, was = b ? { ce: cut(b.was.ce), pe: cut(b.was.pe) } : now
   const bars = change ? { ce: now.ce.map((v, i) => v - was.ce[i]), pe: now.pe.map((v, i) => v - was.pe[i]) } : now
   const all = b ? { ce: sum(b.now.ce), pe: sum(b.now.pe), ceWas: sum(b.was.ce), peWas: sum(b.was.pe) } : null

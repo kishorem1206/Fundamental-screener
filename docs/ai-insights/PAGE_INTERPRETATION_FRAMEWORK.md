@@ -38,7 +38,7 @@ For every page: the question its summary answers, the rules that answer it, when
 
 ## F&O › Open interest
 
-**The question:** where did open contracts change in the window I picked, and how large is that?
+**The question:** where did open positions change in the window I picked, and how large is that?
 
 | Part | Rules, in order | Holds when | Stays open when |
 |---|---|---|---|
@@ -57,26 +57,34 @@ For every page: the question its summary answers, the rules that answer it, when
 
 ### Worked example with real figures
 
-NIFTY, expiry 29 December 2026, strikes 24,750 to 25,750, "Full day" on 24 December, read at 15:29. The base is the previous close, because no start was chosen.
+NIFTY, expiry 29 December 2026, strikes 24,800 to 25,800, "Full day" on 24 December, read at 15:29. The base is the previous close, because no start was chosen. The figures are in shares and come from the built rules.
 
 | Finding | Class | Evidence |
 |---|---|---|
-| `SH_PRICE_WINDOW_001` | FELL | 25,526.00 to 25,263.65, −1.03%, about 1.2 times a usual day's move |
-| `OI_NET_CHANGE_001` CE | ROSE, USUAL | +3,72,73,415 (+66.8%); usual 5 to 7 days before expiry is 30 to 92% |
-| `OI_NET_CHANGE_001` PE | ROSE, SMALLER_THAN_USUAL | +11,48,600 (+1.4%) |
-| `OI_SIDE_BALANCE_001` | BOTH_ROSE_CE_MORE | balance −0.94 |
-| `OI_CE_CONCENTRATION_001` | USUAL | top three 48.0% of additions; usual 42 to 50% |
-| `OI_TOP_ADDITIONS_001` CE | NAMED | 25,400 +76,62,720 · 25,500 +54,90,485 · 25,300 +52,42,640 |
-| `OI_UNWINDING_001` PE | NOTABLE | 86,11,980 closed, 10.6% of the start; most at 25,500 and 25,400 |
-| `OI_PE_CONCENTRATION_001` | CONCENTRATED | top three 55.1% |
-| `OI_WINDOW_COMPARE_001` CE | REVERSED | day +66.8%, last 15 minutes −6.9% |
-| `OI_PCR_LEVEL_001` | LOW | 0.66 over all strikes; the middle half of closes is 0.70 to 1.06 |
-| `OI_VIX_CONTEXT_001` | FELL | 13.30 to 12.58 |
-| `OI_LARGEST_TOTAL_001` | BELOW_AND_ABOVE | most CE at 26,000, most PE at 25,000 |
+| `SH_PRICE_WINDOW_001` | FELL | Start 25,526.00 · End 25,263.65 · Change −1.03% · Usual move for this time 0.82% (this one is 1.2 times that) |
+| `OI_NET_CHANGE_001` CE | ROSE_USUAL | Open at the start 6,34,07,165 · Added +4,13,73,475 · Closed −11,59,265 · Net change +4,02,14,210 (+63.4%) · Usual size, up or down 22 to 84% (119 past days, 5 to 7 days before expiry) |
+| `OI_TOP_ADDITIONS_001` CE | NAMED_3 | 25,400 +75,99,930 (18.4% of additions, +0.5% from the price) · 25,500 +55,47,165 (13.4% of additions, +0.9% from the price) · 25,300 +53,06,210 (12.8% of additions, +0.1% from the price) |
+| `OI_UNWINDING_001` PE | NOTABLE_2 | Closed 99,46,105 (11.9% of the starting count) · 25,500 −34,53,190 (+0.9% from the price) · 25,400 −15,40,370 (+0.5% from the price) · 25,450 −10,31,095 (+0.7% from the price) |
+| `OI_CE_CONCENTRATION_001` | USUAL | Top three 44.6% (of all additions) · All CE additions +4,13,73,475 · Usual share 42 to 51% (119 past days, 5 to 7 days before expiry) |
+| `OI_TOP_ADDITIONS_001` PE | NAMED_3 | 24,900 +21,57,350 (22.9% of additions, −1.4% from the price) · 24,850 +19,87,700 (21.1% of additions, −1.6% from the price) · 24,800 +17,03,195 (18.1% of additions, −1.8% from the price) |
+| `OI_NET_CHANGE_001` PE | LITTLE_CHANGED | Open at the start 8,34,72,755 · Added +94,10,165 · Closed −99,46,105 · Net change −5,35,940 (−0.6%) |
+| `OI_VIX_CONTEXT_001` | FELL_USUAL | Start 13.07 · End 12.49 (−0.58 points) · Lower on 28% (of 247 closes in the past year) |
+| `OI_WINDOW_COMPARE_001` CE | REVERSED_FELL | Since the previous close +4,02,14,210 (+63.4%) · In the last 15 minutes −61,30,345 (−5.6%) |
 
-**If the user picks "Last 15 min" instead,** the summary changes completely: price 25,269.20 to 25,263.65, little changed; CE −69,05,600 (−6.9%); PE −25,26,420 (−3.0%); both sides fell and CE fell more. No size word is given, because minutes have been saved only since 24 December 2026.
+`OI_SIDE_BALANCE_001` is silent, because only one side moved. The share of the top PE strikes is not given either, because more PE positions were closed than added.
 
-**What stays open:** why PE contracts at 25,400 and 25,500 were closed, and which side of the CE additions wanted the trade. The data cannot show either.
+**If the user picks "Last 15 min" instead,** the summary changes completely:
+
+- NIFTY changed little in the last 15 minutes: 25,269.20 to 25,263.65, −0.02%.
+- Open interest, the count of positions still open, fell on both sides, more in CE: 61.3 lakh shares against 25.6 lakh.
+- CE positions of 75.6 lakh shares were closed (6.9% of the starting count), most at 25,300 and 25,500, above the price.
+- PE positions of 43.9 lakh shares were closed (5.1% of the starting count), most at 25,300 and 25,350, above the price.
+- CE open interest fell by 61.3 lakh shares (5.6%) across the strikes shown.
+- PE open interest fell by 25.6 lakh shares (3.0%) across the strikes shown.
+
+No size word is given, because usual sizes have been measured for whole days only.
+
+**What stays open:** why PE positions at 25,400 and 25,500 were closed, and which side of the CE additions wanted the trade. The data cannot show either.
 
 ## Technical Screener
 

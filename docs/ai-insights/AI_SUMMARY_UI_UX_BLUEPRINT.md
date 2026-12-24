@@ -52,40 +52,39 @@ The app draws its page frame in three places, so the button is placed three time
 ```text
 ┌──────────────────────────────────────────────┐
 │ Open interest change                    ↻  ✕ │
-│ NIFTY · expiry 29 Dec · 24,750–25,750        │
-│ Since the previous close, to 15:29           │
+│ NIFTY · expiry 29 Dec · 24,800–25,800        │
+│ Since the previous close, to 24 Dec, 3:29 pm │
 ├──────────────────────────────────────────────┤
 │ The page has changed since this was written. │   only when true
 │ [Update]                                     │
 ├──────────────────────────────────────────────┤
 │ OVERVIEW                                     │
-│ NIFTY fell 1.03% since the previous close…   │
+│ NIFTY fell 1.03% since the previous close…  ▸│
 │                                              │
 │ STRIKES                                      │
-│ • The largest CE additions are at 25,400…  ▸ │
-│ • 86.1 lakh PE contracts were closed…      ▸ │
+│ The largest CE additions are at 25,400…     ▸│
+│ PE positions of 99.5 lakh shares were…      ▸│
 │                                              │
 │ CONFLICTING                                  │
-│ • CE rose over the day, but fell by 6.9%…  ▸ │
+│ CE open interest rose 63.4%…, but fell…     ▸│
 │                                              │
 │ LIMITS                                       │
-│ Totals cover the strikes shown. PCR covers   │
-│ all strikes.                                 │
+│ Totals cover the 21 strikes shown, in shares.│
 ├──────────────────────────────────────────────┤
-│ Data: 24 Dec, 15:29 · not final              │
-│ Worded by AI, saved 24 Dec 15:31 · 8 findings│
+│ Data: 24 Dec, 3:29 pm · not final            │
+│ Written by the app, 3:31 pm · 9 findings     │
 └──────────────────────────────────────────────┘
 ```
 
 **▸ opens the evidence** for one sentence:
 
 ```text
-│ The largest CE additions are at 25,400 …   ▾ │
-│   25,400   +76,62,720   20.0% of additions   │
-│   25,500   +54,90,485   14.3%                │
-│   25,300   +52,42,640   13.7%                │
-│   Usual share of the top three: 42 to 50%    │
-│   (215 days, 5 to 7 days before expiry)      │
+│ The largest CE additions are at 25,400 …    ▾│
+│   25,400                        +75,99,930   │
+│   18.4% of additions, +0.5% from the price   │
+│   25,500                        +55,47,165   │
+│   25,300                        +53,06,210   │
+│   Not the same as the largest total.         │
 │   Rule OI_TOP_ADDITIONS_001, version 1       │
 ```
 
@@ -145,7 +144,14 @@ Each page sets its order in the registry, not in the component.
 - When AI wording replaces the text, screen readers are told once, politely.
 - Works in both themes and at 200% zoom. No information by colour alone.
 
-## 8. Parts to build in A0
+## 8. Parts built in A0a
+
+All in `frontend/src/insights/`: `store.ts` (what the panel knows), `useExplain.ts` (the one line a page adds), `Explain.tsx` (button, panel, evidence) and `insights.css`.
+
+Seen while building:
+- On F&O the panel covers the button, because Info stands at the right edge. The strip in the panel shows a change instead of the dot, and Escape or the cross closes it.
+- On the chart, below about 1,100 pixels, the button pushes the day's change under the Investing / Trading / F&O switch. No chart page uses it yet. Settle this in A2.
+- Stage screener has an "Explain" button of its own that opens a guide. Rename it "How to read this" in A3, as planned for Structure.
 
 | Part | Role |
 |---|---|

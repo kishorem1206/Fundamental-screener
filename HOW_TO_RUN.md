@@ -398,6 +398,10 @@ Only the first admin account can open it, because it shows that person's positio
 - **Learn → Option strategies:** a lesson for each strategy, with an example made from the latest prices and the builder's five views. The text and
   formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; the page lists every strategy that has a lesson. Bullish,
   Bearish and Neutral are done. Write Others there in the order of `strategies.tsx`; its button appears by itself. Tests: `frontend/tests/ui/learn.test.ts`.
+- **Explain button** (24 Dec 2026), on Open interest → OI change: says in fixed sentences what the page shows for the choices made. No AI is called.
+  - Rules, limits and sentences: `backend/app/insights/` (`registry.py` lists every rule); the figures are gathered in `app/fno/web/explain.py`; the panel is `frontend/src/insights/`.
+  - Add a page: a gathering step on the server, its address in `store.ts`, and one `useExplain(...)` line in the page. Plan and rules: `docs/ai-insights/`.
+  - Tests: `backend/tests/insights/`, `backend/tests/fno/test_explain.py`, `frontend/tests/ui/explain.test.ts`.
 - **Kite:** the same keys and daily login as the Portfolio. A free key gives positions, orders, funds and margin. Charts within the day and hourly
   signals need the paid plan; F&O notices by itself when the key has it.
 - **On a new computer:** fetch the data once.

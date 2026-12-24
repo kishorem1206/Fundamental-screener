@@ -19,6 +19,7 @@ import { useTheme } from '../../app/theme'
 import { readParam, writeParams } from '../../app/urlState'
 import { WorkspaceSwitch } from '../../daylight/WorkspaceSwitch'
 import { ToolIcon } from '../../daylight/icons'
+import { ExplainButton } from '../../insights/Explain'
 import { NotificationsPanel } from '../technical/chart/panels/MarketPanels'
 import './styles.css'
 import { icons } from './icons'
@@ -222,7 +223,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   const goTo = (s: string, p: Place) => { pick(s); go(p) }
   const draftMenu = (name?: string, from?: Leg[]) => !drafts.doc ? [] : [...drafts.doc.portfolios.slice(0, 12).map(p => ({ label: `In ${p.name}`, go: () => saveDraft(p.id, name, from) })), { label: 'In a new portfolio', go: () => saveDraft(undefined, name, from) }]
   const save = drafts.doc && !work.error && work.legs.length > 0 && <Menu label="Add to drafts" button="Add to drafts" items={draftMenu()} />
-  const infoButton = <button className="btn" disabled={!c} onClick={() => setInfo(true)}>Info</button>
+  const infoButton = <><ExplainButton className="btn" /><button className="btn" disabled={!c} onClick={() => setInfo(true)}>Info</button></>
   const views: Partial<Record<Page, (c: Chain) => { main: ReactNode; side: ReactNode }>> = {
     overview: c => ({ main: <Overview c={c} h={h} />, side: <><VolHero h={h} /><Levels c={c} /><VolBars h={h} /><Returns c={c} h={h} /></> }),
     chain: c => ({ main: <ChainTable chain={c} h={h} legs={legs} onPick={pickRow} onInfo={() => setInfo(true)} onPage={go} />,

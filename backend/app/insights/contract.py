@@ -1,0 +1,68 @@
+"""The shapes that pass between the rules, the panel and the later wording step (docs/ai-insights/LLM_INPUT_OUTPUT_CONTRACT.md)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+RECORD_VERSION = 1
+
+
+@dataclass(frozen=True)
+class Row:
+    """One line of evidence, already written out."""
+    label: str
+    value: str
+    note: str = ""
+
+
+@dataclass
+class Finding:
+    """What one rule found. `values` are figures (blanks in a wording request); `words` hold no digits."""
+    rule: str
+    cls: str
+    part: str  # the section it belongs to
+    weight: str  # high, medium or low
+    grade: str  # A, B or C, before a live count lowers it
+    values: dict[str, str] = field(default_factory=dict)
+    words: dict[str, str] = field(default_factory=dict)
+    evidence: list[Row] = field(default_factory=list)
+    about: str = ""  # CE or PE, so only like is compared with like
+    window: str = ""
+    id: str = ""
+
+
+@dataclass(frozen=True)
+class Gap:
+    """A reading that could not be made. `missing` is False where the data is there but the reading would mean nothing."""
+    rule: str
+    part: str
+    reason: str
+    missing: bool = True
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where figures come from. `as_of` is a day or a moment, None when it is not known."""
+    name: str
+    as_of: str | None
+    provisional: bool = False
+
+
+@dataclass
+class Reading:
+    """What a page's rules made of its figures. `asked` holds the readings tried, for the coverage rule."""
+    findings: list[Finding] = field(default_factory=list)
+    gaps: list[Gap] = field(default_factory=list)
+    asked: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Page:
+    """The page and the choices it was asked with."""
+    id: str
+    title: str
+    instrument: str
+    window: str  # as it reads inside a sentence, for example "since the previous close"
+    head: list[str]
+    filters: dict
+    data_timestamp: str
+    live: bool = False

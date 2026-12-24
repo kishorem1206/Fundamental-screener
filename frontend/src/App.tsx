@@ -5,6 +5,7 @@ import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
 import { type Section } from "./app/TopBar";
 import { AppFrame } from "./daylight/AppFrame";
+import { ExplainPanel } from "./insights/Explain";
 import { SIDES, SideProvider, keepSides, readSides, sideOf, type Side } from "./daylight/WorkspaceSwitch";
 import { useAuth } from "./app/auth";
 import CanslimPage from "./pages/canslim/CanslimPage";
@@ -177,6 +178,7 @@ export default function App() {
     <SideProvider value={{ side, pick: pickSide, sides }}>
       <GlanceDrawer onAnalyse={startFullAnalysis} />
       <AlertNotifier />
+      <ExplainPanel />
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
       {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
           ("bare") without unmounting the page. */}

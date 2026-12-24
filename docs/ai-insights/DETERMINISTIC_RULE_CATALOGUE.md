@@ -57,12 +57,12 @@ A live count or an open session lowers a rule by one grade.
 | [SH_CONFLICT_001](#sh_conflict_001) | Findings that disagree | A0 | 3 new logic | shared |
 | [SH_REPORT_GATE_001](#sh_report_gate_001) | Figures that failed the report check | A0 | 1 already calculated | shared |
 | [OI_SCOPE_001](#oi_scope_001) | What the figures cover | A1 | 3 new logic | page |
-| [OI_NET_CHANGE_001](#oi_net_change_001) | Net OI change on each side | A1 | 3 new logic | page |
+| [OI_NET_CHANGE_001](#oi_net_change_001) | Net open interest change on each side | A1 | 3 new logic | page |
 | [OI_SIDE_BALANCE_001](#oi_side_balance_001) | Which side changed more | A1 | 3 new logic | page |
 | [OI_CE_CONCENTRATION_001](#oi_ce_concentration_001) | How concentrated CE additions are | A1 | 3 new logic | page |
 | [OI_PE_CONCENTRATION_001](#oi_pe_concentration_001) | How concentrated PE additions are | A1 | 3 new logic | page |
 | [OI_TOP_ADDITIONS_001](#oi_top_additions_001) | Strikes that added most | A1 | 3 new logic | page |
-| [OI_UNWINDING_001](#oi_unwinding_001) | Contracts closed | A1 | 3 new logic | page |
+| [OI_UNWINDING_001](#oi_unwinding_001) | Positions closed | A1 | 3 new logic | page |
 | [OI_ATM_PROXIMITY_001](#oi_atm_proximity_001) | How close to the price the additions are | A1 | 3 new logic | page |
 | [OI_STRIKE_POSITION_001](#oi_strike_position_001) | Additions above and below the price | A1 | 3 new logic | page |
 | [OI_WINDOW_COMPARE_001](#oi_window_compare_001) | Short window against long window | A1 | 3 new logic | page |
@@ -223,307 +223,311 @@ Used by every page. They set the frame of a summary: how fresh the data is, how 
 
 ### SH_FRESHNESS_001
 
-**How old the data is** · version 1 · group 3 new logic · shared rule
+**How old the data is** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | every page |
-| Metric inputs | data time of each source used; session calendar; provisional flag |
-| Formula and source | age in sessions = trading days between the data's date and the last finished session |
-| Required data | a date from each source (`as_of`, `bar_date`, `captured_at`, `scored_at`) |
-| Thresholds and their origin | stale after 1 session for daily prices, and the page's own limits where it has them: macro series 10, 100, 200 and 800 days in `markets/macro/overview.py` [app] |
-| Conditions and result classes | FINAL: finished session, all sources on the same date; PROVISIONAL: session or week still open; MIXED_DATES: sources differ by a session or more; STALE: past its limit; UNKNOWN: no date |
-| Supporting evidence | the date of every source |
+| Metric inputs | date or time of each source; finished sessions since; whether the count is still running |
+| Formula and source | age = finished sessions after the data's day |
+| Required data | a date from each source |
+| Thresholds and their origin | daily prices are read again after every session [app] (`stale_sessions`) |
+| Conditions and result classes | FINAL; PROVISIONAL; MIXED_DATES; STALE; UNKNOWN |
+| Supporting evidence | date of every source |
 | Contradictory evidence | a newer date on one source than on another |
-| Missing data | UNKNOWN is said in words. A missing date is never replaced with today's |
+| Missing data | said in words; today's date is never put in its place |
 | Evidence grade | A |
-| Sentence | Prices are from {price_date}; {source} is from {source_date}. |
-| Limit always stated | says when the data is from, not whether it is right |
-| Tests beyond the standard set | weekend, NSE holiday, open session, two sources a week apart, no date |
+| Sentence | {source} are final figures of {as_of}. <br> {source} are running figures up to {as_of}. The exchange's final figures can differ. <br> Not all figures are from the same day: {dates}. <br> {source} are from {as_of}, and {behind} sessions have finished since. <br> All sentences are in `registry.py`. |
+| Limit always stated | Says when the data is from, not whether it is right. |
+| Tests beyond the standard set | weekend; holiday; open session; two sources a week apart; no date |
 
 ### SH_COVERAGE_001
 
-**How much of the data is there** · version 1 · group 3 new logic · shared rule
+**How much of the data is there** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | every page |
-| Metric inputs | inputs the page's rules asked for; inputs that came back empty |
-| Formula and source | covered = inputs present ÷ inputs asked for |
-| Required data | the input list of each rule |
-| Thresholds and their origin | FULL at 100%; PARTIAL below it; THIN under 70%, the cut the Combined Score already uses for low coverage in `convergence/score.py:51` [app] |
-| Conditions and result classes | FULL; PARTIAL; THIN |
-| Supporting evidence | names of the missing inputs |
+| Metric inputs | readings tried; readings that came back without data |
+| Formula and source | covered = made ÷ tried |
+| Required data | the list of readings tried |
+| Thresholds and their origin | the Combined Score's cut for low coverage, convergence/score.py [app] (`coverage_thin_pct`) |
+| Conditions and result classes | PARTIAL; THIN; FULL |
+| Supporting evidence | names of what is missing |
 | Contradictory evidence | none |
-| Missing data | not applicable, this rule reports what is missing |
+| Missing data | this rule reports what is missing |
 | Evidence grade | A |
-| Sentence | {missing_count} of {asked_count} readings could not be made: {missing_names}. |
-| Limit always stated | coverage is not reliability |
-| Tests beyond the standard set | none missing, one missing, all missing, a zero that must not count as missing |
+| Sentence | {missing} of {asked} readings could not be made: {names}. <br> Most of this page could not be read: {missing} of {asked} readings are missing ({names}). |
+| Limit always stated | Coverage is not reliability. |
+| Tests beyond the standard set | none missing; one missing; all missing; a zero is not missing |
 
 ### SH_PRICE_WINDOW_001
 
-**Price change over the chosen window** · version 1 · group 3 new logic · shared rule
+**Price change over the chosen window** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | Open interest, Live charts, Straddles, chart workspace, AI range |
-| Metric inputs | price at the start and end of the window; yearly volatility (India VIX for NIFTY, at-the-money IV for other option symbols, 20-day volatility for other shares) |
-| Formula and source | change % = end ÷ start − 1. Usual move = volatility ÷ √252 × √(sessions in the window; minutes ÷ 375 within a day) |
-| Required data | both prices, volatility at the window start |
-| Thresholds and their origin | LITTLE_CHANGED under 0.32 of the usual move, because a quarter of normally distributed moves are smaller than that [def]. Checked against our own closes: a quarter of NIFTY's daily moves are under 0.23% [measured]. LARGE at 1.64 or more, about one move in ten [def] |
+| Metric inputs | price at both ends; yearly volatility at the start (India VIX for NIFTY, at-the-money IV for the others) |
+| Formula and source | end ÷ start − 1; usual move = volatility ÷ √252 × √(sessions, or minutes ÷ 375 within a day) |
+| Required data | both prices |
+| Thresholds and their origin | a quarter of normally distributed moves are smaller [def] (`price_little`); about one normally distributed move in ten is larger [def] (`price_large`) |
 | Conditions and result classes | LITTLE_CHANGED; ROSE; FELL; ROSE_LARGE; FELL_LARGE |
-| Supporting evidence | both prices and both times |
-| Contradictory evidence | SH_FRESHNESS_001 PROVISIONAL |
-| Missing data | without volatility, state the change and give no size word |
-| Evidence grade | A for the change, B for the size word |
-| Sentence | {instrument} moved from {start_price} to {end_price} ({change_pct}) over {window}. |
-| Limit always stated | says how far the price moved, never why |
-| Tests beyond the standard set | 15-minute, one-day and ten-day windows, no volatility, zero change, start equal to end |
+| Supporting evidence | both prices, the usual move |
+| Contradictory evidence | running prices |
+| Missing data | without volatility the change is stated without a size word |
+| Evidence grade | A |
+| Sentence | {ctx.instrument} changed little {ctx.window}: {start} to {end}, {pct_signed}. <br> {ctx.instrument} rose {pct} {ctx.window}, from {start} to {end}. <br> {ctx.instrument} fell {pct} {ctx.window}, from {start} to {end}. <br> {ctx.instrument} rose {pct} {ctx.window}, from {start} to {end}, a large move for that time. <br> All sentences are in `registry.py`. |
+| Limit always stated | Says how far the price moved, never why. |
+| Tests beyond the standard set | 15 minutes, one day and ten days; no volatility; zero change |
 
 ### SH_LIST_MIX_001
 
-**What the filtered list is made of** · version 1 · group 3 new logic · shared rule
+**What the filtered list is made of** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | every list and screener |
-| Metric inputs | the page's filters; the class of each row that passes them |
-| Formula and source | count and share per class, on the filtered rows only |
-| Required data | the filters sent by the browser; the server applies them again |
-| Thresholds and their origin | MOSTLY at 50% or more in one class [def: a majority]; TOO_FEW under 20 rows, the count the app already treats as too few for a straddle or backtest record [app] |
-| Conditions and result classes | MOSTLY_X; MIXED; TOO_FEW; EMPTY |
+| Metric inputs | class of each row that passes the filters; rows before filtering |
+| Formula and source | count and share per class on the filtered rows |
+| Required data | the filters, applied again by the server |
+| Thresholds and their origin | the count the app treats as too few for a straddle or backtest record [app] (`list_few_rows`); a majority [def] (`list_mostly_pct`) |
+| Conditions and result classes | MOSTLY; MIXED; TOO_FEW; EMPTY |
 | Supporting evidence | rows shown, rows before filtering, count per class |
-| Contradictory evidence | the top-strip counts, which ignore the filters on Combined, Stage and Trendline |
-| Missing data | rows without a class are counted and named as "not rated" |
+| Contradictory evidence | counts elsewhere on the page that ignore the filters |
+| Missing data | rows without a class are counted as not rated |
 | Evidence grade | A |
-| Sentence | {shown} of {all} stocks pass the filters. {class_name} is the largest group with {class_count}. |
-| Limit always stated | describes the list, not the merit of any stock in it |
-| Tests beyond the standard set | no filter, a filter with no rows, 19 and 20 rows, rows with no class |
+| Sentence | {shown} of {all} stocks pass the filters. Most are {group}: {count}. <br> {shown} of {all} stocks pass the filters. The largest group is {group} with {count}. <br> {shown} of {all} stocks pass the filters, too few to describe as a group. <br> No stock passes the filters. |
+| Limit always stated | Describes the list, not the merit of any stock in it. |
+| Tests beyond the standard set | no filter; no rows; 19 and 20 rows; rows with no class |
 
 ### SH_LIST_SECTOR_001
 
-**Sectors that stand out in a list** · version 1 · group 3 new logic · shared rule
+**Sectors that stand out in a list** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | every list and screener |
 | Metric inputs | sector of each shown row and of the whole list |
-| Formula and source | share in list ÷ share in the whole universe |
-| Required data | at least 20 shown rows and 5 in the sector |
-| Thresholds and their origin | OVER_REPRESENTED at twice its usual share or more [choice] |
+| Formula and source | share in the list ÷ share in the whole |
+| Required data | 20 rows, and 5 in the sector |
+| Thresholds and their origin | twice the usual share [choice] (`sector_times`); one or two stocks do not make a sector stand out [choice] (`sector_rows`); as SH_LIST_MIX_001 [app] (`list_few_rows`) |
 | Conditions and result classes | OVER_REPRESENTED; NONE; TOO_FEW |
 | Supporting evidence | both shares and both counts |
-| Contradictory evidence | a sector with few listed companies, where one stock moves the share |
-| Missing data | stocks with no sector are left out and counted |
+| Contradictory evidence | a sector with few listed companies |
+| Missing data | stocks without a sector are left out and counted |
 | Evidence grade | B |
-| Sentence | {sector} makes up {share} of this list against {usual_share} of all stocks. |
-| Limit always stated | a large share can come from the filter itself |
-| Tests beyond the standard set | a sector filter in force (rule must stay silent), 4 and 5 rows, no sector |
+| Sentence | {sector} makes up {share} of this list, against {usual} of all stocks. |
+| Limit always stated | A large share can come from the filter itself. |
+| Tests beyond the standard set | a sector filter keeps the rule silent; 4 and 5 rows; no sector |
 
 ### SH_CONFLICT_001
 
-**Findings that disagree** · version 1 · group 3 new logic · shared rule
+**Findings that disagree** · version 1 · **built 24 December 2026** · group 3 new logic · shared rule
 
 | Field | |
 |---|---|
 | Page | every page |
-| Metric inputs | the findings already made; the table of pairs that may be compared |
-| Formula and source | a declared pair with opposite directions becomes a conflict link |
-| Required data | two findings of grade B or better on the same instrument and the same window |
+| Metric inputs | the findings made; the pairs in PAIRS |
+| Formula and source | a declared pair whose classes match becomes a link |
+| Required data | both findings, on the same side and window, of grade A or B before a running count lowers them |
 | Thresholds and their origin | none |
-| Conditions and result classes | CONFLICTS; SUPPORTS; CONTEXT; NO_LINK |
+| Conditions and result classes | CONFLICTS; TOGETHER; NO_LINK |
 | Supporting evidence | ids of both findings |
 | Contradictory evidence | none |
-| Missing data | a pair with one side missing makes no link |
-| Evidence grade | the lower of the two |
-| Sentence | {finding_a} and {finding_b} point in different directions. |
-| Limit always stated | only pairs listed in the registry are compared, so no link does not mean agreement |
-| Tests beyond the standard set | opposite directions, same direction, different windows (no link), one side missing |
+| Missing data | one side missing makes no link |
+| Evidence grade | B |
+| Sentence | {first} and {second} point in different directions. |
+| Limit always stated | Only pairs listed here are compared, so no link does not mean agreement. |
+| Tests beyond the standard set | opposite; same direction; other side; one missing |
 
 ### SH_REPORT_GATE_001
 
-**Figures that failed the report check** · version 1 · group 1 already calculated · shared rule
+**Figures that failed the report check** · version 1 · **built 24 December 2026** · group 1 already calculated · shared rule
 
 | Field | |
 |---|---|
 | Page | every tab of a full analysis |
-| Metric inputs | result of `reporting/report_check.py` |
-| Formula and source | a figure marked MISMATCH is removed from every rule's inputs |
-| Required data | the stored check result |
+| Metric inputs | stored result of reporting/report_check.py |
+| Formula and source | a figure marked MISMATCH is taken out before any rule reads it |
+| Required data | the stored check |
 | Thresholds and their origin | none |
-| Conditions and result classes | OK; HELD_BACK |
-| Supporting evidence | name of the figure and the two values that differ |
+| Conditions and result classes | HELD_BACK; OK |
+| Supporting evidence | the figure and the values that differ |
 | Contradictory evidence | none |
-| Missing data | no stored check: findings are made and "not yet checked" is added to the limits |
+| Missing data | no stored check: a limit says the figures are not yet checked |
 | Evidence grade | A |
-| Sentence | {figure_name} is left out because two sources give different values. |
-| Limit always stated | covers only the figures the report check compares |
-| Tests beyond the standard set | one mismatch, none, no check stored |
+| Sentence | {figures} left out, because two sources give different values. |
+| Limit always stated | Covers only the figures the report check compares. |
+| Tests beyond the standard set | one mismatch; none; no check stored |
 
 
 ## A1. Open interest
 
-Open interest (OI) counts contracts still open. A rise means more open contracts. It does not say who bought and who sold, because every contract has both.
+Open interest (OI) counts positions still open. NSE's and BSE's figures, and so the app's, are **in shares, not contracts**: one NIFTY contract is 65 shares. A rise means more open positions. It does not say who bought and who sold, because every position has both.
 
-**Usual size of a one-day OI change, by days to expiry.** Measured on 24 December 2026 from the stored daily chains (16 May 2025 to 23 December 2026), nearest expiry, 21 strikes around the price, expiry days and the day after left out. Figures are lower quarter / middle / upper quarter.
+**Usual size of a one-day OI change, by days to expiry.** Measured on 24 December 2026 from the stored daily chains (5 May 2025 to 23 December 2026) on exactly what the page shows: the nearest expiry, 10 strikes each side of the page's centre. That centre is the strike nearest the futures-based forward price, not the index. Expiry days and the day after are left out. Figures are lower quarter / middle / upper quarter.
 
-| Symbol | Days to expiry | Readings | Top-3 share of additions | Share within 2 strikes | Net change as % of starting OI (either direction) |
+| Symbol | Days to expiry | Past days | Top-3 share of additions | Share within 2 strikes | Net change as % of starting OI (either direction) |
 |---|---|---|---|---|---|
-| NIFTY | 1–2 | 91 | 47 / 52 / 61% | 30 / 44 / 57% | 9 / 25 / 58% |
-| NIFTY | 3–4 | 86 | 46 / 51 / 58% | 26 / 39 / 51% | 9 / 24 / 52% |
-| NIFTY | 5–7 | 215 | 42 / 46 / 50% | 32 / 39 / 47% | 30 / 54 / 92% |
-| SENSEX | 1–2 | 143 | 39 / 43 / 47% | 24 / 33 / 40% | 36 / 75 / 133% |
-| SENSEX | 3–4 | 78 | 42 / 46 / 52% | 30 / 40 / 52% | 20 / 54 / 106% |
-| SENSEX | 5–7 | 171 | 40 / 46 / 52% | 35 / 44 / 52% | 91 / 145 / 218% |
-| BANKNIFTY | 5–7 | 52 (under 60: not ready) | 49 / 56 / 70% | 29 / 45 / 56% | 5 / 11 / 25% |
-| BANKNIFTY | 8–14 | 94 | 53 / 62 / 75% | 34 / 50 / 62% | 3 / 7 / 15% |
-| BANKNIFTY | 15 or more | 215 | 51 / 58 / 67% | 28 / 43 / 55% | 4 / 9 / 22% |
+| NIFTY | 1–2 | 95 | 45 / 51 / 57% | 34 / 47 / 57% | 9 / 24 / 56% |
+| NIFTY | 3–4 | 88 | 44 / 49 / 55% | 32 / 42 / 52% | 8 / 24 / 55% |
+| NIFTY | 5–7 | 119 | 42 / 47 / 51% | 32 / 39 / 46% | 22 / 45 / 84% |
+| SENSEX | 1–2 | 145 | 39 / 43 / 47% | 25 / 32 / 40% | 36 / 74 / 133% |
+| SENSEX | 3–4 | 76 | 42 / 46 / 50% | 30 / 39 / 53% | 18 / 47 / 99% |
+| SENSEX | 5–7 | 81 | 41 / 47 / 52% | 38 / 46 / 52% | 81 / 137 / 197% |
+| BANKNIFTY | 1–2 | 19 (under 60: not used) | 43 / 51 / 60% | 37 / 48 / 57% | 8 / 14 / 22% |
+| BANKNIFTY | 3–4 | 19 (not used) | 43 / 52 / 58% | 35 / 44 / 54% | 4 / 11 / 30% |
+| BANKNIFTY | 5–7 | 52 (not used) | 46 / 53 / 57% | 34 / 48 / 54% | 5 / 10 / 24% |
+| BANKNIFTY | 8–14 | 96 | 51 / 57 / 66% | 37 / 52 / 64% | 3 / 7 / 15% |
+| BANKNIFTY | 15 or more | 199 | 51 / 56 / 64% | 31 / 43 / 55% | 3 / 8 / 16% |
+
+**Corrected on 24 December 2026, while building A0a.** The first table centred its strikes on the index and still held the days after an expiry, although it said otherwise. Its ranges were therefore too wide, for example 30 to 92% for NIFTY 5 to 7 days before expiry.
 
 What this shows:
 - One fixed threshold would be wrong. A 50% rise is ordinary for NIFTY five days before expiry and very large for BANKNIFTY three weeks before.
 - The daily table does not apply within a day. Saved minutes began on 24 December 2026, so size words for 15 minutes or an hour stay off until 60 sessions exist (about the end of March 2027). The changes themselves are shown from the first day.
-- A0 stores this table with its date. It is measured again every quarter, and a new table raises the version of the rules that use it.
+- The table is in `backend/app/insights/rules/oi.py`, with its date. It is measured again every quarter, and a new table raises the version of the rules that use it.
 
 ### OI_SCOPE_001
 
-**What the figures cover** · version 1 · group 3 new logic · page rule
+**What the figures cover** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest, all tabs |
-| Metric inputs | expiries ticked; strike range; start and end; whether the count is live; `unlisted` |
-| Formula and source | read back from the request and from `by_strike` in `fno/analysis/timecharts.py:184` |
+| Metric inputs | expiries, strike range, start and end |
+| Formula and source | read back from the choices |
 | Required data | the page's choices |
 | Thresholds and their origin | none |
-| Conditions and result classes | SHOWN_STRIKES; ALL_STRIKES; plus flags LIVE_COUNT, EXPIRY_DAY, FROM_PREVIOUS_CLOSE, NEW_CONTRACTS, SEVERAL_EXPIRIES |
-| Supporting evidence | number of strikes, first and last strike, expiries, both times |
+| Conditions and result classes | SHOWN_STRIKES; ALL_STRIKES |
+| Supporting evidence | number of strikes, both ends, expiries |
 | Contradictory evidence | none |
-| Missing data | a choice the server cannot apply stops the summary with a plain reason |
-| Evidence grade | A |
-| Sentence | This covers {strike_count} strikes from {low_strike} to {high_strike}, expiry {expiries}, from {start} to {end}. |
-| Limit always stated | with no start chosen the page compares with the previous close, although its slider reads 9:15 AM. The summary must say "since the previous close" |
-| Tests beyond the standard set | no start, chosen start, two expiries, a contract first listed within the window, expiry day |
+| Missing data | a choice that cannot be applied stops the summary with a reason |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | Totals cover the {count} strikes shown, {low} to {high}, in shares. The put-call ratio on the page covers all strikes. <br> Totals cover all {count} strikes, in shares. |
+| Limit always stated | With no start chosen, the page compares with the previous close, although its slider reads 9:15 AM. |
+| Tests beyond the standard set | no start; chosen start; two expiries; a new expiry; expiry day |
 
 ### OI_NET_CHANGE_001
 
-**Net OI change on each side** · version 1 · group 3 new logic · page rule
+**Net open interest change on each side** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | OI per strike at start and end, for CE and PE, strikes shown |
-| Formula and source | net = Σ(end − start). Net % = net ÷ Σ start |
+| Metric inputs | open interest per shown strike at start and end |
+| Formula and source | net = Σ(end − start); net % = net ÷ Σ start |
 | Required data | both ends for the same contracts |
-| Thresholds and their origin | LITTLE_CHANGED under 1% of starting OI [choice; our history shows 9 in 10 daily changes are above it]. Size word from the side's own history for the same symbol and days to expiry: lower quarter SMALLER_THAN_USUAL, upper quarter LARGER_THAN_USUAL [measured, see the table above] |
-| Conditions and result classes | ROSE, FELL or LITTLE_CHANGED, with SMALLER_THAN_USUAL, USUAL, LARGER_THAN_USUAL or NO_HISTORY |
-| Supporting evidence | net contracts, starting OI, net % |
-| Contradictory evidence | a live count, which can be far above the final one (the app cites +14.1% live against +3.7% final) |
-| Missing data | no start value for a strike: treated as new only if `unlisted` says so, otherwise the strike is left out and counted |
-| Evidence grade | A for the change; B for the size word; C within the day until 60 sessions of minutes exist |
-| Sentence | {side} open interest {direction_word} by {net} ({net_pct}) across the strikes shown. |
-| Limit always stated | more open contracts does not mean more buyers or more sellers |
-| Tests beyond the standard set | rise, fall, 0.99% and 1.00%, starting OI of zero, NIFTY 5 days out against 1 day out, no history |
+| Thresholds and their origin | 9 in 10 daily changes of NIFTY and SENSEX in our history are larger [choice] (`oi_little_pct`); lower and upper quarter of the symbol's own history for the same days to expiry (OI_USUAL in rules/oi.py, 24 Dec 2026) [measured]; the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`); before this the day is not over, so a day's usual size does not apply [choice] (`oi_day_done`) |
+| Conditions and result classes | ROSE; ROSE_USUAL; ROSE_LARGER_THAN_USUAL; ROSE_SMALLER_THAN_USUAL; FELL; FELL_USUAL; FELL_LARGER_THAN_USUAL; FELL_SMALLER_THAN_USUAL; LITTLE_CHANGED; NEW |
+| Supporting evidence | start, additions, closings, net, usual range |
+| Contradictory evidence | a running count, which can be far above the final one |
+| Missing data | no open interest at the start: said as new, without a percentage |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | {side} open interest rose by {net} shares ({pct}) across the strikes shown. <br> {side} open interest fell by {net} shares ({pct}) across the strikes shown. <br> {side} open interest changed little across the strikes shown: {net_signed} shares, {pct_signed}. <br> {side} open interest is {net} shares across the strikes shown, and none was open at the start. <br> All sentences are in `registry.py`. |
+| Limit always stated | More open positions does not mean more buyers or more sellers. |
+| Tests beyond the standard set | 0.99% and 1.00%; zero at the start; NIFTY 5 days and 1 day before expiry; no history |
 
 ### OI_SIDE_BALANCE_001
 
-**Which side changed more** · version 1 · group 3 new logic · page rule
+**Which side changed more** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | net CE and net PE change |
-| Formula and source | balance = (PE net − CE net) ÷ (\|PE net\| + \|CE net\|), read only after the signs |
-| Required data | OI_NET_CHANGE_001 for both sides |
-| Thresholds and their origin | ONE_SIDED at 0.5 or more: with equal signs, one side moved at least three times the other [def: arithmetic] |
-| Conditions and result classes | BOTH_ROSE_CE_MORE; BOTH_ROSE_PE_MORE; BOTH_ROSE_EVENLY; BOTH_FELL_CE_MORE; BOTH_FELL_PE_MORE; BOTH_FELL_EVENLY; OPPOSITE; LITTLE_CHANGED |
-| Supporting evidence | both nets and the balance |
+| Metric inputs | net change of CE and PE |
+| Formula and source | (PE − CE) ÷ (\|PE\| + \|CE\|), read only after the signs |
+| Required data | OI_NET_CHANGE_001 on both sides, both past its dead band |
+| Thresholds and their origin | with equal signs one side moved at least three times the other [def] (`oi_far`); within 1.2 times of each other [choice] (`oi_even`) |
+| Conditions and result classes | BOTH_ROSE_CE_MORE; BOTH_ROSE_CE_FAR_MORE; BOTH_ROSE_PE_MORE; BOTH_ROSE_PE_FAR_MORE; BOTH_FELL_CE_MORE; BOTH_FELL_CE_FAR_MORE; BOTH_FELL_PE_MORE; BOTH_FELL_PE_FAR_MORE; BOTH_ROSE_EVENLY; BOTH_FELL_EVENLY; OPPOSITE_CE_ROSE; OPPOSITE_PE_ROSE; LITTLE_CHANGED |
+| Supporting evidence | both net changes |
 | Contradictory evidence | opposite signs, where a ratio has no meaning |
-| Missing data | one side missing: no finding |
-| Evidence grade | B |
-| Sentence | Both sides {direction_word}, and {larger_side} moved more: {larger_net} against {smaller_net}. |
-| Limit always stated | the ratio alone misleads. In the last 15 minutes of 24 Dec it reads +0.46 because CE fell more, not because PE was added |
-| Tests beyond the standard set | both up, both down, opposite signs, exactly 3 to 1, one side zero |
+| Missing data | one side missing or little changed: no finding |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | Open interest, the count of positions still open, rose on both sides, more in CE: {larger} shares against {smaller}. <br> Open interest, the count of positions still open, rose on both sides, far more in CE: {larger} shares against {smaller}. <br> Open interest, the count of positions still open, rose on both sides, more in PE: {larger} shares against {smaller}. <br> Open interest, the count of positions still open, rose on both sides, far more in PE: {larger} shares against {smaller}. <br> All sentences are in `registry.py`. |
+| Limit always stated | The balance alone misleads: it reads the same when one side adds and when the other closes. |
+| Tests beyond the standard set | both up; both down; opposite; exactly 3 to 1; one side zero |
 
 ### OI_CE_CONCENTRATION_001
 
-**How concentrated CE additions are** · version 1 · group 3 new logic · page rule
+**How concentrated CE additions are** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | CE OI change per shown strike; at-the-money strike; days to expiry |
-| Formula and source | top-3 share = sum of the three largest rises ÷ sum of all rises |
-| Required data | at least 10 shown strikes; rises larger than falls on this side |
-| Thresholds and their origin | CONCENTRATED above the upper quarter of the symbol's own history for the same days to expiry; SPREAD_OUT below its lower quarter [measured, table above]. Needs 60 past sessions, the app's own minimum in `fno/analysis/history.py:106` [app] |
-| Conditions and result classes | CONCENTRATED; USUAL; SPREAD_OUT; MOSTLY_CLOSING when falls exceed rises; NO_HISTORY |
-| Supporting evidence | three strikes with their changes and shares |
-| Contradictory evidence | falls on the same side; a narrow strike range, which raises the share by itself |
-| Missing data | fewer than 10 strikes: state the largest strike only |
-| Evidence grade | B; C within the day |
-| Sentence | Three strikes hold {top3_share} of all CE additions: {strike_1}, {strike_2} and {strike_3}. |
-| Limit always stated | a share of additions says nothing about their size, so the total is always stated with it |
-| Tests beyond the standard set | the 24 Dec last-15-minute case (98% of a very small addition must give MOSTLY_CLOSING), 9 and 10 strikes, ties, all rises equal |
+| Metric inputs | CE open interest change of each strike shown; days to expiry |
+| Formula and source | top-3 share = the three largest rises ÷ all rises |
+| Required data | at least 10 strikes and 4 rises; rises larger than falls |
+| Thresholds and their origin | lower and upper quarter of the symbol's own history for the same days to expiry (OI_USUAL in rules/oi.py, 24 Dec 2026) [measured]; the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`); with fewer strikes the share is high by itself [choice] (`oi_few_strikes`) |
+| Conditions and result classes | CONCENTRATED; USUAL; SPREAD_OUT; NO_HISTORY; MOSTLY_CLOSING |
+| Supporting evidence | the share, all additions, the usual range |
+| Contradictory evidence | falls on the same side; a narrow strike range |
+| Missing data | too few strikes or rises: no share is given, and the page says why |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | The three largest CE additions are {share} of all CE additions, more concentrated than usual this close to expiry. <br> The three largest CE additions are {share} of all CE additions, a usual share this close to expiry. <br> The three largest CE additions are {share} of all CE additions, more spread out than usual this close to expiry. <br> The three largest CE additions are {share} of all CE additions. |
+| Limit always stated | A share of additions says nothing about their size. |
+| Tests beyond the standard set | last 15 minutes of 24 Dec 2026 is MOSTLY_CLOSING; 9 and 10 strikes; ties |
 
 ### OI_PE_CONCENTRATION_001
 
-**How concentrated PE additions are** · version 1 · group 3 new logic · page rule
+**How concentrated PE additions are** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | PE OI change per shown strike; at-the-money strike; days to expiry |
-| Formula and source | as OI_CE_CONCENTRATION_001, on PE |
-| Required data | as OI_CE_CONCENTRATION_001 |
-| Thresholds and their origin | as OI_CE_CONCENTRATION_001 [measured] [app] |
-| Conditions and result classes | CONCENTRATED; USUAL; SPREAD_OUT; MOSTLY_CLOSING; NO_HISTORY |
-| Supporting evidence | three strikes with their changes and shares |
+| Metric inputs | PE open interest change of each strike shown; days to expiry |
+| Formula and source | top-3 share = the three largest rises ÷ all rises |
+| Required data | at least 10 strikes and 4 rises; rises larger than falls |
+| Thresholds and their origin | lower and upper quarter of the symbol's own history for the same days to expiry (OI_USUAL in rules/oi.py, 24 Dec 2026) [measured]; the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`); with fewer strikes the share is high by itself [choice] (`oi_few_strikes`) |
+| Conditions and result classes | CONCENTRATED; USUAL; SPREAD_OUT; NO_HISTORY; MOSTLY_CLOSING |
+| Supporting evidence | the share, all additions, the usual range |
 | Contradictory evidence | falls on the same side; a narrow strike range |
-| Missing data | fewer than 10 strikes: state the largest strike only |
-| Evidence grade | B; C within the day |
-| Sentence | Three strikes hold {top3_share} of all PE additions: {strike_1}, {strike_2} and {strike_3}. |
-| Limit always stated | a share of additions says nothing about their size |
-| Tests beyond the standard set | as OI_CE_CONCENTRATION_001 on PE data |
+| Missing data | too few strikes or rises: no share is given, and the page says why |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | The three largest PE additions are {share} of all PE additions, more concentrated than usual this close to expiry. <br> The three largest PE additions are {share} of all PE additions, a usual share this close to expiry. <br> The three largest PE additions are {share} of all PE additions, more spread out than usual this close to expiry. <br> The three largest PE additions are {share} of all PE additions. |
+| Limit always stated | A share of additions says nothing about their size. |
+| Tests beyond the standard set | last 15 minutes of 24 Dec 2026 is MOSTLY_CLOSING; 9 and 10 strikes; ties |
 
 ### OI_TOP_ADDITIONS_001
 
-**Strikes that added most** · version 1 · group 3 new logic · page rule
+**Strikes that added most** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | OI change per shown strike and side |
-| Formula and source | the three largest rises per side; contribution = rise ÷ all rises on that side; distance = strike ÷ price − 1 |
-| Required data | at least one rise |
-| Thresholds and their origin | a strike is named when it holds 10% or more of the side's rises, or is the largest [choice] |
-| Conditions and result classes | NAMED (1 to 3 strikes); NONE |
-| Supporting evidence | strike, change, contribution, distance from the price |
-| Contradictory evidence | none |
-| Missing data | no rises: the rule is silent and OI_UNWINDING_001 speaks |
-| Evidence grade | A |
-| Sentence | The largest {side} addition is at {strike}, up {change} ({share} of additions), {distance} from the price. |
-| Limit always stated | the biggest addition is not the biggest total. OI_LARGEST_TOTAL_001 covers totals |
-| Tests beyond the standard set | ties, a single strike, a strike exactly at the price |
+| Metric inputs | change per shown strike and side; the price |
+| Formula and source | largest rises; share = rise ÷ all rises on that side |
+| Required data | one rise |
+| Thresholds and their origin | smaller additions are not worth a name, except the largest [choice] (`oi_named_pct`) |
+| Conditions and result classes | NAMED_1; NAMED_2; NAMED_3; NONE |
+| Supporting evidence | strike, change, share, distance from the price |
+| Contradictory evidence | falls larger than rises on that side |
+| Missing data | no rise: silent, and OI_UNWINDING_001 speaks |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | The largest {side} addition is at {k1} ({v1} shares). <br> The largest {side} additions are at {k1} ({v1} shares) and {k2} ({v2}). <br> The largest {side} additions are at {k1} ({v1} shares), {k2} ({v2}) and {k3} ({v3}). |
+| Limit always stated | The largest addition is not the largest total. |
+| Tests beyond the standard set | ties; one strike; a strike at the price |
 
 ### OI_UNWINDING_001
 
-**Contracts closed** · version 1 · group 3 new logic · page rule
+**Positions closed** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | OI falls per shown strike and side |
-| Formula and source | closed = Σ falls; closed % = closed ÷ starting OI; the three largest falls |
-| Required data | start and end OI |
-| Thresholds and their origin | NOTABLE when falls are 5% or more of the side's starting OI [choice], or when falls exceed rises [def] |
-| Conditions and result classes | NOTABLE; MINOR; NONE |
-| Supporting evidence | total closed, share of starting OI, three strikes |
-| Contradictory evidence | rises on the same side |
-| Missing data | as OI_NET_CHANGE_001 |
-| Evidence grade | A |
-| Sentence | {closed} {side} contracts were closed ({closed_pct} of the starting count), most at {strike_1} and {strike_2}. |
-| Limit always stated | a closed contract had a buyer and a seller. It does not show which of them wanted to leave |
-| Tests beyond the standard set | 4.9% and 5%, falls equal to rises, expiry day (all contracts end, so the rule is silent) |
+| Metric inputs | falls per shown strike and side |
+| Formula and source | closed = Σ falls; closed % = closed ÷ open interest at the start |
+| Required data | start and end |
+| Thresholds and their origin | smaller amounts are in the evidence of the net change [choice] (`oi_closed_pct`); or when more was closed than added [def] |
+| Conditions and result classes | NOTABLE_1; NOTABLE_2; MINOR; NONE |
+| Supporting evidence | closed, share of the start, strikes |
+| Contradictory evidence | additions on the same side |
+| Missing data | nothing open at the start: silent. Silent on expiry day, when every position ends |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | {side} positions of {closed} shares were closed ({pct} of the starting count), most at {k1}{where}. <br> {side} positions of {closed} shares were closed ({pct} of the starting count), most at {k1} and {k2}{where}. |
+| Limit always stated | Strikes can lose positions while the side as a whole gains. |
+| Tests beyond the standard set | 4.9% and 5%; falls equal to rises; expiry day |
 
 ### OI_ATM_PROXIMITY_001
 
@@ -567,23 +571,23 @@ What this shows:
 
 ### OI_WINDOW_COMPARE_001
 
-**Short window against long window** · version 1 · group 3 new logic · page rule
+**Short window against long window** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | OI_NET_CHANGE_001 for the chosen window and for the whole day up to the same end |
-| Formula and source | compare the signs; share = window change ÷ day change |
-| Required data | minute data for the whole day (saved for NIFTY and BANKNIFTY since 24 Dec 2026; Kite for others) |
-| Thresholds and their origin | both changes must pass the 1% dead band of OI_NET_CHANGE_001 [choice] |
-| Conditions and result classes | SAME_DIRECTION; REVERSED; WINDOW_QUIET; NOT_AVAILABLE |
-| Supporting evidence | both net changes and both windows |
-| Contradictory evidence | a day whose first saved minute is late |
-| Missing data | daily data only: silent. A partial day says from when it was recorded |
-| Evidence grade | B; C if the day's record starts after 09:20 |
-| Sentence | Over the day {side} open interest {day_word} by {day_pct}, but in the last {window} it {window_word} by {window_pct}. |
-| Limit always stated | many positions are closed near the end of the day, so a late fall is common |
-| Tests beyond the standard set | 24 Dec (day +66.8%, last 15 minutes −6.9%: REVERSED), record starting at 12:54, window equal to the day |
+| Metric inputs | net change in the short window and since the previous close, to the same end |
+| Formula and source | compare the signs |
+| Required data | figures within the day |
+| Thresholds and their origin | as OI_NET_CHANGE_001, on both windows [choice] (`oi_little_pct`); the last part of the day, when no start is chosen [choice] (`oi_short_minutes`) |
+| Conditions and result classes | REVERSED_FELL; REVERSED_ROSE; SAME_ROSE; SAME_FELL; QUIET_ROSE; QUIET_FELL; NOT_AVAILABLE |
+| Supporting evidence | both changes and both windows |
+| Contradictory evidence | positions closed near the end of a day |
+| Missing data | daily figures only: silent |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | {side} open interest rose {day_pct} since the previous close, but fell {pct} {short}. <br> {side} open interest fell {day_pct} since the previous close, but rose {pct} {short}. <br> {side} open interest also rose since the previous close, by {day_pct}. <br> {side} open interest also fell since the previous close, by {day_pct}. <br> All sentences are in `registry.py`. |
+| Limit always stated | Many positions are closed near the end of a day, so a late fall is common. |
+| Tests beyond the standard set | 24 Dec 2026; minutes stored from 12:54; window equal to the day |
 
 ### OI_DOMINANT_STRIKE_SHIFT_001
 
@@ -807,23 +811,23 @@ What this shows:
 
 ### OI_VIX_CONTEXT_001
 
-**India VIX beside the window** · version 1 · group 3 new logic · page rule
+**India VIX beside the window** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest; Live charts |
-| Metric inputs | India VIX at start and end; its past year of closes |
+| Metric inputs | India VIX at both ends; its past year of closes |
 | Formula and source | change in points; place = share of past closes that were lower |
-| Required data | 60 closes |
-| Thresholds and their origin | quarters of its own year [measured on the day]; LITTLE_CHANGED under 0.25 point [choice] |
-| Conditions and result classes | ROSE; FELL; LITTLE_CHANGED, with LOW, USUAL or HIGH |
-| Supporting evidence | both readings |
+| Required data | both readings; 60 closes for the place |
+| Thresholds and their origin | smaller changes happen most days [choice] (`vix_little`); the app's own minimum in fno/analysis/history.py [app] (`vix_past_days`); quarters of its own past year, worked out on the day [measured] |
+| Conditions and result classes | ROSE_LOW; ROSE_USUAL; ROSE_HIGH; ROSE; FELL_LOW; FELL_USUAL; FELL_HIGH; FELL; LITTLE_CHANGED_LOW; LITTLE_CHANGED_USUAL; LITTLE_CHANGED_HIGH; LITTLE_CHANGED |
+| Supporting evidence | both readings, its place in the year |
 | Contradictory evidence | none |
 | Missing data | silent |
-| Evidence grade | A |
-| Sentence | India VIX went from {vix_start} to {vix_end}. |
-| Limit always stated | VIX is about NIFTY only. It is not shown for other symbols |
-| Tests beyond the standard set | BANKNIFTY (silent), missing minutes |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | India VIX rose from {start} to {end}, in the lowest quarter of its past year. <br> India VIX fell from {start} to {end}, in the lowest quarter of its past year. <br> India VIX changed little, {start} to {end}, in the lowest quarter of its past year. <br> All sentences are in `registry.py`. |
+| Limit always stated | India VIX is worked out from NIFTY options, so it is shown only for NIFTY. |
+| Tests beyond the standard set | BANKNIFTY is silent; missing minutes |
 
 
 ## A2. Technical analysis and chart

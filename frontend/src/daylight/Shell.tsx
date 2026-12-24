@@ -9,6 +9,7 @@ import { useGlance } from "../shared/components/StockGlance";
 import { getScreenX } from "../pages/technical/chart/chartApi";
 import { Clock } from "../pages/technical/chart/shell/Bars";
 import { NavIcon, ToolIcon } from "./icons";
+import { ExplainButton } from "../insights/Explain";
 import { WorkspaceSwitch, sideOf, useSide } from "./WorkspaceSwitch";
 
 /** While the page is open, <html> carries the class "daylight": its tokens then reach portals on <body> too. */
@@ -108,6 +109,7 @@ export function DlTopBar({ name, sub, price, chg, chgPct, search, bellOn, onBell
         </button>
         {info && <div className="dl-pop" role="dialog" aria-label="About this page" style={{ top: 60, left: 0, width: 400, fontSize: 12.5, lineHeight: 1.5 }}>{note}</div>}
       </div>
+      <ExplainButton className="dl-pill" />
       <div className="r" style={{ gap: 12, marginLeft: 8 }}>
         <span className="dl-price">{price === null ? "—" : `₹${inr(price)}`}</span>
         {chg !== null && chgPct !== null && (

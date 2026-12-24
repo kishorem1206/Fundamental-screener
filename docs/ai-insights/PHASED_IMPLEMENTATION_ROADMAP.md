@@ -1,6 +1,6 @@
 # Roadmap: A0 to A8
 
-Nothing here is started. Each phase needs your approval, and each ends with something you can use and a stop. Rule details are in [DETERMINISTIC_RULE_CATALOGUE.md](DETERMINISTIC_RULE_CATALOGUE.md), fault numbers in [EXISTING_ANALYSIS_AND_RULE_AUDIT.md](EXISTING_ANALYSIS_AND_RULE_AUDIT.md).
+**A0a is built (24 December 2026). Nothing after it is started.** Each phase needs your approval, and each ends with something you can use and a stop. Rule details are in [DETERMINISTIC_RULE_CATALOGUE.md](DETERMINISTIC_RULE_CATALOGUE.md), fault numbers in [EXISTING_ANALYSIS_AND_RULE_AUDIT.md](EXISTING_ANALYSIS_AND_RULE_AUDIT.md).
 
 ## Order
 
@@ -23,9 +23,9 @@ A0a ─ A0b ─ A1 ─┬─ A2 ─ A3 ─┐
 
 | Phase | Rules | Pages | AI calls while building (estimate) |
 |---|---|---|---|
-| A0a Frame | 7 | OI change, one rule set as proof | 0 |
+| A0a Frame (built) | 7 shared, 9 OI | OI change | 0 |
 | A0b AI trial | | none | 30 to 60, about 70,000 to 140,000 tokens |
-| A1 Open interest | 22 | 5 tabs | 20, about 45,000 |
+| A1 Open interest | 13 left | 5 tabs | 20, about 45,000 |
 | A2 Technical and chart | 24 | 4 stock views, chart, panels, stock screens | 30, about 70,000 |
 | A3 Trendlines, stages, lists | 18 | 4 pages and the 4 list views | 20, about 45,000 |
 | A4 Fundamentals | 30 | 19 tabs as one summary | 30, about 70,000 |
@@ -38,6 +38,16 @@ A0a ─ A0b ─ A1 ─┬─ A2 ─ A3 ─┐
 Tokens assume about 2,300 a call. Each phase's calls fit inside one day's allowance, and you will be asked before each batch.
 
 ## A0a: the frame
+
+**Status: built on 24 December 2026.** It differs from the plan below in five ways:
+
+- **More rules.** The OI change page needed its own rules to say anything, so 9 of A1's 22 are done: scope, net change, side balance, both concentrations, top additions, closed positions, short against long window, and India VIX. A1 now has 13.
+- **One address so far:** `POST /api/fno/insights/oi-change`. The general `/api/insights/{page}` comes with the first page outside F&O, in A2.
+- **No `INSIGHTS_AI` switch yet.** There is no code that could call a model, and a test keeps it so. The switch comes with that code in A0b.
+- **`wording.py` only builds the request.** Sending, retry and the daily cap are A0b. The 13 checks and the saved-wording store are written and tested, but nothing uses them before A0b.
+- **Findings are not stored.** They are made again on each click, in under a tenth of a second.
+
+Not used by a page yet: `SH_LIST_MIX_001`, `SH_LIST_SECTOR_001` and `SH_REPORT_GATE_001`. They are tested on made-up rows only.
 
 **Pages:** OI change only, to prove the path from end to end.
 
@@ -84,7 +94,7 @@ Tokens assume about 2,300 a call. Each phase's calls fit inside one day's allowa
 
 **Pages:** OI change, Open interest, Multi-strike OI, Option OI over time, Futures OI over time.
 
-**Rules:** the 22 rules with `OI_` in the catalogue.
+**Rules:** the 13 rules with `OI_` in the catalogue that A0a has not built.
 
 **Backend:** `rules/oi.py`, calling `by_strike`, `rolling_oi` and `rolling_futures` in `backend/app/fno/analysis/timecharts.py`. A stored table of usual sizes with its date.
 

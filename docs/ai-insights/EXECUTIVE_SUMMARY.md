@@ -1,6 +1,6 @@
 # AI page summaries: summary and decisions
 
-**What this is:** the plan for a button on each page that explains what the page shows now. The app makes every finding with fixed rules. GPT-OSS 20B on Groq only puts them into words. **Nothing is built,** and no AI call was made for this study.
+**What this is:** the plan for a button on each page that explains what the page shows now. The app makes every finding with fixed rules. GPT-OSS 20B on Groq only puts them into words. **Phase A0a is built (24 December 2026):** the button, the panel and fixed sentences on the OI change page. No AI call has been made.
 
 ## The conclusion
 
@@ -8,13 +8,13 @@
 
 **The app's own fixed sentences can carry the whole feature.** The AI makes them flow better. So the plan builds the fixed sentences first and tests the AI before relying on it.
 
-**The safest start is A0a:** the shared frame and one page, with no AI calls.
+**A0a, the shared frame and one page, is done. Next is your choice:** the AI trial (A0b) or the other Open interest tabs (A1).
 
 ## Your decisions
 
 | # | Decision | Recommended | Needed before |
 |---|---|---|---|
-| 1 | Start A0a | Yes | A0a |
+| 1 | Start A0a | **Approved and built 24 December 2026** | A0a |
 | 2 | Icon | **Decided 24 December 2026:** speech bubble with "Explain" | A0a |
 | 3 | AI trial of 30 to 60 calls | Yes, after A0a | A0b |
 | 4 | Daily cap | 40 calls, 100,000 tokens | A0b |

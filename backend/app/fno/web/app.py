@@ -27,6 +27,7 @@ from ..analysis.pricing import IST, implied_vol, years_to_expiry
 from ..config import load_config
 from ..marketdata import events
 from ..marketdata.candles import CandleStore
+from ..marketdata.eod import VIX
 from ..marketdata.flows import FlowStore
 from ..marketdata.hourly import HourlyCandles
 from ..marketdata.live import LiveCharts, Need, daily_board
@@ -35,6 +36,7 @@ from ..marketdata.models import INDICES, DataUnavailable
 from ..marketdata.service import MarketService, Result
 from .desk import LISTS, Desk, DeskStore
 from .drafts import Changed, Drafts, DraftStore
+from .explain import OiChangeIn, oi_change
 
 CONFIG = Path(__file__).parents[1] / "config" / "default.toml"
 SIGNAL_REFRESH = 20  # seconds between candle requests for one symbol
@@ -637,6 +639,23 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
             "vix": b.vix if body.vix else None, **out,
             "loading": {"done": progress.done, "total": progress.total, "seconds": progress.seconds} if progress and progress.done < progress.total else None,
             "error": progress.error if progress else None}
+
+    @app.post("/insights/oi-change")
+    def explain_oi_change(body: OiChangeIn) -> dict:
+        """The Explain panel of the OI change page: what its figures show, by fixed rules. The page sends its choices only; the figures are read again here."""
+        symbol, files = body.symbol, service.eod.coverage()["files"]
+        daily = closes(symbol, back(366 * 5 if body.every == "1d" else 60), files)
+        if body.every == "1d":
+            b = daily
+        elif not kite() and saved.covers(symbol):
+            b = saved.board(symbol, body.every, daily)
+        else:
+            wanted = frozenset(e.isoformat() for e in body.expiries)
+            b, progress = charts.board(symbol, body.every, Need(full=wanted), daily)
+            if wanted - progress.full:
+                raise DataUnavailable(progress.error or "The open interest is still being read. Try again in a moment.")
+        held = {day: prices[3] for day, prices in service.eod.candles(VIX).items()} if symbol == "NIFTY" else {}
+        return oi_change(body, b, daily, held, (calendar_store.read() or {}).get("holidays", {}).get("data", {}), datetime.now(IST))
 
     @app.get("/expiry-ideas")
     def expiry_ideas(symbol: str) -> dict:

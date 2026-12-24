@@ -28,32 +28,41 @@ The brief lists the instrument, filters, timeframe and evidence as parts of the 
 {
   "page": "fno.oi.change",
   "record_version": 1,
+  "method": "1.0",
+  "title": "Open interest change",
   "instrument": "NIFTY",
+  "head": ["NIFTY · expiry 29 Dec · 24,800–25,800", "Since the previous close, to 24 Dec, 3:29 pm"],
   "scope": "public",
-  "filters": {"expiries": ["2026-12-29"], "strikes": [24750, 25750], "strike_step": 50, "range": "full_day", "show_oi": false},
-  "window": {"from": "2026-12-23 close", "to": "2026-12-24 15:29", "base": "previous_close"},
+  "filters": {"symbol": "NIFTY", "every": "1m", "mode": "day", "expiries": ["2026-12-29"], "start": null, "end": null, "each": 10, "low": null, "high": null},
+  "ctx": {"instrument": "NIFTY", "window": "since the previous close"},
   "data_timestamp": "2026-12-24T15:29:00+05:30",
-  "sources": [
-    {"name": "NSE option chain, saved by the minute", "as_of": "2026-12-24T15:29:00+05:30", "state": "PROVISIONAL"}
-  ],
+  "data_time": "24 Dec, 3:29 pm",
+  "live": true,
+  "made_at": "2026-12-24T15:31:00+05:30",
+  "sources": [{"name": "Open interest counts", "as_of": "2026-12-24T15:29:00+05:30", "provisional": true}],
   "findings": [
-    {"id": "F2", "rule": "OI_NET_CHANGE_001", "rule_version": 1, "kind": "observation", "weight": "high", "class": "ROSE_USUAL", "grade": "C", "evidence": {"side": "CE", "start": 55761605, "net": 37273415, "pct": 66.8, "usual_range_pct": [30, 92], "past_cases": 215}, "text": "CE open interest rose by 3.73 crore (66.8%) across the strikes shown, a usual size this close to expiry.", "limit": "More open contracts does not mean more buyers or more sellers.", "against": ["F7"]}
+    {"id": "F2", "rule": "OI_NET_CHANGE_001", "rule_version": 1, "class": "ROSE_USUAL", "part": "overview", "weight": "high", "grade": "C", "about": "CE", "text": "CE open interest rose by 4.02 crore shares (63.4%) across the strikes shown, a usual size this close to expiry.", "limit": "More open positions does not mean more buyers or more sellers.", "against": ["F9"], "values": {"net": "4.02 crore", "pct": "63.4%"}, "words": {"side": "CE"}, "evidence": [{"label": "Open at the start", "value": "6,34,07,165", "note": ""}, {"label": "Added", "value": "+4,13,73,475", "note": ""}, {"label": "Closed", "value": "−11,59,265", "note": ""}, {"label": "Net change", "value": "+4,02,14,210", "note": "+63.4%"}, {"label": "Usual size, up or down", "value": "22 to 84%", "note": "119 past days, 5 to 7 days before expiry"}]}
   ],
+  "sections": [{"id": "overview", "title": "Overview", "findings": ["F1", "F2"]}, {"id": "strikes", "title": "Strikes", "findings": ["F3", "F4", "F5", "F6"]}],
   "links": [
-    {"kind": "conflicts", "of": ["F2", "F7"]}
+    {"kind": "conflicts", "of": ["F2", "F9"]}
   ],
-  "not_said": [
-    {"rule": "OI_NET_CHANGE_001", "part": "size of the last 15 minutes", "reason": "needs 60 recorded sessions, 1 stored"}
+  "means": ["A rise means more positions are open. It does not show who bought and who sold, because every position has both."],
+  "limits": [
+    "Totals cover the 21 strikes shown, 24,800 to 25,800, in shares. The put-call ratio on the page covers all strikes.",
+    "Open interest counts are running figures up to 24 Dec, 3:29 pm. The exchange's final figures can differ.",
+    "Minutes of 24 Dec are stored from 12:54 pm.",
+    "The share of the top PE strikes is not given: more PE positions were closed than added."
   ],
-  "limits": ["Saved minutes begin at 12:54 on 24 December 2026.", "The put-call ratio covers all strikes; the totals cover the strikes shown."],
+  "not_said": [{"rule": "OI_PE_CONCENTRATION_001", "part": "share of the top PE strikes", "reason": "more PE positions were closed than added", "missing": false}],
   "allowed_classes": {"F2": ["ROSE_USUAL"]},
-  "sections": ["overview", "observations", "meaning", "conflicts", "watch"]
+  "fingerprint": "b8c8a2382099da89"
 }
 ```
 
 | Field from the brief | In the record |
 |---|---|
-| Page identity, instrument, filters, timeframe | `page`, `instrument`, `filters`, `window` |
+| Page identity, instrument, filters, timeframe | `page`, `instrument`, `filters`, `ctx` |
 | Data timestamp | `data_timestamp`, and one for each source |
 | Rule version | on each finding |
 | Findings, supporting evidence | `findings`, `evidence` |
@@ -64,25 +73,23 @@ The brief lists the instrument, filters, timeframe and evidence as parts of the 
 
 ## 3. The wording request
 
-The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRAMEWORK.md): NIFTY on 24 December 2026.
+The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRAMEWORK.md): NIFTY on 24 December 2026, exactly as the code builds it. Nothing is sent before phase A0b.
 
 ```json
 {
   "page": "fno.oi.change",
-  "blanks": ["ctx.instrument", "ctx.window", "ctx.expiry"],
+  "blanks": ["ctx.instrument", "ctx.window"],
   "findings": [
-    {"id": "F1", "kind": "context", "weight": "high", "class": "FELL", "say": "{ctx.instrument} fell {F1.pct} {ctx.window}, from {F1.start} to {F1.end}."},
-    {"id": "F2", "kind": "observation", "weight": "high", "class": "ROSE_USUAL", "say": "CE open interest rose by {F2.net} ({F2.pct}) across the strikes shown, a usual size this close to expiry.", "means": "More CE contracts are open. This does not show who bought and who sold."},
-    {"id": "F3", "kind": "observation", "weight": "medium", "class": "ROSE_SMALLER_THAN_USUAL", "say": "PE open interest rose by only {F3.net} ({F3.pct}), less than usual this close to expiry."},
-    {"id": "F4", "kind": "observation", "weight": "high", "class": "BOTH_ROSE_CE_MORE", "say": "Both sides rose, and CE rose far more."},
-    {"id": "F5", "kind": "observation", "weight": "high", "class": "NAMED", "say": "The largest CE additions are at {F5.k1} ({F5.v1}), {F5.k2} ({F5.v2}) and {F5.k3} ({F5.v3}). Together they are {F5.share} of all CE additions, a usual share."},
-    {"id": "F6", "kind": "observation", "weight": "medium", "class": "NOTABLE", "say": "{F6.closed} PE contracts were closed ({F6.pct} of the starting count), most at {F6.k1} and {F6.k2}, which are above the price.", "means": "Positions ended at these strikes. It does not show which side wanted to leave."},
-    {"id": "F7", "kind": "observation", "weight": "medium", "class": "REVERSED", "say": "In the last {F7.window} CE open interest fell by {F7.pct}, the opposite of the day.", "means": "Some positions are closed near the end of a day."},
-    {"id": "F8", "kind": "observation", "weight": "medium", "class": "LOW", "say": "The put-call ratio over all strikes is {F8.pcr}, just below its usual range this close to expiry."}
+    {"id": "F1", "kind": "observation", "weight": "high", "class": "FELL", "say": "{ctx.instrument} fell {F1.pct} {ctx.window}, from {F1.start} to {F1.end}."},
+    {"id": "F2", "kind": "observation", "weight": "high", "class": "ROSE_USUAL", "say": "CE open interest rose by {F2.net} shares ({F2.pct}) across the strikes shown, a usual size this close to expiry.", "means": "A rise means more positions are open. It does not show who bought and who sold, because every position has both."},
+    {"id": "F3", "kind": "observation", "weight": "high", "class": "NAMED_3", "say": "The largest CE additions are at {F3.k1} ({F3.v1} shares), {F3.k2} ({F3.v2}) and {F3.k3} ({F3.v3})."},
+    {"id": "F4", "kind": "observation", "weight": "high", "class": "NOTABLE_2", "say": "PE positions of {F4.closed} shares were closed ({F4.pct} of the starting count), most at {F4.k1} and {F4.k2}, above the price.", "means": "Closed positions had a buyer and a seller. The figures do not show which of them wanted to leave."},
+    {"id": "F7", "kind": "observation", "weight": "medium", "class": "LITTLE_CHANGED", "say": "PE open interest changed little across the strikes shown: {F7.net_signed} shares, {F7.pct_signed}.", "means": "A rise means more positions are open. It does not show who bought and who sold, because every position has both."},
+    {"id": "F8", "kind": "observation", "weight": "medium", "class": "FELL_USUAL", "say": "India VIX fell from {F8.start} to {F8.end}, in the middle half of its past year."},
+    {"id": "F9", "kind": "observation", "weight": "medium", "class": "REVERSED_FELL", "say": "CE open interest rose {F9.day_pct} since the previous close, but fell {F9.pct} {F9.short}."}
   ],
   "links": [
-    {"kind": "together", "of": ["F1", "F4"]},
-    {"kind": "conflicts", "of": ["F2", "F7"]}
+    {"kind": "conflicts", "of": ["F2", "F9"]}
   ],
   "sections": ["overview", "observations", "meaning", "conflicts", "watch"]
 }
@@ -92,7 +99,7 @@ The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRA
 |---|---|
 | `say` | The app's own sentence, with blanks |
 | `means` | What the finding means, already worded by the rule. The only source for the "meaning" section |
-| `kind` | `context`, `observation` or `watch` |
+| `kind` | `observation`, or `watch` for a date or condition to look at. No rule makes a `watch` yet |
 | `weight` | `high`, `medium`. Low findings are not sent |
 | `links` | The only pairs that may be joined in a sentence |
 
@@ -136,40 +143,26 @@ A strict schema, enforced by Groq for this model and checked again by the app:
 
 ```json
 {
-  "overview": [
-    {"text": "{ctx.instrument} fell {F1.pct} {ctx.window}, from {F1.start} to {F1.end}.", "cites": ["F1"]},
-    {"text": "At the same time open interest, the number of contracts still open, rose on both sides, and far more in CE.", "cites": ["F1", "F4"]}
-  ],
-  "observations": [
-    {"text": "CE open interest rose by {F2.net} ({F2.pct}), a usual size this close to expiry.", "cites": ["F2"]},
-    {"text": "The largest CE additions are at {F5.k1} ({F5.v1}), {F5.k2} ({F5.v2}) and {F5.k3} ({F5.v3}).", "cites": ["F5"]},
-    {"text": "PE open interest rose by only {F3.net} ({F3.pct}), less than usual.", "cites": ["F3"]},
-    {"text": "{F6.closed} PE contracts were closed, most at {F6.k1} and {F6.k2}, which are above the price.", "cites": ["F6"]},
-    {"text": "The put-call ratio, which compares open PE and CE contracts, is {F8.pcr} over all strikes, just below its usual range.", "cites": ["F8"]}
-  ],
-  "meaning": [
-    {"text": "More CE contracts are open than before, but this does not show who bought and who sold.", "cites": ["F2"]}
-  ],
-  "conflicts": [
-    {"text": "CE open interest rose over the day, but fell by {F7.pct} in the last {F7.window}.", "cites": ["F2", "F7"]}
-  ],
+  "overview": [{"text": "{ctx.instrument} fell {F1.pct} {ctx.window}, from {F1.start} to {F1.end}.", "cites": ["F1"]}, {"text": "CE open interest, the count of positions still open, rose by {F2.net} shares ({F2.pct}), a usual size this close to expiry.", "cites": ["F2"]}],
+  "observations": [{"text": "The largest CE additions are at {F3.k1} ({F3.v1} shares), {F3.k2} ({F3.v2}) and {F3.k3} ({F3.v3}).", "cites": ["F3"]}, {"text": "PE positions of {F4.closed} shares were closed ({F4.pct} of the starting count), most at {F4.k1} and {F4.k2}, above the price.", "cites": ["F4"]}, {"text": "PE open interest changed little: {F7.net_signed} shares, {F7.pct_signed}.", "cites": ["F7"]}, {"text": "India VIX fell from {F8.start} to {F8.end}, in the middle half of its past year.", "cites": ["F8"]}],
+  "meaning": [{"text": "More positions are open than before. This does not show who bought and who sold.", "cites": ["F2"]}],
+  "conflicts": [{"text": "CE open interest rose over the day, but fell by {F9.pct} {F9.short}.", "cites": ["F2", "F9"]}],
   "watch": []
 }
 ```
 
 **What you would read, after the app fills the blanks:**
 
-> NIFTY fell 1.03% since the previous close, from 25,526.00 to 25,263.65. At the same time open interest, the number of contracts still open, rose on both sides, and far more in CE.
+> NIFTY fell 1.03% since the previous close, from 25,526.00 to 25,263.65. CE open interest, the count of positions still open, rose by 4.02 crore shares (63.4%), a usual size this close to expiry.
 >
-> - CE open interest rose by 3.73 crore (66.8%), a usual size this close to expiry.
-> - The largest CE additions are at 25,400 (76.6 lakh), 25,500 (54.9 lakh) and 25,300 (52.4 lakh).
-> - PE open interest rose by only 11.5 lakh (1.4%), less than usual.
-> - 86.1 lakh PE contracts were closed, most at 25,500 and 25,400, which are above the price.
-> - The put-call ratio, which compares open PE and CE contracts, is 0.66 over all strikes, just below its usual range.
+> - The largest CE additions are at 25,400 (76.0 lakh shares), 25,500 (55.5 lakh) and 25,300 (53.1 lakh).
+> - PE positions of 99.5 lakh shares were closed (11.9% of the starting count), most at 25,500 and 25,400, above the price.
+> - PE open interest changed little: −5.4 lakh shares, −0.6%.
+> - India VIX fell from 13.07 to 12.49, in the middle half of its past year.
 >
-> **What this means.** More CE contracts are open than before, but this does not show who bought and who sold.
+> **What this means.** More positions are open than before. This does not show who bought and who sold.
 >
-> **Conflicting.** CE open interest rose over the day, but fell by 6.9% in the last 15 minutes.
+> **Conflicting.** CE open interest rose over the day, but fell by 5.6% in the last 15 minutes.
 
 ### Which sections the AI writes
 
@@ -197,8 +190,8 @@ Run in this order. One failure rejects the whole answer.
 | 6 | Direction words match the class ("rose" with ROSE) | Reversed meaning |
 | 7 | No sign word before a `_signed` blank | "Fell −1.03%" |
 | 8 | None of the banned words, unless the cited finding contains it | Advice, forecasts, support and resistance |
-| 9 | "While", "but", "at the same time" only across a supplied link | Invented relationships |
-| 10 | No "because", "due to", "led to", "caused" unless in the finding | Invented causes |
+| 9 | "While", "but", "at the same time" only across a supplied link, or where the one finding cited says it itself | Invented relationships |
+| 10 | No "because", "due to", "led to", "caused" unless the finding gives that same reason | Invented causes |
 | 11 | INCONCLUSIVE and TOO_FEW keep their wording: "no clear reading", "too few" | False confidence |
 | 12 | Every `high` finding is cited at least once | Dropped bad news |
 | 13 | 25 words a sentence, 12 sentences in all | Length |

@@ -12,6 +12,7 @@ import { NotificationsPanel } from "../pages/technical/chart/panels/MarketPanels
 import { DlNav, useOutside } from "./Shell";
 import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import { NavIcon, ToolIcon } from "./icons";
+import { ExplainButton } from "../insights/Explain";
 import "./daylight.css";
 
 type SlotName = "top" | "tabs" | "right" | "info";
@@ -130,6 +131,7 @@ export function AppFrame({ section, onSection, allStocks, onPick, onBack, showBa
               <button className="dl-ic info" aria-label="About this page" aria-expanded={infoOpen} title="About this page" onClick={() => setInfoOpen(!infoOpen)}>
                 <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
               </button>
+              <ExplainButton />
             </div>
             <div className="dl-pop dl-info" role="dialog" aria-label="About this page" hidden={!infoOpen} style={{ top: 60, left: 0, width: 440 }}>
               <p style={{ fontWeight: 600, marginBottom: 6 }}>{page.title}</p>
