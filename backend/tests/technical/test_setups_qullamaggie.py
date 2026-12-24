@@ -5,7 +5,7 @@ import pytest
 from app.technical.opportunities.structure import Daily
 from app.technical.setups import history as H
 from app.technical.setups.common import Series, base_at
-from app.technical.setups.qullamaggie import STATUSES, broke_out, in_trend, read
+from app.technical.setups.qullamaggie import STATUSES, broke_out, in_trend, read, score
 from app.technical.setups.settings import BOUNDS, COST_PCT, Qullamaggie
 
 S = Qullamaggie()
@@ -74,6 +74,31 @@ def test_no_rest_yet_is_rising_and_no_rise_is_nothing():
     c = np.concatenate([np.linspace(90, 100, 230), np.linspace(100, 160, 41)[1:]])
     assert read(series(c))["status"] == "RISING"
     assert read(series(np.linspace(90, 100, 300)))["status"] == "NONE"
+
+
+def short_rest(quiet=True):
+    """The same rise, then only 7 sessions of rest, very tight or with ordinary volume."""
+    c = np.concatenate([np.linspace(90, 100, 230), np.linspace(100, 145, 40)[1:], [160, 153, 150, 152, 154, 155, 156, 157.0]])
+    n = len(c)
+    rng, vol = np.full(n, 4.0), np.full(n, 1e6)
+    rng[-4:], vol[-4:] = 2.0, 4e5 if quiet else 1e6
+    return read(series(c, rng, vol))
+
+
+def test_a_rest_under_two_weeks_counts_only_when_very_tight():
+    tight, plain = short_rest(), short_rest(quiet=False)
+    assert S.short_base <= tight["base"]["sessions"] < S.min_base
+    assert tight["signs"] == 3 and tight["status"] == "READY" and tight["checks"]["base_length"]
+    assert plain["signs"] == 2 and plain["status"] == "BUILDING" and not plain["checks"]["base_length"]
+
+
+def test_the_longer_the_rest_the_higher_the_score():
+    points = [score(9, 11, n, S)["length"] for n in range(3, 60)]
+    assert points == sorted(points) and points[0] == 0 and points[-1] == 30
+    assert len({score(9, 11, n, S)["length"] for n in range(S.short_base, S.max_base)}) == S.max_base - S.short_base      # every session adds
+    assert score(11, 11, S.max_base - 1, S) == {"checks": 70.0, "length": 30.0}
+    m = read(make([157.0]))
+    assert m["score"] == pytest.approx(sum(m["points"].values())) and m["points"]["checks"] == round(70 * m["passed"] / m["of"], 1)
 
 
 def test_giving_back_most_of_the_rise_is_no_base():

@@ -20,6 +20,7 @@ from app.technical.opportunities import categories as cat
 from app.technical.opportunities import screens as scr
 from app.technical.opportunities import screens_elliott as sew
 from app.technical.opportunities import screens_more as sm
+from app.technical.opportunities import screens_setups as named
 from app.technical.opportunities import top as top_list
 from app.technical.opportunities.rules import DEFAULT, Settings
 
@@ -53,6 +54,7 @@ CATEGORIES = {
     "entry_trigger": ("Entry trigger developing", None),  # views of the refined list
     "ltf": ("Lower timeframe confirmation", None),
     **sew.LISTS,                                          # E5: the Elliott Wave lists, from the stored Elliott scan
+    **named.LISTS,                                        # the Setups tab's stored scan; not in CONSTRUCTIVE_LISTS or top.FAMILY
 }
 # the dashboard's groups, in order; a category appears in one group
 GROUPS = [
@@ -63,6 +65,7 @@ GROUPS = [
     ("reversal", "Reversal & recovery", ["rsi_div", "macd_rev", "div_macd", "monthly_lower", "oversold"]),
     ("entry", "Entry opportunities", ["refined", "ltf", "rr", "entry_trigger"]),
     ("elliott", "Elliott & Fibonacci", list(sew.LISTS)),
+    ("setups", "Named setups", list(named.LISTS)),
 ]
 CONSTRUCTIVE_LISTS = ("upper", "trendline", "squeeze", "retest", "volume", "resistance", "consolidation", "breakouts", "high52", "expansion", "pullback",
                       "reclaim", "middle", "stage2", "golden", "trend", "rsi_div", "macd_rev", "oversold", "div_macd", "refined", "confluence",
@@ -74,10 +77,16 @@ def stamps(db: Session) -> dict:
     row = db.execute(text("select (select max(computed_at) from bb_scan), (select max(computed_at) from mtf_scan), "
                           "(select max(as_of) from opportunity_snapshot), (select max(computed_at) from daily_structure), "
                           "(select max(computed_at) from trendline_scores), (select max(computed_at) from stage_scores)")).one()
-    out = {"bollinger": row[0], "mtf": row[1], "snapshot": row[2], "structure": row[3], "trendlines": row[4], "stages": row[5], "elliott": None}
+    out = {"bollinger": row[0], "mtf": row[1], "snapshot": row[2], "structure": row[3], "trendlines": row[4], "stages": row[5], "elliott": None, "setups": None}
     if _has_elliott(db):                  # (a new Elliott scan refreshes the cached dashboard too)
         out["elliott"] = db.execute(text("select max(computed_at) from elliott_scan")).scalar()
+    if _has_setups(db):
+        out["setups"] = db.execute(text("select max(computed_at) from setup_scan")).scalar()
     return out
+
+
+def _has_setups(db: Session) -> bool:
+    return db.execute(text("select to_regclass('setup_scan') is not null")).scalar()
 
 
 def _has_elliott(db: Session) -> bool:
@@ -129,6 +138,10 @@ def load(db: Session, stock_id: str | None = None) -> dict[str, dict]:
         for r in db.execute(text(f"select stock_id, {', '.join(EW_COLS)} from elliott_scan where timeframe in ('1D', '1W')" + one), p).mappings().all():
             if r["stock_id"] in stocks:
                 stocks[r["stock_id"]].setdefault("ew", {})[r["timeframe"]] = dict(r)
+    if _has_setups(db):
+        for sid, setup, m in db.execute(text("select stock_id, setup, metrics from setup_scan where eligible" + one), p).all():
+            if sid in stocks:
+                stocks[sid].setdefault("setups", {})[setup] = m
     return stocks
 
 
@@ -283,7 +296,7 @@ def cached(db: Session, cfg: Settings = DEFAULT) -> dict:
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     s = stamps(db)
-    key = "opportunities:v3:" + hashlib.sha1(json.dumps([str(v) for v in s.values()] + [cfg.as_dict()], sort_keys=True, default=str).encode()).hexdigest()
+    key = "opportunities:v4:" + hashlib.sha1(json.dumps([str(v) for v in s.values()] + [cfg.as_dict()], sort_keys=True, default=str).encode()).hexdigest()
     try:
         hit = cache_get_json(key)
         if hit:

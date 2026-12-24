@@ -147,7 +147,7 @@ New and additive; no existing endpoint changes.
 Full evidence is in `TRADINGVIEW_DATA_PROVIDER_RESEARCH.md` §8.2.
 - **Daily:** the stored `open/high/low/close` of `price_bars_daily` (already split/bonus-adjusted by
   `prices/nse_stocks.py`). **Never `adj_close`.**
-- **Intraday:** stored bars × NSE split/bonus factors at read time (`bollinger/candles.py::_adjust`).
+- **Intraday:** each stored day is moved to its own daily close's basis at read time, and volume is scaled by NSE's split/bonus factors (`bollinger/candles.py::_adjust`). Yahoo restates intraday prices after a split, so stored days are on either basis and a factor alone adjusted some twice (KMEW, 24 Dec 2026).
 - **Dividends:** never adjusted.
 - **Never use `technical/data/market_data.py`:** it reads Yahoo with `auto_adjust=True`, which adjusts for dividends.
 - **Tests lock it in:**

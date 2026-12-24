@@ -21,8 +21,9 @@ class Qullamaggie:
     min_move_pct: float = 30.0          # FW, USER   (REF: 25)
     move_sessions: int = 63             # REF    the rise is looked for in the three months before the rest
     # the rest
-    min_base: int = 5                   # HOUSE  FW says two weeks, "shorter if exceptionally tight"
-    max_base: int = 45                  # FW     two months
+    min_base: int = 10                  # FW, USER  two weeks (24 Dec 2026: "2 weeks to 2 months, shorter if very tight")
+    short_base: int = 5                 # HOUSE  the shorter rest allowed when very tight: all three tightness signs
+    max_base: int = 45                  # FW, USER  two months
     min_held: float = 0.5               # HOUSE  "holds most of the prior gain"
     tight_ratio: float = 0.85           # REF    later daily ranges at or under 85% of the earlier ones
     dry_ratio: float = 0.8              # HOUSE  later volume under 80% of the 50-day average when the rest began
@@ -52,10 +53,14 @@ class Qullamaggie:
 
 BOUNDS: dict[str, tuple[float, float]] = {
     "min_adr_pct": (0, 15), "min_value_cr": (0, 500), "min_move_pct": (10, 200), "move_sessions": (21, 126),
-    "min_base": (3, 20), "max_base": (15, 90), "min_held": (0, 0.9), "tight_ratio": (0.3, 1.5), "dry_ratio": (0.3, 1.5),
+    "min_base": (3, 20), "short_base": (3, 20), "max_base": (15, 90), "min_held": (0, 0.9), "tight_ratio": (0.3, 1.5), "dry_ratio": (0.3, 1.5),
     "min_signs": (0, 3), "near_pct": (0.5, 15), "extended_pct": (1, 20), "breakout_days": (1, 10), "volume_ratio": (1, 5),
     "max_risk_adr": (0.5, 5),
 }
+
+# ── the score that orders the list ───────────────────────────────────────────────────────────────────────────────────
+CHECK_POINTS = 70.0        # HOUSE for the share of checks passed
+LENGTH_POINTS = 30.0       # USER  "the lengthier the wait, the more score" (24 Dec 2026); the 70 to 30 split is HOUSE
 
 # ── how past breakouts are judged (history.py) ───────────────────────────────────────────────────────────────────────
 FAST_ADR_PCT = 10.0        # FW    above this range the exit is the 10-day average, otherwise the 20-day

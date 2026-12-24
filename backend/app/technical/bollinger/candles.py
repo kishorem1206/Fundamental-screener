@@ -7,12 +7,14 @@
                 marked `partial`: no trade in a 5-minute slot leaves no 5M candle, and the price did not move.
   1H older than the 5M history  stored 60-minute candles (Yahoo, aligned at :15 like NSE).
   2H / 4H       built from 1H inside each session.
+Intraday prices are moved to the daily prices' basis day by day when read (_adjust); stored candles are not changed.
 No candle is invented: a slot with no data is simply absent.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from statistics import median
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -139,26 +141,73 @@ LEAN_5M_CANDLES = 2600
 LEAN_60M_CANDLES = 1600
 
 
+# A day's intraday candles against that day's daily close: a different price basis is a step larger than this. Under it,
+# the gap is the ordinary one between the last trade and NSE's closing price (an average of the last half hour).
+BASIS_STEP = 0.08
+# A candle this many times outside the day's own high or low is not a price (Yahoo, 16 Sep 2024: 0.05 for a 157 stock).
+STRAY = 1.5
+
+
+def basis(ratios: list[float]) -> list[float]:
+    """Per day (oldest first), the number to divide the intraday prices by, from intraday close / daily close.
+
+    The ratio is 1 while both are on the same basis and steps to another level (5 before a 1:5 split) where they are
+    not. Days on one level share its median, so no day is bent to its own closing price. One odd day between two that
+    agree is the day's own noise and takes their level; a step on the newest day counts (the ex-date itself)."""
+    near = lambda a, b: abs(a / b - 1) <= BASIS_STEP
+    if all(near(r, 1.0) for r in ratios):
+        return [1.0] * len(ratios)
+    rs = list(ratios)
+    for i in range(1, len(rs) - 1):
+        if near(rs[i + 1], rs[i - 1]) and not near(rs[i], rs[i - 1]):
+            rs[i] = rs[i - 1]
+    runs: list[list[float]] = []
+    for r in rs:
+        if runs and near(r, median(runs[-1][-5:])):
+            runs[-1].append(r)
+        else:
+            runs.append([r])
+    out: list[float] = []
+    for run in runs:
+        m = median(run)
+        out += [1.0 if near(m, 1.0) else m] * len(run)
+    return out
+
+
 def _adjust(db: Session, stock_id: str, cands: list[Candle]) -> list[Candle]:
-    """Splits and bonuses inside the intraday history: candles before an ex-date are scaled by NSE's factor (prices ×,
-    volume ÷), the way the daily store is adjusted, so a split does not look like a crash. NSE and Yahoo intraday
-    candles are both stored unadjusted."""
+    """Intraday candles on the same footing as the daily prices, so a split or a demerger does not look like a crash.
+
+    Prices: Yahoo restates its intraday history after a split, but a candle saved before the ex-date keeps the old
+    price, so stored days are on either basis and NSE's factor alone would adjust some of them twice (KMEW, 24 Dec
+    2026). Each day is therefore compared with its own daily close, which is already adjusted, and moved to it.
+    Volume: always the shares traded on the day, from Yahoo and NSE alike, so NSE's split and bonus factors apply."""
     if not cands:
         return cands
     first = cands[0].start.date()
+    days = {r.bar_date: r for r in db.execute(text(
+        "select bar_date, high, low, close from price_bars_daily where stock_id = :s and bar_date >= :d and close > 0"),
+        {"s": stock_id, "d": first}).all()}
     acts = db.execute(text("select ex_date, adjustment_factor from nse_corporate_actions where stock_id = :s and ex_date > :d "
-                           "and action_type in ('SPLIT', 'BONUS') and adjustment_factor is not null"), {"s": stock_id, "d": first}).all()
-    if not acts:
-        return cands
+                           "and ex_date <= current_date and action_type in ('SPLIT', 'BONUS') and adjustment_factor > 0"),
+                      {"s": stock_id, "d": first}).all()
+    last = {c.start.date(): c.close for c in cands}          # oldest first: each day's last close
+    known = [d for d in last if d in days]
+    by_day = dict(zip(known, basis([last[d] / float(days[d].close) for d in known])))
+    out, f = [], next(iter(by_day.values()), 1.0)
     for c in cands:
-        f = 1.0
-        for ex, adj in acts:
-            if c.start.date() < ex:
-                f *= float(adj)
+        d = c.start.date()
+        f = by_day.get(d, f)                                 # a day with no daily price takes the day before's
         if f != 1.0:
-            c.open, c.high, c.low, c.close = c.open * f, c.high * f, c.low * f, c.close * f
-            c.volume = c.volume / f if c.volume is not None else None
-    return cands
+            c.open, c.high, c.low, c.close = c.open / f, c.high / f, c.low / f, c.close / f
+        r = days.get(d)
+        if r is not None and ((r.high and c.high > float(r.high) * STRAY) or (r.low and c.low < float(r.low) / STRAY)):
+            continue
+        if c.volume is not None:
+            for ex, adj in acts:
+                if d < ex:
+                    c.volume /= float(adj)
+        out.append(c)
+    return out
 
 
 def intraday_all(db: Session, stock_id: str, now: datetime | None = None, tfs: set[str] | None = None,

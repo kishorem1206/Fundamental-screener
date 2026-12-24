@@ -5,12 +5,12 @@ from __future__ import annotations
 import re
 from dataclasses import fields
 
-from . import registry_fa, registry_fno, registry_markets, registry_portfolio, registry_scores, registry_screens, registry_ta
+from . import registry_fa, registry_fno, registry_markets, registry_portfolio, registry_scores, registry_screens, registry_setups, registry_ta
 from .rule import GRADES, ORIGINS, Pair, Rule, Threshold
 from .settings import DEFAULTS
 
 ALL = ("every page",)
-LISTS = ("tl.list", "st.list", "list.rsi", "list.macd", "list.bollinger", "list.elliott", "opp.lists", "cs.list", "qs.list")
+LISTS = ("tl.list", "st.list", "list.rsi", "list.macd", "list.bollinger", "list.elliott", "opp.lists", "cs.list", "qs.list", "su.list")
 CHANGE = ("fno.oi.change",)
 TOTAL = ("fno.oi.total",)
 TIMES = ("fno.oi.strikes", "fno.oi.options", "fno.oi.futures")
@@ -255,7 +255,7 @@ _RULES = (
               "NONE_READABLE": "On none of the {days} days were both changes large enough to read."},
          limit="Past days only. It does not carry forward.", tests=("all days too small", "a monthly expiry inside the period", "19 and 20 days")),
 )
-RULES: dict[str, Rule] = {r.id: r for r in (*_RULES, *registry_ta.RULES, *registry_screens.RULES, *registry_fa.RULES, *registry_scores.RULES, *registry_portfolio.RULES, *registry_markets.RULES, *registry_fno.RULES)}
+RULES: dict[str, Rule] = {r.id: r for r in (*_RULES, *registry_ta.RULES, *registry_screens.RULES, *registry_setups.RULES, *registry_fa.RULES, *registry_scores.RULES, *registry_portfolio.RULES, *registry_markets.RULES, *registry_fno.RULES)}
 
 # page -> its sections in order. A finding names one of them as its part.
 SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -268,6 +268,7 @@ SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "fno.oi.futures": (("last", "Last day shown"), ("days", "Over the period"), ("overview", "Price"), ("conflicts", "Conflicting")),
     **registry_ta.SECTIONS,
     **registry_screens.SECTIONS,
+    **registry_setups.SECTIONS,
     **registry_fa.SECTIONS,
     **registry_scores.SECTIONS,
     **registry_portfolio.SECTIONS,

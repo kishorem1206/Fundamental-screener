@@ -5,6 +5,7 @@ import { TVScreenerPage } from "./components/TVScreenerPage";
 import { BollingerPage } from "./components/BollingerPage";
 import { OpportunityDashboard } from "./components/OpportunityDashboard";
 import { ElliottPage } from "./components/ElliottPage";
+import { SetupsPage } from "./components/SetupsPage";
 import { ChartTab } from "./chart/ChartTab";
 import { onOpenTechnicalChart } from "./chart/open";
 import type { SideId } from "./chart/shell/Bars";
@@ -14,17 +15,18 @@ import type { Section } from "../../app/TopBar";
 import "./technical.css";
 import { Slot } from "../../daylight/AppFrame";
 
-type Tab = "dashboard" | "rsi" | "macd" | "bollinger" | "elliott" | "tv" | "chart";
-const TABS: Tab[] = ["dashboard", "rsi", "macd", "bollinger", "elliott", "tv", "chart"];
-const TAB_LABEL: Record<Tab, string> = { dashboard: "Opportunities", rsi: "RSI", macd: "MACD", bollinger: "Bollinger", elliott: "Elliott Wave", tv: "TradingView", chart: "Chart" };
+type Tab = "dashboard" | "setups" | "rsi" | "macd" | "bollinger" | "elliott" | "tv" | "chart";
+const TABS: Tab[] = ["dashboard", "setups", "rsi", "macd", "bollinger", "elliott", "tv", "chart"];
+const TAB_LABEL: Record<Tab, string> = { dashboard: "Opportunities", setups: "Setups", rsi: "RSI", macd: "MACD", bollinger: "Bollinger", elliott: "Elliott Wave", tv: "TradingView", chart: "Chart" };
 const TAB_TITLE: Record<Tab, string> = {
-  dashboard: "Today's technical shortlists.", rsi: "RSI momentum and divergence, every timeframe.",
+  dashboard: "Today's technical shortlists.", setups: "Known swing-trading setups, rule by rule.", rsi: "RSI momentum and divergence, every timeframe.",
   macd: "MACD crosses and momentum, every timeframe.", bollinger: "Bollinger Bands across ten timeframes.",
   elliott: "Where each stock's wave is, where the next could go, and where the count fails.", tv: "TradingView's screener, inside the app.",
   chart: "One stock, every timeframe.",
 };
 const TAB_NOTE: Record<Tab, string> = {
   dashboard: "Every stock scanned automatically into five setups, each ranked its own way, with the reasons behind each name. Stocks worth researching, not buy or sell calls.",
+  setups: "Every stock is read each evening against the rules of a known method. First the Qullamaggie breakout: a strong rise, a tight rest, then a close above it. Past results are shown, failures included.",
   rsi: "RSI 14 with 60 as the momentum line, and divergences, from monthly to 5-minute. Scored for alignment across timeframes.",
   macd: "MACD 12/26/9 signal-line and zero-line crosses and histogram momentum, from monthly to 5-minute. Scored for alignment across timeframes.",
   bollinger: "Squeezes, breakouts, pullbacks and band rides from monthly to 5-minute. Scored for alignment across timeframes.",
@@ -70,6 +72,7 @@ export default function TechnicalScreener({ initialChart, onSection, onFullPage 
         : tab === "macd" ? <OscillatorScreen key="macd" config={MACD_CONFIG} />
         : tab === "bollinger" ? <div className="technical-root" style={{ display: "contents" }}><BollingerPage /></div>
         : tab === "elliott" ? <ElliottPage />
+        : tab === "setups" ? <SetupsPage />
         : <div className="technical-root flex" style={{ flex: "1 0 auto", height: "100%", minHeight: 0, background: "var(--card)", borderRadius: 22, overflow: "hidden" }}>
             <TVScreenerPage />
           </div>}

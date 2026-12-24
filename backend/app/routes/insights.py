@@ -23,13 +23,15 @@ from app.routes.analysis import (
 )
 from app.routes.screens import canslim, framework, ratio_context, screening
 from app.routes.screens.company_scores import list_scores
-from app.routes.technical import stages, trendlines
+from app.routes.technical import setups, stages, trendlines
 from app.glance import glance, resolve
 from app.technical import explain as technical
 from app.technical import explain_chart as chart
 from app.technical import explain_screens as screens
+from app.technical import explain_setups as named
 from app.technical.bollinger.sessions import IST
 from app.technical.chart import research
+from app.technical.setups import history as setup_history
 
 router = APIRouter(prefix="/api/insights", tags=["insights"])
 
@@ -135,6 +137,20 @@ def opp_lists(body: screens.OppIn) -> dict:
 @router.post("/opp-stock")
 def opp_stock(body: screens.OppStockIn) -> dict:
     return _made(lambda db: screens.opportunity(db, body))
+
+
+@router.post("/su-stock")
+def su_stock(body: named.SetupStockIn) -> dict:
+    return _made(lambda db: named.stock(body, setups.stock(db, body.setup, body.symbol, body.limits), setup_history.saved(body.setup), closed_days(), datetime.now(IST)))
+
+
+@router.post("/su-list")
+def su_list(body: named.SetupListIn) -> dict:
+    def made(db):
+        index = screens._index(db, body.universe)
+        everyone = [r[0] for r in db.query(Stock.sector).filter(Stock.is_active, Stock.id.like("NSE:%"))]
+        return named.listing(body, setups.listed(db, body.setup, body.limits), everyone, index[1] if index else None, setup_history.saved(body.setup), closed_days(), datetime.now(IST))
+    return _made(made)
 
 
 @router.post("/tv-rows")

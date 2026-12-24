@@ -1,34 +1,68 @@
 """Bollinger screener, phase 6: incremental scans, split adjustment of intraday candles, lean reads."""
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 from app.technical.bollinger import scan as sc
-from app.technical.bollinger.candles import Candle, _adjust
+from app.technical.bollinger.candles import Candle, _adjust, basis
 from app.technical.bollinger.engine import bands
 from app.technical.bollinger.sessions import IST
 
 
 class _DB:
-    """Answers the two queries these helpers make: corporate actions, and the newest final daily bar."""
-    def __init__(self, actions=(), day_final=date(2026, 11, 19)):
+    """Answers the queries these helpers make: daily prices, corporate actions, and the newest final daily bar."""
+    def __init__(self, actions=(), day_final=date(2026, 11, 19), daily=()):
         self.actions, self.day_final = list(actions), day_final
+        self.daily = [SimpleNamespace(bar_date=d, close=c, high=c * 1.02, low=c * 0.98) for d, c in daily]
 
     def execute(self, sql, params=None):
-        db = self
-
-        class R:
-            def all(self_inner):
-                return db.actions
-
-            def scalar(self_inner):
-                return db.day_final
-        return R()
+        rows = self.daily if "price_bars_daily" in str(sql) else self.actions
+        return SimpleNamespace(all=lambda: rows, scalar=lambda: self.day_final)
 
 
-def test_a_split_scales_intraday_candles_before_its_ex_date():
-    t = lambda d: datetime(2026, 11, d, 9, 15, tzinfo=IST)
-    cands = [Candle(t(17), 1000, 1010, 990, 1000, 500.0), Candle(t(18), 1000, 1010, 990, 1005, 400.0), Candle(t(19), 500, 505, 495, 502, 900.0)]
-    out = _adjust(_DB(actions=[(date(2026, 11, 19), 0.5)]), "NSE:X", cands)
+def _t(d, h=9):
+    return datetime(2026, 11, d, h, 15, tzinfo=IST)
+
+
+def _c(d, price, volume=100.0, h=9):
+    return Candle(_t(d, h), price, price * 1.01, price * 0.99, price, volume)
+
+
+SPLIT = [(date(2026, 11, 19), 0.5)]
+DAILY = [(date(2026, 11, 17), 500), (date(2026, 11, 18), 502.5), (date(2026, 11, 19), 502)]
+
+
+def test_candles_saved_before_a_split_move_to_the_daily_prices():
+    out = _adjust(_DB(SPLIT, daily=DAILY), "NSE:X", [_c(17, 1000, 500.0), _c(18, 1005, 400.0), _c(19, 502, 900.0)])
     assert [c.close for c in out] == [500, 502.5, 502] and out[0].volume == 1000 and out[2].volume == 900
+
+
+def test_candles_yahoo_already_adjusted_are_not_adjusted_twice():
+    """KMEW, 24 Dec 2026: the 4H chart showed 125 before the split and 620 after it."""
+    out = _adjust(_DB(SPLIT, daily=DAILY), "NSE:X", [_c(17, 500, 500.0), _c(18, 502.5, 400.0), _c(19, 502, 900.0)])
+    assert [c.close for c in out] == [500, 502.5, 502] and out[0].volume == 1000 and out[2].volume == 900
+
+
+def test_old_and_new_prices_in_one_history_and_a_demerger_without_a_factor():
+    daily = [(date(2026, 11, d), 100) for d in range(9, 20)]
+    mixed = [_c(d, 265 if d < 14 else 100) for d in range(9, 20)]
+    out = _adjust(_DB(daily=daily), "NSE:X", mixed)
+    assert all(abs(c.close - 100) < 1e-9 for c in out) and all(c.volume == 100 for c in out)
+
+
+def test_an_ordinary_gap_to_the_closing_price_moves_nothing():
+    assert basis([1.0, 0.96, 1.05, 1.0]) == [1.0] * 4
+    assert basis([1.0, 1.0, 1.35, 1.0, 1.0]) == [1.0] * 5          # one odd day between two that agree
+    assert basis([5.0, 5.1, 4.9, 5.0, 1.0]) == [5.0] * 4 + [1.0]   # the newest day is the ex-date
+
+
+def test_a_price_far_outside_the_days_range_is_left_out():
+    out = _adjust(_DB(daily=DAILY), "NSE:X", [_c(17, 500), _c(18, 0.05, h=11), _c(18, 502.5, h=12), _c(19, 502)])
+    assert [c.close for c in out] == [500, 502.5, 502]
+
+
+def test_a_day_without_a_daily_price_takes_the_level_of_the_day_before():
+    out = _adjust(_DB(SPLIT, daily=[DAILY[0], DAILY[2]]), "NSE:X", [_c(17, 1000), _c(18, 1005), _c(19, 502)])
+    assert [c.close for c in out] == [500, 502.5, 502]
 
 
 def test_the_live_scan_knows_which_timeframes_completed_a_candle():

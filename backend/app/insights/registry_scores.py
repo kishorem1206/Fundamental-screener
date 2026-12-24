@@ -60,7 +60,7 @@ RULES = (
          "It is a fact about the index, not about any one stock.", ("each view",), silent=("NO_DATA",)),
     Rule("GL_SECTIONS_001", 1, "One stock across the app", ("gl.stock",), "each page’s stored reading", "glance.py", "two readings", (), "each reading with its date", "pairs that disagree", "missing readings are named", "B",
          {"SCORE": "Combined Score: {total}, class “{name}”.", "SCORE_ONLY": "Combined Score: the class is “{name}”.", "QUICK": "Quick Screener: {total} of {most}, rated “{name}”.", "CANSLIM": "CANSLIM: {total} of {most}.", "STAGE": "Stage Screener: {stage}.",
-          "LINE": "Trendline Pressure, {frame}: “{name}”, {distance} {side} the line.", "RSI": "RSI on daily candles is {value}.", "MACD_OVER": "MACD on daily candles is above its signal line.", "MACD_UNDER": "MACD on daily candles is below its signal line.",
+          "LINE": "Trendline Pressure, {frame}: “{name}”, {distance} {side} the line.", "SETUP": "Setups, {setup}: “{status}”.", "RSI": "RSI on daily candles is {value}.", "MACD_OVER": "MACD on daily candles is above its signal line.", "MACD_UNDER": "MACD on daily candles is below its signal line.",
           "SECTOR": "Its sector index, {index}, is “{name}” in the sector rotation.", "ANALYSIS": "Full analysis: {total} of {most}.", "MISSING": "There is no reading from {names}."},
          "Stage and quality feed several of these scores, so they are not separate votes.", ("a failed section", "dates a month apart")),
     Rule("GL_DATES_001", 1, "Readings of different dates", ("gl.stock",), "the date of each reading", "newest − oldest", "two dates", (Threshold("gl_days", "choice", "daily readings are a few days apart at most"),), "each date", "none", "undated readings are left out", "A",

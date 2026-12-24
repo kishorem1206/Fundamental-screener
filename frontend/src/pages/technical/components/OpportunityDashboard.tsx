@@ -71,7 +71,11 @@ const spec = (rows: [string, string, Fmt, string?][], status = "Status"): Col[] 
 const EW_COLS = spec([["Count", "setup", "text"], ["Zone low", "zone_low", "num"], ["Zone high", "zone_high", "num"], ["Rel.", "zone_n", "int", "independent Fibonacci relationships in the zone"],
   ["To zone", "zone_pct", "pct1", "negative: past the zone's near edge"], ["Fails at", "invalidation", "num"], ["To fail", "inval_pct", "pct1"], ["ATR", "inval_atr", "num1", "distance to where the count fails, in ATRs"],
   ["Close call", "close_call", "bool", "an alternate count scores within 10 points"]]);
+// the named setups, from the Setups tab's scan
+const qmCols = (more: [string, string, Fmt, string?][]) => spec([["Score", "score", "num0", "the Setups tab's score: checks passed, and more for a longer rest"], ["Level", "level", "num", "the highest high of the rest"], ...more, ["Rise before", "move_pct", "pct1"],
+  ["Rest", "sessions", "int", "sessions"], ["Depth %", "depth_pct", "num1", "from the high of the rest to its low"], ["Tightness", "signs", "int", "of 3: higher lows, smaller ranges, quieter volume"], ["Checks", "checks", "text"], ["Ref. stop %", "risk_pct", "num1", "how far the reference stop is"]]);
 const GENERIC: Partial<Record<CategoryKey, Col[]>> = {
+  qm_ready: qmCols([["Below level %", "to_level_pct", "num1"]]), qm_breakout: qmCols([["Broke out", "broke_on", "text"], ["Volume ×", "break_volume", "num1", "that day against the 50-day average"]]),
   ew_wave2: EW_COLS, ew_wave4: EW_COLS, ew_wave3: EW_COLS, ew_abc: EW_COLS, ew_fib: EW_COLS,
   resistance: spec([["Level", "level", "num"], ["Distance", "dist_pct", "pct"], ["Touches", "touches", "int"], ["Zone age", "age", "int", "sessions"], ["Broke", "broken_ago", "ago"],
     ["Break vol", "break_volume", "num"], ["Higher lows", "higher_lows", "bool"], ["Vol signs", "evidence", "int"]]),
@@ -432,12 +436,20 @@ function TopOpportunities({ items, top, onOpen }: { items: TopItem[]; top: numbe
   );
 }
 
+/** A shorter list makes the page shorter, and at the end of the page the browser then slides everything down, away from
+ * the button just pressed. The group keeps filling the window, so what was picked stays where it is. */
+function holdPlace(e: { currentTarget: HTMLElement; target: EventTarget }) {
+  if (!(e.target as Element).closest(".dl-stats, [role=group], .dl-field")) return;
+  const box = e.currentTarget, { top, height } = box.getBoundingClientRect();
+  box.style.minHeight = `${Math.max(0, Math.min(height, window.innerHeight - top))}px`;
+}
+
 function GroupBlock({ g, data, tfOf, onOpen, initial, onShown }: { onShown?: (x: Shown) => void; g: OppGroup; data: OppDashboard; tfOf: (k: CategoryKey) => string | undefined; onOpen: (x: OppItem, k: CategoryKey) => void; initial?: CategoryKey }) {
   const first = g.categories.find((k) => (data.categories[k]?.qualifying ?? 0) > 0) ?? g.categories[0];
   const [k, setK] = useState<CategoryKey>(initial && g.categories.includes(initial) ? initial : first);
   useEffect(() => { if (initial && g.categories.includes(initial)) setK(initial); }, [initial, g.categories]);
   return (
-    <div id={`grp-${g.id}`} style={{ display: "grid", gap: 12, scrollMarginTop: 8 }}>
+    <div id={`grp-${g.id}`} onClickCapture={holdPlace} onInputCapture={holdPlace} style={{ display: "grid", alignContent: "start", gap: 12, scrollMarginTop: 8 }}>
       <div className="dl-stats" role="group" aria-label={`${g.title} lists`}>
         {g.categories.map((ck) => (
           <button key={ck} aria-pressed={k === ck} onClick={() => setK(ck)} title={CATEGORY_INFO[ck].explain}>
@@ -486,7 +498,7 @@ export function OpportunityDashboard() {
     setGroup(id); setJump(k);
     window.setTimeout(() => document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
-  const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
+  const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", qm_ready: "1D", qm_breakout: "1D", upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
   const ctx = data?.context, b = ctx?.breadth;
   const fresh = data?.freshness;
   const groups = data?.groups ?? [];

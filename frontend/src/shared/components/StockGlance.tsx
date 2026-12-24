@@ -9,6 +9,8 @@ import { api } from "../../api";
 import { ExplainButton } from "../../insights/Explain";
 import { cover, uncover } from "../../insights/store";
 import { SETUP_INFO } from "../../pages/technical/elliottView";
+import { METHOD_NAME, levelText, STATUS_INFO } from "../../pages/technical/setupsView";
+import type { SetupId, SetupStatus } from "../../pages/technical/setupsApi";
 
 export type Glance = {
   stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null;
@@ -27,11 +29,13 @@ export type Glance = {
   elliott?: { best_tf: string | null; setup: string | null; direction: string | null; state: string | null; total: number | null; as_of: string | null;
     timeframes: { timeframe: string; setup: string | null; direction: string | null; state: string | null; zone_low: number | null; zone_high: number | null;
       zone_n: number | null; invalidation: number | null; invalidation_side: string | null; inval_pct: number | null; total: number | null }[] } | null;
+  setups?: { setup: SetupId; status: SetupStatus | "NONE" | "LEFT_OUT"; eligible: boolean; as_of: string; reason: string | null; score: number | null; level: number | null; to_level_pct: number | null;
+    move_pct: number | null; sessions: number | null; passed: number | null; of: number | null }[] | null;
   technical: { as_of: string; close: number | null; rsi?: { value?: number; signal?: string }; macd?: { signal?: string; macd?: number; signal_line?: number; histogram?: number;
     bullish_crossover?: number; bearish_crossover?: number }; bollinger?: { signal?: string; percent_b?: number; bandwidth?: number; upper?: number; lower?: number };
     volume_strength?: { signal?: string; volume_ratio?: number } } | null;
 };
-export type GlancePart = "combined" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "market" | "analysis" | "elliott";
+export type GlancePart = "combined" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "market" | "analysis" | "elliott" | "setups";
 const EW_SETUP: Record<string, string> = Object.fromEntries(Object.entries(SETUP_INFO).map(([k, v]) => [k, v.label]));
 const EW_SHORT: Record<string, string> = Object.fromEntries(Object.entries(SETUP_INFO).map(([k, v]) => [k, v.short]));
 
@@ -142,6 +146,19 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
               <div style={{ color: DIM }}>One reading of the swings, not a fact.</div>
             </>;
           })() : <None text="No count" />}
+        </Tile>}
+        {show("setups") && <Tile title="Setups" as_of={g.setups?.[0]?.as_of}>
+          {g.setups?.length ? g.setups.map((s) => (
+            <div key={s.setup} className="space-y-0.5">
+              <div className="text-sm font-semibold" style={{ color: TEXT }}>{METHOD_NAME[s.setup] ?? s.setup}</div>
+              {s.status === "LEFT_OUT" ? <None text={s.reason ?? "Not read"} />
+                : s.status === "NONE" ? <None text="No setup now" />
+                : <>
+                  <div><b style={{ color: s.status === "BREAKOUT" ? "var(--accent-green)" : s.status === "FAILED" ? "var(--accent-red)" : TEXT }}>{STATUS_INFO[s.status].label}</b> · score {n(s.score)} · {s.passed} of {s.of} checks</div>
+                  <div>{levelText({ to_level_pct: s.to_level_pct })}{s.level != null ? ` of ₹${s.level.toLocaleString("en-IN")}` : ""}</div>
+                  <div style={{ color: DIM }}>Rose {n(s.move_pct)}%, rested {s.sessions} sessions{s.eligible ? "" : ". Too quiet or thinly traded for the list"}</div>
+                </>}
+            </div>)) : <None text="Not read" />}
         </Tile>}
         {show("market") && <Tile title="Sector rotation">
           {g.market ? <>

@@ -3,7 +3,8 @@
 Rule:
 - Daily prices are the stored open/high/low/close of price_bars_daily, already split- and bonus-adjusted by
   app/prices/nse_stocks.py.
-- Intraday bars are scaled by NSE split/bonus factors at read time (app/technical/bollinger/candles.py::_adjust).
+- Intraday prices are moved to the daily prices' basis day by day at read time, and intraday volume is scaled by NSE's
+  split/bonus factors (app/technical/bollinger/candles.py::_adjust).
 - Dividends are never adjusted.
 - The chart never reads adj_close and never uses app/technical/data/market_data.py, whose Yahoo calls adjust for
   dividends.

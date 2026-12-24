@@ -1,0 +1,74 @@
+// Daily candles with the rest shaded, its level and the reference stop. Hand-drawn SVG like the other detail charts.
+// `mini` is the small card version: no volume, no axis figures, no pointer reading.
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { SetupBar, SetupReading } from "../setupsApi";
+import { day, inr } from "../setupsView";
+
+const UP = "var(--chart-up)", DOWN = "var(--chart-down)", INK = "var(--muted)", GRID = "var(--grid)";
+const LINES = [{ key: "ema10", name: "10-day", color: "var(--accent)" }, { key: "ema20", name: "20-day", color: "var(--neutral)" }, { key: "sma50", name: "50-day", color: "var(--text)" }] as const;
+
+export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBar[]; reading: SetupReading | null; mini?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(mini ? 300 : 800);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+  const bars = useMemo(() => (mini ? all.slice(-90) : all), [all, mini]);
+  const priceH = mini ? 118 : 340, volH = mini ? 0 : 64, right = mini ? 2 : 62, left = 2, axis = mini ? 0 : 20;
+
+  const g = useMemo(() => {
+    const plot = Math.max(width - left - right, 120), slot = plot / Math.max(bars.length, 1);
+    const values = bars.flatMap((b) => [b.low, b.high]);
+    const lo0 = Math.min(...values), hi0 = Math.max(...values), span = hi0 - lo0 || 1;
+    const near = (reading ? [reading.level, reading.stop] : []).filter((v) => v > lo0 - span * 0.5 && v < hi0 + span * 0.5);
+    const lo = Math.min(lo0, ...near) - span * 0.04, hi = Math.max(hi0, ...near) + span * 0.04;
+    const top = Math.max(...bars.map((b) => b.volume), 1);
+    return { plot, slot, body: Math.max(Math.min(slot * 0.62, 9), 1), lo, hi, x: (i: number) => left + slot * (i + 0.5),
+             y: (v: number) => 4 + (1 - (v - lo) / (hi - lo || 1)) * (priceH - 8), vy: (v: number) => priceH + 14 + volH - (v / top) * volH };
+  }, [bars, width, reading, priceH, volH, right]);
+
+  if (bars.length < 2) return <div className="dl-note" style={{ padding: 16 }}>Not enough sessions to draw.</div>;
+  const at = (d: string | undefined) => (d ? bars.findIndex((b) => b.date >= d) : -1);
+  const from = reading ? at(reading.base.start) : -1, to = reading ? at(reading.base.end) : -1, broke = reading?.breakout ? at(reading.breakout.date) : -1;
+  const h = bars[hover ?? bars.length - 1], edge = left + g.plot;
+  const line = (key: (typeof LINES)[number]["key"]) => bars.map((b, i) => (b[key] == null ? "" : `${i && bars[i - 1][key] != null ? "L" : "M"}${g.x(i).toFixed(1)} ${g.y(b[key]!).toFixed(1)}`)).join("");
+  const mark = (v: number, text: string, color: string, dash: string) => (
+    <g>
+      <line x1={from >= 0 ? g.x(from) : left} x2={edge} y1={g.y(v)} y2={g.y(v)} stroke={color} strokeWidth={1.4} strokeDasharray={dash} />
+      {!mini && <text x={edge + 4} y={g.y(v) + 3.5} fontSize={10.5} fontWeight={600} fill={color}>{text}</text>}
+    </g>);
+
+  return (
+    <div ref={box} style={{ width: "100%" }}>
+      {!mini && (
+        <div className="r" style={{ gap: 14, flexWrap: "wrap", fontSize: 12, color: INK, marginBottom: 6, fontVariantNumeric: "tabular-nums" }}>
+          <b style={{ color: "var(--text)" }}>{day(h.date)}</b><span>Open {inr(h.open)}</span><span>High {inr(h.high)}</span><span>Low {inr(h.low)}</span><span>Close <b style={{ color: "var(--text)" }}>{inr(h.close)}</b></span>
+          <span>Volume {h.volume.toLocaleString("en-IN")}</span>
+          {LINES.map((l) => <span key={l.key} className="r" style={{ gap: 5 }}><i style={{ width: 12, height: 2, background: l.color, display: "inline-block" }} />{l.name}</span>)}
+        </div>)}
+      <svg width={width} height={priceH + (mini ? 0 : volH + 14) + axis} role="img" aria-label="Daily prices with the rest, its level and the reference stop" style={{ display: "block" }}
+           onMouseLeave={mini ? undefined : () => setHover(null)}
+           onMouseMove={mini ? undefined : (e) => { const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / g.slot); setHover(i >= 0 && i < bars.length ? i : null); }}>
+        {!mini && [0, 0.25, 0.5, 0.75, 1].map((f) => { const v = g.lo + (g.hi - g.lo) * f; return <g key={f}><line x1={left} x2={edge} y1={g.y(v)} y2={g.y(v)} stroke={GRID} />
+          <text x={edge + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>; })}
+        {from >= 0 && to >= from && <rect x={g.x(from) - g.slot / 2} width={Math.max((to - from + 1) * g.slot, 2)} y={g.y(reading!.base.level)} height={Math.max(g.y(reading!.base.low) - g.y(reading!.base.level), 2)} fill="var(--sel-bg)" opacity={0.75} />}
+        {bars.map((b, i) => { const color = b.close >= b.open ? UP : DOWN, t = g.y(Math.max(b.open, b.close)); return (
+          <g key={b.date}>
+            <line x1={g.x(i)} x2={g.x(i)} y1={g.y(b.high)} y2={g.y(b.low)} stroke={color} />
+            <rect x={g.x(i) - g.body / 2} y={t} width={g.body} height={Math.max(g.y(Math.min(b.open, b.close)) - t, 1)} fill={color} />
+            {!mini && <rect x={g.x(i) - g.body / 2} y={g.vy(b.volume)} width={g.body} height={Math.max(priceH + 14 + volH - g.vy(b.volume), 0)} fill={b.close >= b.open ? "var(--chart-vol-up)" : "var(--chart-vol-down)"} />}
+          </g>); })}
+        {(mini ? LINES.slice(1, 2) : LINES).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {reading && mark(reading.level, "Level", "var(--accent)", "")}
+        {reading && !mini && mark(reading.stop, "Ref. stop", "var(--dn-t)", "5 4")}
+        {broke >= 0 && <path d={`M${g.x(broke)} ${g.y(bars[broke].low) + 5} l-4 7 h8 z`} fill="var(--up-t)" />}
+        {!mini && bars.map((b, i) => (i && b.date.slice(0, 7) !== bars[i - 1].date.slice(0, 7) ? <text key={b.date} x={g.x(i)} y={priceH + volH + 30} fontSize={10} fill={INK}>{new Date(`${b.date}T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</text> : null))}
+        {hover != null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={priceH + volH + 14} stroke={INK} strokeDasharray="3 3" />}
+      </svg>
+    </div>
+  );
+}

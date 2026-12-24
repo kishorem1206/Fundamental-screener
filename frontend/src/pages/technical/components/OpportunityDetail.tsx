@@ -9,6 +9,7 @@ import { BollingerChart } from "./BollingerChart";
 import { BollingerDetail, SignalChip } from "./BollingerDetail";
 import { MtfChart } from "./MtfChart";
 import { MtfDetail } from "./MtfDetail";
+import { SetupDetail } from "./SetupDetail";
 import { getBollingerChart, STATUS_COLOR, TIMEFRAMES, type ChartData, type Timeframe } from "../bollingerApi";
 import { getMtfChart, type MtfChartData } from "../mtfApi";
 import { MACD_CONFIG, RSI_CONFIG } from "../mtfConfigs";
@@ -21,6 +22,7 @@ import type { ChartTf } from "../chart/chartApi";
 type ChartKind = "bb" | "rsi" | "macd" | "tl";
 
 const PART_LABEL: Record<string, string> = {
+  setup_checks: "Checks passed", rest_length: "Length of the rest",
   count_fit: "Count fit (structure)", fib_confluence: "Fibonacci confluence", ew_confirmation: "EWO, RSI, MACD, volume, lower timeframe", tf_agreement: "Higher timeframes agreeing",
   room: "Room to invalidation",
   freshness: "Freshness", breakout: "Close above vs touch", volume: "Relative volume", bandwidth: "Bandwidth expansion", higher_trend: "Higher timeframe trend",
@@ -72,6 +74,8 @@ const PART_MAX: Partial<Record<CategoryKey, Record<string, number>>> = {
 PART_MAX.entry_trigger = PART_MAX.refined;
 const EW_MAX = { count_fit: 30, fib_confluence: 25, ew_confirmation: 20, tf_agreement: 15, room: 10 };
 PART_MAX.ew_wave2 = EW_MAX; PART_MAX.ew_wave4 = EW_MAX; PART_MAX.ew_wave3 = EW_MAX; PART_MAX.ew_abc = EW_MAX; PART_MAX.ew_fib = EW_MAX;
+PART_MAX.qm_ready = PART_MAX.qm_breakout = { setup_checks: 70, rest_length: 30 };
+const STANDARD = {};   // the setup lists are made with the standard limits
 PART_MAX.ltf = PART_MAX.refined;
 const CHART_DEFAULT: Partial<Record<CategoryKey, ChartKind>> = { upper: "bb", monthly_lower: "bb", div_macd: "rsi", confluence: "bb", refined: "bb",
   trendline: "tl", volume: "bb", squeeze: "bb", retest: "bb", rs: "bb", rsi_div: "rsi", macd_rev: "macd", oversold: "rsi" };
@@ -100,7 +104,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
   const [bbChart, setBbChart] = useState<ChartData | null>(null);
   const [mtfChart, setMtfChart] = useState<MtfChartData | null>(null);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [deeper, setDeeper] = useState<"bb" | "rsi" | "macd" | null>(null);
+  const [deeper, setDeeper] = useState<"bb" | "rsi" | "macd" | "setup" | null>(null);
 
   useEffect(() => {
     let off = false;
@@ -150,6 +154,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
             <div className="text-xs text-gray-500">{data ? `${data.name}${data.sector ? ` · ${data.sector}` : ""} · daily candles to ${data.as_of ?? "—"} · lists built ${when(data.computed_at)}` : ""}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {(data?.categories.qm_ready || data?.categories.qm_breakout) && <button className="stage-pill" onClick={() => setDeeper("setup")}>Setup view</button>}
             <button className="stage-pill" onClick={() => setDeeper("bb")}>Bollinger view</button>
             <button className="stage-pill" onClick={() => setDeeper("rsi")}>RSI view</button>
             <button className="stage-pill" onClick={() => setDeeper("macd")}>MACD view</button>
@@ -315,6 +320,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
           <p className="text-[10px] text-gray-600">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
         </>)}
       </div>
+      {deeper === "setup" && <SetupDetail setup="qullamaggie" symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
       {deeper === "bb" && <BollingerDetail symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "rsi" && <MtfDetail cfg={RSI_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "macd" && <MtfDetail cfg={MACD_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}

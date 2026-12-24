@@ -111,3 +111,12 @@ def test_api_one_stock_agrees_with_the_list(client):
 def test_api_lists_the_price_breaks(client):
     r = client.get("/api/prices/breaks?days=365").json()
     assert all(date.fromisoformat(b["day"]) >= date.fromisoformat(r["since"]) and b["text"] for b in r["breaks"])
+
+
+def test_api_past_results(client, monkeypatch, tmp_path):
+    from app.technical.setups import history
+    monkeypatch.setattr(history, "_file", lambda setup: tmp_path / f"{setup}.json")
+    assert client.get("/api/technical/setups/qullamaggie/past-results").json() == {"available": False}
+    history.save("qullamaggie", {"all": {"the screen's breakouts": {"n": 3}}}, [{"stock_id": "A", "screen": True}, {"stock_id": "B", "screen": False}], "2026-12-24")
+    r = client.get("/api/technical/setups/qullamaggie/past-results").json()
+    assert r["available"] and r["stocks"] == 1 and r["groups"]["all"]["the screen's breakouts"]["n"] == 3

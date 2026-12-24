@@ -6,9 +6,12 @@ The base is read up to the session BEFORE the one judged, so the level is known 
               EXTENDED   the same, but now well past the level
               FAILED     closed above the level within the last few sessions, and is back under it
               READY      every check passes and the price is just under the level
-              BUILDING   a rest is under way, but it is not tight enough yet or the price is too far under the level
+              BUILDING   a rest is under way, but it is not long or tight enough yet, or the price is too far under the level
               RISING     a strong rise with no rest yet
               NONE       no strong rise, or the averages are lost
+
+A rest lasts two weeks to two months; one of five to nine sessions counts only when very tight (all three signs). The
+score orders the list: the share of checks passed, plus more for a longer rest. It is not a forecast (history.py).
 
 The stop shown is a reference (the breakout day's low, or the last three sessions' low before one), not advice.
 """
@@ -19,7 +22,7 @@ from dataclasses import asdict
 import numpy as np
 
 from app.technical.setups.common import MIN_BARS, Base, Series, base_at, rising_200
-from app.technical.setups.settings import Qullamaggie
+from app.technical.setups.settings import CHECK_POINTS, LENGTH_POINTS, Qullamaggie
 
 STATUSES = ("BREAKOUT", "READY", "BUILDING", "RISING", "EXTENDED", "FAILED", "NONE")
 
@@ -42,13 +45,29 @@ def signs(b: Base, s: Qullamaggie) -> dict[str, bool]:
     return {"higher_lows": b.higher_lows, "tighter": b.range_ratio <= s.tight_ratio, "quieter": b.volume_ratio <= s.dry_ratio}
 
 
+def shortest(s: Qullamaggie) -> int:
+    return min(s.short_base, s.min_base)
+
+
 def is_base(b: Base | None, s: Qullamaggie) -> bool:
-    """A strong rise followed by a rest long enough that kept most of it."""
-    return b is not None and b.move_pct >= s.min_move_pct and b.sessions >= s.min_base and b.held >= s.min_held
+    """A strong rise followed by a rest, still perhaps a short one, that kept most of it."""
+    return b is not None and b.move_pct >= s.min_move_pct and b.sessions >= shortest(s) and b.held >= s.min_held
+
+
+def long_enough(b: Base, s: Qullamaggie) -> bool:
+    """Two weeks or more, or shorter when very tight."""
+    return b.sessions >= s.min_base or (b.sessions >= shortest(s) and all(signs(b, s).values()))
 
 
 def is_setup(b: Base | None, s: Qullamaggie) -> bool:
-    return is_base(b, s) and sum(signs(b, s).values()) >= s.min_signs
+    return is_base(b, s) and long_enough(b, s) and sum(signs(b, s).values()) >= s.min_signs
+
+
+def score(passed: int, of: int, sessions: int, s: Qullamaggie) -> dict[str, float]:
+    """Points for the checks passed and for the length of the rest: none at the shortest rest allowed, all at the longest
+    (`max_base` sessions with the top itself, so one fewer after it), rising evenly between."""
+    lo, hi = shortest(s), s.max_base - 1
+    return {"checks": round(CHECK_POINTS * passed / max(of, 1), 1), "length": round(LENGTH_POINTS * min(max((sessions - lo) / max(hi - lo, 1), 0.0), 1.0), 1)}
 
 
 def broke_out(x: Series, t: int, s: Qullamaggie) -> Base | None:
@@ -80,7 +99,7 @@ def read(x: Series, s: Qullamaggie = Qullamaggie(), t: int | None = None) -> dic
         status = "FAILED" if above <= 0 else "EXTENDED" if above > s.extended_pct else "BREAKOUT"
     elif not (strong and trend):
         status = "NONE"
-    elif b.sessions < s.min_base or above > 0:                       # above an unfinished rest: it is simply still rising
+    elif b.sessions < shortest(s) or above > 0:                       # above an unfinished rest: it is simply still rising
         status = "RISING"
     elif not is_base(b, s):
         status = "NONE"                                              # gave back too much of the rise
@@ -94,11 +113,13 @@ def read(x: Series, s: Qullamaggie = Qullamaggie(), t: int | None = None) -> dic
     above_200 = rising_200(x, t)
     checks = {
         "prior_move": strong, "short_averages": bool(close > x.e10[t] and close > x.e20[t]), "above_50": bool(close > x.s50[t]),
-        "rising_200": above_200, "base_length": b.sessions >= s.min_base, "held_gain": b.held >= s.min_held, **tight,
+        "rising_200": above_200, "base_length": long_enough(b, s), "held_gain": b.held >= s.min_held, **tight,
         "near_level": bool(-s.near_pct <= above <= s.extended_pct), "stop_distance": bool(np.isfinite(adr) and adr > 0 and risk <= s.max_risk_adr * adr),
     }
     known = [v for v in checks.values() if v is not None]
+    points = score(sum(known), len(known), b.sessions, s)
     return {
+        "score": round(sum(points.values()), 1), "points": points,
         "as_of": x.dates[t], "status": status, "eligible": eligible(x, t, s), "close": _r(close), "level": _r(b.level),
         "to_level_pct": _r(-above), "checks": checks, "passed": sum(known), "of": len(known), "signs": sum(tight.values()),
         "breakout": None if age is None else {"date": x.dates[day], "age": age, "volume_ratio": _r(vol), "strong_volume": bool(vol and vol >= s.volume_ratio)},

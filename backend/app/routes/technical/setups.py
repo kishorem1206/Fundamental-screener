@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import asdict, fields
 
 from fastapi import APIRouter, HTTPException, Request
@@ -27,10 +28,10 @@ def _setup(name: str):
     return scan.SETUPS[name]
 
 
-def _settings(make, request: Request):
-    """The method's settings with the limits given in the address; 400 for an unknown name or a value out of range."""
+def _settings(make, limits: Mapping):
+    """The method's settings with the limits given (in the address, or by the page); 400 for an unknown name or a value out of range."""
     changes = {}
-    for k, v in request.query_params.items():
+    for k, v in limits.items():
         try:
             changes[k] = float(v)
         except ValueError:
@@ -39,6 +40,12 @@ def _settings(make, request: Request):
         return make().with_(**changes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+def _above_200(got: dict[str, dict]) -> float | None:
+    """The share of all stocks read that closed above their 200-day average, %: the past results are split by it."""
+    known = [r["close"] > r["averages"]["sma200"] for r in got.values() if r.get("averages") and r["averages"]["sma200"] is not None]
+    return round(sum(known) / len(known) * 100, 1) if known else None
 
 
 def _listing(db, name: str, make, settings) -> dict:
@@ -51,7 +58,7 @@ def _listing(db, name: str, make, settings) -> dict:
         return {"rows": [], "left_out": [], "counts": {}, "as_of": None, "computed_at": None}
     own = settings == make()
     tag = "own" if own else hashlib.sha1(json.dumps(asdict(settings), sort_keys=True).encode()).hexdigest()[:16]
-    key = f"setups:{name}:v1:{stamp.isoformat()}:{tag}"
+    key = f"setups:{name}:v3:{stamp.isoformat()}:{tag}"
     try:
         hit = cache_get_json(key)
     except Exception:  # noqa: BLE001 — without the cache the page is only slower
@@ -81,9 +88,9 @@ def _listing(db, name: str, make, settings) -> dict:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
             if r["status"] != "NONE":
                 rows.append({**who, **r})
-    rows.sort(key=lambda r: (-r["passed"] / max(r["of"], 1), abs(r["to_level_pct"] or 0), r["symbol"]))
+    rows.sort(key=lambda r: (-(r.get("score") or 0), abs(r["to_level_pct"] or 0), r["symbol"]))
     out = {"rows": rows, "left_out": sorted(left, key=lambda r: r["break_day"], reverse=True), "counts": counts, "read": len(got) - len(left),
-           "eligible": sum(counts.values()), "as_of": str(day), "computed_at": stamp.isoformat()}
+           "above_200_pct": _above_200(got), "eligible": sum(counts.values()), "as_of": str(day), "computed_at": stamp.isoformat()}
     try:
         cache_set_json(key, out, _CACHE_SECONDS)
     except Exception:  # noqa: BLE001
@@ -95,36 +102,57 @@ def _listing(db, name: str, make, settings) -> dict:
 def listing(name: str, request: Request):
     """Every eligible stock with something to show (status other than NONE) at the last completed close. Any limit can be
     changed in the address, e.g. ?min_move_pct=25&min_value_cr=10; the list is then worked out again (a few seconds)."""
-    make, _ = _setup(name)
-    settings = _settings(make, request)
     db = get_db()
     try:
-        out = _listing(db, name, make, settings)
+        return listed(db, name, request.query_params)
     finally:
         db.close()
+
+
+def listed(db, name: str, limits: Mapping) -> dict:
+    """The list as the page gets it."""
+    make, _ = _setup(name)
+    settings = _settings(make, limits)
+    out = _listing(db, name, make, settings)
     base = make()
-    return {"setup": name, **out, "limits": asdict(settings), "changed": [f.name for f in fields(base) if getattr(settings, f.name) != getattr(base, f.name)],
+    return {"setup": name, **out, "limits": asdict(settings), "defaults": asdict(base), "changed": [f.name for f in fields(base) if getattr(settings, f.name) != getattr(base, f.name)],
             "bounds": BOUNDS, "disclaimer": DISCLAIMER}
+
+
+@router.get("/{name}/past-results")
+def past_results(name: str):
+    """How past breakouts of this method went, failures included (history.py, weekly). `available` false until it has run."""
+    from app.technical.setups import history
+    _setup(name)
+    got = history.saved(name)
+    return {"available": got is not None, **(got or {})}
 
 
 @router.get("/{name}/{symbol}")
 def one(name: str, symbol: str, request: Request):
     """One stock's reading, eligible or not, with the last six months of bars and averages for a small chart."""
-    make, read = _setup(name)
-    settings = _settings(make, request)
     db = get_db()
     try:
-        st = db.execute(text("select id, symbol, company_name from stocks where exchange = 'NSE' and symbol = :s"), {"s": symbol.upper()}).first()
-        if st is None:
-            raise HTTPException(status_code=404, detail=f"Unknown symbol {symbol.upper()}")
-        from app.prices import breaks
-        rows = db.execute(text("select bar_date, open, high, low, close, volume from price_bars_daily where stock_id = :s and bar_date >= current_date - :n "
-                               "and source <> all(:live) order by bar_date"), {"s": st.id, "n": scan.WINDOW_DAYS + 30, "live": list(scan.LIVE)}).all()
-        found = breaks.find(db, st.id)
-        day = scan.last_day(db)
+        return stock(db, name, symbol, request.query_params)
     finally:
         db.close()
+
+
+def stock(db, name: str, symbol: str, limits: Mapping) -> dict:
+    """One stock as the page gets it."""
     import pandas as pd
+
+    from app.prices import breaks
+
+    make, read = _setup(name)
+    settings = _settings(make, limits)
+    st = db.execute(text("select id, symbol, company_name from stocks where exchange = 'NSE' and symbol = :s"), {"s": symbol.upper()}).first()
+    if st is None:
+        raise HTTPException(status_code=404, detail=f"Unknown symbol {symbol.upper()}")
+    rows = db.execute(text("select bar_date, open, high, low, close, volume from price_bars_daily where stock_id = :s and bar_date >= current_date - :n "
+                           "and source <> all(:live) order by bar_date"), {"s": st.id, "n": scan.WINDOW_DAYS + 30, "live": list(scan.LIVE)}).all()
+    found = breaks.find(db, st.id)
+    day = scan.last_day(db)
     b = found[-1] if found and rows and found[-1].day >= rows[0].bar_date else None
     rows = [r for r in rows if b is None or r.bar_date >= b.day]
     out = {"setup": name, "symbol": st.symbol, "name": st.company_name, "limits": asdict(settings), "disclaimer": DISCLAIMER, "break": b.as_dict() if b else None,

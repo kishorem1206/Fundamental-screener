@@ -1,4 +1,4 @@
-"""How past Qullamaggie breakouts went, failures included. Read-only: it stores nothing and sets no rule.
+"""How past Qullamaggie breakouts went, failures included. It sets no rule and writes nothing to the database.
 
 Every stock with prices is walked day by day with the screen's own code (qullamaggie.broke_out), so a past day is read
 exactly as the screen would have read it that evening. For each breakout:
@@ -18,7 +18,9 @@ A stock is read from its last unexplained price break on (app/prices/breaks.py),
 What it cannot see: delisted stocks are missing, so results are somewhat flattering; a stop is assumed to fill at its
 price unless the day opens below it; lower-circuit days, when nothing could be sold, are not modelled.
 
-    cd backend && .venv/bin/python -m app.technical.setups.history [--json out.json]
+    cd backend && .venv/bin/python -m app.technical.setups.history [--save] [--json out.json]
+
+`--save` keeps the tables for the page's "How it works" (weekly job).
 """
 from __future__ import annotations
 
@@ -26,12 +28,14 @@ import json
 import sys
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from app.technical.setups.common import MIN_BARS, Series
-from app.technical.setups.qullamaggie import broke_out, eligible, signs
+from app.technical.setups.qullamaggie import broke_out, eligible, read, signs
 from app.technical.setups.scan import load, to_series
 from app.technical.setups.settings import COST_PCT, FAST_ADR_PCT, FORWARD, Qullamaggie
 
@@ -39,7 +43,7 @@ SINCE = "2019-06-01"           # the 200-day average needs a year before the fir
 FIRST = "2020-06-01"
 WARM = "2020-05-15"            # the market is also read for the evening before the first breakout
 STRICT = Qullamaggie()
-LOOSE = STRICT.with_(min_signs=0)         # with the breakouts that miss the tightness checks, to see whether the checks help
+LOOSE = STRICT.with_(min_signs=0, min_base=STRICT.short_base)   # with the breakouts that miss the tightness checks, to see whether they help
 
 
 def trade(x: Series, t: int) -> dict:
@@ -70,7 +74,7 @@ def replay(x: Series, s: Qullamaggie = STRICT, first: str = FIRST) -> list[dict]
         held_to = r.pop("last")
         g = signs(b, STRICT)
         vol = x.v50[t - 1]
-        out.append({"date": x.dates[t], **r, "signs": sum(g.values()), **g, "move": b.move_pct, "sessions": b.sessions, "adr": float(x.adr[t - 1]),
+        out.append({"date": x.dates[t], **r, "signs": sum(g.values()), **g, "move": b.move_pct, "sessions": b.sessions, "score": (read(x, s, t - 1) or {}).get("score") if s is STRICT else None, "adr": float(x.adr[t - 1]),
                     "near": (b.level / x.c[t - 1] - 1) * 100, "volume": float(x.v[t] / vol) if vol > 0 else None,
                     **{f"f{n}": float((x.c[t + n] / x.c[t] - 1) * 100) if t + n < len(x) else None for n in FORWARD}})
     return out
@@ -147,11 +151,32 @@ def groups(ev: list[dict]) -> dict[str, dict[str, dict]]:
         "stocks above their 200-day average": {"60% or more": pick(has("breadth"), lambda e: e["breadth"] >= 60), "40 to 60%": pick(has("breadth"), lambda e: 40 <= e["breadth"] < 60),
                                                 "under 40%": pick(has("breadth"), lambda e: e["breadth"] < 40)},
         "average daily range": {"3 to 4%": pick(main, lambda e: e["adr"] < 4), "4 to 5%": pick(main, lambda e: 4 <= e["adr"] < 5), "5% or more": pick(main, lambda e: e["adr"] >= 5)},
-        "length of the rest": {"5 to 9 sessions": pick(main, lambda e: e["sessions"] < 10), "10 to 20": pick(main, lambda e: 10 <= e["sessions"] <= 20), "over 20": pick(main, lambda e: e["sessions"] > 20)},
+        "score the evening before": {"80 or more": pick(has("score"), lambda e: e["score"] >= 80), "70 to 80": pick(has("score"), lambda e: 70 <= e["score"] < 80), "under 70": pick(has("score"), lambda e: e["score"] < 70)},
+        "length of the rest": {"5 to 9 sessions, very tight": pick(main, lambda e: e["sessions"] < 10), "10 to 20": pick(main, lambda e: 10 <= e["sessions"] <= 20), "over 20": pick(main, lambda e: e["sessions"] > 20)},
         "stop": {"within one daily range": pick(main, lambda e: e["risk"] <= e["adr"]), "wider": pick(main, lambda e: e["risk"] > e["adr"])},
         "the evening before": {"within 4% of the level": pick(main, lambda e: e["near"] <= 4), "further away": pick(main, lambda e: e["near"] > 4)},
         "year": {y: pick(main, lambda e, y=y: e["date"][:4] == y) for y in years},
     }
+
+
+def _file(setup: str) -> Path:
+    return Path(__file__).resolve().parents[3] / "cache" / "setups" / f"history_{setup}.json"
+
+
+def save(setup: str, tables: dict, events: list[dict], end: str) -> None:
+    f = _file(setup)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    part = f.with_suffix(".part")
+    part.write_text(json.dumps({"setup": setup, "from": FIRST, "to": end, "computed_at": datetime.now(timezone.utc).isoformat(), "cost_pct": COST_PCT,
+                                "stocks": len({e["stock_id"] for e in events if e["screen"]}), "groups": tables}))
+    part.replace(f)
+
+
+def saved(setup: str) -> dict | None:
+    try:
+        return json.loads(_file(setup).read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def main() -> None:
@@ -167,6 +192,8 @@ def main() -> None:
         print(f"\n{title}")
         for name, r in rows.items():
             print(f"  {name:26s} " + (" ".join(f"{k}={v}" for k, v in r.items()) if r["n"] else "none"))
+    if "--save" in sys.argv and ev:
+        save("qullamaggie", g, ev, str(max(d["bar_date"].iloc[-1] for _, d in items)))
     if "--json" in sys.argv:
         with open(sys.argv[sys.argv.index("--json") + 1], "w") as fh:
             json.dump({"groups": g, "events": ev}, fh)

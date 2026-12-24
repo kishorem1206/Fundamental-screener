@@ -24,7 +24,7 @@ export const WHERE = {
   'ta.rsi': '/api/insights/ta-rsi', 'ta.macd': '/api/insights/ta-macd', 'ta.bollinger': '/api/insights/ta-bollinger', 'ta.elliott': '/api/insights/ta-elliott',
   'tl.stock': '/api/insights/tl-stock', 'tl.list': '/api/insights/tl-list', 'st.stock': '/api/insights/st-stock', 'st.list': '/api/insights/st-list',
   'list.rsi': '/api/insights/list-rsi', 'list.macd': '/api/insights/list-macd', 'list.bollinger': '/api/insights/list-bollinger', 'list.elliott': '/api/insights/list-elliott',
-  'opp.lists': '/api/insights/opp-lists', 'opp.stock': '/api/insights/opp-stock', 'tv.rows': '/api/insights/tv-rows',
+  'su.list': '/api/insights/su-list', 'su.stock': '/api/insights/su-stock', 'opp.lists': '/api/insights/opp-lists', 'opp.stock': '/api/insights/opp-stock', 'tv.rows': '/api/insights/tv-rows',
   'ta.chart': '/api/insights/ta-chart', 'ta.technicals': '/api/insights/ta-technicals', 'ta.seasonals': '/api/insights/ta-seasonals',
   'fa.overview': '/api/insights/fa-overview', 'fa.editorial': '/api/insights/fa-editorial', 'fa.financials': '/api/insights/fa-financials', 'fa.quarterly': '/api/insights/fa-quarterly', 'fa.kpis': '/api/insights/fa-kpis',
   'fa.lender': '/api/insights/fa-lender', 'fa.pl': '/api/insights/fa-pl', 'fa.balance': '/api/insights/fa-balance', 'fa.cash': '/api/insights/fa-cash', 'fa.scores': '/api/insights/fa-scores',

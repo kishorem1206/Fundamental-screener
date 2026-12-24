@@ -136,8 +136,18 @@ def _elliott(db: Session, stock: Stock) -> dict | None:
             "timeframes": [{k: (_f(v, 2) if isinstance(v, float) else v) for k, v in dict(r).items()} for r in sorted(rows, key=lambda r: order.get(r["timeframe"], 9))]}
 
 
+def _setups(db: Session, stock: Stock) -> list[dict] | None:
+    """The Setups tab's stored reading of each method, with its standard limits; display only."""
+    if not db.execute(text("select to_regclass('setup_scan') is not null")).scalar():
+        return None
+    rows = db.execute(text("select setup, status, eligible, as_of, metrics from setup_scan where stock_id = :s order by setup"), {"s": stock.id}).all()
+    return [{"setup": r.setup, "status": r.status, "eligible": r.eligible, "as_of": r.as_of.isoformat(), "reason": r.metrics.get("reason"), "score": _f(r.metrics.get("score")),
+             "level": r.metrics.get("level"), "to_level_pct": r.metrics.get("to_level_pct"), "move_pct": (r.metrics.get("base") or {}).get("move_pct"),
+             "sessions": (r.metrics.get("base") or {}).get("sessions"), "passed": r.metrics.get("passed"), "of": r.metrics.get("of")} for r in rows]
+
+
 SECTIONS = {"combined": _framework, "quick": _quick, "canslim": _canslim, "stages": _stage, "trendlines": _trendline, "market": _market,
-            "analysis": _analysis, "elliott": _elliott}
+            "analysis": _analysis, "elliott": _elliott, "setups": _setups}
 
 
 def glance(db: Session, stock: Stock) -> dict:

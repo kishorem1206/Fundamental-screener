@@ -18,5 +18,6 @@ $PY -m scripts.update_ipo_universe
 $PY -m scripts.refresh_nifty_lists
 $PY -m app.technical.trendlines.backtest
 $PY -m app.technical.elliott.backtest   # how past Elliott readings went (display only; skips until 0087 is applied)
+$PY -m app.technical.setups.history --save
 $PY -m app.technical.bollinger.maintain
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $JOB done"
