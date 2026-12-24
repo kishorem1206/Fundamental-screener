@@ -28,11 +28,19 @@ const CASES: Record<string, { legs: Trade[]; net: number; most: number | null; l
   risk_reversal: { legs: [t("PE", "BUY", 25300, 58.9), t("CE", "SELL", 25700, 54.1)], net: 312, most: 1644188, least: null, evens: [25295.2] },
   short_future: { legs: [t("FUT", "SELL", 0, 25502.2)], net: 0, most: 1657643, least: null, evens: [25502.2] },
   short_synthetic: { legs: [t("PE", "BUY", 25500, 130.7), t("CE", "SELL", 25500, 133.8)], net: -201.5, most: 1657701.5, least: null, evens: [25503.1] },
+  short_straddles: { legs: [t("PE", "SELL", 25500, 130.7), t("CE", "SELL", 25500, 133.8)], net: -17192.5, most: 17192.5, least: null, evens: [25235.5, 25764.5] },
+  iron_butterfly: { legs: [t("PE", "BUY", 25100, 24.15), t("PE", "SELL", 25500, 130.7), t("CE", "SELL", 25500, 133.8), t("CE", "BUY", 25900, 18.45)], net: -14423.5, most: 14423.5, least: -11576.5, evens: [25278.1, 25721.9] },
+  short_strangles: { legs: [t("PE", "SELL", 25100, 24.15), t("CE", "SELL", 25900, 18.45)], net: -2769, most: 2769, least: null, evens: [25057.4, 25942.6] },
+  iron_condor: { legs: [t("PE", "BUY", 24900, 10.4), t("PE", "SELL", 25100, 24.15), t("CE", "SELL", 25900, 18.45), t("CE", "BUY", 26100, 6.5)], net: -1670.5, most: 1670.5, least: -11329.5, evens: [25074.3, 25925.7] },
+  batman: { legs: [t("PE", "SELL", 25100, 24.15, 2), t("PE", "BUY", 25300, 58.9), t("CE", "BUY", 25700, 54.1), t("CE", "SELL", 25900, 18.45, 2)], net: 1807, most: 11193, least: null, evens: [24927.8, 25272.2, 25727.8, 26072.2] },
+  double_plateau: { legs: [t("PE", "BUY", 24800, 7.05), t("PE", "SELL", 25000, 15.9), t("PE", "SELL", 25200, 37.95), t("PE", "BUY", 25400, 89.4), t("CE", "BUY", 25600, 87.8), t("CE", "SELL", 25800, 32.1), t("CE", "SELL", 26000, 11.05), t("CE", "BUY", 26200, 4.45)], net: 5960.5, most: 7039.5, least: -5960.5, evens: [24891.7, 25308.3, 25691.7, 26108.3] },
+  jade_lizard: { legs: [t("PE", "SELL", 25300, 58.9), t("CE", "SELL", 25700, 54.1), t("CE", "BUY", 25900, 18.45)], net: -6145.75, most: 6145.75, least: -1638354.25, evens: [25205.45, 25794.55] },
+  reverse_jade_lizard: { legs: [t("PE", "BUY", 25100, 24.15), t("PE", "SELL", 25300, 58.9), t("CE", "SELL", 25700, 54.1)], net: -5775.25, most: 5775.25, least: null, evens: [25211.15, 25788.85] },
 };
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.01, `${what}: ${a} is not ${b}`);
 
-test("every bullish and bearish strategy of the builder has a complete lesson", () => {
-  assert.deepEqual(Object.keys(LESSONS), Object.entries(PLANS).filter(([, p]) => p.kind === "bullish" || p.kind === "bearish").map(([id]) => id));
+test("every bullish, bearish and neutral strategy of the builder has a complete lesson", () => {
+  assert.deepEqual(Object.keys(LESSONS), Object.entries(PLANS).filter(([, p]) => p.kind !== "others").map(([id]) => id));
   assert.deepEqual(Object.keys(LESSONS).filter(id => !(id in CASES)), ["calendar_ce", "calendar_pe"]); // the only ones without a formula
   for (const [id, l] of Object.entries(LESSONS)) {
     for (const [k, v] of Object.entries(l)) if (typeof v === "string") assert.ok(v.trim(), `${id} ${k}`);
@@ -66,6 +74,17 @@ test("the same for their bearish mirrors", () => {
   assert.ok(holds(LESSONS.risk_reversal, turn));
   near(LESSONS.risk_reversal.evens!(turn)[0].at, 25704.1, "break-even");
   assert.ok(holds(LESSONS.short_synthetic, pair));
+});
+test("a batman that pays you has two break-evens, and a lizard with enough premium cannot lose on its covered side", () => {
+  const paid = [t("PE", "SELL", 25100, 40, 2), t("PE", "BUY", 25300, 58.9), t("CE", "BUY", 25700, 54.1), t("CE", "SELL", 25900, 30, 2)];
+  assert.ok(holds(LESSONS.batman, paid));
+  assert.deepEqual(LESSONS.batman.evens!(paid).map(e => Math.round(e.at * 100) / 100), [24873, 26127]);
+  const jade = [t("PE", "SELL", 25300, 158.9), t("CE", "SELL", 25700, 80), t("CE", "BUY", 25900, 18.45)], turned = [t("PE", "BUY", 25100, 24.15), t("PE", "SELL", 25300, 150), t("CE", "SELL", 25700, 90)];
+  for (const [id, legs, side] of [["jade_lizard", jade, 40000], ["reverse_jade_lizard", turned, 10000]] as const) {
+    assert.ok(holds(LESSONS[id], legs), id);
+    assert.equal(LESSONS[id].evens!(legs).length, 1);
+    assert.ok(atExpiry(legs, side) > 0, id);
+  }
 });
 test("uneven strikes are noticed, so a wrong formula is never shown", () => {
   const legs = [t("CE", "BUY", 25600, 87.8), t("CE", "SELL", 25800, 32.1), t("CE", "SELL", 26000, 11.05), t("CE", "BUY", 26500, 2.2)];

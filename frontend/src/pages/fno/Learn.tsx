@@ -40,23 +40,30 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
   const x = (v: number) => 10 + ((v - lo) / (hi - lo)) * (width - 20), y = (v: number) => TOP + ((top - v) / (top - low || 1)) * (BOTTOM - TOP), zero = y(0)
   const evens = r.breakevens.filter(b => b > lo && b < hi)
   const part = (up: boolean) => { const run = curve.map(p => (up ? Math.max(p.v, 0) : Math.min(p.v, 0))); return { line: curve.slice(1).map((p, i) => ((curve[i].v + p.v >= 0) === up ? `M${x(curve[i].x)} ${y(curve[i].v)}L${x(p.x)} ${y(p.v)}` : '')).join(''), area: `M${x(lo)} ${zero}${curve.map((p, i) => `L${x(p.x)} ${y(run[i])}`).join('')}L${x(hi)} ${zero}Z` } }
-  /** Where the best or worst of the drawn part is: the middle of its first flat stretch, or the peak. */
-  const middle = (level: number) => { const on = (p: { v: number }) => Math.abs(p.v - level) < (top - low) * 0.004, from = curve.findIndex(on), to = curve.findIndex((p, i) => i > from && !on(p)); return (curve[from].x + curve[to < 0 ? curve.length - 1 : to - 1].x) / 2 }
+  /** Where the best or worst of the drawn part is: the middle of each flat stretch, or each peak. */
+  const middles = (level: number) => { const found: number[] = []; let from = -1; curve.forEach((p, i) => { const on = Math.abs(p.v - level) < (top - low) * 0.004; if (on && from < 0) from = i; if (from >= 0 && (!on || i === curve.length - 1)) { found.push((curve[from].x + curve[on ? i : i - 1].x) / 2); from = -1 } }); return found }
   const label = (text: string, at: number, yy: number, kind: string) => { const w = text.length * 6.7, px = Math.min(Math.max(x(at), 8 + w / 2), width - 8 - w / 2); return <text x={px} y={yy} textAnchor="middle" className={kind}>{text}</text> }
   const strikes = [...new Set(options.map(l => l.strike))].sort((a, b) => a - b), named = (s: number) => options.filter(l => l.strike === s).map(l => `${l.side === 'BUY' ? 'Buy' : 'Sell'} ${l.lots > 1 ? `${l.lots} ` : ''}${l.right}`)
-  const far = r.max_loss == null || inFall(legs) < 0, keeps = r.max_profit == null || inFall(legs) > 0 // the line runs on beyond the drawing: without end on the right, or down to a price of zero on the left
-  return <div className="chart diagram" ref={ref}>{width > 0 && <svg width={width} height={286} role="img" aria-label="Profit or loss at expiry, with the strikes and break-even named">
+  const close = strikes.some((s, i) => i > 0 && x(s) - x(strikes[i - 1]) < 50) // names side by side would touch, so every second one goes a row lower
+  // The line can run on beyond the drawing: without end on the right, and down to a price of zero on the left.
+  const down = inFall(legs), falls = [...(down < 0 ? [lo] : []), ...(r.max_loss == null ? [hi] : [])], rises = [...(down > 0 ? [lo] : []), ...(r.max_profit == null ? [hi] : [])]
+  /** Said once at each place it is true, and shorter where two would touch. */
+  const say = (long: string, short: string, places: number[], yy: number, kind: string) => { const tight = places.length > 1 && Math.abs(x(places[1]) - x(places[0])) < long.length * 6.7 + 24; return places.map(at => <g key={at}>{label(tight ? short : long, at, yy, kind)}</g>) }
+  return <div className="chart diagram" ref={ref}>{width > 0 && <svg width={width} height={close ? 304 : 286} role="img" aria-label="Profit or loss at expiry, with the strikes and break-even named">
     <path d={part(true).area} fill="var(--up)" opacity={0.14} /><path d={part(false).area} fill="var(--dn)" opacity={0.14} />
     <line x1={6} x2={width - 6} y1={zero} y2={zero} className="axis" />
     {strikes.map(s => <line key={s} x1={x(s)} x2={x(s)} y1={Math.min(TOP, zero)} y2={BOTTOM + 18} className="ref" />)}
     <line x1={x(spot)} x2={x(spot)} y1={22} y2={BOTTOM + 18} stroke="var(--blue)" strokeDasharray="1 4" />
     <path d={part(false).line} fill="none" stroke="var(--dn)" strokeWidth={3} strokeLinecap="round" /><path d={part(true).line} fill="none" stroke="var(--up)" strokeWidth={3} strokeLinecap="round" />
     {label(`Price now ${num(spot, 0)}`, spot, 14, 'said')}
-    {evens.map((b, i) => { const falling = priceAt(r, b + room / 20) < 0, text = `Break-even ${num(b, 0)}`, long = text.length * 6.8 + 14, flip = x(b) + long > width, below = falling === flip, tight = i > 0 && flip && x(b) - x(evens[i - 1]) < 2 * long ? 14 : 0; return <g key={b}><circle cx={x(b)} cy={zero} r={5} fill="var(--card)" stroke="var(--text)" strokeWidth={2} />
+    {evens.map((b, i) => { const falling = priceAt(r, b + room / 20) < 0, dot = <circle cx={x(b)} cy={zero} r={5} fill="var(--card)" stroke="var(--text)" strokeWidth={2} />
+      // Three or more: the figure alone, on the empty side of its circle. The card says what the circles are.
+      if (evens.length > 2) { const down = !falling && i > 0 && x(b) - x(evens[i - 1]) < 130; return <g key={b}>{dot}<text x={x(b) + (falling || down ? 8 : -8)} y={zero + (down ? 18 : -9)} textAnchor={falling || down ? 'start' : 'end'} className="said strong">{num(b, 0)}</text></g> }
+      const text = `Break-even ${num(b, 0)}`, long = text.length * 6.8 + 14, flip = x(b) + long > width, below = falling === flip, tight = i > 0 && flip && x(b) - x(evens[i - 1]) < 2 * long ? 14 : 0; return <g key={b}>{dot}
       <text x={x(b) + (flip ? -8 : 8)} y={zero + (below ? 18 + tight : -9 - tight)} textAnchor={flip ? 'end' : 'start'} className="said strong">{text}</text></g> })}
-    {keeps ? label('Profit keeps growing', r.max_profit == null ? hi : lo, y(top) - 8, 'said up') : label(`Most you can make ${rupees(r.max_profit!)}`, middle(top), y(top) - 9, 'said up')}
-    {far ? label('Loss keeps growing', r.max_loss == null ? hi : lo, y(low) + 17, 'said dn') : label(`Most you can lose ${rupees(-r.max_loss!)}`, middle(low), y(low) + 17, 'said dn')}
-    {strikes.map(s => <g key={s}>{named(s).map((t, i) => <text key={t + i} x={x(s)} y={BOTTOM + 34 + i * 13} textAnchor="middle" className="said">{t}</text>)}<text x={x(s)} y={BOTTOM + 34 + named(s).length * 13} textAnchor="middle" className="said strong">{strike(s)}</text></g>)}
+    {rises.length ? say('Profit keeps growing', 'Keeps growing', rises, y(top) - 8, 'said up') : say(`Most you can make ${rupees(r.max_profit!)}`, `Most ${rupees(r.max_profit!)}`, middles(top), y(top) - 9, 'said up')}
+    {falls.length ? say('Loss keeps growing', 'Loss grows', falls, y(low) + 17, 'said dn') : label(`Most you can lose ${rupees(-r.max_loss!)}`, middles(low)[0], y(low) + 17, 'said dn')}
+    {strikes.map((s, n) => { const from = BOTTOM + 34 + (close && n % 2 ? 30 : 0); return <g key={s}>{named(s).map((t, i) => <text key={t + i} x={x(s)} y={from + i * 13} textAnchor="middle" className="said">{t}</text>)}<text x={x(s)} y={from + named(s).length * 13} textAnchor="middle" className="said strong">{strike(s)}</text></g> })}
   </svg>}</div>
 }
 
@@ -115,10 +122,10 @@ function Works({ lesson, legs, r, c, margin }: { lesson: Lesson; legs: Leg[]; r:
 }
 
 /** One line above each of the five views on how to read it, with this example's figures. */
-function reading(tab: Tab, c: Chain, legs: Leg[], r: Payoff, falls: boolean): ReactNode {
+function reading(tab: Tab, c: Chain, legs: Leg[], r: Payoff, kind: Outlook): ReactNode {
   const evens = list(r.breakevens.map(b => num(b, 0))), effect = (v: number) => (Math.abs(v) < 0.5 ? 'hardly changes it' : `${v > 0 ? 'gains' : 'loses'} you about ${rupees(Math.abs(v))}`)
   if (tab === 'chart') return <>Read it from left to right. Green is profit and red is loss for each price {c.symbol} could end at on {shortDay(r.horizon)}. {evens && `It crosses zero at ${evens}. `}The thin line is your profit or loss on the day you pick below, before expiry.</>
-  if (tab === 'table') { const goal = c.spot + (falls ? -0.6 : 0.6) * r.sd, row = r.table.filter(p => p.underlying % 1 === 0 && p.underlying !== c.spot).reduce((a, b) => (Math.abs(b.underlying - goal) < Math.abs(a.underlying - goal) ? b : a), r.table[0]), v = row.at_expiry
+  if (tab === 'table') { const goal = c.spot + (kind === 'bearish' ? -0.6 : 0.6) * r.sd, row = r.table.filter(p => p.underlying % 1 === 0 && p.underlying !== c.spot).reduce((a, b) => (Math.abs(b.underlying - goal) < Math.abs(a.underlying - goal) ? b : a), r.table[0]), v = row.at_expiry
     return <>The same figures as numbers. If {c.symbol} ends at {num(row.underlying, 0)}, you {v >= 0 ? 'make' : 'lose'} {rupees(Math.abs(v))}. Press a price to use it as the target.</> }
   if (tab === 'pnl') return <>What each trade adds. Entry price is what you dealt at. Target price is what it should be worth at the price and day you pick below. {legs.length > 1 ? 'Move the price slider to see one trade gain while another loses.' : 'Move the price slider to see it change.'}</>
   if (tab === 'greeks') return <>On one lot now: a 1-point rise in {c.symbol} {effect(r.delta)}, one day passing {effect(r.theta)}, and a 1-point rise in volatility {effect(r.vega)}. The table shows what each trade adds.</>
@@ -148,11 +155,11 @@ function Example({ snap, id, again, busy, why, p, expiry, onExpiry }: { snap: Sn
           <div className="words"><InWords legs={legs} symbol={c.symbol} /></div>
           <div className="r wrap"><button className="btn dark" onClick={() => (p.building ? setAsking(true) : open())}>Open in builder</button><button className="btn" disabled={busy} onClick={again}>{busy ? 'Reading prices…' : 'Use the latest prices'}</button>{!plan.untested && <button className="btn" onClick={() => p.onTest(id)}>Test on past prices</button>}</div></>}
       </Card>
-      <Card title="The shape of it" sub={r ? `Profit or loss for one lot if you hold until ${shortDay(r.horizon)}` : undefined}>{r ? <Diagram r={r} legs={legs} spot={c.spot} /> : <p className="empty">{w.error || (legs.length ? 'Working it out…' : 'Nothing to draw yet.')}</p>}</Card>
+      <Card title="The shape of it" sub={r ? `Profit or loss for one lot if you hold until ${shortDay(r.horizon)}${r.breakevens.length > 2 ? '. The circles are the break-evens.' : ''}` : undefined}>{r ? <Diagram r={r} legs={legs} spot={c.spot} /> : <p className="empty">{w.error || (legs.length ? 'Working it out…' : 'Nothing to draw yet.')}</p>}</Card>
     </div>
     {r && <>
-      <Card title="Summary" right={<label className="check" title="Brokerage, STT, exchange fees, GST and stamp duty, in and out"><input type="checkbox" checked={w.tune.charged} onChange={e => w.set({ charged: e.target.checked })} />Take off charges</label>}><PanelFacts c={c} w={w} r={r} margin={margin} kite={p.kite} />{inFall(legs) !== 0 && <p className="note">The max {inFall(legs) > 0 ? 'profit' : 'loss'} here would need {c.symbol} to fall to zero, so do not plan with it, or with the reward / risk worked out from it.</p>}</Card>
-      <Card title="See it work" sub="Move the price, the day and the volatility under each view" right={moved && <button className="btn" onClick={() => w.set({ ahead: 0, shift: 0, target: null })}>Reset</button>}><Tabs c={c} w={w} r={r} margin={margin} height={330} about={tab => reading(tab, c, legs, r, plan.kind === 'bearish')} /></Card>
+      <Card title="Summary" right={<label className="check" title="Brokerage, STT, exchange fees, GST and stamp duty, in and out"><input type="checkbox" checked={w.tune.charged} onChange={e => w.set({ charged: e.target.checked })} />Take off charges</label>}><PanelFacts c={c} w={w} r={r} margin={margin} kite={p.kite} />{(inFall(legs) > 0 ? r.max_profit : inFall(legs) < 0 ? r.max_loss : null) != null && <p className="note">The max {inFall(legs) > 0 ? 'profit' : 'loss'} here would need {c.symbol} to fall to zero, so do not plan with it, or with the reward / risk worked out from it.</p>}</Card>
+      <Card title="See it work" sub="Move the price, the day and the volatility under each view" right={moved && <button className="btn" onClick={() => w.set({ ahead: 0, shift: 0, target: null })}>Reset</button>}><Tabs c={c} w={w} r={r} margin={margin} height={330} about={tab => reading(tab, c, legs, r, plan.kind)} /></Card>
       <Card title={`If ${c.symbol} ends at…`}><Endings c={c} legs={legs} r={r} gap={w.gap} /></Card>
       <Card title="How it works" sub="The rule on the left, today’s example on the right, before charges"><Works lesson={lesson} legs={legs} r={r} c={c} margin={margin} /></Card></>}
     <div className="pair">
