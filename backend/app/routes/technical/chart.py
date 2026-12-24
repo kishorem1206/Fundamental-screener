@@ -316,7 +316,7 @@ def chart_patterns(symbol: str, tf: str = "1D", limit: int = Query(1500, ge=1, l
         if "candles" in want:
             start = next((i for i, t in enumerate(ts) if t >= first_t), len(ts))
             for p in cp.detect(o, h, l, c, v, approx, start=start):
-                if ts[p["last"]] <= last_t:
+                if ts[p["first"]] >= first_t and ts[p["last"]] <= last_t:     # wholly inside the shown window
                     out["candlestick"].append({**p, "t": ts[p["last"]], "t0": ts[p["first"]]})
         if "charts" in want:
             cfgs = None

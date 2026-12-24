@@ -200,7 +200,10 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
           <Layers className="h-3.5 w-3.5" style={{ color: "var(--accent-gold)" }} />
           <span className="eyebrow">Stocks by Sector</span>
         </div>
-        <span className="text-xs tabular-nums" style={{ color: "var(--text-dim)" }}>{total} tracked</span>
+        <span className="tabular-nums" style={{ fontSize: 13, color: "var(--text-dim)", whiteSpace: "nowrap", padding: "6px 14px", marginRight: 2,
+                                                borderRadius: 99, background: "var(--bg-card, var(--card))" }}>
+          <b style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>{total.toLocaleString("en-IN")}</b> stocks tracked
+        </span>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
