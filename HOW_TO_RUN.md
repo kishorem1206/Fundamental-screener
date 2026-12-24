@@ -396,8 +396,8 @@ Only the first admin account can open it, because it shows that person's positio
     Expect 0.3 to 0.5 GB for a full year; Broker settings shows the size and warns above 1 GB.
   - Code: `app/fno/marketdata/minutes.py` (the file) and `record.py` (the job). Tests: `backend/tests/fno/test_minutes.py`.
 - **Learn → Option strategies:** a lesson for each strategy, with an example made from the latest prices and the builder's five views. The text and
-  formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; the page lists every strategy that has a lesson. Bullish,
-  Bearish and Neutral are done. Write Others there in the order of `strategies.tsx`; its button appears by itself. Tests: `frontend/tests/ui/learn.test.ts`.
+  formulas are in `frontend/src/pages/fno/lessons.ts`, keyed by the ids in `strategies.tsx`; all 38 are written:
+  11 Bullish, 11 Bearish, 8 Neutral and 8 Others. Tests: `frontend/tests/ui/learn.test.ts`.
 - **Explain button** (24 Dec 2026), on all five Open interest tabs: says in fixed sentences what the page shows for the choices made. No AI is called.
   - Rules, limits and sentences: `backend/app/insights/` (`registry.py` lists every rule); the figures are gathered in `app/fno/web/explain.py`; the panel is `frontend/src/insights/`.
   - Add a page: a gathering step on the server, its address in `store.ts`, and one `useExplain(...)` line in the page. Plan and rules: `docs/ai-insights/`.

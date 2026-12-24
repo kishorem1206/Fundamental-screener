@@ -38,7 +38,7 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
   const curve = [{ x: lo, v: priceAt(r, lo) }, ...r.curve.filter(p => p.underlying > lo && p.underlying < hi).map(p => ({ x: p.underlying, v: p.at_expiry })), ...r.breakevens.filter(b => b > lo && b < hi).map(b => ({ x: b, v: 0 })), { x: hi, v: priceAt(r, hi) }].sort((a, b) => a.x - b.x)
   const TOP = 46, BOTTOM = 222, top = Math.max(...curve.map(p => p.v), 0), low = Math.min(...curve.map(p => p.v), 0)
   const x = (v: number) => 10 + ((v - lo) / (hi - lo)) * (width - 20), y = (v: number) => TOP + ((top - v) / (top - low || 1)) * (BOTTOM - TOP), zero = y(0)
-  const evens = r.breakevens.filter(b => b > lo && b < hi)
+  const evens = r.breakevens.filter(b => b > lo && b < hi), brief = evens.length > 2 || (evens.length === 2 && x(evens[1]) - x(evens[0]) < 250) // no room to write “Break-even” at each
   const part = (up: boolean) => { const run = curve.map(p => (up ? Math.max(p.v, 0) : Math.min(p.v, 0))); return { line: curve.slice(1).map((p, i) => ((curve[i].v + p.v >= 0) === up ? `M${x(curve[i].x)} ${y(curve[i].v)}L${x(p.x)} ${y(p.v)}` : '')).join(''), area: `M${x(lo)} ${zero}${curve.map((p, i) => `L${x(p.x)} ${y(run[i])}`).join('')}L${x(hi)} ${zero}Z` } }
   /** Where the best or worst of the drawn part is: the middle of each flat stretch, or each peak. */
   const middles = (level: number) => { const found: number[] = []; let from = -1; curve.forEach((p, i) => { const on = Math.abs(p.v - level) < (top - low) * 0.004; if (on && from < 0) from = i; if (from >= 0 && (!on || i === curve.length - 1)) { found.push((curve[from].x + curve[on ? i : i - 1].x) / 2); from = -1 } }); return found }
@@ -48,7 +48,7 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
   // The line can run on beyond the drawing: without end on the right, and down to a price of zero on the left.
   const down = inFall(legs), falls = [...(down < 0 ? [lo] : []), ...(r.max_loss == null ? [hi] : [])], rises = [...(down > 0 ? [lo] : []), ...(r.max_profit == null ? [hi] : [])]
   /** Said once at each place it is true, and shorter where two would touch. */
-  const say = (long: string, short: string, places: number[], yy: number, kind: string) => { const tight = places.length > 1 && Math.abs(x(places[1]) - x(places[0])) < long.length * 6.7 + 24; return places.map(at => <g key={at}>{label(tight ? short : long, at, yy, kind)}</g>) }
+  const say = (long: string, short: string, places: number[], yy: number, kind: string) => { const w = long.length * 6.7 + 24, tight = places.length > 1 && (Math.abs(x(places[1]) - x(places[0])) < w || width < 2 * w); return places.map(at => <g key={at}>{label(tight ? short : long, at, yy, kind)}</g>) }
   return <div className="chart diagram" ref={ref}>{width > 0 && <svg width={width} height={close ? 304 : 286} role="img" aria-label="Profit or loss at expiry, with the strikes and break-even named">
     <path d={part(true).area} fill="var(--up)" opacity={0.14} /><path d={part(false).area} fill="var(--dn)" opacity={0.14} />
     <line x1={6} x2={width - 6} y1={zero} y2={zero} className="axis" />
@@ -57,10 +57,10 @@ function Diagram({ r, legs, spot }: { r: Payoff; legs: Leg[]; spot: number }) {
     <path d={part(false).line} fill="none" stroke="var(--dn)" strokeWidth={3} strokeLinecap="round" /><path d={part(true).line} fill="none" stroke="var(--up)" strokeWidth={3} strokeLinecap="round" />
     {label(`Price now ${num(spot, 0)}`, spot, 14, 'said')}
     {evens.map((b, i) => { const falling = priceAt(r, b + room / 20) < 0, dot = <circle cx={x(b)} cy={zero} r={5} fill="var(--card)" stroke="var(--text)" strokeWidth={2} />
-      // Three or more: the figure alone, on the empty side of its circle. The card says what the circles are.
-      if (evens.length > 2) { const down = !falling && i > 0 && x(b) - x(evens[i - 1]) < 130; return <g key={b}>{dot}<text x={x(b) + (falling || down ? 8 : -8)} y={zero + (down ? 18 : -9)} textAnchor={falling || down ? 'start' : 'end'} className="said strong">{num(b, 0)}</text></g> }
-      const text = `Break-even ${num(b, 0)}`, long = text.length * 6.8 + 14, flip = x(b) + long > width, below = falling === flip, tight = i > 0 && flip && x(b) - x(evens[i - 1]) < 2 * long ? 14 : 0; return <g key={b}>{dot}
-      <text x={x(b) + (flip ? -8 : 8)} y={zero + (below ? 18 + tight : -9 - tight)} textAnchor={flip ? 'end' : 'start'} className="said strong">{text}</text></g> })}
+      // Three or more, or two close together: the figure alone, on the empty side of its circle. The card says what the circles are.
+      if (brief) { const down = !falling && i > 0 && x(b) - x(evens[i - 1]) < 130; return <g key={b}>{dot}<text x={x(b) + (falling || down ? 8 : -8)} y={zero + (down ? 18 : -9)} textAnchor={falling || down ? 'start' : 'end'} className="said strong">{num(b, 0)}</text></g> }
+      const text = `Break-even ${num(b, 0)}`, long = text.length * 6.8 + 14, flip = x(b) + long > width, below = falling === flip; return <g key={b}>{dot}
+      <text x={x(b) + (flip ? -8 : 8)} y={zero + (below ? 18 : -9)} textAnchor={flip ? 'end' : 'start'} className="said strong">{text}</text></g> })}
     {rises.length ? say('Profit keeps growing', 'Keeps growing', rises, y(top) - 8, 'said up') : say(`Most you can make ${rupees(r.max_profit!)}`, `Most ${rupees(r.max_profit!)}`, middles(top), y(top) - 9, 'said up')}
     {falls.length ? say('Loss keeps growing', 'Loss grows', falls, y(low) + 17, 'said dn') : label(`Most you can lose ${rupees(-r.max_loss!)}`, middles(low)[0], y(low) + 17, 'said dn')}
     {strikes.map((s, n) => { const from = BOTTOM + 34 + (close && n % 2 ? 30 : 0); return <g key={s}>{named(s).map((t, i) => <text key={t + i} x={x(s)} y={from + i * 13} textAnchor="middle" className="said">{t}</text>)}<text x={x(s)} y={from + named(s).length * 13} textAnchor="middle" className="said strong">{strike(s)}</text></g> })}
@@ -155,7 +155,7 @@ function Example({ snap, id, again, busy, why, p, expiry, onExpiry }: { snap: Sn
           <div className="words"><InWords legs={legs} symbol={c.symbol} /></div>
           <div className="r wrap"><button className="btn dark" onClick={() => (p.building ? setAsking(true) : open())}>Open in builder</button><button className="btn" disabled={busy} onClick={again}>{busy ? 'Reading prices…' : 'Use the latest prices'}</button>{!plan.untested && <button className="btn" onClick={() => p.onTest(id)}>Test on past prices</button>}</div></>}
       </Card>
-      <Card title="The shape of it" sub={r ? `Profit or loss for one lot if you hold until ${shortDay(r.horizon)}${r.breakevens.length > 2 ? '. The circles are the break-evens.' : ''}` : undefined}>{r ? <Diagram r={r} legs={legs} spot={c.spot} /> : <p className="empty">{w.error || (legs.length ? 'Working it out…' : 'Nothing to draw yet.')}</p>}</Card>
+      <Card title="The shape of it" sub={r ? `Profit or loss for one lot if you hold until ${shortDay(r.horizon)}${r.breakevens.length > 1 ? '. The circles are the break-evens.' : ''}` : undefined}>{r ? <Diagram r={r} legs={legs} spot={c.spot} /> : <p className="empty">{w.error || (legs.length ? 'Working it out…' : 'Nothing to draw yet.')}</p>}</Card>
     </div>
     {r && <>
       <Card title="Summary" right={<label className="check" title="Brokerage, STT, exchange fees, GST and stamp duty, in and out"><input type="checkbox" checked={w.tune.charged} onChange={e => w.set({ charged: e.target.checked })} />Take off charges</label>}><PanelFacts c={c} w={w} r={r} margin={margin} kite={p.kite} />{(inFall(legs) > 0 ? r.max_profit : inFall(legs) < 0 ? r.max_loss : null) != null && <p className="note">The max {inFall(legs) > 0 ? 'profit' : 'loss'} here would need {c.symbol} to fall to zero, so do not plan with it, or with the reward / risk worked out from it.</p>}</Card>

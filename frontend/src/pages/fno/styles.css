@@ -543,10 +543,10 @@ html[data-theme="light"] .fno {
   .brokers { display: flex; flex-direction: column; gap: 12px; }
 
   /* lessons */
-  main.lessons { display: grid; grid-template-columns: 236px minmax(0, 1fr); align-items: start; } .lesson { min-width: 0; }
+  main.lessons { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; } .lesson { min-width: 0; }
   .lesson-list { position: sticky; top: 0; max-height: calc(100dvh - 156px); /* the page below the two top bars */ overflow: hidden auto; scrollbar-width: thin; } .lesson-list ul { display: grid; gap: 4px; margin-top: 10px; }
   .lesson-list li button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 14px; font-size: 12.5px; } .lesson-list li button:hover { background: var(--row-hover); } .lesson-list [aria-current] { background: var(--sel-bg); color: var(--sel-fg); }
-  .lesson-list small { display: block; } .lesson-list svg { flex: none; } .lesson-list > .seg { margin-bottom: 10px; } .lesson-list > .seg button { flex: 1; padding-inline: 4px; }
+  .lesson-list small { display: block; } .lesson-list svg { flex: none; } .lesson-list > .seg { margin-bottom: 10px; } .lesson-list > .seg button { flex: 1; padding-inline: 2px; font-size: 12px; }
   .lesson-top h2 { font-size: 22px; } .lesson-top .lead { margin-top: 8px; } .lesson .pair { align-items: stretch; } .lesson .facts.three { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .example .r { flex-wrap: nowrap; } .words { font-size: 13px; font-weight: 400; margin: 12px 0 16px; line-height: 1.6; }
   .about { font-size: 13px; font-weight: 400; line-height: 1.55; margin: 14px 0; max-width: 100ch; }
