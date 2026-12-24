@@ -3,24 +3,11 @@ from fastapi import APIRouter, Depends
 
 from app.auth import CurrentUser, current_user
 
-from app.fundamental.results.estimates import different_basis, doubtful
 from app.infrastructure.database.client import get_db
+from app.markets.macro import results
 from app.markets.macro.overview import overview
 
 router = APIRouter(prefix="/api/macro")
-
-
-_STRONG_FUNDAMENTAL = 70
-
-
-def _day_group(held: bool, fundamental: float | None) -> str:
-    return "held" if held else "strong" if fundamental is not None and fundamental >= _STRONG_FUNDAMENTAL else "other"
-
-
-def _surprise(actual: float | None, estimate: float | None) -> float | None:
-    if actual is None or not estimate:
-        return None
-    return round((actual - estimate) / abs(estimate) * 100, 1)
 
 
 def _held(db, user_id: int) -> set[str]:
@@ -65,39 +52,9 @@ def results_day(on: str, user: CurrentUser = Depends(current_user)):
     """One date's results: holdings first, then strong fundamentals, then the rest."""
     from datetime import date
 
-    from sqlalchemy import text
-
-    from app.fundamental.framework.screener_series import quarterly
-    from app.infrastructure.database.models import ResultsCalendar as RC, Stock
-
-    def num(v):
-        return float(v) if v is not None else None
-
     db = get_db()
     try:
-        rows = db.query(RC, Stock).join(Stock, Stock.id == RC.stock_id).filter(RC.board_date == date.fromisoformat(on)).all()
-        ids = [s.id for _, s in rows]
-        scores = {sid: (num(f), num(q), c) for sid, f, q, c in db.execute(text(
-            "select distinct on (stock_id) stock_id, fundamental, quality, classification from fw_scores where stock_id = any(:ids) "
-            "order by stock_id, as_of desc, (basis = 'FULL') desc"), {"ids": ids})} if ids else {}
-        held, out = _held(db, user.id), []
-        for r, s in rows:
-            fundamental, quality, classification = scores.get(s.id, (None, None, None))
-            actual_eps = actual_sales = None
-            if r.status == "DONE" and r.quarter:
-                row = quarterly(db, s.id)["rows"].get(r.quarter) or {}
-                actual_eps, actual_sales = row.get("eps"), row.get("sales")
-            is_held = s.id in held
-            out.append({"symbol": s.symbol, "company_name": s.company_name, "basic_industry": s.basic_industry, "group": _day_group(is_held, fundamental),
-                        "held": is_held, "fundamental": fundamental, "quality": quality, "classification": classification, "status": r.status, "quarter": r.quarter,
-                        "eps_estimate": num(r.eps_estimate), "eps_low": num(r.eps_low), "eps_high": num(r.eps_high), "eps_year_ago": num(r.eps_year_ago), "eps_analysts": r.eps_analysts,
-                        "revenue_estimate_cr": num(r.revenue_estimate_cr), "revenue_year_ago_cr": num(r.revenue_year_ago_cr), "revenue_analysts": r.revenue_analysts,
-                        "actual_eps": actual_eps, "actual_sales_cr": actual_sales, "eps_doubtful": doubtful(num(r.eps_low), num(r.eps_high)),
-                        "eps_actual_yahoo": num(r.eps_actual_yahoo), "eps_different_basis": different_basis(actual_eps, num(r.eps_actual_yahoo)),
-                        "eps_surprise_pct": None if doubtful(num(r.eps_low), num(r.eps_high)) or different_basis(actual_eps, num(r.eps_actual_yahoo)) else _surprise(actual_eps, num(r.eps_estimate)),
-                        "revenue_surprise_pct": _surprise(actual_sales, num(r.revenue_estimate_cr)), "market_cap": num(s.market_cap)})
-        out.sort(key=lambda x: (not x["held"], -(x["fundamental"] if x["fundamental"] is not None else -1), -(x["market_cap"] or 0)))
-        return {"date": on, "stocks": out}
+        return {"date": on, "stocks": results.day(db, date.fromisoformat(on), _held(db, user.id))}
     finally:
         db.close()
 

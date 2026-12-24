@@ -10,6 +10,8 @@ import "./pf.css";
 import { Slot } from "../../daylight/AppFrame";
 import { MoreMenu } from "../../daylight/components";
 import type { HoldingsResponse } from "./types";
+import { veil, type PageId } from "../../insights/store";
+import { useExplain } from "../../insights/useExplain";
 import { useLiveTick } from "../../shared/hooks/useLive";
 import {
   DateRangeProvider, customRange, datePresets, rangeDates, PrivacyProvider, SymbolProvider, invalidatePortfolio, tint, useDateRange, usePf, usePrivacy, useSymbolFilter,
@@ -91,11 +93,19 @@ export default function PortfolioApp() {
 // Investments pages as tabs, Trading and Analysis as two menus, then Broker settings. The old top bar (period, symbol, trade count,
 // Hide values) sits in the frame's top bar, and the two notices are compact cards above the page.
 const TAB_PAGES = ["overview", "holdings", "holding-analytics", "heatmap", "review", "allocation", "global"];
+// What a page is explained with: the period and the stock, only where it follows them. Tax Center and Projections have choices of their
+// own and say so themselves; Broker settings has nothing to explain.
+const BY_RANGE = ["overview", "performance", "journal", "pnl", "daily"], BY_SYMBOL = ["overview", "holdings", "performance", "journal", "pnl", "stocks"];
+const OWN_CHOICES = ["tax", "projections", "brokers"];
 const MENU_GROUPS = GROUPS.filter((g) => g.title === "Trading" || g.title === "Analysis");
 
 function Shell() {
   const [page, setPage] = useState(initialPage);
   const prices = useLiveTick("prices");
+  const { range } = useDateRange(), { symbol } = useSymbolFilter(), { hidden } = usePrivacy();
+  const period = BY_RANGE.includes(page) && range.label !== "All Time" ? { start: range.from, end: range.to } : {};
+  useExplain(OWN_CHOICES.includes(page) ? null : (`pf.${page}` as PageId), { ...period, ...(symbol && BY_SYMBOL.includes(page) ? { symbol } : {}) });
+  useEffect(() => { veil(hidden); return () => veil(false); }, [hidden]);
   useEffect(() => { try { localStorage.setItem(KEY, page); } catch { /* private window */ } }, [page]);
   useEffect(() => { if (prices) invalidatePortfolio(); }, [prices]);   // today's live candle moved: reload values
   const kite = useKiteFresh();
@@ -119,8 +129,10 @@ function Shell() {
         </nav>
       </Slot>
       <Notices kite={!!kite?.login_needed} onFix={() => setPage("tradebook")} />
-      <div className="pf-root" key={page} style={{ flex: "1 0 auto" }}>
-        <Current />
+      <div className="min-w-0">
+        <div className="pf-root" key={page} style={{ flex: "1 0 auto" }}>
+          <Current />
+        </div>
       </div>
     </>
   );

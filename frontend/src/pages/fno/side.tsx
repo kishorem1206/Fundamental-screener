@@ -7,13 +7,14 @@ import { Card, READING } from './ui'
 /** Undefined while the past year is loading; null when none is stored. */
 export type Past = History | null | undefined
 
+const STANDING = { LOW: 'Low', USUAL: 'Usual', HIGH: 'High' }
 export function VolHero({ h }: { h: Past }) {
   const s = h?.standing
-  const word = h === undefined ? 'Loading…' : !s ? 'Not enough history' : s.percentile < 0.25 ? 'Cheap' : s.percentile <= 0.75 ? 'Normally priced' : 'Expensive'
-  return <Card hero label="How options are priced">
+  const word = h === undefined ? 'Loading…' : !s ? 'Not enough history' : STANDING[s.place]
+  return <Card hero label="Priced-in volatility">
     <div className="r" style={{ gap: 18 }}>
       <Ring share={s?.percentile ?? null}>{s ? num(s.percentile * 100, 0) : '–'}</Ring>
-      <div><small>Options are</small><h2>{word}</h2>
+      <div><small>Against the past year</small><h2>{word}</h2>
         <p>{s ? <>30-day volatility is {pct(s.iv)}, higher than on {pct(s.percentile, 0)} of the past year’s days.</> : h === undefined ? 'Reading the past year of closes.' : 'This needs at least 60 trading days of closes.'}</p></div>
     </div>
   </Card>

@@ -140,7 +140,7 @@ def test_futures_over_many_days():
 
 
 def test_every_page_has_a_section_for_each_of_its_rules():
-    pages = {p for r in registry.RULES.values() for p in r.pages if p.startswith("fno.")}
+    pages = {p for r in registry.RULES.values() for p in r.pages if "." in p}
     assert pages == set(registry.SECTIONS)
     said = " ".join(t for r in registry.RULES.values() for t in (*r.say.values(), r.means, r.limit)).lower()
     assert not re.search(r"\b(writing|writers?|support|resistance)\b", said)

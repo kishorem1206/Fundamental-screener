@@ -425,7 +425,7 @@ def daily(db: Session, user_id: int, trades: list[te.Trade] | None = None) -> di
     its cost, realised P&L so far, estimated dividends so far, and Nifty 50's close."""
     trades, _ = te.covered(trades if trades is not None else load(db, user_id))
     if not trades:
-        return {"days": [], "dividends": {"total": 0.0, "by_symbol": {}, "by_year": {}}}
+        return {"days": [], "dividends": {"total": 0.0, "by_symbol": {}, "by_year": {}}, "price_basis_corrected": []}
     start, end = trades[0].day, today()
     cls = classify(db, trades)
     prices = history(db, cls, start)

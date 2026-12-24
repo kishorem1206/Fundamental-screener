@@ -87,6 +87,10 @@ def opportunity(quadrant: str, state: str | None, ratio: float, ratio_rising: bo
         return UNDERPERFORMING, f"Behind the benchmark with falling momentum, and price is in {state.lower()}."
     if quadrant == rs.LAGGING and ratio < cfg["lagging_floor"]:
         return LAGGING, f"Behind the benchmark, with RS-Ratio under {cfg['lagging_floor']:g} and falling momentum."
+    if quadrant == rs.LEADING:
+        return CONSOLIDATING, f"Ahead of the benchmark, but its own price is in {state.lower()}."
+    if quadrant == rs.LAGGING:
+        return CONSOLIDATING, f"Slightly behind the benchmark, with RS-Ratio of {cfg['lagging_floor']:g} or more."
     return CONSOLIDATING, "Close to the benchmark, with no clear relative trend."
 
 
@@ -124,3 +128,18 @@ def condition(price: dict, breadth: dict, cfg: dict) -> tuple[str, list[str]]:
     if c > s and above_s >= cfg["bullish_pct"]:
         return BULLISH, facts
     return MARKET_CONSOLIDATION, facts
+
+
+def decided_by(label: str, breadth: dict, cfg: dict) -> str:
+    """The rule in `condition` that gave this label, in words. `breadth` as there; it tells which half of the weakening rule fits."""
+    fast, slow, days = int(cfg["fast_ma"]), int(cfg["slow_ma"]), int(cfg["highs_lows_bars"])
+    if label == STRONG_BULLISH:
+        return f"the Nifty 500 is above its rising {fast}-day and {slow}-day averages, at least {cfg['strong_pct']:g}% of stocks are above each of theirs, and new highs outnumber new lows"
+    if label == BEARISH:
+        return f"the Nifty 500 is below its falling {slow}-day average and under {cfg['weak_pct']:g}% of stocks are above theirs"
+    if label == BULLISH:
+        return f"the Nifty 500 is above its {slow}-day average and at least {cfg['bullish_pct']:g}% of stocks are above theirs"
+    if label == MARKET_WEAKENING:
+        why = [f"under {cfg['weak_pct']:g}% of stocks are above their {fast}-day average"] * (breadth["above_fast"] < cfg["weak_pct"]) + [f"new lows outnumber new highs over {days} days"] * (breadth["lows"] > breadth["highs"])
+        return f"the Nifty 500 is above its {slow}-day average, but {' and '.join(why)}" if why else ""
+    return "none of the app’s other conditions fits"

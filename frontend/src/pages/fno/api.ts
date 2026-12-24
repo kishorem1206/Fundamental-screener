@@ -84,6 +84,7 @@ export interface Day {
 }
 export interface Standing {
   day: string; iv: number; low: number; high: number; days: number; rv: number | null; percentile: number; rank: number | null
+  place: 'LOW' | 'USUAL' | 'HIGH' // among the same past days, by the lowest and highest quarter
 }
 export interface History {
   days: Day[]; standing: Standing | null; term: { expiry: string; days: number; iv: number }[]
@@ -146,7 +147,7 @@ export interface Summary {
 }
 export interface BacktestResult {
   symbol: string; strategy: string; first: string; last: string; sessions: number; restarted: boolean; allowed_days: number; unmatched_days: number
-  summary: Summary | null
+  summary: Summary | null; verdict: 'NONE' | 'TOO_FEW' | 'MADE_MONEY' | 'LOST_MONEY' | 'COULD_BE_LUCK'
   trades: { opened: string; closed: string; expiry: string; lot: number; reason: string; estimated: boolean; premium: number; points: number
     gross: number; charges: number; net: number; legs: (BacktestLeg & { strike: number; entry: number; exit: number })[] }[]
 }
@@ -169,6 +170,7 @@ interface Period { nifty_days: string[]; stock_days: string[]; NIFTY: Record<str
 export interface Study {
   dev: Period; held: Period; names: { id: string; name: string; note: string }[]; stocks: string[]
   earlier: { n: number; points: number; points_before_costs: number }
+  verdicts: Record<'NIFTY' | 'stocks', { verdict: 'PASSED' | 'LOST' | 'NO_EDGE'; average: 'BELOW' | 'ABOVE' | 'MIXED' } | null> // worked out from the figures above
 }
 
 export interface DraftOrder {

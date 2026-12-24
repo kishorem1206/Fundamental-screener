@@ -8,7 +8,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import MarketBreadth, MarketIndex, MarketReading, MarketRegime, StageScore, Stock
-from app.markets.structure import rs, settings
+from app.markets.structure import rs, settings, structure
 
 _KEY_INDICES = ("Nifty 50", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250")
 _TRAIL_BARS = {"1D": {"1M": 21, "3M": 63, "6M": 126, "12M": 252}, "1W": {"1M": 5, "3M": 13, "6M": 26, "12M": 52}, "1M": {"1M": 2, "3M": 3, "6M": 6, "12M": 12}}
@@ -69,6 +69,15 @@ def breadth(db: Session, universes: list[str], days: int) -> dict:
     return out
 
 
+def _decided_by(db: Session, regime: MarketRegime) -> str:
+    """Which rule gave the stored condition, from the breadth of the same days (runner.regimes)."""
+    cfg = settings.load(db)
+    last = db.query(MarketBreadth).filter(MarketBreadth.universe == "all", MarketBreadth.bar_date <= regime.bar_date).order_by(MarketBreadth.bar_date.desc()).limit(int(cfg["highs_lows_bars"])).all()
+    if not last or last[0].bar_date != regime.bar_date or last[0].above_50 is None:
+        return ""
+    return structure.decided_by(regime.condition, {"above_fast": float(last[0].above_50), "highs": sum(b.new_highs for b in last), "lows": sum(b.new_lows for b in last)}, cfg)
+
+
 def overview(db: Session, benchmark: str) -> dict:
     regime = db.query(MarketRegime).order_by(MarketRegime.bar_date.desc()).first()
     since = None
@@ -83,7 +92,7 @@ def overview(db: Session, benchmark: str) -> dict:
         if universe[r.index_name].group_name in ("SECTOR", "THEME"):
             counts[r.quadrant] = counts.get(r.quadrant, 0) + 1
     both = breadth(db, ["all"], 6)["all"]
-    return {"as_of": day.isoformat() if day else None, "condition": regime.condition if regime else None, "condition_since": since.isoformat() if since else None, "reasons": regime.reasons if regime else [],
+    return {"as_of": day.isoformat() if day else None, "condition": regime.condition if regime else None, "condition_since": since.isoformat() if since else None, "reasons": regime.reasons if regime else [], "decided_by": _decided_by(db, regime) if regime else "",
             "indices": [reading(now[n], universe[n]) for n in _KEY_INDICES if n in now], "breadth": both[-1] if both else None, "breadth_week_ago": both[0] if both else None, "sector_counts": counts}
 
 

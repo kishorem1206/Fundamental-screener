@@ -1,5 +1,7 @@
 # What the AI receives and returns
 
+> **Not in use.** The AI trial showed no gain, and its code was removed on 24 December 2026. This stays as the design, in case it is tried again.
+
 The AI's only job is to word findings the app has already made. This is the contract: what goes in, what must come back, how it is checked, and what is never sent.
 
 ## 1. The rule in one line
@@ -73,7 +75,7 @@ The brief lists the instrument, filters, timeframe and evidence as parts of the 
 
 ## 3. The wording request
 
-The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRAMEWORK.md): NIFTY on 24 December 2026, exactly as the code builds it. Nothing is sent before phase A0b.
+The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRAMEWORK.md): NIFTY on 24 December 2026, exactly as the code builds it. Nothing is sent while `INSIGHTS_AI` is off.
 
 ```json
 {
@@ -98,7 +100,7 @@ The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRA
 | Field | Meaning |
 |---|---|
 | `say` | The app's own sentence, with blanks |
-| `means` | What the finding means, already worded by the rule. The only source for the "meaning" section |
+| `means` | What the finding means, already worded by the rule. The only source for the "meaning" section. Since the trial, the same text is sent once, with the first finding that has it |
 | `kind` | `observation`, or `watch` for a date or condition to look at. No rule makes a `watch` yet |
 | `weight` | `high`, `medium`. Low findings are not sent |
 | `links` | The only pairs that may be joined in a sentence |
@@ -108,6 +110,8 @@ The real example from [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRA
 **Blanks** are written without a sign, because the direction word is in the sentence. A blank ending in `_signed` carries its own sign and may not follow "rose" or "fell".
 
 ## 4. The instruction sent with it
+
+This is version 1, from the plan. **The code now holds version 3** (it was in `sender.py`, now removed), which also asks for shorter words of its own, every name and at least one figure. [A0B_TRIAL.md](A0B_TRIAL.md) shows what each version returned.
 
 ```text
 You write short summaries in plain English for a stock-market app. The app has already done the analysis. You only turn its findings into readable sentences.
@@ -191,10 +195,11 @@ Run in this order. One failure rejects the whole answer.
 | 7 | No sign word before a `_signed` blank | "Fell −1.03%" |
 | 8 | None of the banned words, unless the cited finding contains it | Advice, forecasts, support and resistance |
 | 9 | "While", "but", "at the same time" only across a supplied link, or where the one finding cited says it itself | Invented relationships |
-| 10 | No "because", "due to", "led to", "caused" unless the finding gives that same reason | Invented causes |
+| 10 | No "because", "due to", "led to", "caused" unless the finding gives that same reason. "Mainly" may not be dropped | Invented causes, and one reason presented as the only one |
 | 11 | INCONCLUSIVE and TOO_FEW keep their wording: "no clear reading", "too few" | False confidence |
 | 12 | Every `high` finding is cited at least once | Dropped bad news |
 | 13 | 25 words a sentence, 12 sentences in all | Length |
+| 14 | No blank's name typed without braces; a finding's figures and its strike, day or instrument are kept (overview and observations) | Sentences that say nothing exact |
 
 **Then:** one retry, with the failed check named. If that fails too, the fixed sentences are shown and the reason is recorded. Text that failed is never shown.
 
@@ -244,6 +249,6 @@ A rule marked "Fixed text only" in the catalogue is blocked in code from enterin
 | Temperature | As the app uses today, 0.1 | Repeatable |
 | Wait | 20 seconds | The fixed sentences are already on screen |
 
-## 10. Not proven yet
+## 10. What the trial showed
 
-Whether 20B follows the blanks reliably has not been tested, because this audit made no AI calls. A0 starts with a small trial on about 30 stored cases. **If fewer than 9 in 10 answers pass the checks within one retry, the feature should ship with fixed sentences only.** They already carry every finding. The AI adds flow, not facts.
+Ten calls were made on 24 December 2026. **The model did not write anything that was both different from the app's sentences and correct,** so the feature uses fixed sentences only and `INSIGHTS_AI` is off. Results: [A0B_TRIAL.md](A0B_TRIAL.md).

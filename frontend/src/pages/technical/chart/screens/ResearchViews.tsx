@@ -2,6 +2,7 @@
 // Quality first and remove them from More"). The same research the drawer shows, in the phase 13 layout: a dark hero
 // and stat cards, one visual, then the detail. Display only: stored scores and research cards, nothing recomputed.
 import { useEffect, useState } from "react";
+import { useExplain } from "../../../../insights/useExplain";
 import { getScreenX } from "../chartApi";
 import { ResearchPanel as ResearchCards } from "../../../full-analysis/research/ResearchCards";
 import { CapitalQuality } from "../../../../shared/components/metrics/CapitalQuality";
@@ -20,6 +21,7 @@ export function BusinessScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { d, err } = useSnapshot(symbol);
   const { fw } = useFramework(symbol);
+  useExplain("chart.business", d?.is_stock ? { symbol } : null);
   const tile = (k: string) => d?.tiles.find((t) => t.key === k);
   return (
     <div aria-label="Business screen">
@@ -50,6 +52,7 @@ export function QualityScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { fw, err } = useFramework(symbol);
   const d = fw?.detail;
+  useExplain("chart.quality", fw ? { symbol } : null);
   return (
     <div aria-label="Quality screen">
       <ViewHead title="Quality" sub={`${short} · the framework's scores part by part${fw?.as_of ? `, as of ${fw.as_of.slice(0, 10)}` : ""}`} />

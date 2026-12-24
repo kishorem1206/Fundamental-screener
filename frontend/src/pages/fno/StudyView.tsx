@@ -1,3 +1,4 @@
+import { useExplain } from '../../insights/useExplain'
 import { LoginButton } from './broker'
 import { useEffect, useState } from 'react'
 import { api, type Check, type Signal, type Signals, type Study, type Tested } from './api'
@@ -19,12 +20,16 @@ const CHECKS: { id: Check; name: string; now: (n: Signals['now']) => string }[] 
   { id: 'histogram', name: 'Histogram growing that way', now: n => `${signed(n.hist_before)} to ${signed(n.hist)}` },
 ]
 
-function Checklist({ s }: { s: Signals }) {
+/** What the stored test showed, as the server worked it out: never typed in here. */
+const TESTED = { PASSED: 'Passed its test', LOST: 'Lost money after costs', NO_EDGE: 'No edge found' }
+const AVERAGE = { BELOW: 'In testing, these signals lost money on average after costs.', ABOVE: 'In testing, these signals made money on average after costs.', MIXED: 'In testing, the average after costs was above zero in one period and below it in the other.' }
+
+function Checklist({ s, tested }: { s: Signals; tested: string }) {
   const mark = (met: boolean) => <td>{met ? <b className="met">✓<span className="sr">Met</span></b> : <span className="mut">–<span className="sr">Not met</span></span>}</td>
   const met = (side: 'long' | 'short') => CHECKS.filter(c => s.checks[side][c.id]).length
   const news = s.fresh[0]
   return <Card title={news ? `${DIRECTION[news.side]} signal at ${time(news.at)}` : 'No new signal'} sub={`5-minute candle closed ${shortDay(s.closed)}, ${time(s.closed)}`}>
-    {news && <p className="notice">Close {num(news.price)}. The rules put the stop at {num(news.stop)}. In testing, these signals lost money on average.</p>}
+    {news && <p className="notice">Close {num(news.price)}. The rules put the stop at {num(news.stop)}. {tested}</p>}
     <table className="plain checks"><thead><tr><th scope="col">Rule</th><th scope="col">Long</th><th scope="col">Short</th></tr></thead>
       <tbody>{CHECKS.map(c => <tr key={c.id}><th scope="row">{c.name}<small>{c.now(s.now)}</small></th>{mark(s.checks.long[c.id])}{mark(s.checks.short[c.id])}</tr>)}</tbody>
       <tfoot><tr><th scope="row">Rules met</th><td>{met('long')} of 6</td><td>{met('short')} of 6</td></tr></tfoot></table>
@@ -102,16 +107,18 @@ export default function StudyView({ symbol, index, login }: { symbol: string; in
     return () => { abort.abort(); clearTimeout(timer) }
   }, [symbol])
 
+  useExplain('fno.study', now && { symbol })
   const own = study && (index ? symbol === 'NIFTY' && study.held.NIFTY.base : study.held.by_stock[symbol])
   const base = study && study.held[index ? 'NIFTY' : 'stocks'].base
   const first = study && study.dev[index ? 'NIFTY' : 'stocks'].base
+  const told = study?.verdicts[index ? 'NIFTY' : 'stocks'], tested = told ? AVERAGE[told.average] : ''
   const money = (t: Tested) => index ? `${signed(t.mean, 1)} points` : `${signed(t.mean, 3)}%`
   return <>
     <main>
       {error && <div className="notice bad" role="alert"><span>{error}{now && ` Showing candles up to ${time(now.until)}.`}</span>{login && /log(ged)? in/i.test(error) && <LoginButton />}</div>}
       {now && !now.live && <div className="notice"><span><b>Stored candles up to {shortDay(now.until)}, {time(now.until)}, not live.</b> {now.note ?? 'Live signals need a Kite login, with a key that has Zerodha’s market-data plan.'}</span>{login && <LoginButton />}</div>}
       {now ? <>
-        <Card title={`${symbol}, 5-minute candles`} sub="The last two trading days, with base-rule signals. In testing, these lost money after costs." right={now.live && <span className="tag">Live, {clock(now.until)}</span>}>
+        <Card title={`${symbol}, 5-minute candles`} sub={`The last two trading days, with base-rule signals. ${tested}`.trim()} right={now.live && <span className="tag">Live, {clock(now.until)}</span>}>
           <CandleChart candles={now.candles} label={`${symbol} 5-minute candles with Bollinger Bands and signals`} marks={[
             ...now.signals.map(t => ({ at: t.in, side: t.side, text: `${DIRECTION[t.side]} signal, ${ENDED[t.reason]?.toLowerCase()} ${t.reason === 'open' ? '' : time(t.out)}`.trim() })),
             ...now.fresh.map(f => ({ at: f.at, side: f.side, text: `${DIRECTION[f.side]} signal` }))]} />
@@ -122,11 +129,11 @@ export default function StudyView({ symbol, index, login }: { symbol: string; in
       <p className="note foot">Signals only. This app can’t place orders. Not investment advice.</p>
     </main>
     <aside>
-      {base && first && <Card hero label="Verdict"><small>Tested on a year of 1-minute candles</small><h2>No edge found</h2>
+      {told && base && first && <Card hero label="Verdict"><small>Tested on a year of 1-minute candles</small><h2>{TESTED[told!.verdict]}</h2>
         <p>After costs, the base rules averaged {money(first)} per signal on {index ? 'NIFTY' : 'ten stocks'} in the first nine months and {money(base)} in the held-back three.</p>
         {own && !index && <p>{symbol} alone, held-back months: {money(own)} over {own.n} signals.</p>}
         {!own && <p>{symbol} itself was not in the test.</p>}</Card>}
-      {now && <Checklist s={now} />}
+      {now && <Checklist s={now} tested={tested} />}
       {study && <Card title="Your two check cases" sub="NIFTY, 23 Dec 2026"><ul className="prose note">
         <li><b>11:40, failed.</b> The rules skipped it: RSI was 56.4, below 60.</li>
         <li><b>12:20, followed through.</b> The rules missed it by a hair: RSI was 59.98. They signalled at 12:35 instead, and the stop was hit at 13:32, before the later rise. The 3-minute version caught it at 12:24 but left at 13:35, down 38 points.</li>

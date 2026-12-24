@@ -6,6 +6,9 @@ import { BollingerChart } from "./BollingerChart";
 import { arrow, getBollingerChart, getBollingerStock, PART_LABEL, SIGNAL_LOOK, STATUS_COLOR, TIMEFRAMES, type ChartData, type Confluence, type Refinement, type StockBands, type Timeframe } from "../bollingerApi";
 import { openTechnicalChart } from "../chart/open";
 import type { ChartTf } from "../chart/chartApi";
+import { Beside, ExplainButton } from "../../../insights/Explain";
+import { read } from "../../../insights/store";
+import { useExplain } from "../../../insights/useExplain";
 
 const BIAS_COLOR = { Bullish: "rgb(var(--tw-green-400))", Bearish: "rgb(var(--tw-red-400))", Mixed: "rgb(var(--tw-amber-400))" };
 const EXT_COLOR = { Low: "rgb(var(--tw-green-400))", Moderate: "rgb(var(--tw-amber-400))", High: "rgb(var(--tw-orange-400))" };
@@ -119,12 +122,13 @@ export function BollingerDetail({ symbol, initialTf, onClose }: { symbol: string
   }, [symbol, tf, bars]);
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
 
   const m = data?.timeframes[tf];
+  useExplain("ta.bollinger", chart && data ? { symbol, tf, bars } : null);
   return (
     // full screen (user, 20 Nov 2026: the side panel hid values); the header stays pinned so × is always reachable
     <div className="fixed inset-0 z-50 overflow-y-auto" style={{ background: "var(--bg-base)" }}>
@@ -135,7 +139,7 @@ export function BollingerDetail({ symbol, initialTf, onClose }: { symbol: string
             <div className="font-mono font-bold text-gray-100 text-lg">{symbol}</div>
             <div className="text-xs text-gray-500">{data?.company_name ?? ""}{data ? ` · computed ${when(data.as_of)} IST` : ""}</div>
           </div>
-          <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
+          <div className="flex items-center gap-3"><ExplainButton /><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
         </div>
 
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
@@ -183,8 +187,8 @@ export function BollingerDetail({ symbol, initialTf, onClose }: { symbol: string
         )}
 
         {m && (
-          <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
-            <div className="tech-panel p-4">
+          <div className="ex-gives grid gap-4 xl:grid-cols-[1fr_420px]">
+            <Beside><div className="tech-panel p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex gap-1">
                   {TIMEFRAMES.map((t) => (
@@ -199,7 +203,7 @@ export function BollingerDetail({ symbol, initialTf, onClose }: { symbol: string
               </div>
               {chart ? <BollingerChart candles={chart.candles} /> : chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div>
                 : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-            </div>
+            </div></Beside>
             <div className="tech-panel p-4 space-y-3 text-xs">
               <div>
                 <div className="text-gray-500 uppercase tracking-widest text-[10px] mb-1">{tf} signal</div>

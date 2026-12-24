@@ -101,7 +101,8 @@ function DayPanel({ on }: { on: string }) {
   );
 }
 
-export default function ResultsCalendar() {
+/** `onDay` tells the page which date is picked, for its Explain button. */
+export default function ResultsCalendar({ onDay }: { onDay: (on: string | null) => void }) {
   const [data, setData] = useState<ResultsMonth | null>(null);
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [picked, setPicked] = useState<string | null>(null);
@@ -112,6 +113,7 @@ export default function ResultsCalendar() {
       setPicked((p) => p ?? (r.days.find((d) => d.date >= r.today) ?? r.days[r.days.length - 1])?.date ?? null);
     }).catch(() => setData(null));
   }, [month]);
+  useEffect(() => { onDay(picked); }, [picked, onDay]);
   if (!data) return null;
 
   const byDate = new Map(data.days.map((d) => [d.date, d]));

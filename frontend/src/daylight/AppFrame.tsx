@@ -12,7 +12,7 @@ import { NotificationsPanel } from "../pages/technical/chart/panels/MarketPanels
 import { DlNav, useOutside } from "./Shell";
 import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import { NavIcon, ToolIcon } from "./icons";
-import { ExplainButton } from "../insights/Explain";
+import { Column, ExplainButton } from "../insights/Explain";
 import "./daylight.css";
 
 type SlotName = "top" | "tabs" | "right" | "info";
@@ -159,6 +159,7 @@ export function AppFrame({ section, onSection, allStocks, onPick, onBack, showBa
         {!bare && <>
         <aside ref={setRight} className="dl-rc" aria-label="Page summary" />
         <button className="dl-pill dl-rc-toggle" onClick={() => setRightOpen(!rightOpen)} aria-expanded={rightOpen}>{rightOpen ? "Close panel" : "Panel"}</button>
+        <Column spare />
         </>}
       </div>
     </SlotCtx.Provider>

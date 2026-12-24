@@ -89,8 +89,8 @@ def test_a_surprise_needs_both_sources_to_agree_on_the_actual():
 
 
 def test_day_ordering_and_surprise():
-    from app.routes.markets.macro import _day_group, _surprise
+    from app.markets.macro.results import _group, _surprise
 
-    assert _day_group(True, 40.0) == "held" and _day_group(False, 75.0) == "strong" and _day_group(False, 69.9) == "other" and _day_group(False, None) == "other"
+    assert _group(True, 40.0) == "held" and _group(False, 75.0) == "strong" and _group(False, 69.9) == "other" and _group(False, None) == "other"
     assert _surprise(11.0, 10.0) == 10.0 and _surprise(9.0, 10.0) == -10.0 and _surprise(-1.0, -2.0) == 50.0
     assert _surprise(None, 10.0) is None and _surprise(11.0, None) is None

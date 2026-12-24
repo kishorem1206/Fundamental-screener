@@ -7,6 +7,7 @@ import DonutChart from "../../../shared/charts/DonutChart";
 import PercentileBar from "../../../shared/charts/PercentileBar";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, directionWords, readable } from "../words";
+import { useExplain } from "../../../insights/useExplain";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -107,6 +108,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
       .finally(() => setLoading(false));
   }, [companyId, statementType]);
 
+  useExplain("fa.pl", pli && !loading ? { analysis_id: analysis.id, ...(statementType && { basis: statementType }) } : null);
   const displayedType: StatementType = statementType ?? (pli?.statement_type as StatementType | undefined) ?? "CONSOLIDATED";
   // No real Standalone-vs-Consolidated choice to offer when the company
   // only has data under one of the two on Screener.in — see types.ts.

@@ -1,11 +1,12 @@
 /** Where will the index close at expiry? Pick a level on the chart and see a small trade with a limited loss for it. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { api, type ChartLeg, type ExpiryIdea, type ExpiryIdeas, type Leg, type Margin, type Payoff } from './api'
 import { LineChart, ticks, useWidth } from './charts'
 import { compact, DASH, day, num, pct, rupees, shortDay, signedPct, signedRupees, strike, weekday } from './format'
 import { icons } from './icons'
 import { moment, useTimeCharts } from './timecharts'
-import { Card, Dialog, Seg } from './ui'
+import { Above, Card, Dialog, Seg } from './ui'
 
 const SYMBOLS = ['NIFTY', 'BANKNIFTY', 'SENSEX']
 type View = 'bullish' | 'bearish' | 'neutral'
@@ -125,11 +126,12 @@ export default function ExpiryTrades({ kite, account, notice, onBuilder }: { kit
   const { got, error } = useIdeas(), [chosen, setChosen] = useState(''), [view, setView] = useState<View>('bullish'), [risk, setRisk] = useState<string>('YOLO'), [zoom, setZoom] = useState(1), [open, setOpen] = useState(false)
   const known = SYMBOLS.flatMap(s => got[s] ?? []), soonest = [...known].sort((a, b) => a.expiry.localeCompare(b.expiry))[0], symbol = got[chosen] ? chosen : soonest?.symbol ?? '', d = got[symbol]
   const ideas = d?.ideas[view] ?? [], idea = ideas.find(i => i.risk === risk) ?? ideas.at(-1), early = d && (d.at.slice(0, 10) < d.opens), ordered = view === 'bullish' ? [...ideas].reverse() : ideas
+  useExplain('fno.expirytrades', d && idea ? { symbol, view, risk: idea.risk } : null)
   return <main className="full charts-page">
     {error && <div className="notice bad" role="alert"><span>{error}</span></div>}{notice}
-    <div className="r wrap between expiry-bar"><h2>Where will {symbol || 'the index'} close at expiry?</h2>
+    <Above><div className="r wrap between expiry-bar"><h2>Where will {symbol || 'the index'} close at expiry?</h2>
       <Seg blue label="Your view" value={view} onChange={setView} options={[{ id: 'bullish', label: 'Bullish' }, { id: 'bearish', label: 'Bearish' }, { id: 'neutral', label: 'Neutral' }]} />
-      <span className="r"><button className="btn" aria-label="Zoom out" disabled={zoom >= 3} onClick={() => setZoom(zoom * 1.4)}>−</button><button className="btn" aria-label="Zoom in" disabled={zoom <= 0.3} onClick={() => setZoom(zoom / 1.4)}>+</button></span></div>
+      <span className="r"><button className="btn" aria-label="Zoom out" disabled={zoom >= 3} onClick={() => setZoom(zoom * 1.4)}>−</button><button className="btn" aria-label="Zoom in" disabled={zoom <= 0.3} onClick={() => setZoom(zoom / 1.4)}>+</button></span></div></Above>
     {!d ? <Card><p className="empty">{error ? 'No prices to show yet.' : 'Loading expiry trades…'}</p></Card> : <div className="expiry-page">
       <Card label="Index" className="expiry-list"><ul>{[...known].sort((a, b) => a.expiry.localeCompare(b.expiry)).map(x => <li key={x.symbol}><button aria-pressed={x.symbol === symbol} onClick={() => setChosen(x.symbol)}>
         <b>{x.symbol}</b><span className="tag">Expiry {new Date(x.expiry).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' })}, {shortDay(x.expiry)}</span>

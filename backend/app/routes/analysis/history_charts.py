@@ -21,32 +21,12 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.fundamental.pipeline import analysis_in_hand
+from app.fundamental.calculations import screener_roce
 from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
-from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import ValuationHistory
 
 router = APIRouter(prefix="/api/history-charts")
-
-
-def _screener_ratio_series(db, company_id: str, metric_key: str) -> dict[str, float]:
-    """{period: value} for a bs_ratio_* metric, across every fiscal year
-    on record — not just the latest. Prefers CONSOLIDATED, falls back to
-    STANDALONE when a company genuinely has only one (matching this
-    codebase's now-standard convention). Added 2026-09-22 alongside
-    `ingest_ratios()`'s fix to stop discarding every year but the latest —
-    see that function's docstring (screener_client.py) for the full story."""
-    out: dict[str, float] = {}
-    for statement_type in ("CONSOLIDATED", "STANDALONE"):
-        history = metric_store.get_metric_history(db, company_id, metric_key, statement_type=statement_type)
-        periods = sorted({row.period for row in history if row.period != "TTM"})
-        for period in periods:
-            winner, _ = metric_store.get_authoritative_value(db, company_id, metric_key, period, statement_type=statement_type)
-            if winner is not None and winner.value is not None:
-                out[period] = float(winner.value)
-        if out:
-            return out
-    return out
 
 
 @router.get("/{company_id:path}")
@@ -102,8 +82,7 @@ def get_history_charts(company_id: str):
             for r in val_rows
         ]
 
-        roce_series = _screener_ratio_series(db, company_id, "bs_ratio_roce_percent")
-        roce_history = [{"period": p, "roce": v} for p, v in sorted(roce_series.items())]
+        roce_history = [{"period": p, "roce": v} for p, v in screener_roce.series(db, company_id)["values"].items()]
 
         return {
             "company_id": company_id,

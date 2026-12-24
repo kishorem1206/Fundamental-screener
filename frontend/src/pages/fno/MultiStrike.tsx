@@ -1,6 +1,7 @@
 /** Open interest of chosen strikes over time: the most traded ones, any others, and named groups added up into one line. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Right } from './api'
+import { Beside } from '../../insights/Explain'
 import { useExplain } from '../../insights/useExplain'
 import { useTime, type Within } from './charttools'
 import { compact, day, shortDay, strike } from './format'
@@ -120,9 +121,9 @@ export function MultiStrike({ symbol, within, expiries, info, help }: { symbol: 
             : <p className="mut">Several strikes added up as one line.</p>}</fieldset>
         <p className="note">Most active means most traded in the latest session. Up to {MOST} lines at a time.</p>
       </Card>
-      <div className="stack"><Card title="Open interest of the chosen strikes" sub={`In shares, on the left. The dashed line is ${beside?.name ?? symbol}, on the right.`} right={<>{help}<Seg blue label="Price line" value={price} onChange={setPrice} options={[{ id: 'spot', label: 'Spot' }, { id: 'future', label: 'Future', title: 'The nearest future' }]} /></>}>
+      <div className="stack"><Beside><Card title="Open interest of the chosen strikes" sub={`In shares, on the left. The dashed line is ${beside?.name ?? symbol}, on the right.`} right={<>{help}<Seg blue label="Price line" value={price} onChange={setPrice} options={[{ id: 'spot', label: 'Spot' }, { id: 'future', label: 'Future', title: 'The nearest future' }]} /></>}>
         {d ? <TimeChart label="Multi-strike OI" at={d.at} span={span} hover={hover} lines={known ? lines : []} spot={beside!} format={compact} tick={big} height={400} zero waiting={!!d.loading && !lines.length}
-          empty={on.length ? 'There is no open interest for this period.' : 'Tick a strike to draw it.'} /> : <p className="empty" style={{ minHeight: 400 }}>{error ? 'No figures to show yet.' : 'Loading…'}</p>}</Card></div>
+          empty={on.length ? 'There is no open interest for this period.' : 'Tick a strike to draw it.'} /> : <p className="empty" style={{ minHeight: 400 }}>{error ? 'No figures to show yet.' : 'Loading…'}</p>}</Card></Beside></div>
     </div>
     {d && d.at.length > 0 && <TimeStrip d={d} span={time.span} onSpan={time.setSpan} hover={hover} />}
     {form && <GroupDialog symbol={symbol} expiries={expiries} edit={form.edit} count={kept.groups.length} onSave={saveGroup} onClose={() => setForm(null)} />}

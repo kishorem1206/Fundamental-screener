@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useContext, createContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Buildup } from './api'
 import { DASH, signed, signedPct } from './format'
@@ -120,4 +120,12 @@ export function Menu({ label, items, button }: { label: string; items: { label: 
   }
   return <div className="menu" ref={box}><button className={button ? 'btn' : 'x'} aria-label={button ? undefined : label} aria-haspopup="menu" aria-expanded={!!at} onClick={open}>{button ?? '⋮'}</button>
     {at && <div className="pop fixed" role="menu" aria-label={label} style={at}>{items.map((i, n) => <button key={n} role="menuitem" className={i.bad ? 'dn' : undefined} onClick={() => { setAt(null); i.go() }}>{i.label}</button>)}</div>}</div>
+}
+
+/** Lines and switches that stand above the first box of a page. They are drawn over the part that scrolls, so they stay in view, and
+ *  the page's first box and the Explain panel start on the same line. */
+export const AboveSlot = createContext<HTMLElement | null>(null)
+export function Above({ children }: { children: ReactNode }) {
+  const slot = useContext(AboveSlot)
+  return slot && createPortal(children, slot)
 }

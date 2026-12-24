@@ -10,11 +10,13 @@ from sqlalchemy import func
 
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import BieFact, Stock
+from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
 from app.fundamental.bie import jobs
 from app.fundamental.bie.jobs import JOBS as _JOBS, OWN_BUILD as _OWN_BUILD, built_at as _built_at
 
 router = APIRouter(prefix="/api/bie")
+_SEEN = "bie:summary:seen:"
 
 
 def _stock(db, symbol: str) -> Stock:
@@ -135,7 +137,13 @@ def summary(symbol: str):
                         "history_margin": b["history_margin"]} for b in v["breaks"]],
             "bridge": [{"label": i["label"], "value": i["value"] / 1e7, "basis": i["basis"]} for i in v["equity_bridge"]["items"]],
         }
+    cache_set_json(_SEEN + ticker, {"generated": out["generated"], "risks": out["risks"], "valuation": out["valuation"] and {k: out["valuation"][k] for k in ("scenarios", "weights", "overrides")}}, 24 * 3600)
     return out
+
+
+def seen(symbol: str) -> dict:
+    """What the Explain panel needs of the page above: kept from the page's own reading, because the report takes many seconds to put together."""
+    return cache_get_json(_SEEN + symbol.upper()) or summary(symbol)
 
 
 @router.get("/{symbol}/model.xlsx")

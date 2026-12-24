@@ -2,50 +2,15 @@
 on each page, and the pairs of findings that may be joined. A summary may state only what a rule here states."""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+import re
+from dataclasses import fields
 
+from . import registry_fa, registry_fno, registry_markets, registry_portfolio, registry_scores, registry_screens, registry_ta
+from .rule import GRADES, ORIGINS, Pair, Rule, Threshold
 from .settings import DEFAULTS
 
-ORIGINS = {"app": "used in the app today", "def": "a definition or plain arithmetic", "measured": "from our own stored history", "choice": "a judgement the owner agreed to"}
-GRADES = ("A", "B", "C")
-
-
-@dataclass(frozen=True)
-class Threshold:
-    """A limit and where it came from. `key` is a setting, or empty for a measured table or arithmetic described in `why`."""
-    key: str
-    origin: str
-    why: str
-
-
-@dataclass(frozen=True)
-class Rule:
-    id: str
-    version: int
-    title: str
-    pages: tuple[str, ...]
-    inputs: str
-    formula: str
-    needs: str
-    thresholds: tuple[Threshold, ...]
-    evidence: str
-    against: str
-    missing: str
-    grade: str
-    say: dict[str, str]  # class -> sentence; its keys are the classes
-    limit: str
-    tests: tuple[str, ...]
-    means: str = ""  # what it means in plain words, the only source of "What this means"
-    private: bool = False  # fixed text only: never in a wording request
-    silent: tuple[str, ...] = ()  # classes that are recorded or left out, but have no sentence
-
-    @property
-    def classes(self) -> tuple[str, ...]:
-        return (*self.say, *self.silent)
-
-
 ALL = ("every page",)
-LISTS = ("every list and screener",)
+LISTS = ("tl.list", "st.list", "list.rsi", "list.macd", "list.bollinger", "list.elliott", "opp.lists", "cs.list", "qs.list")
 CHANGE = ("fno.oi.change",)
 TOTAL = ("fno.oi.total",)
 TIMES = ("fno.oi.strikes", "fno.oi.options", "fno.oi.futures")
@@ -93,15 +58,15 @@ _RULES = (
          evidence="date of every source", against="a newer date on one source than on another", missing="said in words; today's date is never put in its place", grade="A",
          say={"FINAL": "{source} are final figures of {as_of}.", "PROVISIONAL": "{source} are running figures up to {as_of}. The exchange's final figures can differ.",
               "MIXED_DATES": "Not all figures are from the same day: {dates}.", "STALE": "{source} are from {as_of}, and {behind} sessions have finished since.",
-              "UNKNOWN": "No date is stored for {source}."},
+              "UNKNOWN": "No date is stored for {source}.", "DATED": "Taken from {dates}."},
          limit="Says when the data is from, not whether it is right.", tests=("weekend", "holiday", "open session", "two sources a week apart", "no date")),
     Rule("SH_COVERAGE_001", 1, "How much of the data is there", ALL,
          inputs="readings tried; readings that came back without data", formula="covered = made ÷ tried", needs="the list of readings tried",
          thresholds=(Threshold("coverage_thin_pct", "app", "the Combined Score's cut for low coverage, convergence/score.py"),),
          evidence="names of what is missing", against="none", missing="this rule reports what is missing", grade="A",
-         say={"PARTIAL": "{missing} of {asked} readings could not be made: {names}.", "THIN": "Most of this page could not be read: {missing} of {asked} readings are missing ({names})."},
+         say={"PARTIAL": "{missing} of {asked} readings could not be made: {names}.", "THIN": "A large part of this page could not be read: {missing} of {asked} readings are missing ({names})."},
          silent=("FULL",), limit="Coverage is not reliability.", tests=("none missing", "one missing", "all missing", "a zero is not missing")),
-    Rule("SH_PRICE_WINDOW_001", 1, "Price change over the chosen window", (*CHANGE, *TOTAL, *TIMES),
+    Rule("SH_PRICE_WINDOW_001", 1, "Price change over the chosen window", (*CHANGE, *TOTAL, *TIMES, *registry_ta.PAGES, *registry_fno.CHAINS, registry_fno.IV, registry_fno.LIVE, registry_fno.STRADDLES),
          inputs="price at both ends; yearly volatility at the start (India VIX for NIFTY, at-the-money IV for the others)",
          formula="end ÷ start − 1; usual move = volatility ÷ √252 × √(sessions, or minutes ÷ 375 within a day)", needs="both prices",
          thresholds=(Threshold("price_little", "def", "a quarter of normally distributed moves are smaller"), Threshold("price_large", "def", "about one normally distributed move in ten is larger")),
@@ -115,14 +80,14 @@ _RULES = (
          inputs="class of each row that passes the filters; rows before filtering", formula="count and share per class on the filtered rows", needs="the filters, applied again by the server",
          thresholds=(Threshold("list_few_rows", "app", "the count the app treats as too few for a straddle or backtest record"), Threshold("list_mostly_pct", "def", "a majority")),
          evidence="rows shown, rows before filtering, count per class", against="counts elsewhere on the page that ignore the filters", missing="rows without a class are counted as not rated", grade="A",
-         say={"MOSTLY": "{shown} of {all} stocks pass the filters. Most are {group}: {count}.", "MIXED": "{shown} of {all} stocks pass the filters. The largest group is {group} with {count}.",
-              "TOO_FEW": "{shown} of {all} stocks pass the filters, too few to describe as a group.", "EMPTY": "No stock passes the filters."},
+         say={"MOSTLY": "{shown} of {all} stocks pass the filters. Most of them, {count}, are {group}.", "MIXED": "{shown} of {all} stocks pass the filters. The largest group, with {count}, is {group}.",
+              "ALL_SAME": "{shown} of {all} stocks pass the filters, and all of them are {group}.", "TOO_FEW": "{shown} of {all} stocks pass the filters, too few to describe as a group.", "EMPTY": "No stock passes the filters."},
          limit="Describes the list, not the merit of any stock in it.", tests=("no filter", "no rows", "19 and 20 rows", "rows with no class")),
     Rule("SH_LIST_SECTOR_001", 1, "Sectors that stand out in a list", LISTS,
-         inputs="sector of each shown row and of the whole list", formula="share in the list ÷ share in the whole", needs="20 rows, and 5 in the sector",
+         inputs="sector of each shown row, and of every stock in the chosen index or in the app", formula="share in the list ÷ share in the whole", needs="20 rows, and 5 in the sector",
          thresholds=(Threshold("sector_times", "choice", "twice the usual share"), Threshold("sector_rows", "choice", "one or two stocks do not make a sector stand out"), Threshold("list_few_rows", "app", "as SH_LIST_MIX_001")),
          evidence="both shares and both counts", against="a sector with few listed companies", missing="stocks without a sector are left out and counted", grade="B",
-         say={"OVER_REPRESENTED": "{sector} makes up {share} of this list, against {usual} of all stocks."}, silent=("NONE", "TOO_FEW"),
+         say={"OVER_REPRESENTED": "{sector} makes up {share} of this list, against {usual} of {whole}."}, silent=("NONE", "TOO_FEW"),
          limit="A large share can come from the filter itself.", tests=("a sector filter keeps the rule silent", "4 and 5 rows", "no sector")),
     Rule("SH_CONFLICT_001", 1, "Findings that disagree", ALL,
          inputs="the findings made; the pairs in PAIRS", formula="a declared pair whose classes match becomes a link", needs="both findings, on the same side and window, of grade A or B before a running count lowers them",
@@ -215,7 +180,7 @@ _RULES = (
               for key, rest in (("CE_ADDED", "open interest rose mainly on the CE side"), ("PE_ADDED", "open interest rose mainly on the PE side"), ("OI_FELL", "open interest fell on both sides"))},
          silent=("INCONCLUSIVE",), limit="Two things that happened together. It does not show who bought or who sold, or what comes next.", tests=("every pair in the table", "price little changed", "sides moved apart")),
     # ── open interest held ──
-    Rule("OI_LARGEST_TOTAL_001", 1, "Strikes with the most open interest", (*TOTAL, *CHANGE),
+    Rule("OI_LARGEST_TOTAL_001", 1, "Strikes with the most open interest", (*TOTAL, *CHANGE, *registry_fno.CHAINS),
          inputs="open interest of every strike of the chosen expiries", formula="largest per side; distance from the price", needs="open interest on both sides", thresholds=(),
          evidence="both strikes, both counts, their lead over the next strike", against="a small lead over the next strike", missing="silent", grade="A",
          say={"BELOW_AND_ABOVE": "The most CE open interest is at {ce_strike} and the most PE open interest at {pe_strike}. Traders often watch these strikes.",
@@ -234,7 +199,7 @@ _RULES = (
          thresholds=(Threshold("oi_lead_pct", "choice", "stops flicker between strikes that are nearly equal"),), evidence="both strikes at both ends", against="the price moving the same way", missing="silent", grade="B",
          say={f"MOVED_{w}": f"The strike with the most {{side}} open interest moved {w.lower()}, from {{old_strike}} to {{new_strike}}." for w in ("UP", "DOWN")},
          silent=("SAME", "TOO_CLOSE"), limit="A move often only follows the price.", tests=("lead of 4.9% and 5%", "tie", "a strike first listed in the window")),
-    Rule("OI_PCR_LEVEL_001", 1, "Put-call ratio against its own past", (*TOTAL, *CHANGE, "fno.oi.options"),
+    Rule("OI_PCR_LEVEL_001", 1, "Put-call ratio against its own past", (*TOTAL, *CHANGE, "fno.oi.options", *registry_fno.CHAINS),
          inputs="PE and CE open interest over the page's own strikes and expiries", formula="PE ÷ CE; place among past closes equally far from expiry", needs="CE open interest; 60 past closes for the place",
          thresholds=(_LIKE, _DAYS), evidence="ratio, both sides, middle half of past closes", against="the ratio of only the strikes shown can be quite different", missing="no CE open interest: silent. No past: the ratio without a place", grade="B",
          say={"LOW": _PCR + ", in the lowest quarter of past closes this close to expiry.", "USUAL": _PCR + ", in the middle half of past closes this close to expiry.",
@@ -290,7 +255,7 @@ _RULES = (
               "NONE_READABLE": "On none of the {days} days were both changes large enough to read."},
          limit="Past days only. It does not carry forward.", tests=("all days too small", "a monthly expiry inside the period", "19 and 20 days")),
 )
-RULES: dict[str, Rule] = {r.id: r for r in _RULES}
+RULES: dict[str, Rule] = {r.id: r for r in (*_RULES, *registry_ta.RULES, *registry_screens.RULES, *registry_fa.RULES, *registry_scores.RULES, *registry_portfolio.RULES, *registry_markets.RULES, *registry_fno.RULES)}
 
 # page -> its sections in order. A finding names one of them as its part.
 SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -301,22 +266,24 @@ SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "fno.oi.strikes": (("lines", "Chosen strikes"), ("overview", "Price"), ("conflicts", "Conflicting")),
     "fno.oi.options": (("totals", "Open interest"), ("pcr", "Put-call ratio"), ("overview", "Price"), ("conflicts", "Conflicting")),
     "fno.oi.futures": (("last", "Last day shown"), ("days", "Over the period"), ("overview", "Price"), ("conflicts", "Conflicting")),
+    **registry_ta.SECTIONS,
+    **registry_screens.SECTIONS,
+    **registry_fa.SECTIONS,
+    **registry_scores.SECTIONS,
+    **registry_portfolio.SECTIONS,
+    **registry_markets.SECTIONS,
+    **registry_fno.SECTIONS,
 }
-
-
-@dataclass(frozen=True)
-class Pair:
-    """Two rules that may be joined when their classes start as given. `kind` is conflicts or together."""
-    kind: str
-    first: str
-    second: str
-    when: tuple[tuple[str, str], ...]
-    same_side: bool = True
-    told_by: str = ""  # the rule whose own sentence already states both sides
 
 
 PAIRS = (
     Pair("conflicts", "OI_NET_CHANGE_001", "OI_WINDOW_COMPARE_001", (("ROSE", "REVERSED"), ("FELL", "REVERSED")), told_by="OI_WINDOW_COMPARE_001"),
+    *registry_ta.PAIRS,
+    *registry_screens.PAIRS,
+    *registry_fa.PAIRS,
+    *registry_scores.PAIRS,
+    *registry_markets.PAIRS,
+    *registry_fno.PAIRS,
     Pair("together", "SH_PRICE_WINDOW_001", "OI_SIDE_BALANCE_001", (("", ""),), same_side=False),
 )
 
@@ -328,4 +295,5 @@ def problems(r: Rule) -> list[str]:
     out += [f"{r.id}: a threshold has no known origin ({t.key or t.why})" for t in r.thresholds if t.origin not in ORIGINS]
     out += [f"{r.id}: a threshold does not say why ({t.key})" for t in r.thresholds if not t.why]
     out += [f"{r.id}: {t.key} is not a setting" for t in r.thresholds if t.key and t.key not in DEFAULTS]
+    out += [f"{r.id}: {cls} has a figure typed into its sentence" for cls, text in r.say.items() if re.search(r"\d", re.sub(r"\{[^{}]*\}", "", text))]
     return out + ([f"{r.id}: grade {r.grade}"] if r.grade not in GRADES else [])

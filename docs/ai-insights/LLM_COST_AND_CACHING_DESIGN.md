@@ -1,5 +1,7 @@
 # Keeping AI calls and tokens low
 
+> **Not in use.** The AI trial showed no gain, and its code was removed on 24 December 2026. This stays as the design, in case it is tried again.
+
 Each figure here is marked **measured** (from our logs, database or code), **published** (Groq's pages, read on 24 December 2026) or **estimate**.
 
 ## In short
@@ -21,7 +23,7 @@ Groq's own pages do not agree, so no quota is assumed.
 | Published, models page (developer plan) | 1,000 | | 250,000 | |
 | Measured, our notes from real use | | | 8,000 | 200,000 |
 
-**The design assumes the smallest: 100 requests a day.** Limits are for the whole account, so they are shared with company analyses, the assistant and AI range. A0 reads the true figures from the headers of Groq's first real replies and stores them.
+**The limit is 100 requests a day,** as the design assumed. Groq's own reply headers gave it on 24 December 2026, with 8,000 tokens a minute. No prompt caching was seen. Limits are for the whole account, so they are shared with company analyses, the assistant and AI range.
 
 **What else counts (published):**
 - The input and the most output asked for are both reserved at the start, so a high output limit wastes allowance.

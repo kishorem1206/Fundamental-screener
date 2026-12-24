@@ -58,3 +58,8 @@ def test_the_summary_is_built_from_the_measured_values():
 def test_no_intraday_candles_is_said_plainly():
     r = refine({"1M": cell(), "1W": cell(), "1D": cell("SQUEEZE", bandwidth_percentile=10.0)})
     assert "No intraday candles" in r["summary"] and "daily close above the upper band (₹110.00)" in r["trigger"]
+
+
+def test_a_first_close_above_the_band_is_not_called_confirmed():
+    r = refine(stack(**{"15M": cell("BULLISH_BREAKOUT", "bullish", "developing; volume normal", price=106.0, upper=105.5)}))
+    assert not r["confirmed"] and r["trigger"].startswith("Started on 15M, not confirmed yet: bullish breakout, close")

@@ -19,6 +19,8 @@ def freshness(sources: list[Source], behind: int, cfg: dict[str, float]) -> list
     out = [make("UNKNOWN", {}, {"source": s.name}) for s in sources if not s.as_of]
     if not dated:
         return out
+    if all(s.dated for s in dated):
+        return [*out, make("DATED", {"dates": say.listed([f"{s.name} of {say.day(s.as_of)}" for s in dated])})]
     main = dated[0]
     if len({s.as_of[:10] for s in dated}) > 1:
         out.append(make("MIXED_DATES", {"dates": say.listed([f"{s.name} {say.short_day(s.as_of)}" for s in dated])}))
@@ -68,22 +70,25 @@ def list_mix(classes: list[str | None], everyone: int, cfg: dict[str, float]) ->
     if n < cfg["list_few_rows"]:
         return Finding("SH_LIST_MIX_001", "TOO_FEW", "list", "high", "A", values, {}, rows)
     group, count = counts[0]
-    cls = "MOSTLY" if count / n * 100 >= cfg["list_mostly_pct"] else "MIXED"
-    return Finding("SH_LIST_MIX_001", cls, "list", "high", "A", {**values, "count": say.grouped(count)}, {"group": group}, rows)
+    cls = "ALL_SAME" if count == n else "MOSTLY" if count / n * 100 >= cfg["list_mostly_pct"] else "MIXED"
+    if cls != "ALL_SAME":
+        values["count"] = say.grouped(count)
+    figure = any(c.isdigit() for c in group)  # a name such as "Stage 2" is a value, because words hold no digits
+    return Finding("SH_LIST_MIX_001", cls, "list", "high", "A", values | ({"group": group} if figure else {}), {} if figure else {"group": group}, rows)
 
 
-def list_sectors(shown: list[str | None], everyone: list[str | None], filtered_by_sector: bool, cfg: dict[str, float]) -> list[Finding]:
-    """Sectors with at least twice their usual share, largest first. Stocks without a sector are left out of both shares."""
-    here, whole = Counter(s for s in shown if s), Counter(s for s in everyone if s)
-    n, total = sum(here.values()), sum(whole.values())
+def list_sectors(shown: list[str | None], everyone: list[str | None], filtered_by_sector: bool, cfg: dict[str, float], whole: str = "all stocks") -> list[Finding]:
+    """Sectors with at least twice their usual share, largest first. `everyone` is the index chosen on the page, or all stocks; `whole` names it. Stocks without a sector are left out of both shares."""
+    here, there = Counter(s for s in shown if s), Counter(s for s in everyone if s)
+    n, total = sum(here.values()), sum(there.values())
     if filtered_by_sector or n < cfg["list_few_rows"]:
         return []
     out = []
     for sector, count in here.most_common():
-        share, usual = count / n, whole[sector] / total
+        share, usual = count / n, there[sector] / total
         if count >= cfg["sector_rows"] and usual and share / usual >= cfg["sector_times"]:
-            rows = [Row("In this list", say.pct(share), f"{count} of {n}"), Row("In all stocks", say.pct(usual), f"{whole[sector]} of {total}")]
-            out.append(Finding("SH_LIST_SECTOR_001", "OVER_REPRESENTED", "list", "medium", "B", {"share": say.pct(share), "usual": say.pct(usual)}, {"sector": sector}, rows))
+            rows = [Row("In this list", say.pct(share), f"{count} of {n}"), Row(f"In {whole}", say.pct(usual), f"{there[sector]} of {total}")]
+            out.append(Finding("SH_LIST_SECTOR_001", "OVER_REPRESENTED", "list", "medium", "B", {"share": say.pct(share), "usual": say.pct(usual), "whole": whole}, {"sector": sector}, rows))
     return out
 
 

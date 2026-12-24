@@ -6,6 +6,8 @@ import { FnoLink } from "./FnoLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
+import { ExplainButton } from "../../insights/Explain";
+import { cover, uncover } from "../../insights/store";
 import { SETUP_INFO } from "../../pages/technical/elliottView";
 
 export type Glance = {
@@ -176,10 +178,13 @@ export function useOpenOnPage(handler: (f: PageFocus) => void) {
 export function GlanceDrawer({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
   const [id, setId] = useState<string | null>(null);
   const { data } = useGlance(id);
+  const symbol = data?.symbol;
+  useEffect(() => { if (id) cover("gl.stock", symbol ? { symbol } : null); else uncover(); }, [id, symbol]);
+  useEffect(() => uncover, []);
   useEffect(() => { const l: Listener = (v) => setId(v); listeners.add(l); return () => { listeners.delete(l); }; }, []);
   useEffect(() => {
     if (!id) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setId(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".ex-panel")) setId(null); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [id]);
@@ -194,7 +199,8 @@ export function GlanceDrawer({ onAnalyse }: { onAnalyse?: (stockId: string) => v
             <div className="text-xs" style={{ color: DIM }}>{data ? `${data.symbol}${data.basic_industry ? ` · ${data.basic_industry}` : data.sector ? ` · ${data.sector}` : ""}` : ""}
               {data?.technical?.close != null ? ` · close ₹${data.technical.close.toLocaleString("en-IN")}` : ""}</div>
           </div>
-          <button onClick={() => setId(null)} aria-label="Close" className="p-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: INK }}><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-2 shrink-0"><ExplainButton />
+            <button onClick={() => setId(null)} aria-label="Close" className="p-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: INK }}><X className="h-4 w-4" /></button></div>
         </div>
         {data && (
           <div className="flex flex-wrap gap-2 mb-4 text-xs">

@@ -6,6 +6,9 @@ import type { IndicatorConfig } from "../mtfConfigs";
 import { getMtfChart, getMtfStock, MTF_PART_LABEL, MTF_STATUS_COLOR, TIMEFRAMES, type MtfChartData, type MtfConfluence, type MtfReading, type MtfStock, type Timeframe } from "../mtfApi";
 import { openTechnicalChart } from "../chart/open";
 import type { ChartTf } from "../chart/chartApi";
+import { Beside, ExplainButton } from "../../../insights/Explain";
+import { read } from "../../../insights/store";
+import { useExplain } from "../../../insights/useExplain";
 
 const num = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(5, 16).replace("T", " ") : t);
@@ -88,11 +91,12 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
     return () => { off = true; };
   }, [cfg.id, symbol, tf, bars]);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
 
+  useExplain(cfg.id === "rsi" ? "ta.rsi" : "ta.macd", chart && data ? { symbol, tf, bars } : null);
   const m = data?.timeframes[tf];
   const heads = m ? rowCells(cfg, m).map(([h]) => h) : rowCells(cfg, { status: "INSUFFICIENT_DATA" } as MtfReading).map(([h]) => h);
   return (
@@ -103,7 +107,7 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
             <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· {cfg.title}</span></div>
             <div className="text-xs text-gray-500">{data?.company_name ?? ""}{data ? ` · computed ${when(data.as_of)} IST · ${cfg.settings}` : ""}</div>
           </div>
-          <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
+          <div className="flex items-center gap-3"><ExplainButton /><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
         </div>
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
         {!data && !error && <div className="text-gray-500 text-sm py-8 text-center animate-pulse">Computing all ten timeframes…</div>}
@@ -133,8 +137,8 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
           </div>
         )}
         {m && (
-          <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
-            <div className="tech-panel p-4">
+          <div className="ex-gives grid gap-4 xl:grid-cols-[1fr_420px]">
+            <Beside><div className="tech-panel p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex gap-1">{TIMEFRAMES.map((t) => (
                   <button key={t} onClick={() => setTf(t)} className={`px-2 py-1 rounded text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-500 hover:text-gray-200 border border-transparent"}`}>{t}</button>))}</div>
@@ -144,7 +148,7 @@ export function MtfDetail({ cfg, symbol, initialTf, onClose }: { cfg: IndicatorC
               </div>
               {chart ? <MtfChart candles={chart.candles} pane={cfg.pane} divergences={chart.divergences} />
                 : chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-            </div>
+            </div></Beside>
             <div className="tech-panel p-4 space-y-3 text-xs">
               <div>
                 <div className="text-gray-500 uppercase tracking-widest text-[10px] mb-1">{tf} signal</div>

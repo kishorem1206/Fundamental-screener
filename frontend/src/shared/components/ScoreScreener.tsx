@@ -1,5 +1,6 @@
 import { ChartLink } from "./ChartLink";
 import { useEffect, useState } from "react";
+import { useExplain } from "../../insights/useExplain";
 import { GlanceName } from "./StockGlance";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { api } from "../../api";
@@ -144,6 +145,11 @@ export default function ScoreScreener({ source, onViewAnalysis, onAnalyse, frame
     }, 300);
     return () => clearTimeout(t);
   }, [ranges, sortBy, order, search, sector, ipoOnly, ipoSince, source]);
+
+  // The full-analysis list sits on a page with a summary of its own; ticked rows alone are the reader's own choice, not a list.
+  useExplain(source === "quick" ? "qs.list" : null, picksOnly ? null : {
+    q: search.trim() || undefined, sector: sector || undefined, ipo_only: ipoOnly, ipo_since: (ipoOnly && ipoSince) || undefined,
+    ranges: Object.fromEntries(SCORES.filter(({ key }) => isActive(ranges[key])).map(({ key }) => [key, ranges[key]])) });
 
   const anyFilter = SCORES.some(({ key }) => isActive(ranges[key])) || search !== "" || sector !== "" || ipoOnly;
   const clickSort = (key: DisplayKey | "scored_at" | "ipo_listing_date") => {

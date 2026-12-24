@@ -219,11 +219,13 @@ def _stock_view(db, h, stock, out, cfg, sector_pct, rets, weights, equity_book, 
         if c is not None and (closest is None or c > closest[1]):
             closest = (s, c)
     band = cfg["size_bands"].get(size) if size else None
-    weight = out.get("pct_of_equity") or 0
+    held = weights[h.stock_id]   # one stock in two accounts is one position
+    weight = round(held / equity_book * 100, 2) if equity_book else 0
+    together = " in all accounts together" if held > float(h.value) + 0.005 else ""
     sector = stock.sector or "Unclassified"
     turnover = _turnover(db, h.stock_id, end)
-    if turnover and float(h.value) > cfg["max_share_of_daily_turnover"] * turnover:
-        notes.append(f"position is {float(h.value) / turnover:.0%} of a typical day's traded value: slow to exit")
+    if turnover and held > cfg["max_share_of_daily_turnover"] * turnover:
+        notes.append(f"position{together} is {held / turnover:.0%} of a typical day's traded value: slow to exit")
 
     alt = best_alternative(db, stock, h.stock_id)
     better, why_better = (clearly_better(v, row.classification, alt) if alt else (False, "no stock in the same basic industry passes the core gate"))
@@ -245,10 +247,10 @@ def _stock_view(db, h, stock, out, cfg, sector_pct, rets, weights, equity_book, 
         else:
             action, reason = "Watch", "below the gate, but no clearly better replacement in its industry: keep and watch"
     elif weight > cfg["max_stock_pct"]:
-        action, reason = "Reduce", f"{weight:.1f}% of the equity book is above the {cfg['max_stock_pct']:.0f}% limit per stock"
+        action, reason = "Reduce", f"{weight:.1f}% of the equity book{together} is above the {cfg['max_stock_pct']:.0f}% limit per stock"
     elif action in ("Add gradually", "Add on confirmation"):
         if band and weight >= band[1]:
-            action, reason = "Hold", f"already at the {size.lower()} size ({weight:.1f}% against {band[0]:.0f}-{band[1]:.0f}%)"
+            action, reason = "Hold", f"already at the {size.lower()} size ({weight:.1f}%{together} against {band[0]:.0f}-{band[1]:.0f}%)"
         elif sector_pct.get(sector, 0) >= cfg["max_sector_pct"]:
             action, reason = "Hold", f"{sector} is already {sector_pct[sector]:.0f}% of the equity book (limit {cfg['max_sector_pct']:.0f}%)"
         elif better:
@@ -259,7 +261,7 @@ def _stock_view(db, h, stock, out, cfg, sector_pct, rets, weights, equity_book, 
     return {
         "framework": {**v, "classification": row.classification, "action": row.action, "size": decision.get("size"),
                       "matrix": decision.get("matrix")},
-        "sector": sector, "sector_pct_of_equity": sector_pct.get(sector),
+        "sector": sector, "sector_pct_of_equity": sector_pct.get(sector), "stock_pct_of_equity": weight,
         "size_after_checks": size, "target_band_pct": band, "add_value_to_band_mid": add_value, "notes": notes,
         "correlation_with_rest": corr_rest and round(corr_rest, 2),
         "most_correlated_holding": closest and {"stock_id": closest[0], "correlation": round(closest[1], 2)},

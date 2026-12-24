@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from app.technical.bollinger.confluence import bullish_tf
 from app.technical.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok
-from app.technical.opportunities.rules import Settings
+from app.technical.opportunities.rules import Settings, given
 from app.technical.opportunities.screens import _f, _stage_words, _volume_evidence
 
 
@@ -92,7 +92,7 @@ def consolidation(st: dict, cfg: Settings) -> dict | None:
         label = "Deteriorating (weak trend)"
     elif near_res:
         label = "Consolidating below resistance"
-    elif above50 and (ds.get("dist_52w_high_pct") or -99) >= -15:
+    elif above50 and given(ds.get("dist_52w_high_pct"), -99) >= -15:
         label = "Constructive, in an uptrend"
     else:
         label = "Contracting, trend unclear"
@@ -124,7 +124,7 @@ def fresh_breakouts(st: dict, cfg: Settings) -> dict | None:
         return None
     events = []        # (kind, sessions ago, level, break-day volume)
     res = ds.get("resistance") or {}
-    if res.get("state") in ("developing", "confirmed") and (res.get("broken_ago") or 99) <= 3:
+    if res.get("state") in ("developing", "confirmed") and given(res.get("broken_ago"), 99) <= 3:
         events.append(("horizontal resistance", res["broken_ago"], res.get("top"), res.get("break_volume")))
     if ds.get("range_break_ago") is not None and ds["range_break_ago"] <= 3:
         events.append(("20-session range", ds["range_break_ago"], ds.get("range_level"), ds.get("range_break_volume")))
@@ -317,7 +317,7 @@ def stage2(st: dict, cfg: Settings) -> dict | None:
     sub = stg.get("sub_stage") or ("Entering Stage 2 (watch)" if entering else "Stage 2")
     label = "Entering Stage 2 (watch)" if entering else sub
     template = [ds.get("above_sma150"), ds.get("above_sma200"), (ds.get("sma200_slope_pct") or 0) > 0,
-                (ds.get("sma150") or 0) > (ds.get("sma200") or 0), (ds.get("dist_52w_high_pct") or -99) >= -25, bool(ds.get("higher_highs")), bool(ds.get("higher_lows"))]
+                (ds.get("sma150") or 0) > (ds.get("sma200") or 0), given(ds.get("dist_52w_high_pct"), -99) >= -25, bool(ds.get("higher_highs")), bool(ds.get("higher_lows"))]
     met = sum(1 for x in template if x)
     weeks = stg.get("weeks_in_stage")
     parts = {"confidence": 25 * clamp(_f(stg.get("confidence") or 0) / 100), "early": 15 if (weeks or 99) <= 8 else 8 if (weeks or 99) <= 20 else 3,

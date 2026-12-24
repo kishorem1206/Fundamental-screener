@@ -9,6 +9,9 @@ import { pastLine } from "./ElliottHistory";
 import { arrow, atrs, DISCLAIMER, FIT_LABEL, FIT_MAX, inr, PART_INFO, patternLabel, pct, setupLabel, setupShort, STATE_INFO, stateLabel, STATUS_LABEL } from "../elliottView";
 import { openTechnicalChart } from "../chart/open";
 import type { ChartTf } from "../chart/chartApi";
+import { Beside, ExplainButton } from "../../../insights/Explain";
+import { read } from "../../../insights/store";
+import { useExplain } from "../../../insights/useExplain";
 
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(0, 16).replace("T", " ") : t);
 const H = ({ children }: { children: React.ReactNode }) => <div className="text-[10px] uppercase tracking-widest text-gray-500 mb-1">{children}</div>;
@@ -234,11 +237,12 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
     return () => { off = true; };
   }, [symbol, tf, bars, x]);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
 
+  useExplain("ta.elliott", candles && x ? { symbol, tf, bars } : null);
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label={`${symbol} Elliott Wave`} style={{ background: "var(--bg-base)" }}>
       <div className="w-full min-h-full px-6 pb-6 space-y-4">
@@ -247,15 +251,15 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
             <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· Elliott Wave</span></div>
             <div className="text-xs text-gray-500">{data?.company_name ?? ""}{x?.computed_at ? ` · scanned ${when(x.computed_at)} · completed candles to ${when(x.last_completed)}` : ""}</div>
           </div>
-          <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf, "elliott")} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace, with the Elliott panel and the count on the chart">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
+          <div className="flex items-center gap-3"><ExplainButton /><button onClick={() => openTechnicalChart(symbol, tf as ChartTf, "elliott")} className="stage-pill text-xs" title="Open this stock in the chart workspace, with the Elliott panel and the count on the chart">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
         </div>
         {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
         {!data && !error && <div className="text-gray-500 text-sm py-8 text-center animate-pulse">Loading the counts…</div>}
         {data && <TfStrip data={data} tf={tf} onTf={setTf} />}
         {data && !x && <div className="tech-panel p-4 text-xs text-gray-500">{tf} was not scanned for this stock.</div>}
         {x && (
-          <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
-            <div className="tech-panel p-4">
+          <div className="ex-gives grid gap-4 xl:grid-cols-[1fr_400px]">
+            <Beside><div className="tech-panel p-4">
               <div className="flex items-center justify-between mb-2 text-xs">
                 <div className="flex gap-1">{EW_TFS.map((t) => (
                   <button key={t} disabled={!data?.timeframes[t]} aria-pressed={t === tf} onClick={() => setTf(t)} className={`px-2 py-1 rounded text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-500 hover:text-gray-200 border border-transparent disabled:opacity-40"}`}>{t}</button>))}</div>
@@ -267,7 +271,7 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
               </div>
               {candles ? <ElliottChart candles={candles} count={p} alternates={x.reading.alternates ?? []} showAlternates={showAlt} showZone={showZone} showProjection={showProj} />
                 : chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-            </div>
+            </div></Beside>
             <div className="tech-panel p-4 text-xs">
               {p ? <CountSummary p={p} x={x} /> : <div className="text-gray-500">{STATUS_LABEL[x.status] ?? x.status}{x.reading?.reason ? `: ${x.reading.reason}` : ""}</div>}
             </div>

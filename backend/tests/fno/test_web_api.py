@@ -13,6 +13,7 @@ from app.fno.marketdata.candles import CandleStore  # noqa: E402
 from app.fno.marketdata.eod import EodStore, read_session  # noqa: E402
 from app.fno.marketdata.models import DataUnavailable, Login  # noqa: E402
 from app.fno.marketdata.service import MarketService  # noqa: E402
+from app.fno.web.explain_pages import PAGES  # noqa: E402
 from tests.fno.site import create_app  # noqa: E402
 from tests.fno.test_bigmove import walk  # noqa: E402
 from tests.fno.test_eod import session_rows  # noqa: E402
@@ -144,7 +145,8 @@ def test_there_is_no_route_that_could_trade(client):
     inner = next(r for r in client.app.routes if r.path == "/api").app
     routes = {(m, f"/api{r.path}") for r in inner.routes for m in getattr(r, "methods", None) or ()}
     assert {r for r in routes if r[0] not in ("GET", "HEAD")} == {
-        ("POST", "/api/payoff"), ("POST", "/api/margin"), ("POST", "/api/strategy-prices"), ("POST", "/api/live-charts"), *(("POST", f"/api/insights/oi-{x}") for x in ("change", "total", "strikes", "options", "futures")),  # these only calculate or look up
+        ("POST", "/api/payoff"), ("POST", "/api/margin"), ("POST", "/api/strategy-prices"), ("POST", "/api/live-charts"), *(("POST", f"/api/insights/oi-{x}") for x in ("change", "total", "strikes", "options", "futures")),
+        *(("POST", f"/api/insights/{x}") for x in PAGES),  # these only calculate or look up
         ("PUT", "/api/drafts"), ("PUT", "/api/desk")}  # these save a file on this computer
     assert not any(word in path for _, path in routes for word in ("order", "trade", "gtt", "position"))
 

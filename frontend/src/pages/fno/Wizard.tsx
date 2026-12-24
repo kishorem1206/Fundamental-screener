@@ -1,4 +1,5 @@
 /** Say where the price will be and when: every single option and small spread that would gain, with what it risks. */
+import { useExplain } from '../../insights/useExplain'
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type CalendarData, type Chain, type Leg, type Margin, type Payoff, type WizardTrade, type WizardTrades, type WizardView } from './api'
 import { useLoad } from './ChainInfo'
@@ -106,6 +107,7 @@ export default function Wizard({ symbol, index, c, expiries, kite, desk, notice,
     return (w?.trades ?? []).filter(t => (!+limits.capital || t.capital <= +limits.capital) && (!+limits.loss || (t.loss != null && t.loss <= +limits.loss)) && (!limits.limited || t.legs.some(l => l.side === 'BUY'))
       && (!limits.expiry || t.expiry === limits.expiry) && (!limits.kind || kindOf(t) === limits.kind)).sort((a, b) => { const x = of(a), y = of(b); return x === y ? 0 : (x < y ? -1 : 1) * (sort.down ? -1 : 1) })
   }, [w, limits, sort])
+  useExplain('fno.wizard', w && { symbol: w.symbol, view: w.view, low: w.low, high: w.high, day: w.day, capital: +limits.capital || null, loss: +limits.loss || null, limited: !!limits.limited, expiry: limits.expiry || null, kind: limits.kind || null })
   const pages = Math.max(1, Math.ceil(rows.length / size)), used = Object.values(limits).filter(Boolean).length
   return <main className="full charts-page wizard">{notice}
     <Card label="Your prediction"><form className="wizard-ask" onSubmit={go}>

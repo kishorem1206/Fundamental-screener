@@ -11,7 +11,7 @@ from datetime import date
 
 from app.technical.bollinger.confluence import bullish_tf
 from app.technical.opportunities.categories import _n, _rs, base, clamp, extension, liquid, ok, trend_of
-from app.technical.opportunities.rules import Settings
+from app.technical.opportunities.rules import Settings, given
 
 
 def _f(v):
@@ -110,9 +110,9 @@ def volume_buildup(st: dict, cfg: Settings) -> dict | None:
     res = ds.get("resistance") or {}
     tl = (st.get("tl") or {}).get("1D")
     near = []
-    if res.get("state") == "approaching" and (res.get("dist_pct") or -99) >= -cfg.trend_max_dist:
+    if res.get("state") == "approaching" and given(res.get("dist_pct"), -99) >= -cfg.trend_max_dist:
         near.append(("horizontal resistance", res.get("top"), abs(res["dist_pct"])))
-    if tl and tl["status"] in ("PRE_BREAKOUT", "DEVELOPING") and 0 <= _f(tl["distance_pct"] or 99) <= cfg.trend_max_dist:
+    if tl and tl["status"] in ("PRE_BREAKOUT", "DEVELOPING") and 0 <= _f(given(tl["distance_pct"], 99)) <= cfg.trend_max_dist:
         near.append(("trendline", _f(tl["resistance"]), _f(tl["distance_pct"])))
     if not near:
         return None
@@ -247,7 +247,7 @@ def breakout_retest(st: dict, cfg: Settings) -> dict | None:
     if res.get("state") in ("retest", "failed") and res.get("broken_ago", 99) >= 3:
         source = "horizontal"
         level, dist, low_dist = res["top"], res.get("dist_pct"), res.get("retest_low_dist_pct")
-    elif tl and tl["status"] in ("CONFIRMED", "EXTENDED") and -cfg.retest_max_dist <= _f(tl["distance_pct"] or -99) <= 0.5:
+    elif tl and tl["status"] in ("CONFIRMED", "EXTENDED") and -cfg.retest_max_dist <= _f(given(tl["distance_pct"], -99)) <= 0.5:
         source = "trendline"
         level, dist, low_dist = _f(tl["resistance"]), -_f(tl["distance_pct"]), None
     if source is None:

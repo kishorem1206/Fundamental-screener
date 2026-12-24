@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from app.technical.bollinger.confluence import BEARISH as BB_BEARISH, CONSTRUCTIVE, bullish_tf
 from app.technical.bollinger.refine import refine
-from app.technical.opportunities.rules import Settings
+from app.technical.opportunities.rules import Settings, given
 
 HIGHER = {"1M": (), "1W": ("1M",), "1D": ("1W", "1M"), "4H": ("1D", "1W"), "2H": ("1D", "1W"), "1H": ("1D", "1W"),
           "30M": ("1D", "4H"), "15M": ("1D", "1H"), "10M": ("1D", "1H"), "5M": ("1D", "1H")}
@@ -354,7 +354,7 @@ def _setup_type(st: dict) -> str:
     dk = f"{d['signal']}:{d.get('detail') or ''}" if ok(d) else ""
     dm = d["metrics"] if ok(d) else {}
     r, mc = st["rsi"].get("1D"), st["macd"].get("1D")
-    if ok(r) and ok(mc) and any(x["type"] == "REGULAR_BULLISH" for x in r["metrics"].get("divergences") or []) and (mc["metrics"].get("last_cross") or "").startswith("BULLISH") and (mc["metrics"].get("last_cross_ago") or 99) <= 5:
+    if ok(r) and ok(mc) and any(x["type"] == "REGULAR_BULLISH" for x in r["metrics"].get("divergences") or []) and (mc["metrics"].get("last_cross") or "").startswith("BULLISH") and given(mc["metrics"].get("last_cross_ago"), 99) <= 5:
         return "Bullish RSI divergence with MACD confirmation"
     if dk.startswith("MIDDLE_BAND_PULLBACK"):
         return "Pullback to the middle band in an uptrend"

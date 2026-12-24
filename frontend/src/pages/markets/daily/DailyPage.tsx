@@ -9,7 +9,8 @@ import MoverTable, { pct, plain, signTone, type Col } from "./MoverTable";
 import { C } from "./columns";
 import { Accumulation, Closing, Delivery, Expansion, HighsLows, ResearchShortlist, SectorRotation, UnusualVolume } from "./sections";
 import { openGlance } from "../../../shared/components/StockGlance";
-import type { DailyRow, DailySession, Research, SectorIndex } from "./types";
+import type { DailyRow, DailySession, ListChoice, Research, SectorIndex } from "./types";
+import { useExplain } from "../../../insights/useExplain";
 import { Slot } from "../../../daylight/AppFrame";
 import { Card, Segmented, StatStrip, type Stat } from "../../../daylight/components";
 import { useOutside } from "../../../daylight/Shell";
@@ -50,7 +51,11 @@ export default function DailyPage() {
   const [tab, setTab] = useState("gainers");
   const [part, setPart] = useState("movers");
   const [research, setResearch] = useState<Research | null>(null);
-  useEffect(() => { if ((part === "research" || part === "sectors") && !research) api.dailyResearch().then(setResearch).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load")); }, [part, research]);
+  // the shortlist's checks belong to one session, so they are read again when it changes; the sector table needs the readings only
+  const made = part === "research" ? data?.computed_at : part === "sectors" ? "any" : undefined;
+  useEffect(() => { if (made) api.dailyResearch(on).then(setResearch).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load")); }, [made, on]);
+  const [chosen, setChosen] = useState<{ part: string; list: ListChoice } | null>(null);
+  const onChosen = useCallback((list: ListChoice) => setChosen({ part, list }), [part]);
 
   useEffect(() => { api.dailySessions().then((s) => setSessions(s.sessions)).catch(() => undefined); }, []);
   useEffect(() => {
@@ -83,6 +88,10 @@ export default function DailyPage() {
   }, []);
 
   const current = TABS.find((t) => t.id === tab)!;
+  const own = part === "movers" ? (current.filter ? { id: current.id } : {}) : part === "sectors" ? {} : chosen?.part === part ? chosen.list : null;
+  const least = (v: string) => Math.max(0, Number(v) || 0);
+  useExplain("mk.daily", !data?.session || !own ? null : { ...(on ? { on } : {}), universe: f.universe, q: f.q.trim(), sector: f.sector, mcap: f.mcap, min_price: least(f.minPrice), ...(Number(f.maxPrice) > 0 ? { max_price: Number(f.maxPrice) } : {}),
+    min_turnover: least(f.minTurnover), etfs: f.etfs, part, list: own });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersRef = useOutside<HTMLDivElement>(filtersOpen, () => setFiltersOpen(false));
   const nFilters = [f.sector, f.mcap, f.minPrice, f.maxPrice, f.minTurnover !== "1" ? "t" : "", f.etfs ? "e" : ""].filter(Boolean).length;
@@ -120,7 +129,7 @@ export default function DailyPage() {
       {data && !data.session && <div className="dl-card mut">{data.reason}</div>}
       {!data && !err && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }} aria-busy="true">Loading the session…</div>}
 
-      {data?.session && <>
+      {data?.session && <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <Overview data={data} rows={f.etfs ? universe : universe.filter((r) => !r.etf)} universe={f.universe} etfs={f.etfs} />
 
         <div className="dl-card dl-daily" style={{ padding: "16px 12px 12px", flex: "1 0 auto" }}>
@@ -128,7 +137,7 @@ export default function DailyPage() {
             {PARTS.map(([id, label]) => <button key={id} role="tab" aria-selected={part === id} aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
           </div>
           <div className="r" style={{ gap: 8, flexWrap: "wrap", margin: "12px 0 6px" }}>
-            {part === "movers" && <Segmented blue label="Daily movers" value={tab} onChange={setTab} options={TABS.map((t) => ({ id: t.id, label: t.label.replace(" · ", " ") }))} />}
+            {part === "movers" && <div style={{ minWidth: 0, maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none" }}><Segmented blue label="Daily movers" value={tab} onChange={setTab} options={TABS.map((t) => ({ id: t.id, label: t.label.replace(" · ", " ") }))} /></div>}
             <span style={{ flex: 1 }} />
             <label className="dl-field" style={{ width: 190 }}><NavIcon.search /><input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Symbol or company" aria-label="Search symbol or company" /></label>
             <div className="relative" ref={filtersRef}>
@@ -158,18 +167,18 @@ export default function DailyPage() {
             {` (${f.minTurnover === "0" ? "including illiquid" : "excluding illiquid"}, ${f.etfs ? "with ETFs" : "shares only"}${nFilters ? `, ${nFilters} filter${nFilters === 1 ? "" : "s"} set` : ""})`}</div>
           {part === "movers" && <MoverTable key={current.id} title={current.label} note={current.note} rows={filtered} cols={current.cols} rank={current.rank} desc={current.desc ?? true}
                       filter={current.filter} onWatch={watch} />}
-          {part === "unusual" && <UnusualVolume rows={filtered} onWatch={watch} />}
-          {part === "expansion" && <Expansion rows={filtered} onWatch={watch} />}
-          {part === "highs" && <HighsLows rows={filtered} onWatch={watch} />}
-          {part === "closing" && <Closing rows={filtered} onWatch={watch} />}
-          {part === "accumulation" && <Accumulation rows={filtered} onWatch={watch} />}
-          {part === "delivery" && <Delivery rows={filtered} onWatch={watch} />}
+          {part === "unusual" && <UnusualVolume rows={filtered} onChosen={onChosen} onWatch={watch} />}
+          {part === "expansion" && <Expansion rows={filtered} onChosen={onChosen} onWatch={watch} />}
+          {part === "highs" && <HighsLows rows={filtered} onChosen={onChosen} onWatch={watch} />}
+          {part === "closing" && <Closing rows={filtered} onChosen={onChosen} onWatch={watch} />}
+          {part === "accumulation" && <Accumulation rows={filtered} onChosen={onChosen} onWatch={watch} />}
+          {part === "delivery" && <Delivery rows={filtered} onChosen={onChosen} onWatch={watch} />}
           {part === "sectors" && <SectorRotation rows={unsectored} indices={data.sector_indices ?? {}} research={research} onPick={(x) => { setF({ ...f, sector: x }); setPart("movers"); }} />}
-          {part === "research" && <ResearchShortlist rows={filtered} research={research} onWatch={watch} onOpen={(r) => r.stock_id && openGlance(r.stock_id)} />}
+          {part === "research" && <ResearchShortlist rows={filtered} onChosen={onChosen} research={research} onWatch={watch} onOpen={(r) => r.stock_id && openGlance(r.stock_id)} />}
           <p className="dl-note" style={{ padding: "10px 8px 0" }}>{data.source}. Averages leave the session itself out and are adjusted for splits and bonuses. RVOL is
             blank where fewer than 15 of the 20 sessions before have a trade. Delivery is reported by NSE for each session; it is not evidence of institutional buying.</p>
         </div>
-      </>}
+      </div>}
     </>
   );
 }

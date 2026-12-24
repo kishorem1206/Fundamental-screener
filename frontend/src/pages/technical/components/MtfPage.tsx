@@ -4,6 +4,7 @@
 // Layout: counters and presets above the table, every filter in the right column's Filters card, the extra columns under Columns.
 import { useEffect, useMemo, useState } from "react";
 import { MtfDetail } from "./MtfDetail";
+import { names, useExplain } from "../../../insights/useExplain";
 import { cellDirection, cellDivergences, cellSignal, type IndicatorConfig } from "../mtfConfigs";
 import { getMtfMatrix, MTF_READINESS, TIMEFRAMES, type MtfCell, type MtfMatrix, type MtfRow, type Timeframe } from "../mtfApi";
 import { Slot } from "../../../daylight/AppFrame";
@@ -19,7 +20,8 @@ const UNIVERSES = [
 ] as const;
 const MCAPS = ["LARGE_CAP", "MID_CAP", "SMALL_CAP"];
 const PAGE = 100;
-const DIV_TYPES: [string, string][] = [["REGULAR_BULLISH", "Bullish (regular)"], ["HIDDEN_BULLISH", "Hidden bullish"], ["REGULAR_BEARISH", "Bearish (regular)"], ["HIDDEN_BEARISH", "Hidden bearish"]];
+const DIV_TYPES: [string, string][] = [ // the divergence engine does not look for hidden bearish ones
+  ["REGULAR_BULLISH", "Bullish (regular)"], ["HIDDEN_BULLISH", "Hidden bullish"], ["REGULAR_BEARISH", "Bearish (regular)"]];
 
 type SortKey = "sym" | "price" | "chg" | "vol" | "rvol" | "htf" | "setup" | "score" | `col${number}`;
 
@@ -115,6 +117,9 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, activeView, tf, sort, cfg]);
+
+  const symbols = useMemo(() => names(rows.map((r) => r.sym)), [rows]);
+  useExplain(open ? null : cfg.id === "rsi" ? "list.rsi" : "list.macd", matrix ? { timeframe: tf, shown: symbols, universe, by_sector: !!sector } : null);
 
   const confluenceView = cfg.views.find((v) => v.id === "confluence");
   const cards = [

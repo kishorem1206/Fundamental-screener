@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Plus, Trash2 } from "lucide-react";
+import { useExplain } from "../../../insights/useExplain";
 import { BLUE, GREEN, LoadingDot, PageHeader, RED, ThemedPage, axisTick, fmtCurrency, fmtPct, usePf, usePrivacy } from "../shared";
 import type { HoldingsResponse, OverviewData } from "../types";
 
@@ -39,7 +40,7 @@ export default function Projections() {
   const [lumps, setLumps] = useState<{ id: number; month: number; year: number; amount: number }[]>([]);
   const [ls, setLs] = useState({ month: 1, year: 1, amount: 50000 });
 
-  const xirr = ov && !ov.empty && ov.xirr != null ? ov.xirr : 12;
+  const mine = ov && !ov.empty && ov.xirr != null ? ov.xirr : null, xirr = mine ?? 12; // without an XIRR of your own the page starts from an assumed rate, and says so
   const rate = preset === "xirr" ? xirr : preset === "custom" ? custom : Number(preset);
   const current = (held?.holdings ?? []).reduce((s, h) => s + h.current_value, 0);
   const sim = useMemo(() => {
@@ -55,6 +56,8 @@ export default function Projections() {
     return { points, last, value, put, gain: value - put, gainPct: put ? ((value - put) / put) * 100 : 0, rows: points.filter((p) => p.month % 12 === 0 && p.month > 0) };
   }, [years, rate, sip, lumps, current]);
 
+  useExplain("pf.projections", { ...(preset === "xirr" ? {} : { rate }), years, monthly: sip, lumps: lumps.map(({ month, year, amount }) => ({ month, year, amount })) });
+
   if (loading && !ov) return <LoadingDot label="Loading portfolio data..." />;
   return (
     <ThemedPage>
@@ -65,10 +68,10 @@ export default function Projections() {
           <label className="block"><span className="block text-xs text-slate-500 mb-1.5">Duration (years)</span>
             <input type="number" min={1} max={40} value={years} onChange={(e) => setYears(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} className={field} style={fieldStyle} /></label>
           <label className="block"><span className="block text-xs text-slate-500 mb-1.5">Return assumption</span>
-            <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)} className={field} style={fieldStyle}>{PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
+            <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)} className={field} style={fieldStyle}>{PRESETS.map((p) => <option key={p.key} value={p.key}>{p.key === "xirr" && mine == null ? "12% (no XIRR yet)" : p.label}</option>)}</select></label>
           <label className="block"><span className="block text-xs text-slate-500 mb-1.5">Return a year (%)</span>
             <input type="number" step={0.1} value={preset === "custom" ? custom : Number(rate.toFixed(2))} readOnly={preset !== "custom"} onChange={(e) => setCustom(Number(e.target.value) || 0)} className={field} style={fieldStyle} />
-            {preset === "xirr" && <span className="mt-1 block text-[10px] text-slate-600">Your XIRR over all your trades</span>}</label>
+            {preset === "xirr" && <span className="mt-1 block text-[10px] text-slate-600">{mine == null ? "Assumed: your trades give no XIRR yet" : "Your XIRR over all your trades"}</span>}</label>
           <label className="block"><span className="block text-xs text-slate-500 mb-1.5">Monthly SIP (₹)</span>
             <input type="number" min={0} step={500} value={sip} onChange={(e) => setSip(Math.max(0, Number(e.target.value) || 0))} className={field} style={fieldStyle} /></label>
         </div>

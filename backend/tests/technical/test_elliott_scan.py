@@ -285,8 +285,8 @@ def test_unscanned_timeframe_is_not_available():
 # ── isolation ────────────────────────────────────────────────────────────────────────────────────────────────────────
 ALLOWED = {"routes/technical/elliott.py", "technical/chart/studies_more.py", "technical/chart/patterns/charts_more.py"}
 # the stored tables are read for display only: the screener's routes, the Opportunity lists (their own family, E5) and the
-# stock summary; never by a score, gate, Combined, Stage or Decision module
-READERS = {"routes/technical/elliott.py", "technical/opportunities/build.py", "technical/opportunities/screens_elliott.py", "glance.py"}
+# stock summary, and the Explain panel; never by a score, gate, Combined, Stage or Decision module
+READERS = {"routes/technical/elliott.py", "technical/opportunities/build.py", "technical/opportunities/screens_elliott.py", "glance.py", "technical/explain.py", "technical/explain_chart.py", "technical/explain_screens.py"}
 _IMPORT = re.compile(r"^\s*(from app\.technical\.elliott\b|import app\.technical\.elliott\b|from app\.technical import .*\belliott\b)", re.M)
 
 

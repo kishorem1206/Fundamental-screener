@@ -28,10 +28,15 @@ def test_the_owner_opens_it_and_nobody_else(monkeypatch):
     assert TestClient(app).get("/api/fno/drafts").status_code == 403
 
 
+# The Explain button's pages: each one reads figures again and puts them in words. Written out here, so a new one is looked at first.
+EXPLAINED = """oi-change oi-total oi-strikes oi-options oi-futures overview chain stock volatility iv market screener technical live straddles strategy wizard
+expiry study backtest flows-summary flows-contracts flows-cash flows-history calendar-economic calendar-results calendar-holidays my-watchlist my-held my-drafts my-day"""
+
+
 def test_no_f_and_o_route_can_trade():
     inner = next(r for r in app.routes if getattr(r, "path", "") == "/api/fno").app.app
     writes = {(m, r.path) for r in inner.routes for m in getattr(r, "methods", None) or () if m not in ("GET", "HEAD")}
-    assert writes == {("POST", "/payoff"), ("POST", "/margin"), ("POST", "/strategy-prices"), ("POST", "/live-charts"), *(("POST", f"/insights/oi-{x}") for x in ("change", "total", "strikes", "options", "futures")), ("PUT", "/drafts"), ("PUT", "/desk")}
+    assert writes == {("POST", "/payoff"), ("POST", "/margin"), ("POST", "/strategy-prices"), ("POST", "/live-charts"), *(("POST", f"/insights/{x}") for x in EXPLAINED.split()), ("PUT", "/drafts"), ("PUT", "/desk")}
 
 
 def test_nothing_in_the_app_starts_the_paper_trading_bot():

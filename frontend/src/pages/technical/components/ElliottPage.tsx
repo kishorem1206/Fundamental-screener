@@ -4,6 +4,7 @@
 // Every count is one reading of the swings, not a fact; zones and projections are reference levels, not targets or stops.
 import { useEffect, useMemo, useState } from "react";
 import { ElliottDetail } from "./ElliottDetail";
+import { names, useExplain } from "../../../insights/useExplain";
 import { EW_TFS, getElliottBaseline, getElliottMatrix, type EwBaseline, type EwMatrix, type EwTf } from "../elliottApi";
 import { ElliottHistory } from "./ElliottHistory";
 import {
@@ -85,6 +86,9 @@ export function ElliottPage() {
       return d * sort.dir || a.row.sym.localeCompare(b.row.sym);
     });
   }, [base, activeView, tf, sort]);
+
+  const symbols = useMemo(() => names(rows.map((x) => x.row.sym)), [rows]);
+  useExplain(open ? null : "list.elliott", matrix ? { timeframe: tf, shown: symbols, universe: f.universe, by_sector: !!f.sector } : null);
 
   const cards = VIEWS.map((v) => ({ id: v.id, label: v.label, value: base.filter((x) => v.test(x.cells[tf])).length, note: v.id === "all" ? `stocks with a ${tf} count` : `on ${tf}` }));
   const head = (key: SortKey, label: string, right = false, title?: string) => (

@@ -4,6 +4,7 @@ import type { FullAnalysis, CashFlowIntelligence, CfRiskFlag, CfForensicPattern 
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, readable } from "../words";
+import { useExplain } from "../../../insights/useExplain";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
@@ -173,6 +174,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
       .finally(() => setLoading(false));
   }, [companyId, statementType]);
 
+  useExplain("fa.cash", cfi && !loading ? { analysis_id: analysis.id, ...(statementType && { basis: statementType }) } : null);
   const displayedType: StatementType = statementType ?? (cfi?.statement_type as StatementType | undefined) ?? "CONSOLIDATED";
   // No real Standalone-vs-Consolidated choice to offer when the company
   // only has data under one of the two on Screener.in — see types.ts.

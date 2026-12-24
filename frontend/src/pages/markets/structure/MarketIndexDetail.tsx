@@ -6,6 +6,7 @@ import { api } from "../../../api";
 import { QUADRANT } from "../../../shared/lib/marketStatus";
 import type { BreadthDay, MarketRow } from "./MarketStructurePage";
 import { useLiveTick } from "../../../shared/hooks/useLive";
+import { useExplain } from "../../../insights/useExplain";
 
 export interface MarketMember { stock_id: string; symbol: string; company_name: string; close: number; ret_1m: number | null; ret_3m: number | null; vs_index_1m: number | null; vs_index_3m: number | null; stage: number | null; sub_stage: string | null }
 export interface MarketIndexPage { reading: MarketRow; benchmark: string; prices: { date: string; close: number; fast: number | null; slow: number | null }[]; rs: { date: string; rs_ratio: number; rs_momentum: number }[];
@@ -66,6 +67,7 @@ export default function MarketIndexDetail({ name, benchmark, onBack }: { name: s
   useEffect(() => { setData(null); }, [name, benchmark]);
   const screens = useLiveTick("screens");
   useEffect(() => { api.marketIndex(name, benchmark).then(setData).catch((e: Error) => setError(e.message)); }, [name, benchmark, screens]);
+  useExplain("ms.index", data ? { name, benchmark } : null);
   const r = data?.reading;
   const ranked = (data?.members ?? []).filter((m) => m.vs_index_1m != null);
   return (
@@ -73,7 +75,7 @@ export default function MarketIndexDetail({ name, benchmark, onBack }: { name: s
       <button onClick={onBack} className="stage-pill flex items-center gap-1.5 mb-5"><ArrowLeft size={13} /> Market Structure</button>
       {error && <p className="text-sm" style={{ color: "var(--stage-4)" }}>{error}</p>}
       {!data && !error && <p className="text-sm" style={{ color: "var(--text-dim)" }}>Loading…</p>}
-      {data && r && <>
+      {data && r && <div className="min-w-0">
         <p className="eyebrow mb-1">Against {benchmark}</p>
         <h1 className="text-3xl font-bold mb-2">{r.label}</h1>
         <div className="flex flex-wrap items-center gap-4 text-sm mb-2" style={{ color: "var(--text-secondary)" }}>
@@ -98,7 +100,7 @@ export default function MarketIndexDetail({ name, benchmark, onBack }: { name: s
           <Members title="Weakest against the index, 1 month" rows={ranked.slice(-10).reverse()} />
         </div>}
         {data.members.length > 0 && <Members title={`All ${data.members.length} members`} rows={data.members} />}
-      </>}
+      </div>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 /** Draft portfolios: pretend trades grouped into strategies, and strategies into portfolios. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import AddOrders from './AddOrders'
 import { api, type Chain, type DraftOrder, type Payoff, type Portfolio, type Position, type StrategyDraft, type Underlier, type Underlying, type Values } from './api'
@@ -6,7 +7,7 @@ import { asLots, contractKey, contractName, copyOf, editPortfolio, editStrategy,
 import { clock, DASH, day, exposure, num, rupees, shortDay, signedPct, signedRupees } from './format'
 import { icons } from './icons'
 import { Levels } from './side'
-import { AskName, Card, Confirm, Dialog, Menu, Pct, Seg } from './ui'
+import { Above, AskName, Card, Confirm, Dialog, Menu, Pct, Seg } from './ui'
 
 const NONE: Position[] = []
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -222,6 +223,9 @@ export default function DraftsPage({ d, folder, onFolder, names, symbol, notice,
   const rowsOf = (s: StrategyDraft) => values?.positions[s.id] ?? NONE
   const worth = useMemo(() => new Map(doc?.portfolios.map(x => [x.id, sum(x.strategies.flatMap(s => values?.positions[s.id] ?? NONE), net)])), [doc, values, net])
 
+  const left = !doc ? [] : p ? p.strategies.flatMap(s => rowsOf(s).map(r => tickId(s, r)).filter(id => !ticks.on(s.id) || !ticks.on(id))) : doc.portfolios.map(x => x.id).filter(id => !ticks.on(id))
+  useExplain('fno.my.drafts', doc?.portfolios.length && values ? { portfolio: p?.id ?? null, off: left.sort(), net } : null)
+
   if (!doc) return <main><Card><p className="empty">{d.error || 'Opening your drafts…'}</p></Card></main>
   const problems = [...(d.error ? [d.error] : []), ...(values?.errors ?? [])]
   const head = <>{notice}{problems.length > 0 && <div className="notice bad" role="alert"><span>{problems.join(' ')}</span>{d.error && <button className="btn" onClick={d.clearError}>Dismiss</button>}</div>}</>
@@ -260,9 +264,9 @@ export default function DraftsPage({ d, folder, onFolder, names, symbol, notice,
   const total = sum(counted, net), decay = sum(counted.filter(isOpen), false).theta
   const target = p.strategies.find(s => s.id === adding)
   return <><main>{head}
-    <div className="r wrap"><button className="btn card-btn" onClick={() => onFolder('')}>← Portfolios</button>
+    <Above><div className="r wrap"><button className="btn card-btn" onClick={() => onFolder('')}>← Portfolios</button>
       <select className="input pick" aria-label="Portfolio" value={p.id} onChange={e => onFolder(e.target.value)}>{doc.portfolios.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select><span className="grow" />
-      <button className="btn dark" onClick={() => setAsk({ kind: 'new' })}>New strategy</button></div>
+      <button className="btn dark" onClick={() => setAsk({ kind: 'new' })}>New strategy</button></div></Above>
     {!p.strategies.length && <Card><p className="empty">This portfolio is empty. Create a strategy here, or build one on the Strategy page and press Save as draft.</p></Card>}
     {p.strategies.map(s => <StrategyCard key={s.id} s={s} rows={rowsOf(s)} values={values} ticks={ticks} net={net} closed={closed} edit={f => change(editStrategy(p.id, s.id, f))} remove={() => change(editPortfolio(p.id, x => ({ ...x, strategies: x.strategies.filter(y => y.id !== s.id) })))}
       adding={() => setAdding(s.id)} onBuilder={onBuilder} onSymbol={onSymbol} />)}{foot}</main>

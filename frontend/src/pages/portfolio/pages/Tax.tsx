@@ -3,6 +3,7 @@
 // long-term exemption. An estimate, not tax advice.
 import { useMemo, useState } from "react";
 import { AlertCircle, Download, FileText, TrendingDown, TrendingUp } from "lucide-react";
+import { useExplain } from "../../../insights/useExplain";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AMBER, BLUE, BORDER, CARD_BG, GREEN, LoadingDot, RED, SymbolBadge, clr, downloadCsv, fmtCurrency, openPfPage, tint, usePf, usePrivacy } from "../shared";
 import type { TaxData, TaxEntry } from "../types";
@@ -23,6 +24,7 @@ export default function Tax() {
   const [fy, setFy] = useState<string>("");
   const [tab, setTab] = useState<"All" | "STCG" | "LTCG">("All");
   const [sort, setSort] = useState<{ key: keyof TaxEntry; desc: boolean }>({ key: "sell_date", desc: true });
+  useExplain("pf.tax", fy ? { fy } : {});
   const { data: d, loading } = usePf<TaxData>(`/analytics/tax${fy ? `?fy=${encodeURIComponent(fy)}` : ""}`);
   const rows = useMemo(() => (d?.entries ?? []).filter((e) => tab === "All" || e.tax_type === tab).sort((a, b) => {
     const x = a[sort.key], y = b[sort.key]; const c = x < y ? -1 : x > y ? 1 : 0; return sort.desc ? -c : c;

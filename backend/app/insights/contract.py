@@ -1,4 +1,4 @@
-"""The shapes that pass between the rules, the panel and the later wording step (docs/ai-insights/LLM_INPUT_OUTPUT_CONTRACT.md)."""
+"""The shapes that pass between the rules and the panel."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -62,6 +62,7 @@ class Source:
     name: str
     as_of: str | None
     provisional: bool = False
+    dated: bool = False  # a statement or filing: its date is part of what it is, and it does not go stale with the next session
 
 
 @dataclass

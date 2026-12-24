@@ -3,6 +3,7 @@
 // their sources. Third-party views are labelled as such; the app itself never forecasts or recommends.
 // Every summary figure (YoY, CAGR, margins, interest cover, the waterfall) is worked out in ./derive.ts.
 import { useMemo, useState } from "react";
+import { useExplain } from "../../../../insights/useExplain";
 import { cagr, interestCover, waterfall, waterfallGap, yoy } from "./derive";
 import { Box, Empty, Foot, Loading, Sect, Seg, Spark, Stat, ViewHead, inr, signed, ticks, tone, useView, useWidth, useX } from "./kit";
 
@@ -137,6 +138,7 @@ function Waterfall({ get, period }: { get: (k: string) => number | null; period:
 export function FinancialsScreen({ symbol, embedded = false }: { symbol: string; embedded?: boolean }) {
   const { short } = useView();
   const { data, err } = useX<Fin>("financials", symbol);
+  useExplain(embedded ? null : "chart.financials", data?.statements ? { symbol } : null);
   const groups = Object.keys(data?.statements ?? {});
   const [g, setG] = useState("Income statement");
   const key = data?.statements?.[g] ? g : groups[0];
@@ -223,6 +225,7 @@ function Surprises({ s }: { s: Fc["surprises"] }) {
 export function ForecastScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { data, err } = useX<Fc>("forecast", symbol);
+  useExplain("chart.forecast", data ? { symbol } : null);
   const c = data?.consensus;
   const rev = data?.revisions[data.revisions.length - 1], sur = data?.surprises[data.surprises.length - 1];
   return (

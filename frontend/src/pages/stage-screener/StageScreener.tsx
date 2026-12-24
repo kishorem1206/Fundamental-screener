@@ -13,6 +13,7 @@ import { useLiveTick } from "../../shared/hooks/useLive";
 import { Slot } from "../../daylight/AppFrame";
 import { Bar, Button, Card, ColumnsPicker, Note, Pager, Segmented, StatStrip, Tag } from "../../daylight/components";
 import { NavIcon } from "../../daylight/icons";
+import { useExplain } from "../../insights/useExplain";
 
 export interface StageRow { stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null; close: number | null; sma30: number | null;
   sma10: number | null; sma_slope_pct: number | null; sma_distance_pct: number | null; rs: number | null; rs_change: number | null; rsi: number | null; volume_ratio: number | null;
@@ -91,6 +92,9 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, page, version, screens]);
 
+  useExplain(selected ? null : "st.list", rows && { q: search.trim() || null, sector: sector || null, stage, sub_stage: sub || null, min_confidence: Number(minConfidence), min_rs: minRs === "" ? null : Number(minRs),
+    preset: preset && preset !== "watchlist" ? preset : null, watchlist: preset === "watchlist", rotation: rotation || null });
+
   // while a recalculation runs, check every few seconds and reload when it ends
   useEffect(() => {
     if (!overview?.recalculating) return;
@@ -155,7 +159,7 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
       <Slot name="tabs">
         <Segmented label="Lists" value={preset} onChange={(k) => { clear(); setPreset(k); }}
                    options={presets.map((x) => ({ id: x.key, label: <>{x.label}{x.count !== undefined && <span style={{ opacity: .6, fontWeight: 400 }}> {x.count}</span>}</> }))} />
-        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> Explain</Button>
+        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> How to read this</Button>
         <Button className="tall" pressed={showThresholds} onClick={() => setShowThresholds(!showThresholds)}><SlidersHorizontal size={15} /> Thresholds</Button>
       </Slot>
       <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Stan Weinstein's four stages, read from weekly prices. Every stage shows the conditions behind it.

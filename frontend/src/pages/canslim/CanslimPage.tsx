@@ -7,6 +7,7 @@ import { Slot } from "../../daylight/AppFrame";
 import { Bar, Button, Card, Note, Pager, ScoreCell } from "../../daylight/components";
 import { NavIcon } from "../../daylight/icons";
 import { api } from "../../api";
+import { useExplain } from "../../insights/useExplain";
 import CanslimGuide from "./CanslimGuide";
 import { useLiveTick } from "../../shared/hooks/useLive";
 
@@ -72,6 +73,8 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
       {label}{sortBy === key && <Icon size={11} className="inline ml-0.5" />}
     </th>
   );
+  const shown = data?.results.find((r) => r.stock_id === open);
+  useExplain(shown ? "cn.stock" : "cn.list", !data ? null : shown ? { symbol: shown.symbol } : { q: search.trim() || undefined, sector: sector || undefined, strong });
   const m = data?.market;
   const nifty = (m?.text ?? "").match(/Nifty 50 ([\d,.]+), 50-day ([\d,.]+), 200-day ([\d,.]+)/);
   const day = (t?: string | null) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -92,7 +95,7 @@ export default function CanslimPage({ onAnalyse }: { onAnalyse?: (stockId: strin
                            className="dl-letter">{key.toUpperCase()}</button>;
           })}
         </div>
-        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> Explain</Button>
+        <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> How to read this</Button>
       </Slot>
       <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Every stock scored on earnings growth, new highs, volume, relative strength, institutions and the market.
         Combined is {pct(w?.canslim)} CANSLIM and {pct(w?.peer_quality)} peer quality. A letter with no data is left out, never counted as zero.

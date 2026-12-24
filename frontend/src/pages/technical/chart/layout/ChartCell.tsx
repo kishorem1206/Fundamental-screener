@@ -1,7 +1,7 @@
 // One chart of the layout: its candles, indicators, drawings, comparison, patterns, events and screener signals. The
 // active cell puts its own controls in the shell's bars and its side panel beside the grid (portals), and answers the
 // shell's commands (tool, undo, redo, screenshot, reset), so every chart keeps its own state.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ISeriesApi, MouseEventParams, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
 import { ChartWorkspace, when, type Nav } from "../ChartWorkspace";
@@ -108,13 +108,15 @@ interface Props {
   onOpenSettings?: () => void; store: DrawStore; setStore: (f: (s: DrawStore) => DrawStore) => void;
   // Daylight: chip-styled controls, the chips at the head of the legend, the OHLC line above the chart, the meta for the top bar
   daylight?: boolean; ohlcEl?: HTMLElement | null; onMeta?: (m: CandlesResponse | null) => void; researchTab?: string;
+  /** Explain: the times of the first and last candle in view, and whether its panel makes the chart narrower */
+  onView?: (v: { start: number; end: number } | null) => void; squeezed?: boolean;
 }
 
 /** The look a tool has before the user changes it. */
 const defaultLook = (kind: string): Look => ({ color: KIND_COLORS[kind] ?? startColor(kind), width: TOOLS[kind]?.width ?? 1.5, ...(newLevelStyle(kind) ?? newGannStyle(kind) ?? {}) });
 
 export function ChartCell({ index, cell, active, grid, onActivate, onChange, side, setSide, prefs, setPrefs, ewPrefs, setEwPrefs, barEl, subEl, sideEl,
-                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, store, setStore, daylight = false, ohlcEl, onMeta, researchTab }: Props) {
+                            replayT, onCandles, picking, onPick, bus, syncCrosshair, cmd, settings, onAction, nav, onToolChange, onScaleMenu, drawPrefs, onDrawCount, onScreen, onOpenSettings, store, setStore, daylight = false, ohlcEl, onMeta, researchTab, onView, squeezed }: Props) {
   const { symbol, tf, specs, compare } = cell;
   const adj = !!cell.adj && !isIndex(symbol);
   const scale = cell.scale ?? DEFAULT_SCALE;
@@ -224,6 +226,35 @@ export function ChartCell({ index, cell, active, grid, onActivate, onChange, sid
     return () => window.removeEventListener("keydown", key);
   });
   useEffect(() => { setPicked(null); }, [symbol, tf]);
+
+  // the first and last candle in view, told a moment after the chart comes to rest
+  useEffect(() => { if (active) onView?.(null); }, [symbol, tf, adj, active]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!handle || !active || !onView) return;
+    const ts = handle.chart.timeScale(), cs = handle.candles;
+    let timer = 0;
+    const tell = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const r = ts.getVisibleLogicalRange();
+        const from = r && cs[Math.max(0, Math.ceil(r.from))], to = r && cs[Math.min(cs.length - 1, Math.floor(r.to))];
+        onView(from && to && from.t <= to.t ? { start: from.t, end: to.t } : null);
+      }, 400);
+    };
+    tell();
+    ts.subscribeVisibleLogicalRangeChange(tell);
+    return () => { window.clearTimeout(timer); ts.unsubscribeVisibleLogicalRangeChange(tell); };
+  }, [handle, active, onView]);
+  // the Explain panel takes some of the width: the same candles stay in view
+  const wasSqueezed = useRef(squeezed);
+  useLayoutEffect(() => {
+    if (wasSqueezed.current === squeezed) return;
+    wasSqueezed.current = squeezed;
+    const r = handle?.candles.length ? handle.chart.timeScale().getVisibleLogicalRange() : null;
+    if (!r) return;
+    const timer = window.setTimeout(() => { try { handle!.chart.timeScale().setVisibleLogicalRange(r); } catch { /* chart rebuilding */ } }, 120);
+    return () => window.clearTimeout(timer);
+  }, [squeezed]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // crosshair sync: another chart's pointer time, shown here on the candle that contains it
   useEffect(() => {

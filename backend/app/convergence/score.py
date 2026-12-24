@@ -165,8 +165,19 @@ def dimensions(fw: dict, stage: dict | None, rr: dict, rs_windows: dict, scores:
         {"key": "valuation", "name": "Valuation", "score": scores["valuation"], "label": (fw.get("valuation_view") or "—").title(), "status": "Existing",
          "text": (_join(bits).capitalize() + ".") if bits else (val.get("reason") or "No valuation measures.")},
         {"key": "risk_reward", "name": "Risk/Reward", "score": scores["risk_reward"], "label": f"{rr['ratio']:.1f} to 1" if rr.get("ratio") is not None else "—", "status": "New",
-         "text": f"{rr['upside_pct']:+.0f}% to {rr['target_basis']}, -{rr['downside_pct']:.0f}% to {rr['invalidation_basis']}." if rr.get("ratio") is not None else rr.get("reason", "Not available.")},
+         "text": _levels(rr) if rr.get("ratio") is not None else rr.get("reason", "Not available.")},
     ]
+
+
+def _levels(rr: dict) -> str:
+    """The lower level's real distance. The ratio counts one nearer than `min_stop_pct` as that far, which used to be printed as its distance."""
+    text = f"{rr['upside_pct']:+.0f}% to {rr['target_basis']}, "
+    if rr.get("target") is None or rr.get("invalidation") is None:
+        return text + f"-{rr['downside_pct']:.0f}% to {rr['invalidation_basis']}."
+    down = (1 - rr["invalidation"] / (rr["target"] / (1 + rr["upside_pct"] / 100))) * 100
+    if rr["downside_pct"] - down > 0.1:
+        return text + f"-{down:.1f}% to {rr['invalidation_basis']}, counted as -{rr['downside_pct']:.0f}%."
+    return text + f"-{rr['downside_pct']:.0f}% to {rr['invalidation_basis']}."
 
 
 def assess(fw: dict, stage: dict | None, rr: dict, rs_windows: dict, cfg: dict) -> tuple[list[dict], list[dict]]:

@@ -103,7 +103,7 @@ The summary never says these, however the data looks.
 
 | Reading | Waits for |
 |---|---|
-| `CH_VOLATILITY_GAP_001` | √252 or √365 on the stock's Volatility screen |
+| `CH_VOLATILITY_GAP_001` | Nothing since 24 Dec 2026: the screen now uses √252. The rule is not built, as that screen has no Explain button |
 | Size words within the day for OI | 60 recorded sessions |
 | Position in thirds in `FA_PEER_POSITION_001` | Approved business models |
 | `MS_CONDITION_001` with its reason | One new field: the rule that decided |

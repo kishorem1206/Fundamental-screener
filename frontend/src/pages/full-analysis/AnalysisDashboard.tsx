@@ -5,6 +5,8 @@ import DeepReportSection from "./tabs/DeepReportSection";
 import { useState } from "react";
 import { FileText, Download, Gauge, ShieldCheck, Database, Sparkles, IndianRupee, Landmark, Percent, ArrowLeftRight } from "lucide-react";
 import type { FullAnalysis } from "../../types";
+import type { PageId } from "../../insights/store";
+import { useExplain } from "../../insights/useExplain";
 import { api } from "../../api";
 import KpiCard from "../../shared/charts/KpiCard";
 import ScoreGauge from "../../shared/charts/ScoreGauge";
@@ -62,6 +64,13 @@ const TABS: { key: Tab; label: string }[] = [
 // ROE -> book value -> P/B modelling only makes sense for balance-sheet lenders.
 const LENDER_SECTORS = new Set(["Banks", "NBFCs", "Housing Finance", "Microfinance", "Gold Loans"]);
 
+// Tabs explained from here. The four with a consolidated or standalone choice, and the deep report, do it themselves once their
+// figures are in. Stock Quality, Summary and AI Analysis have no summary.
+const EXPLAINED: Partial<Record<Tab, PageId>> = {
+  overview: "fa.overview", editorial: "fa.editorial", financials: "fa.financials", company_kpis: "fa.kpis", bank_roe: "fa.lender", scores: "fa.scores", sector: "fa.sector",
+  peers: "fa.peers", risks: "fa.risks", news: "fa.news", calendar: "fa.calendar", concall: "fa.concall",
+};
+
 interface Props { analysis: FullAnalysis; }
 
 export default function AnalysisDashboard({ analysis }: Props) {
@@ -70,6 +79,8 @@ export default function AnalysisDashboard({ analysis }: Props) {
   const [pdfReady, setPdfReady] = useState(analysis.report_available);
 
   const company = analysis.company_info;
+  useExplain(tab === "stock_quality" && company?.symbol ? "fa.quality" : EXPLAINED[tab] ?? null, tab === "stock_quality" ? { symbol: company?.symbol } : { analysis_id: analysis.id });
+
   const scores = analysis.scores;
   const score = analysis.overall_score;
   const confidence = analysis.confidence_score;
@@ -262,7 +273,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
       </div>
 
       {/* Tab content */}
-      <div>
+      <div className="min-w-0">
         {tab === "overview" && <div className="card-rich p-4 mb-6"><StockGlance stockId={analysis.stock_id} hide={["analysis"]} /></div>}
         {tab === "overview" && <OverviewSection analysis={analysis} />}
         {tab === "overview" && <div className="mb-6"><CapitalQuality stockId={analysis.stock_id} parts={["moat", "margin"]} twoColumns /></div>}

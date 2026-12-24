@@ -53,6 +53,11 @@ def short_day(iso: str) -> str:
     return f"{d.day} {d:%b}"
 
 
+def month(iso: str) -> str:
+    """The month a quarter or year ended in."""
+    return f"{date.fromisoformat(iso[:10]):%b %Y}"
+
+
 def clock(iso: str) -> str:
     t = datetime.fromisoformat(iso)
     return f"{t.hour % 12 or 12}:{t.minute:02d} {'am' if t.hour < 12 else 'pm'}"
@@ -70,9 +75,3 @@ def listed(names: list[str]) -> str:
 def fill(template: str, f: Finding, ctx: dict[str, str]) -> str:
     """The sentence with its figures."""
     return template.format(ctx=SimpleNamespace(**ctx), **f.words, **f.values)
-
-
-def blanked(template: str, f: Finding, ctx: dict[str, str]) -> str:
-    """The sentence as a model would get it: words filled in, every figure left as a blank such as {F2.net}."""
-    names = SimpleNamespace(**{k: f"{{ctx.{k}}}" for k in ctx})
-    return template.format(ctx=names, **f.words, **{k: f"{{{f.id}.{k}}}" for k in f.values})

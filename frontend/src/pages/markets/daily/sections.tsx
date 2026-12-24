@@ -1,14 +1,20 @@
 // Phase 2 of the Daily Market Intelligence page: unusual volume, price and volume expansion, new
 // highs and lows, and closing strength. Each is a set of conditions over the session table, ranked by
 // MoverTable; every threshold is shown on screen.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import MoverTable, { type Col } from "./MoverTable";
 import { C, priceVolume } from "./columns";
-import type { DailyRow, Research, SectorIndex } from "./types";
+import type { DailyRow, ListChoice, Research, SectorIndex } from "./types";
 
 const DIM = "var(--text-dim)";
 const field = { background: "var(--bg-input, var(--glass))", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" };
-type Props = { rows: DailyRow[]; onWatch: (r: DailyRow) => void };
+type Props = { rows: DailyRow[]; onWatch: (r: DailyRow) => void; onChosen: (c: ListChoice) => void };
+
+/** Tells the page which list is on screen. The limits here are also in backend app/markets/daily/lists.py; change both. */
+function useChosen(onChosen: (c: ListChoice) => void, c: ListChoice) {
+  const json = JSON.stringify(c);
+  useEffect(() => { onChosen(JSON.parse(json)); }, [json, onChosen]);
+}
 
 function Chips<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <>{options.map(([v, label]) => <button key={String(v)} className="stage-pill" aria-pressed={value === v} onClick={() => onChange(v)}>{label}</button>)}</>;
@@ -24,11 +30,12 @@ const Bar = ({ children }: { children: ReactNode }) => <div className="flex flex
 // ── 5. Unusual volume ───────────────────────────────────────────────────────
 const PV: [string, string][] = [["any", "Any"], ["up-up", "Price ↑ · volume ↑"], ["down-up", "Price ↓ · volume ↑"], ["up-down", "Price ↑ · volume ↓"], ["down-down", "Price ↓ · volume ↓"]];
 
-export function UnusualVolume({ rows, onWatch }: Props) {
+export function UnusualVolume({ rows, onWatch, onChosen }: Props) {
   const [min, setMin] = useState(2);
   const [pv, setPv] = useState("any");
   const [tight, setTight] = useState(false);
   const [nearHigh, setNearHigh] = useState(false);
+  useChosen(onChosen, { rvol: min, pv, tight, near_high: nearHigh });
   const filter = (r: DailyRow) => (min === 0 || (r.rvol ?? 0) > min)
     && (pv === "any" || (() => { const q = priceVolume(r); return !!q && `${(r.change_pct ?? 0) > 0 ? "up" : "down"}-${(r.vol_trend ?? 0) >= 1 ? "up" : "down"}` === pv; })())
     && (!tight || (r.range10_pct != null && r.range10_pct <= 8)) && (!nearHigh || (r.from_high20_pct != null && r.from_high20_pct >= -3 && r.from_high20_pct <= 0));
@@ -59,13 +66,14 @@ const FRAME: Record<Frame, { change: keyof DailyRow; rvol: keyof DailyRow; clv: 
   "1M": { change: "mo_change", rvol: "mo_rvol", clv: "mo_clv", label: "the last 21 sessions" },
 };
 
-export function Expansion({ rows, onWatch }: Props) {
+export function Expansion({ rows, onWatch, onChosen }: Props) {
   const [frame, setFrame] = useState<Frame>("1D");
   const [minChange, setMinChange] = useState(3);
   const [minRvol, setMinRvol] = useState(1.5);
   const [minClv, setMinClv] = useState(0.5);
   const [rsi, setRsi] = useState(false);
   const [breakout, setBreakout] = useState(false);
+  useChosen(onChosen, { frame, change: minChange, rvol: minRvol, clv: minClv, rsi, breakout });
   const f = FRAME[frame];
   const v = (r: DailyRow, k: keyof DailyRow) => r[k] as number | null;
   const filter = (r: DailyRow) => (v(r, f.change) ?? -Infinity) >= minChange && (v(r, f.rvol) ?? 0) >= Math.max(minRvol, 1.0001)
@@ -104,8 +112,9 @@ const HL: { id: string; label: string; rank: keyof DailyRow; desc: boolean; filt
     note: "Within 5% of the highest high in the app's price store, which starts in Sep 2023. Not an all-time high: older prices are not stored." },
 ];
 
-export function HighsLows({ rows, onWatch }: Props) {
+export function HighsLows({ rows, onWatch, onChosen }: Props) {
   const [id, setId] = useState("nh");
+  useChosen(onChosen, { id });
   const t = HL.find((h) => h.id === id)!;
   return (
     <div className="space-y-3">
@@ -125,8 +134,9 @@ const CL: { id: string; label: string; rank: keyof DailyRow; desc: boolean; filt
   { id: "vw", label: "High volume · weak close", rank: "rvol", desc: true, filter: (r) => (r.rvol ?? 0) >= 1.5 && r.clv != null && r.clv <= -0.6, note: "RVOL 1.5x or more and CLV −0.6 or less: heavy trading that ended near the low." },
 ];
 
-export function Closing({ rows, onWatch }: Props) {
+export function Closing({ rows, onWatch, onChosen }: Props) {
   const [id, setId] = useState("vs");
+  useChosen(onChosen, { id });
   const t = CL.find((c) => c.id === id)!;
   return (
     <div className="space-y-3">
@@ -164,9 +174,10 @@ const ACC: { id: string; label: string; rank: keyof DailyRow; desc: boolean; fil
     note: "ATR 14 at 75% or less of its level 20 sessions ago, with a 20-session range of 15% or less: daily swings narrowing. For the detailed pattern, use the Trendline Pressure page's VCP reading." },
 ];
 
-export function Accumulation({ rows, onWatch }: Props) {
+export function Accumulation({ rows, onWatch, onChosen }: Props) {
   const [id, setId] = useState("score");
   const [min, setMin] = useState(60);
+  useChosen(onChosen, { id, score: min });
   const t = ACC.find((a) => a.id === id)!;
   return (
     <div className="space-y-3">
@@ -191,8 +202,9 @@ const DEL: { id: string; label: string; rank: keyof DailyRow; filter: (r: DailyR
     note: "Today's delivery % at least 10 points and 2 standard deviations above its mean of the 60 sessions before." },
 ];
 
-export function Delivery({ rows, onWatch }: Props) {
+export function Delivery({ rows, onWatch, onChosen }: Props) {
   const [id, setId] = useState("pct");
+  useChosen(onChosen, { id });
   const t = DEL.find((d) => d.id === id)!;
   return (
     <div className="space-y-3">
@@ -205,30 +217,27 @@ export function Delivery({ rows, onWatch }: Props) {
 }
 
 // ── Phase 4. Research shortlist: daily discoveries checked against the other engines ──
-// Each check reads one engine's own stored number; nothing is blended into a score.
-const TL_NEAR = new Set(["PRE_BREAKOUT", "DEVELOPING"]);
+// Each check reads one engine's own stored number; nothing is blended into a score. Whether a share meets one is worked out on the
+// server (backend app/markets/daily/lists.py), so the page and its Explain button cannot differ.
 const words = (s: string | null | undefined) => (s ? s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : "—");
 // Trendline Pressure's distance: positive = the line is above the price (price below it), negative = price above it
 const lineGap = (d: number | null | undefined) => (d == null ? "" : d >= 0 ? `, ${d.toFixed(1)}% below the line` : `, ${(-d).toFixed(1)}% above the line`);
-type Check = { id: string; label: string; source: string; test: (r: DailyRow) => boolean | null; say: (r: DailyRow) => string };
+type Check = { id: string; label: string; source: string; say: (r: DailyRow) => string };
 export const CHECKS: Check[] = [
-  { id: "fund", label: "Strong fundamentals", source: "Combined Score", test: (r) => (r.quality == null ? null : r.quality >= 70),
+  { id: "fund", label: "Strong fundamentals", source: "Combined Score",
     say: (r) => `Quality ${r.quality ?? "—"} (70 or more)${r.fw_class ? ` · ${r.fw_class}` : ""}` },
-  { id: "sector", label: "Sector leading or improving", source: "Market Structure", test: (r) => (r.sector_quadrant == null ? null : r.sector_quadrant === "LEADING" || r.sector_quadrant === "IMPROVING"),
+  { id: "sector", label: "Sector leading or improving", source: "Market Structure",
     say: (r) => `${r.sector_index ?? "No sector index"}: ${words(r.sector_quadrant)}${r.sector_rank ? `, rank ${r.sector_rank}` : ""}` },
-  { id: "rs", label: "Beats Nifty 500", source: "this page", test: (r) => (r.rs20 == null ? null : r.rs20 > 0),
+  { id: "rs", label: "Beats Nifty 500", source: "this page",
     say: (r) => `20-session return ${r.rs20 == null ? "—" : `${r.rs20 > 0 ? "+" : ""}${r.rs20.toFixed(1)} points`} against Nifty 500` },
-  { id: "accum", label: "Accumulation", source: "this page", test: (r) => (r.acc_score == null ? (r.consolidating === false ? false : null) : r.acc_score >= 60),
+  { id: "accum", label: "Accumulation", source: "this page",
     say: (r) => (r.acc_score == null ? "Not consolidating, so no accumulation reading" : `Accumulation score ${r.acc_score.toFixed(0)} (60 or more)`) },
-  { id: "tight", label: "Tightening near resistance", source: "this page", test: (r) => (r.range20_pct == null || r.from_high20_pct == null ? null : r.range20_pct <= 12 && r.from_high20_pct >= -5 && r.from_high20_pct <= 0),
+  { id: "tight", label: "Tightening near resistance", source: "this page",
     say: (r) => `20-session range ${r.range20_pct?.toFixed(1) ?? "—"}% (12% or less); close ${r.from_high20_pct == null ? "—"
       : r.from_high20_pct > 0 ? `${r.from_high20_pct.toFixed(1)}% above the 20-day high (already through it)` : `${(-r.from_high20_pct).toFixed(1)}% below the 20-day high`} (needs 0–5% below)` },
   { id: "trend", label: "Approaching trendline breakout", source: "Trendline Pressure",
-    test: (r) => (r.tl_d_status == null && r.tl_w_status == null ? null
-      : [["d", r.tl_d_status, r.tl_d_distance], ["w", r.tl_w_status, r.tl_w_distance]].some(([, st, d]) => TL_NEAR.has(String(st)) && d != null && (d as number) >= 0 && (d as number) <= 3)),
     say: (r) => `Daily ${words(r.tl_d_status)}${lineGap(r.tl_d_distance)} · weekly ${words(r.tl_w_status)}${lineGap(r.tl_w_distance)} (needs pre-breakout or developing with the price 0–3% below the line)` },
   { id: "stage", label: "Stage 1 near breakout or early Stage 2", source: "Stage Screener",
-    test: (r) => (r.stage == null ? null : (r.stage === 1 && r.stage_near_breakout === true) || r.sub_stage === "Early Stage 2" || r.sub_stage === "Established Stage 2"),
     say: (r) => (r.stage == null ? "No stage" : `${r.sub_stage || `Stage ${r.stage}`}${r.stage_weeks != null ? `, ${r.stage_weeks} weeks` : ""}${r.stage_near_breakout ? ", near breakout" : ""}`) },
 ];
 
@@ -260,16 +269,18 @@ function ChecksList({ r }: { r: DailyRow }) {
   );
 }
 
-export function ResearchShortlist({ rows, research, onWatch, onOpen }: Props & { research: Research | null; onOpen?: (r: DailyRow) => void }) {
+export function ResearchShortlist({ rows, research, onWatch, onOpen, onChosen }: Props & { research: Research | null; onOpen?: (r: DailyRow) => void }) {
   const [need, setNeed] = useState<string[]>([]);
   const [min, setMin] = useState(4);
+  useChosen(onChosen, { met: min, need });
   const merged = useMemo(() => rows.filter((r) => r.stock_id && !r.etf).map((r) => {
     const x: DailyRow = { ...r, ...(research?.stocks[r.stock_id!] ?? {}) };
-    const checks = CHECKS.map((c) => [c.label, c.test(x), c.say(x)] as [string, boolean | null, string]);
+    const met = research?.checks[r.stock_id!];
+    const checks = CHECKS.map((c, i) => [c.label, met?.[i] ?? null, c.say(x)] as [string, boolean | null, string]);
     return { ...x, checks, met: checks.filter(([, ok]) => ok).length };
   }).sort((a, b) => (b.acc_score ?? -1) - (a.acc_score ?? -1)), [rows, research]);   // ties in checks met: higher accumulation first
   if (!research) return <div className="card-rich h-40 animate-pulse" aria-busy="true" />;
-  const filter = (r: DailyRow) => (r.met ?? 0) >= min && need.every((id) => CHECKS.find((c) => c.id === id)!.test(r) === true);
+  const filter = (r: DailyRow) => (r.met ?? 0) >= min && need.every((id) => r.checks?.[CHECKS.findIndex((c) => c.id === id)][1] === true);
   return (
     <div className="space-y-3">
       <Bar>
@@ -332,7 +343,7 @@ export function SectorRotation({ rows, indices, research, onPick }: { rows: Dail
       <div className="text-[11px] mb-3" style={{ color: DIM }}>
         Each sector's official NSE index: change, 5- and 20-session returns and relative strength against Nifty 500 (20-session return minus Nifty 500's); sectors with no
         NSE index show none. Advances, declines and the share above their 20- and 50-session averages count the sector's stocks (the filters above applied). The rotation class is Market Structure's reading of the sector's NSE index (its RS-ratio and momentum
-        against Nifty 500), not recomputed here. Click a sector to filter the other sections.</div>
+        against the Nifty 50), not recomputed here. Click a sector to filter the other sections.</div>
       {!research && <div className="text-[11px] mb-2" style={{ color: DIM }}>Loading Market Structure's rotation…</div>}
       <div className="overflow-auto max-h-[620px]" style={{ borderTop: "1px solid var(--border-subtle)" }}>
         <table className="w-full text-xs tabular-nums">

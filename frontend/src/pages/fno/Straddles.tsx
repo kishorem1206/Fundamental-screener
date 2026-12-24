@@ -1,11 +1,12 @@
 /** Several option strategies compared over time, then the chosen one in detail: price, VWAP, each option and open interest. */
+import { useExplain } from '../../insights/useExplain'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ChartLeg } from './api'
 import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime, type Within } from './charttools'
 import { compact, num, signedPct, strike } from './format'
 import { icons } from './icons'
 import { colorOf, movedBy, MoveNote, nameOf, useSets } from './sets'
-import { big, ends, Loading, makeHover, plain, TimeChart, TimeNav, TimeStrip, useTimeCharts, type TimeLine } from './timecharts'
+import { big, ends, inView, Loading, makeHover, plain, TimeChart, TimeNav, TimeStrip, useTimeCharts, type TimeLine } from './timecharts'
 import { Card } from './ui'
 
 const CHARTS = { several: 'Strategies compared' }
@@ -21,6 +22,7 @@ export default function Straddles({ symbol, within, onBuilder, info }: { symbol:
   const [sets, change] = useSets(symbol, first.expiry, first.atm)
   const [picked, setPicked] = useState(''), [off, setOff] = useState<string[]>([]), [legsOn, setLegsOn] = useState<string[]>([])
   const { d, lineOf, error } = useTimeCharts({ symbol, every, years: +time.years, strategies: specs(sets) })
+  useExplain('fno.straddles', !d?.at.length || d.loading ? null : { symbol, every, years: +time.years, strategies: specs(sets.filter(s => !s.hidden)), ...inView(time.span, d.at) })
   if (d && !first.expiry && d.atm) setFirst({ expiry: d.expiries[0], atm: d.atm })
 
   const chosen = sets.find(s => s.id === picked) ?? sets.find(s => !s.hidden) ?? sets[0], detail = chosen ? lineFor(lineOf, chosen) : null, own = chosen ? colorOf(chosen.slot) : ''

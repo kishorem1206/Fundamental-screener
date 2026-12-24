@@ -1,4 +1,5 @@
 /** Every F&O name for one monthly expiry, filtered, as a table or as a heat map. */
+import { names, useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type Buildup, type Screen, type ScreenRow } from './api'
 import { Spark } from './charts'
@@ -62,7 +63,7 @@ function Filter({ s, f, set, desk }: { s: Screen; f: Filters; set: (c: Partial<F
     {toggle('My watchlist', f.watch, v => set({ watch: v }))}
     <h3 title={ACTION_RULE}>OI action{counted && <small className="mut"> {counted}</small>}</h3>
     {ACTIONS.map(a => <div key={a.side} role="group" aria-label={a.side}><span className={`tag ${a.tone}`}>{a.side}</span>{a.kinds.map(([kind, label]) => <div key={kind}>{toggle(label, f.kinds.includes(kind), v => set({ kinds: v ? [...f.kinds, kind] : f.kinds.filter(k => k !== kind) }))}</div>)}</div>)}
-    {RANGES.map(({ key, title, hint }) => <fieldset key={key} title={hint}><legend>{title}{key === 'ivp' && <span className="r"><button type="button" className="link" onClick={() => set({ spans: { ...f.spans, ivp: ['', '20'] } })}>Cheap</button><button type="button" className="link" onClick={() => set({ spans: { ...f.spans, ivp: ['80', ''] } })}>Expensive</button></span>}</legend>
+    {RANGES.map(({ key, title, hint }) => <fieldset key={key} title={hint}><legend>{title}{key === 'ivp' && <span className="r"><button type="button" className="link" onClick={() => set({ spans: { ...f.spans, ivp: ['', '20'] } })}>Low</button><button type="button" className="link" onClick={() => set({ spans: { ...f.spans, ivp: ['80', ''] } })}>High</button></span>}</legend>
       <div className="r">{([0, 1] as const).map(i => <input key={i} className="input" type="number" step="any" placeholder={i ? 'Max' : 'Min'} aria-label={`${i ? 'Max' : 'Min'} ${title}`} value={f.spans[key]?.[i] ?? ''} onChange={e => span(key, i, e.target.value)} />)}</div></fieldset>)}
     <button className="btn" onClick={() => set({ ...none, month: s.month })}>Reset filters</button>
     {help && <Dialog title="Which expiries are here" onClose={() => setHelp(false)}><p>The screener compares names, so it uses only expiries that every name has: the monthly ones that also have a future. Three months are listed at a time, and a new one appears the day after the nearest expires.</p>
@@ -122,6 +123,7 @@ export default function Screener({ onGo, desk }: { onGo: Go; desk: Desk }) {
     return () => { abort.abort(); clearTimeout(timer) }
   }, [f.month])
   const shown = useMemo(() => (s?.rows ?? []).filter(r => keeps(r, f, desk)).sort((a, b) => (sort.key === 'symbol' ? +isIndex(b) - +isIndex(a) : 0) || lastFirst(value(a, sort.key), value(b, sort.key), sort.down)), [s, f, desk, sort])
+  useExplain('fno.screener', s && { month: s.month, symbols: shown.length < s.rows.length ? names(shown.map(r => r.symbol)) : null, watch: f.watch })
   if (!s) return <Card><p className="empty">{error || 'Reading a year of closes for every F&O name…'}</p></Card>
   const cols = COLS.filter(c => all || !c.extra), pages = Math.max(1, Math.ceil(shown.length / size)), at = Math.min(page, pages)
   const active = +!!f.q + +!!f.sector + +f.spike + +f.events + +f.watch + f.kinds.length + RANGES.filter(r => f.spans[r.key]?.some(Boolean)).length

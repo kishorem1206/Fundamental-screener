@@ -5,6 +5,7 @@ import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import ComboTrendChart from "../../../shared/charts/ComboTrendChart";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, readable } from "../words";
+import { useExplain } from "../../../insights/useExplain";
 
 function fmtSectorKpiValue(value: number | null | undefined, unit: string): string {
   if (value === null || value === undefined) return "—";
@@ -197,6 +198,7 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
       .finally(() => setLoading(false));
   }, [companyId, statementType]);
 
+  useExplain("fa.quarterly", qi && !loading ? { analysis_id: analysis.id, ...(statementType && { basis: statementType }) } : null);
   const displayedType: StatementType = statementType ?? (qi?.statement_type as StatementType | undefined) ?? "CONSOLIDATED";
   const toggle = qi?.single_statement_source
     ? null

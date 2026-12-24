@@ -166,6 +166,11 @@ def _as_entered(h: PortfolioHolding) -> dict:
 
 def view(db: Session, user_id: int) -> dict:
     refresh(db, user_id)
+    return stored(db, user_id)
+
+
+def stored(db: Session, user_id: int) -> dict:
+    """The page's figures as last saved, without asking for new prices."""
     mine = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == user_id, PortfolioHolding.source.in_(SOURCES),
                                              PortfolioHolding.asset_class.in_(list(KINDS.values()))).all()
     rows = [h for h in mine if (h.raw or {}).get("yahoo")]

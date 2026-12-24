@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../api";
 import type { FullAnalysis } from "../../../types";
 import DeepReportButton from "../../../shared/components/DeepReportButton";
+import { useExplain } from "../../../insights/useExplain";
 
 type Lens = { dcf: number | null; sotp: number | null; relative: number | null; average: number | null; gap: number | null };
 export interface DeepReportSummary {
@@ -80,6 +81,7 @@ export default function DeepReportSection({ analysis }: { analysis: FullAnalysis
   }, [symbol]);
 
   useEffect(() => { load(); }, [load]);
+  useExplain("fa.deep", state === "ready" || state === "not-built" ? { analysis_id: analysis.id } : null);
 
   if (!symbol) return null;
   const v = summary?.valuation ?? null;

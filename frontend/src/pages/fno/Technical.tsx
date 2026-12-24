@@ -1,4 +1,5 @@
 /** Prices meeting a moving average, and candle patterns, across every F&O name. */
+import { useExplain } from '../../insights/useExplain'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type Frame, type Screen, type TechHours, type TechRecord, type TechSignal, type Technical } from './api'
 import { Many } from './Calendar'
@@ -82,9 +83,12 @@ export default function TechnicalPage({ kite, notice, desk, onGo, onIdeas }: { k
   const { t, error } = useTechnical(), [{ f, size }, setState] = useState(kept), [page, setPage] = useState(1), [open, setOpen] = useState('')
   const set = (c: Partial<typeof none>) => { setState(kept = { ...kept, f: { ...f, ...c } }); setPage(1) }
   const hourly = f.frames.includes('H') && kite, hours = useHours(hourly)
-  const rows = useMemo(() => [...(t?.rows ?? []), ...(hours.h?.rows ?? [])].filter(s => f.frames.includes(s.frame) && (s.kind === 'ma' ? f.ma : f.candles && (s.side > 0 ? f.up : f.down)) && (!s.more || f.more)
-    && (!f.stocks.length || f.stocks.includes(s.symbol)) && (!f.sectors.length || f.sectors.includes(t?.symbols[s.symbol]?.sector ?? '') || (!!t?.symbols[s.symbol]?.nifty50 && f.sectors.includes(FIFTY))) && (!f.watch || watched(desk, s.symbol)))
-    .sort((a, b) => b.day.localeCompare(a.day) || a.symbol.localeCompare(b.symbol)), [t, hours.h, f, desk])
+  const chosen = (x: string) => (!f.stocks.length || f.stocks.includes(x)) && (!f.sectors.length || f.sectors.includes(t?.symbols[x]?.sector ?? '') || (!!t?.symbols[x]?.nifty50 && f.sectors.includes(FIFTY))) && (!f.watch || watched(desk, x))
+  const rows = useMemo(() => [...(t?.rows ?? []), ...(hours.h?.rows ?? [])].filter(s => f.frames.includes(s.frame) && (s.kind === 'ma' ? f.ma : f.candles && (s.side > 0 ? f.up : f.down)) && (!s.more || f.more) && chosen(s.symbol))
+    .sort((a, b) => b.day.localeCompare(a.day) || a.symbol.localeCompare(b.symbol)), [t, hours.h, f, desk]) // eslint-disable-line react-hooks/exhaustive-deps
+  const opened = rows.find(s => signalId(s) === open), some = t && (f.stocks.length || f.sectors.length || f.watch)
+  useExplain('fno.technical', t && { frames: (['H', 'D', 'W', 'M'] as const).filter(x => f.frames.includes(x) && (x !== 'H' || kite)), ma: f.ma, candles: f.candles, up: f.up, down: f.down, more: f.more, watch: f.watch,
+    symbols: some ? Object.keys(t.symbols).filter(chosen).sort() : null, opened: opened ? { symbol: opened.symbol, frame: opened.frame, kind: opened.kind, name: opened.name } : null })
   if (!t) return <main className="full"><Card><p className="empty">{error || 'Looking through the candles of every F&O name…'}</p></Card></main>
   const pages = Math.max(1, Math.ceil(rows.length / size)), at = Math.min(page, pages)
   const box = (label: string, on: boolean, go: (v: boolean) => void, hint?: string, off = false) => <label className="check" title={hint}><input type="checkbox" checked={on} disabled={off} onChange={e => go(e.target.checked)} />{label}</label>

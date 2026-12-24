@@ -1,4 +1,5 @@
 /** Ten lists of names, contracts and strategies with their prices, and a chart of the chosen one. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
 import AddOrders from './AddOrders'
 import { api, type DeskDoc, type DraftOrder, type Leg, type PastPrices, type Portfolio, type Underlying, type WatchAbout, type WatchItem, type WatchLeg, type WatchPrices } from './api'
@@ -95,6 +96,7 @@ export default function WatchlistPage({ desk, names, symbol, builder, portfolios
     const share = (i: WatchItem) => move(i)?.share ?? (sort === 'up' ? -Infinity : Infinity)
     return [...own].sort((a, b) => sort === 'name' ? itemName(a).localeCompare(itemName(b)) : (share(b) - share(a)) * (sort === 'up' ? 1 : -1))
   }, [list, sort, w]) // eslint-disable-line react-hooks/exhaustive-deps
+  useExplain('fno.my.watchlist', list && w ? { list: n + 1 } : null)
   if (!desk.doc || !list) return <main className="full"><Card><p className="empty">{desk.error || 'Loading your lists…'}</p></Card></main>
   const change = (edit: (items: WatchItem[]) => WatchItem[], at = n) => desk.change((d: DeskDoc) => ({ ...d, lists: d.lists.map((l, k) => (k === at ? { ...l, items: edit(l.items) } : l)) }))
   const add = (some: Omit<WatchItem, 'id'>[]) => { const made = some.map(x => ({ ...x, id: newId() })); change(all => [...all, ...made]); setChosen(made[0].id); close() }

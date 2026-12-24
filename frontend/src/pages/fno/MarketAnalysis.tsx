@@ -1,4 +1,5 @@
 /** What a close says about NIFTY and BANKNIFTY in plain sentences, with room for your own verdict. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useState } from 'react'
 import { api, type MarketDay, type Verdict } from './api'
 import { useLoad } from './ChainInfo'
@@ -27,6 +28,7 @@ export default function MarketAnalysis({ desk, onFlows }: { desk: Desk; onFlows:
   const got = useLoad<MarketDay>(s => api.marketDay(wanted, s), wanted), [kept, setKept] = useState<MarketDay | null>(null) // the page before stays while the next one loads
   useEffect(() => { if (got && typeof got !== 'string') setKept(got) }, [got])
   const m = got && typeof got !== 'string' ? got : kept
+  useExplain('fno.market', m && { day: m.day })
   if (!m) return <main className="full"><Card><p className={typeof got === 'string' ? 'error' : 'empty'}>{typeof got === 'string' ? got : 'Reading the last close…'}</p></Card></main>
   const at = m.days.find(d => d.day === m.day)!, verdicts = desk.doc?.verdicts ?? [], mine = verdicts.find(v => v.day === m.day)
   const choose = (d: string) => { setWanted(d); setNote('') }

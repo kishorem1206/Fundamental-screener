@@ -1,4 +1,5 @@
 /** The day's orders, stop-loss orders and alerts of the Kite account. Everything here is read; nothing can be placed or changed. */
+import { useExplain } from '../../insights/useExplain'
 import { NeedsLogin } from './broker'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, CHARGE_PARTS, type AlertSide, type BookInstrument, type DayOrder, type KiteAlert, type StopOrder } from './api'
@@ -84,6 +85,7 @@ export default function DayBook({ kite, configured }: { kite: boolean; configure
   const [tab, setTab] = useState<Tab>('all'), [q, setQ] = useState(''), [charges, setCharges] = useState(false)
   const book = useKite(kite, api.dayBook, 'book'), stops = useKite(kite && tab === 'stops', api.stops, 'stops'), alerts = useKite(kite && tab === 'exits', api.alerts, 'alerts')
   const rows = useMemo(() => (book.got?.v.rows ?? []).filter(r => finds(q, r)), [book.got, q])
+  useExplain('fno.my.orders', kite && book.got ? {} : null)
   if (!kite) return <main className="full"><Card title="Orders" sub="Today’s orders, stop-loss orders and alerts of your Kite account."><NeedsLogin configured={configured} what="orders" /><p className="note">The app only reads them. It can’t place, change or cancel anything, and it keeps no copy.</p></Card></main>
   const now = tab === 'stops' ? stops : tab === 'exits' ? alerts : book, errors = [...new Set([book.error, now.error].filter(Boolean))], waiting = <p className="empty">{now.error || 'Reading from Kite…'}</p>
   const open = rows.filter(r => r.state === 'open' || r.state === 'waiting'), stopRows = rows.filter(r => r.kind.startsWith('SL'))

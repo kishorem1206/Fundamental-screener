@@ -78,9 +78,9 @@ def refine(cells: dict[str, dict], daily: list[Candle] | None = None, status: st
     elif extension == "High":
         trigger = "None described: price is already extended from the daily middle band; a pullback toward it would be the reference."
     elif trig:
-        confirmed = True
-        tm = cells[trig[0]]["metrics"]
-        trigger = f"Confirmed on {trig[0]}: {trig[1].split(':')[0].replace('_', ' ').lower()} ({trig[1].split(':')[1] if ':' in trig[1] else ''}), close {_rs(tm.get('price'))} vs upper band {_rs(tm.get('upper'))}."
+        tm, (name, _, detail) = cells[trig[0]]["metrics"], trig[1].partition(":")
+        confirmed, name = detail != "developing", name.replace("_", " ").lower()   # a developing breakout has neither high volume nor a second close
+        trigger = (f"Confirmed on {trig[0]}: {name}" + (f" ({detail})" if detail and detail != "confirmed" else "") if confirmed else f"Started on {trig[0]}, not confirmed yet: {name}") + f", close {_rs(tm.get('price'))} vs upper band {_rs(tm.get('upper'))}."
     elif dk == "BULLISH_BREAKOUT:confirmed":
         confirmed = True
         trigger = f"Confirmed on 1D: close {_rs(dm.get('price'))} above the upper band {_rs(dm.get('upper'))}."

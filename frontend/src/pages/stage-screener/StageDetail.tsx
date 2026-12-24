@@ -7,6 +7,8 @@ import { api } from "../../api";
 import StageChart, { type StageWeek } from "./StageChart";
 import { StageChip, STAGE_COLOR, type StageRow } from "./StageScreener";
 import { useLiveTick } from "../../shared/hooks/useLive";
+import { Beside } from "../../insights/Explain";
+import { useExplain } from "../../insights/useExplain";
 
 interface Condition { key: string; label: string; met: boolean | null; weight: number; value: string }
 interface Spell { stage: number; start: string; end: string; weeks: number; first: number; last: number }
@@ -40,6 +42,7 @@ export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: s
   const [error, setError] = useState("");
   const prices = useLiveTick("prices");
   useEffect(() => { api.stageStock(stockId).then(setData).catch((e: Error) => setError(e.message)); }, [stockId, prices]);
+  useExplain("st.stock", data && { stock_id: stockId });
   const toggle = async () => {
     if (!data) return;
     const r = await api.stageWatch(stockId, !data.watched);
@@ -79,7 +82,7 @@ export default function StageDetail({ stockId, onBack, onAnalyse }: { stockId: s
       <p className="text-sm mb-5 max-w-4xl" style={{ color: "var(--text-secondary)" }}>{data.explanation}
         {d.pending ? ` A move to Stage ${d.pending} is waiting for a second week to confirm.` : ""}</p>
 
-      <div className="card-white p-4 mb-5"><StageChart weeks={data.weeks} resistance={data.resistance} support={data.support} /></div>
+      <div className="mb-5"><Beside><div className="card-white p-4"><StageChart weeks={data.weeks} resistance={data.resistance} support={data.support} /></div></Beside></div>
 
       {data.stage !== null && <div className="grid md:grid-cols-2 gap-4 mb-5">
         <Conditions title="Supports this stage" rows={data.supporting} kind="for" />

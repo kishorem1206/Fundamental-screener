@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.insights import build, settings
 from app.insights import render as say
 from app.insights.contract import Finding, Gap, Page, Past, Reading, Source
+from app.insights.days import sessions_since
 from app.insights.rules import oi, oi_held, oi_time
 from app.insights.rules.shared import price_window
 
@@ -108,13 +109,6 @@ def _between(b: Board, first: int, last: int) -> str:
     if last == len(b) - 1:
         return "in the last hour" if minutes == 60 else f"in the last {minutes / 60:.0f} hours" if minutes % 60 == 0 else f"in the last {minutes:.0f} minutes"
     return f"between {say.clock(b.at[first])} and {say.clock(b.at[last])}"
-
-
-def _sessions_since(day: str, today: date, closed: Collection[str]) -> int:
-    """Trading days after `day` and before today."""
-    first = date.fromisoformat(day)
-    days = (first + timedelta(days=n) for n in range(1, (today - first).days))
-    return sum(d.weekday() < 5 and d.isoformat() not in closed for d in days)
 
 
 def _over(b: Board, last: int, cfg: dict) -> bool:
@@ -269,7 +263,7 @@ def oi_change(ask: OiChangeIn, b: Board, daily: Board, vix_closes: dict[str, flo
         id="fno.oi.change", title="Open interest change", instrument=ask.symbol, window=window, live=b.intraday, data_timestamp=b.at[last], filters=ask.model_dump(mode="json"),
         head=[f"{ask.symbol} · {_names(x.expiries)} · {say.strike(x.strikes[0])}–{say.strike(x.strikes[-1])}",
               f"{window[0].upper()}{window[1:]}" + (f", to {say.moment(b.at[last])}" if first is None else f", {say.short_day(day)}" if b.intraday else "")])
-    behind = _sessions_since(day, now.date(), closed) if ask.end is None else 0
+    behind = sessions_since(day, now.date(), closed) if ask.end is None else 0
     return build.record(page, oi.read_change(x, cfg), _sources(b, last), cfg, now, behind, limits)
 
 
@@ -280,8 +274,11 @@ def oi_total(ask: OiTotalIn, b: Board, daily: Board, vix_closes: dict[str, float
     page = Page(
         id="fno.oi.total", title="Open interest", instrument=ask.symbol, window=x.window, live=b.intraday, data_timestamp=b.at[last], filters=ask.model_dump(mode="json"),
         head=[f"{ask.symbol} · {_names(x.expiries)}", f"{'Up to' if b.intraday else 'At the close of'} {say.moment(b.at[last])}"])
-    behind = _sessions_since(b.day[last], now.date(), closed) if ask.on is None else 0
-    return build.record(page, oi.read_held(x, options, no_options, ask.show_change, cfg), _sources(b, last), cfg, now, behind, limits)
+    behind = sessions_since(b.day[last], now.date(), closed) if ask.on is None else 0
+    reading = oi.read_held(x, options, no_options, ask.show_change, cfg)
+    if any(f.rule == "OI_STRIKE_PATTERN_001" for f in reading.findings):  # NSE goes on revising the chain after the last saved minute
+        limits.append("The figures for one option come from the latest option chain, so they can be newer than the rest of this panel.")
+    return build.record(page, reading, _sources(b, last), cfg, now, behind, limits)
 
 
 # ── charts over time ──
@@ -321,7 +318,7 @@ def _told(ask: SpanIn, page: str, title: str, about: str, s: _Span, b: Board, re
         reading.gaps.append(Gap("", "the price", "no figures are stored for it"))
     out = Page(id=page, title=title, instrument=ask.symbol, window=s.window, live=b.intraday, data_timestamp=b.at[s.last], filters=ask.model_dump(mode="json"),
                head=[f"{ask.symbol} · {about}", f"{s.window[0].upper()}{s.window[1:]}"])
-    behind = _sessions_since(b.day[s.last], now.date(), closed) if ask.end is None else 0
+    behind = sessions_since(b.day[s.last], now.date(), closed) if ask.end is None else 0
     return build.record(out, reading, _sources(b, s.last), cfg, now, behind, limits)
 
 

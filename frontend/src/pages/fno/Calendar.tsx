@@ -1,7 +1,9 @@
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ExplainButton } from '../../insights/Explain'
 import { api, type CalendarData, type Country, type EconomicEvent, type Holiday, type Impact, type StockEvent, type StockEventKind } from './api'
 import { DASH, day, named, num, shortDay } from './format'
-import { Card, Dialog, Pct, Seg, useDismiss } from './ui'
+import { Above, Card, Dialog, Pct, Seg, useDismiss } from './ui'
 
 export const CALENDAR_TABS = { economic: 'Economic', results: 'Stock results', holidays: 'Holidays' } as const
 export type CalendarTab = keyof typeof CALENDAR_TABS
@@ -72,6 +74,7 @@ function Economic({ d }: { d: CalendarData }) {
   const [open, setOpen] = useState<EconomicEvent | null>(null)
   const dayOf = (e: EconomicEvent) => e.at.slice(0, 10)
   const rows = d.economy.filter(e => countries.includes(e.country) && impacts.includes(e.impact) && dayOf(e) >= range[0] && dayOf(e) <= range[1])
+  useExplain('fno.calendar.economic', { start: range[0], end: range[1], countries, impacts })
   const now = Date.now(), next = rows.find(e => !e.all_day && Date.parse(e.at) > now)
   const changed = range[0] !== start || range[1] !== end || countries.length < COUNTRIES.length || impacts.length < IMPACTS.length
   return <Card title="Economic calendar" sub="Releases that can move the market. All times are Indian time.">
@@ -115,6 +118,7 @@ function Results({ d, live, onSymbol }: { d: CalendarData; live: boolean; onSymb
   const words = text.trim().toLowerCase()
   const rows = d.stocks.filter(s => s.day >= range[0] && s.day <= range[1] && kinds.includes(s.kind) && (!sectors.length || sectors.includes(s.sector))
     && (!liquid || s.liquid) && (!words || `${s.symbol} ${s.name}`.toLowerCase().includes(words)))
+  useExplain('fno.calendar.results', { start: range[0], end: range[1], kinds, sectors, liquid, text: words })
   const changed = range[0] !== start || range[1] !== end || kinds.length < ALL_KINDS.length || sectors.length || liquid || text
   const closes = [...new Set(rows.filter(r => !quotes[r.symbol]).map(r => r.price_day))]
   const price = (s: StockEvent) => { const q = quotes[s.symbol] ?? s; return <>{num(q.price)} (<Pct v={q.change} d={2} />)</> }
@@ -140,6 +144,7 @@ function Results({ d, live, onSymbol }: { d: CalendarData; live: boolean; onSymb
 
 function Holidays({ d }: { d: CalendarData }) {
   const [us, setUs] = useState(false)
+  useExplain('fno.calendar.holidays', { us })
   const now = today(), year = now.slice(0, 4)
   const open = (h: Holiday) => ![0, 6].includes(new Date(h.day + 'T00:00:00Z').getUTCDay()) // falls on a weekday
   const india = d.holidays.filter(h => h.country === 'IN' && h.day >= year), weekend = india.filter(h => !open(h))
@@ -167,6 +172,6 @@ export default function Calendar({ tab, onTab, live, onSymbol }: { tab: Calendar
     return () => { on = false; clearTimeout(timer) }
   }, [])
   const body = (d: CalendarData): ReactNode => tab === 'economic' ? <Economic d={d} /> : tab === 'results' ? <Results d={d} live={live} onSymbol={onSymbol} /> : <Holidays d={d} />
-  return <><div className="tabs"><Seg label="Calendar" value={tab} onChange={onTab} options={(Object.keys(CALENDAR_TABS) as CalendarTab[]).map(id => ({ id, label: CALENDAR_TABS[id] }))} /></div>
+  return <><Above><div className="tabs"><Seg label="Calendar" value={tab} onChange={onTab} options={(Object.keys(CALENDAR_TABS) as CalendarTab[]).map(id => ({ id, label: CALENDAR_TABS[id] }))} /><span className="across"><ExplainButton className="btn" /></span></div></Above>
     <main className="full">{d ? body(d) : <Card><p className="empty">{error || 'Loading the calendars…'}</p></Card>}</main></>
 }

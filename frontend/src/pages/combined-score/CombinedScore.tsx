@@ -1,5 +1,6 @@
 import { ChartLink } from "../../shared/components/ChartLink";
 import { Fragment, useEffect, useState } from "react";
+import { useExplain } from "../../insights/useExplain";
 import { StockGlance } from "../../shared/components/StockGlance";
 import { FactorStrip } from "../../shared/components/metrics/FactorStrip";
 import { ArrowDown, ArrowUp, Download, SlidersHorizontal } from "lucide-react";
@@ -99,6 +100,11 @@ export default function CombinedScore({ onAnalyse }: Props) {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, sector, trend, direction, cls, research, stage, trendline, rotation, sort, order, page, reload, screens]);
+
+  const shown = open && data?.scores.some((r) => r.symbol === open) ? open : null;
+  useExplain(shown ? "cs.stock" : "cs.list", !data ? null : shown ? { symbol: shown } : {
+    q: q.trim() || undefined, sector: sector || undefined, trend: trend || undefined, direction: direction || undefined, classification: cls || undefined,
+    research_class: research || undefined, stage: stage ? Number(stage) : undefined, trendline: trendline || undefined, rotation: rotation || undefined });
 
   const sortBy = (key: SortKey) => {
     if (sort === key) setOrder(order === "desc" ? "asc" : "desc");

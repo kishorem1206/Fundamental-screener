@@ -10,19 +10,18 @@ from dataclasses import asdict
 from functools import lru_cache
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
 
-from ..analysis import daybook, daybrief, drafts, expirytrades, flows, history, patterns, screener, timecharts, watch, wizard
+from ..analysis import daybook, daybrief, drafts, expirytrades, flows, history, patterns, screener, timecharts, verdicts, watch, wizard
 from ..analysis import signals as tech
 from ..analysis.bigmove import Costs
 from ..analysis.bigmove_view import picture
 from ..analysis.chain import STALE_AFTER, ChainAnalysis, OptionView, analyse
-from ..analysis.payoff import MAX_LEGS, Leg, analyse_payoff
+from ..analysis.payoff import Leg, PayoffResult, analyse_payoff
 from ..analysis.pricing import IST, implied_vol, years_to_expiry
 from ..config import load_config
 from ..marketdata import events
@@ -34,6 +33,8 @@ from ..marketdata.live import LiveCharts, Need, daily_board
 from ..marketdata.minutes import MinuteStore, SavedCharts
 from ..marketdata.models import INDICES, DataUnavailable
 from ..marketdata.service import MarketService, Result
+from . import explain_pages
+from .asks import BacktestIn, ChartsIn, CompareIn, LegsIn, OiIn, PayoffIn
 from .desk import LISTS, Desk, DeskStore
 from .drafts import Changed, Drafts, DraftStore
 from app.insights.rules.oi_held import Option
@@ -43,120 +44,6 @@ from .explain import OiChangeIn, OiFuturesIn, OiOptionsIn, OiStrikesIn, OiTotalI
 CONFIG = Path(__file__).parents[1] / "config" / "default.toml"
 SIGNAL_REFRESH = 20  # seconds between candle requests for one symbol
 SIGNAL_DAYS = 30  # history fetched for a symbol seen for the first time
-
-
-class LegIn(BaseModel):
-    right: Literal["CE", "PE", "FUT"]
-    side: Literal["BUY", "SELL"]
-    strike: float = Field(ge=0, lt=1e7)
-    expiry: date
-    lots: int = Field(ge=1, le=1000)
-    lot_size: int = Field(ge=1, le=10_000_000)  # a draft's net quantity arrives as one lot
-    entry: float = Field(ge=0, lt=1e7)
-    iv: float | None = Field(default=None, gt=0, le=5)
-    iv_shift: float = Field(default=0, ge=-5, le=5)
-
-
-class PayoffIn(BaseModel):
-    symbol: str
-    spot: float = Field(gt=0, lt=1e7)
-    now: datetime
-    atm_iv: float | None = Field(default=None, gt=0, le=5)
-    forwards: dict[date, float] = {}
-    legs: list[LegIn] = Field(min_length=1, max_length=MAX_LEGS)
-    days_ahead: int = Field(default=0, ge=0, le=2000)
-    iv_shift: float = Field(default=0, ge=-0.5, le=0.5)
-    target: float | None = Field(default=None, gt=0, lt=1e7)
-    interval: float | None = Field(default=None, gt=0, lt=1e6)
-    charged: bool = True
-    booked: float = Field(default=0, ge=-1e10, le=1e10)
-
-
-class LegsIn(BaseModel):
-    symbol: str
-    legs: list[LegIn] = Field(min_length=1, max_length=MAX_LEGS)
-
-
-class ChartLeg(BaseModel):
-    right: Literal["CE", "PE"]
-    strike: float = Field(gt=0, lt=1e7)
-    expiry: date
-    lots: int = Field(ge=-100, le=100)  # sold ones are minus
-
-
-class StrategyIn(BaseModel):
-    """Fixed options, or with no legs a straddle that follows the at-the-money strike. No expiry means the nearest one."""
-    expiry: date | None = None
-    legs: list[ChartLeg] | None = Field(default=None, min_length=1, max_length=8)
-
-
-class OiIn(BaseModel):
-    expiries: list[date] | None = Field(default=None, max_length=40)  # none means the nearest one
-    strikes: list[float] | None = Field(default=None, max_length=1000)  # none means every strike
-
-
-class StrikesIn(OiIn):
-    """Open interest of every strike at two moments, each as one of the times in `at`. No start means the close before."""
-    start: str | None = Field(default=None, max_length=40)
-    end: str | None = Field(default=None, max_length=40)
-
-
-class IvIn(BaseModel):
-    expiry: date | None = None
-    strikes: list[float] | None = Field(default=None, max_length=5)  # none means at the money
-
-
-Roll = Literal["week", "next_week", "month", "next_month"]
-
-
-class RollingIn(BaseModel):
-    """Open interest day by day of whatever was the current or next week or month then."""
-    options: list[Roll] = Field(default=[], max_length=4)
-    futures: list[Roll] = Field(default=[], max_length=2)
-
-
-class ChartsIn(BaseModel):
-    """The time charts wanted. Any that is left out is not worked out."""
-    symbol: str
-    every: Literal["1m", "5m", "15m", "30m", "1h", "1d"]
-    years: int = Field(default=1, ge=1, le=5)  # for one point a day
-    strategies: list[StrategyIn] = Field(default=[], max_length=16)
-    oi: OiIn | None = None
-    oi_change: OiIn | None = None
-    pcr: OiIn | None = None
-    by_strike: StrikesIn | None = None
-    rolling: RollingIn | None = None  # for one point a day
-    future_price: bool = False
-    max_pain: IvIn | None = None
-    futures: list[date] | None = Field(default=None, max_length=3)
-    futures_change: list[date] | None = Field(default=None, max_length=3)
-    iv: IvIn | None = None
-    ivp: IvIn | None = None
-    vix: bool = False
-
-
-class Timing(BaseModel):
-    """When a backtest opens and closes trades. The rest is checked by `backtest.Rules`."""
-    min_days: int = Field(default=2, ge=1, le=60)
-    max_days: int = Field(default=10, ge=1, le=60)
-    exit_days: int = Field(default=0, ge=0, le=59)
-    stop: float | None = Field(default=None, gt=0, le=20)
-    target: float | None = Field(default=None, gt=0, le=20)
-    hold: int | None = Field(default=None, ge=1, le=60)
-    spread: float = Field(default=0.01, ge=0, le=0.2)
-    signal: str = "any"
-
-
-class BacktestIn(Timing):
-    symbol: str
-    since: date | None = None  # leave out trades opened before this day
-    strategy: str
-    deltas: list[float] = Field(min_length=1, max_length=4)
-
-
-class CompareIn(Timing):
-    symbol: str
-    since: date | None = None
 
 
 def _backtest() -> ModuleType:
@@ -481,12 +368,11 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         return {s: {"price": price, "change": events.moved(price, before, factors[s]) if before else None}
                 for s, (price, before) in service.kite.spots(sorted(factors)).items()}
 
-    @app.post("/payoff")
-    def payoff(body: PayoffIn) -> dict:
+    def worked_out(body: PayoffIn) -> PayoffResult:
         if body.now.tzinfo is None:
             raise HTTPException(422, "now must include a timezone")
         try:
-            r = analyse_payoff(
+            return analyse_payoff(
                 [Leg(**leg.model_dump()) for leg in body.legs], body.spot, body.now,
                 forwards=body.forwards, atm_iv=body.atm_iv, is_stock=body.symbol not in INDICES,
                 cfg=config.costs, days_ahead=body.days_ahead, iv_shift=body.iv_shift,
@@ -494,7 +380,10 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
                 symbol=body.symbol)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-        return asdict(r)
+
+    @app.post("/payoff")
+    def payoff(body: PayoffIn) -> dict:
+        return asdict(worked_out(body))
 
     @app.post("/margin")
     def margin(body: LegsIn) -> dict:
@@ -763,7 +652,8 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
             rules = _backtest().Rules(**q.model_dump(exclude={"symbol", "deltas", "since"}), deltas=tuple(q.deltas))
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-        return _backtest().run(prices(q.symbol, service.eod.coverage()["files"]), rules, config.costs, q.since)
+        done = _backtest().run(prices(q.symbol, service.eod.coverage()["files"]), rules, config.costs, q.since)
+        return {**done, "verdict": verdicts.backtest(done["summary"])}
 
     @app.get("/backtest/compare")
     def compare(q: Annotated[CompareIn, Query()]) -> list[dict]:
@@ -849,7 +739,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         result = json.loads(study_file.read_text())
         for part in ("dev", "held"):  # every trade of every symbol is a lot to send
             result[part]["trades"] = result[part]["trades"].get(symbol, [])
-        return result
+        return {**result, "verdicts": {group: verdicts.study(result, group) for group in ("NIFTY", "stocks")}}
 
     @app.get("/signals")
     def signals(symbol: str) -> dict:
@@ -870,4 +760,10 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         costs = Costs(lot=lambda d: config.market.lot_size("NIFTY", d))
         return {**picture(symbol, held, costs), "live": live, "note": note, "stored": candles.symbols()}
 
+    # The Explain panel of the other pages reads through the same functions as the pages themselves.
+    explain_pages.add_routes(app, SimpleNamespace(
+        now=lambda: datetime.now(IST), closed=lambda: today()[0], kite=kite, chain=service.chain, futures=service.futures, history=symbol_history, iv_chart=iv_chart, market_day=market_day, screen=screen_page,
+        technical=technical, hours=technical_hours, record=technical_record, charts=live_charts, payoff=worked_out, wizard=wizard_trades, ideas=expiry_ideas, study=study, signals=signals, backtest=backtest,
+        strategy_names=lambda: {x["id"]: x["name"] for x in strategies()["strategies"]}, flows=fii_dii, events=event_page, watch=watched, newest=lambda: _usual_day(b[-1][0] for b in adjusted(service.eod.stamp()).values() if b),
+        list_name=lambda n: desk_store.load().lists[n - 1].name, drafts=read_drafts, draft_values=draft_values, held=open_legs_worth, day_book=day_book, stops=stops, alerts=alerts))
     return app

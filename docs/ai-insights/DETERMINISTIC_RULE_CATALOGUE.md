@@ -297,7 +297,7 @@ Used by every page. They set the frame of a summary: how fresh the data is, how 
 | Contradictory evidence | counts elsewhere on the page that ignore the filters |
 | Missing data | rows without a class are counted as not rated |
 | Evidence grade | A |
-| Sentence | {shown} of {all} stocks pass the filters. Most are {group}: {count}. <br> {shown} of {all} stocks pass the filters. The largest group is {group} with {count}. <br> {shown} of {all} stocks pass the filters, too few to describe as a group. <br> No stock passes the filters. |
+| Sentence | {shown} of {all} stocks pass the filters. Most of them, {count}, are {group}. <br> {shown} of {all} stocks pass the filters. The largest group, with {count}, is {group}. <br> {shown} of {all} stocks pass the filters, and all of them are {group}. <br> {shown} of {all} stocks pass the filters, too few to describe as a group. <br> No stock passes the filters. |
 | Limit always stated | Describes the list, not the merit of any stock in it. |
 | Tests beyond the standard set | no filter; no rows; 19 and 20 rows; rows with no class |
 
@@ -1215,7 +1215,7 @@ One stock at a time, on completed candles unless a rule says otherwise.
 | Missing data | silent |
 | Evidence grade | B |
 | Sentence | Option prices imply {iv} a year against {actual} seen over the last 20 sessions. |
-| Limit always stated | `technical/chart/screens.py:197` multiplies by √365, about 20% too high beside the F&O page's √252. NOT_READY until that is settled |
+| Limit always stated | None. The screen uses √252 since 24 Dec 2026 (it was √365). Not built: the stock's Volatility screen has no Explain button |
 | Tests beyond the standard set | both conventions, 19 and 20 returns |
 
 ### CH_PLAN_CHECK_001
@@ -1322,6 +1322,8 @@ One stock at a time, on completed candles unless a rule says otherwise.
 ## A3. Trendline Pressure, stages and technical lists
 
 Built on the stored scans. Every one-stock reason already exists; the list readings are new.
+
+> **As built:** where a rule here and `backend/app/insights/registry*.py` differ in classes or wording, the code is right. The code splits some classes further, for example TL_STATUS_001 says which of its three reasons made a line "early".
 
 ### TL_STATUS_001
 
@@ -1687,6 +1689,8 @@ Built on the stored scans. Every one-stock reason already exists; the list readi
 ## A4. Fundamental analysis and industry ratios
 
 Order of authority for any limit: lender exemption, then the industry's own rule, then the finance-arm sentence, then the general rule. The summary names the ratio and the limit it used.
+
+> **As built:** the code is right where it differs from the tables below (`backend/app/insights/registry_fa.py`). The main differences: FA_SCORE_PARTS_001 names the strongest and the weakest part by their score, not by weight; FA_REVENUE_GROWTH_001 and FA_PROFIT_VS_REVENUE_001 read Screener's yearly statements on every page and never mix two sources; FA_RETURNS_001 has a second limit, a quarter of the average; FA_GUIDANCE_001 repeats a target only when its figure is in the words spoken; analysts' estimates are not summarised.
 
 ### FA_REVENUE_GROWTH_001
 
@@ -2293,6 +2297,8 @@ Order of authority for any limit: lender exemption, then the industry's own rule
 
 The app's class names such as "High Priority" or "Avoid" are shown as the app's labels, in quotation marks, and never as advice.
 
+> **As built:** the code is right where it differs from the tables below (`backend/app/insights/registry_scores.py`, `rules/scores.py`). The main differences: CS_CLASS_001 is split, with the warnings in CS_WARNINGS_001; CN_LIST_001 leaves out the letters the page filters on; GL_DATES_001 names readings a week or more apart.
+
 ### CS_CLASS_001
 
 **Research class and why** · version 1 · group 1 already calculated · page rule
@@ -2575,6 +2581,8 @@ The app's class names such as "High Priority" or "Avoid" are shown as the app's 
 
 
 ## A6. Portfolio
+
+> **As built:** the code is right where it differs from the tables below (`backend/app/insights/registry_portfolio.py`, `rules/portfolio.py`, `backend/app/portfolio/explain.py`). The main differences: PF_CONCENTRATION_001 and PF_DRAWDOWN_001 have wordings of their own when one stock is chosen; PF_CONTRIBUTION_001 needs seven holdings on a side, because three of six are half in any case; PF_TODAY_001 says how much of the value has a price without a date; PF_DATA_GAPS_001 lowers what comes from trades, not what comes from the broker's holdings.
 
 These rules read private data. They use fixed sentences only, written by the app, with nothing sent to Groq. See LLM_INPUT_OUTPUT_CONTRACT.md, section 8.
 
@@ -2943,6 +2951,8 @@ These rules read private data. They use fixed sentences only, written by the app
 
 Rules for the market pages come first, then the other F&O pages.
 
+> **As built (markets):** the code is right where it differs from the tables below (`backend/app/insights/registry_markets.py`, `rules/markets.py`, `backend/app/markets/explain.py`). The main differences: what is usual is worked out again each time from the stored sessions before the day, for the same list (all shares on 23 December 2026: 34% and 60% rising, a gap between Nifty 50 and Nifty 500 of −0.17 and +0.13 points, 6 points for a change over five sessions); how long a quadrant lasts is a rule of its own, MS_SPELLS_001; foreign flows are added over the last 20 stored days; the condition of the market is not repeated on Opportunities.
+
 ### MK_BREADTH_001
 
 **Rising and falling shares** · version 1 · group 1 already calculated · page rule
@@ -3222,6 +3232,8 @@ Rules for the market pages come first, then the other F&O pages.
 | Sentence | {reported} companies reported. Of {comparable} with a comparable estimate, {ahead} were ahead. |
 | Limit always stated | whether you hold a company is private. It is counted on screen only and never sent |
 | Tests beyond the standard set | doubtful estimate, day without results |
+
+> **As built (F&O):** the code is right where it differs from the tables below (`backend/app/insights/registry_fno.py`, `rules/derivatives.py`, `rules/flows.py`, `backend/app/fno/web/explain_pages.py`, `backend/app/fno/analysis/verdicts.py`). The main differences: volatility is Low, Usual or High, never cheap or expensive; figures of the last close name their day when the price above them is newer; volume and futures figures of one name come from the Screener.
 
 ### DV_EXPECTED_MOVE_001
 

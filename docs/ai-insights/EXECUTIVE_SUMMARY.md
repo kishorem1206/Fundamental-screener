@@ -1,14 +1,14 @@
 # AI page summaries: summary and decisions
 
-**What this is:** the plan for a button on each page that explains what the page shows now. The app makes every finding with fixed rules. GPT-OSS 20B on Groq only puts them into words. **Phase A0a is built (24 December 2026):** the button, the panel and fixed sentences on the OI change page. No AI call has been made.
+**What this is:** the plan for a button on each page that explains what the page shows now. The app makes every finding with fixed rules. GPT-OSS 20B on Groq was meant to put them into words, but a trial showed no gain, so that part is off. **Built (24 December 2026):** the button, the panel and fixed sentences on every page that has something to explain.
 
 ## The conclusion
 
 **It can be done, and most of the thinking already exists.** The app would need 167 rules. It already works out 119 of them, 13 can be calculated from stored data, and 35 are new, mostly for Open interest and for lists.
 
-**The app's own fixed sentences can carry the whole feature.** The AI makes them flow better. So the plan builds the fixed sentences first and tests the AI before relying on it.
+**The app's own fixed sentences can carry the whole feature.** The AI trial confirmed it: in 10 calls the model either copied those sentences, lost figures or changed the meaning ([A0B_TRIAL.md](A0B_TRIAL.md)).
 
-**A0a (the shared frame) and A1 (all five Open interest tabs) are done, with fixed sentences and no AI. Next, as you chose, is the AI trial (A0b).**
+**All phases, A0a to A8, are done.** What the last checks found is in [PHASED_IMPLEMENTATION_ROADMAP.md](PHASED_IMPLEMENTATION_ROADMAP.md#a8-checks-across-pages-speed-and-cost).
 
 ## Your decisions
 
@@ -16,10 +16,10 @@
 |---|---|---|---|
 | 1 | Start A0a | **Approved and built 24 December 2026** | A0a |
 | 2 | Icon | **Decided 24 December 2026:** speech bubble with "Explain" | A0a |
-| 3 | AI trial of 30 to 60 calls | Yes, after A0a | A0b |
-| 4 | Daily cap | 40 calls, 100,000 tokens | A0b |
+| 3 | AI trial | **Done 24 December 2026** with 10 calls. Recommended: keep the AI off | A2 |
+| 4 | Daily cap | 40 calls, 100,000 tokens. Matters only if the AI is switched on | |
 | 5 | Portfolio, positions and orders | **Decided 24 December 2026:** fixed sentences only, no Groq calls | A6 |
-| 6 | Yearly volatility on the stock screen: √252 or √365 | √252, as on the F&O pages | A2 |
+| 6 | Yearly volatility on the stock screen: √252 or √365 | √252, as on the F&O pages. Chosen and done 24 Dec 2026 | A2 |
 | 7 | Business models for the largest industries | Approve on the Assumptions page | A4, for position in the industry |
 
 Thresholds marked [choice] in the catalogue are listed for you at the start of the phase that uses them. There are few, and none is hidden.
@@ -64,8 +64,8 @@ Your A0 to A8, with A0 split so that the frame comes before any AI call, and A7 
 
 ## What you should know before deciding
 
-- **The AI part is unproven.** Whether 20B copies the blanks reliably is only known after the trial. If it does not, the feature still works.
-- **25 faults were found in existing pages.** Some would make a summary wrong, so they are fixed at the start of the phase that needs them. Two deserve attention sooner: the portfolio Overview loads a picture from an outside site, and a backup of the settings file in `backend/` is not ignored by git.
+- **There is no AI in it.** In the trial 20B copied the app's sentences or lost figures, so its code was removed.
+- **29 faults were found in existing pages.** Those that would make a summary wrong are fixed. Two others deserve attention: the portfolio Overview loads a picture from an outside site (still there), and a backup of the settings file in `backend/` was not ignored by git (deleted 24 Dec 2026).
 - **The app disagrees with itself in places,** for example six limits for debt to equity and five meanings of "IV percentile". Summaries name the one they use.
 - **Its own tests show weak forecasting power** for stages, trendlines and OI strikes. Summaries describe and never predict.
 - **The nightly job is paused until 23 January 2027,** so some data will be old. Each summary shows its date.
@@ -77,7 +77,7 @@ Your A0 to A8, with A0 split so that the frame comes before any AI call, and A7 
 |---|---|
 | [PAGE_INVENTORY.md](PAGE_INVENTORY.md) | Every page and its 12 points |
 | [PAGE_INTERPRETATION_FRAMEWORK.md](PAGE_INTERPRETATION_FRAMEWORK.md) | What each page can say, with a worked example |
-| [EXISTING_ANALYSIS_AND_RULE_AUDIT.md](EXISTING_ANALYSIS_AND_RULE_AUDIT.md) | What exists, what disagrees, the 25 faults |
+| [EXISTING_ANALYSIS_AND_RULE_AUDIT.md](EXISTING_ANALYSIS_AND_RULE_AUDIT.md) | What exists, what disagrees, the 29 faults |
 | [DETERMINISTIC_RULE_CATALOGUE.md](DETERMINISTIC_RULE_CATALOGUE.md) | All 167 rules, for whoever builds them |
 | [LLM_INPUT_OUTPUT_CONTRACT.md](LLM_INPUT_OUTPUT_CONTRACT.md) | What the AI gets, returns and may not do |
 | [LLM_COST_AND_CACHING_DESIGN.md](LLM_COST_AND_CACHING_DESIGN.md) | Limits, saving, failures, estimates |

@@ -13,6 +13,7 @@ from .rules import shared
 
 WEIGHTS = ("high", "medium", "low")
 MOST_MEANINGS = 2
+PRIVATE = ("pf.", "fno.my.", "fno.strategy")  # pages with the person's own holdings, orders or trades: fixed text only
 
 
 # What is not compared with the past, by the part of a gap.
@@ -54,7 +55,7 @@ def record(page: Page, reading: Reading, sources: list[Source], cfg: dict[str, f
     means = list(dict.fromkeys(m for f in top if f.weight != "low" and (m := RULES[f.rule].means)))[:MOST_MEANINGS]
     against = {f.id: [i for link in links if link["kind"] == "conflicts" and f.id in link["of"] for i in link["of"] if i != f.id] for f in findings}
     shape = [(f.rule, RULES[f.rule].version, f.cls, f.about, f.part) for f in findings]
-    private = any(RULES[f.rule].private for f in findings)
+    private = page.id.startswith(PRIVATE) or any(RULES[f.rule].private for f in findings)
     return {
         "page": page.id, "record_version": RECORD_VERSION, "method": settings.version(cfg), "title": page.title, "instrument": page.instrument, "head": page.head,
         "scope": "private" if private else "public", "filters": page.filters, "ctx": ctx, "data_timestamp": page.data_timestamp, "data_time": say.moment(page.data_timestamp), "live": page.live,
@@ -62,7 +63,7 @@ def record(page: Page, reading: Reading, sources: list[Source], cfg: dict[str, f
         "findings": [_shown(f, text(f), against[f.id], page.live) for f in findings],
         "sections": [{"id": name, "title": title, "findings": ids} for name, title in order if (ids := [f.id for f in findings if f.part == name])],
         "links": [{"kind": link["kind"], "of": link["of"]} for link in links], "means": means, "limits": list(dict.fromkeys(said)),
-        "not_said": [asdict(g) for g in reading.gaps], "allowed_classes": {f.id: [f.cls] for f in findings},
+        "not_said": [asdict(g) for g in reading.gaps],
         "fingerprint": hashlib.sha1(repr((page.id, shape)).encode()).hexdigest()[:16],
     }
 

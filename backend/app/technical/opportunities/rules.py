@@ -6,6 +6,11 @@ from dataclasses import asdict, dataclass, fields, replace
 TIMEFRAMES = ("1M", "1W", "1D", "4H", "2H", "1H", "30M", "15M", "10M", "5M")
 
 
+def given(value, missing):
+    """`value`, or `missing` where there is none. A zero is a value: broken today, or exactly at the level."""
+    return missing if value is None else value
+
+
 @dataclass(frozen=True)
 class Settings:
     top: int = 20                      # stocks shown per category before "View all"

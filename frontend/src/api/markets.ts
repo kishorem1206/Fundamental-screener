@@ -16,7 +16,7 @@ export const marketsApi = {
   resultsDay: (on: string) => req<import("../pages/markets/macro/ResultsCalendar").ResultsDay>(`/macro/results-calendar/day?on=${on}`),
   macroOverview: () => req<import("../pages/markets/macro/MacroPage").MacroOverview>(`/macro/overview`),
   dailySession: (on?: string) => req<import("../pages/markets/daily/types").DailySession>(`/daily/session${on ? `?on=${on}` : ""}`),
-  dailyResearch: () => req<import("../pages/markets/daily/types").Research>(`/daily/research`),
+  dailyResearch: (on?: string) => req<import("../pages/markets/daily/types").Research>(`/daily/research${on ? `?on=${on}` : ""}`),
   dailySessions: () => req<{ sessions: string[] }>(`/daily/sessions`),
   macroWatch: () => req<import("../pages/markets/macro/MacroPage").MarketWatch>(`/macro/watch`),
   nseQuote: (symbol: string) =>

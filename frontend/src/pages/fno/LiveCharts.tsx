@@ -1,11 +1,12 @@
 /** Eleven charts of one symbol on a shared time axis: straddles, open interest, PCR, max pain and volatility. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChartLeg, StrategyLine, TimeCharts } from './api'
 import { HEIGHT, lineFor, LookDialog, SetList, specs, useLook, useTime, type Within } from './charttools'
 import { compact, DASH, num, shortDay, signed, signedCompact, strike } from './format'
 import { icons } from './icons'
 import { colorOf, movedBy, MoveNote, nameOf, useSets, useStrikes } from './sets'
-import { big, ends, Loading, makeHover, plain, TimeChart, TimeNav, TimeStrip, useTimeCharts, type TimeLine } from './timecharts'
+import { big, ends, inView, Loading, makeHover, plain, TimeChart, TimeNav, TimeStrip, useTimeCharts, type TimeLine } from './timecharts'
 import { Card, Dialog, Menu, Seg } from './ui'
 
 const CHARTS = {
@@ -100,10 +101,13 @@ export default function LiveCharts({ symbol, within, onBuilder, onStraddles, inf
   const month = (id: 'fut' | 'futChange') => (on(id) ? months[id] ?? known.futures.slice(0, 1) : undefined)
   const expiry = (id: 'pain' | 'iv' | 'ivp') => oneAt[id]?.[0] ?? null
   const autoSpecs = on('auto') ? autos.map(a => ({ expiry: a.expiry, legs: null })) : []
-  const { d, asked, lineOf, error } = useTimeCharts({
+  const wanted = {
     symbol, every, years: +time.years, strategies: [...autoSpecs, ...(on('sets') ? specs(sets) : [])], oi: oiAsk('oi'), oi_change: oiAsk('oiChange'), pcr: oiAsk('pcr'),
     max_pain: on('pain') ? { expiry: expiry('pain') } : undefined, futures: month('fut'), futures_change: month('futChange'),
-    iv: on('iv') ? { expiry: expiry('iv'), strikes: ivStrikes } : undefined, ivp: on('ivp') ? { expiry: expiry('ivp') } : undefined, vix: on('vix') })
+    iv: on('iv') ? { expiry: expiry('iv'), strikes: ivStrikes } : undefined, ivp: on('ivp') ? { expiry: expiry('ivp') } : undefined, vix: on('vix') }
+  const { d, asked, lineOf, error } = useTimeCharts(wanted)
+  const autoShown = show.auto[0] ? autoSpecs : [] // the summary gives prices, so a chart that draws only VWAP is left out
+  useExplain('fno.live', !d?.at.length || d.loading ? null : { ...wanted, strategies: [...autoShown, ...(on('sets') && show.sets[0] ? specs(sets.filter(s => !s.hidden)) : [])], autos: autoShown.length, ...inView(time.span, d.at) })
   if (d && (d.expiries.join() !== known.expiries.join() || (d.futures_listed.length > 0 && d.futures_listed.join() !== known.futures.join()) || (known.atm == null && d.atm != null)))
     setKnown({ expiries: d.expiries, futures: d.futures_listed.length ? d.futures_listed : known.futures, atm: known.atm ?? d.atm })
 

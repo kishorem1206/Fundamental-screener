@@ -50,8 +50,14 @@ def _with_convergence(row: dict, c: ConvergenceScore | None, st: StageScore | No
 
 
 def _rows(db, q, sector, trend, direction, classification, action, research_class, stage, sort, order, trendline=None, rotation=None) -> tuple[list[dict], dict, list[str]]:
+    rows, counts, sectors = every_row(db)
+    return picked(rows, q, sector, trend, direction, classification, action, research_class, stage, sort, order, trendline, rotation), counts, sectors
+
+
+def every_row(db) -> tuple[list[dict], dict, list[str]]:
+    """The whole table before any filter, the count of each class and the sectors to choose from."""
     stocks = {s.id: s for s in db.query(Stock).filter(Stock.is_active.is_(True))}
-    latest = [r for r in store.latest_for_all(db) if r.stock_id in stocks]
+    latest = [r for r in store.latest_for_all(db, detail=False) if r.stock_id in stocks]
     reads = {c.stock_id: c for c in db.query(ConvergenceScore)}
     stages = {c.stock_id: c for c in db.query(StageScore)}
     rows = [_with_convergence(_row(r, stocks[r.stock_id]), reads.get(r.stock_id), stages.get(r.stock_id)) for r in latest]
@@ -64,6 +70,11 @@ def _rows(db, q, sector, trend, direction, classification, action, research_clas
         r["trendline"] = lines.get(r["stock_id"])
         if r["research_class"]:
             counts[r["research_class"]] += 1
+    return rows, counts, sorted({s.sector for s in stocks.values() if s.sector})
+
+
+def picked(rows: list[dict], q, sector, trend, direction, classification, action, research_class, stage, sort, order, trendline=None, rotation=None) -> list[dict]:
+    """The rows that pass the page's filters, in its order."""
     if q:
         needle = q.strip().lower()
         rows = [r for r in rows if needle in r["symbol"].lower() or needle in r["company_name"].lower()]
@@ -88,7 +99,7 @@ def _rows(db, q, sector, trend, direction, classification, action, research_clas
     key = sort if sort in (*SCORES, "market_cap", "symbol", "quality_change_6m", "quality_change_12m", "combined", "risk_reward", "stage", "cmp") else "quality"
     present = [r for r in rows if r[key] is not None]
     present.sort(key=lambda r: r[key], reverse=order == "desc")
-    return present + [r for r in rows if r[key] is None], counts, sorted({s.sector for s in stocks.values() if s.sector})  # unscored rows always last
+    return present + [r for r in rows if r[key] is None]  # unscored rows always last
 
 
 @router.get("/scores")
@@ -224,8 +235,9 @@ def stock_scores(symbol: str):
         score = store.latest(db, stock.id)
         if score is None:
             raise HTTPException(404, f"No framework scores for '{symbol}' yet")
-        peers = [(r.stock_id, s.basic_industry, s.industry, float(r.quality) if r.quality is not None else None)
-                 for r in store.latest_for_all(db) if (s := db.get(Stock, r.stock_id)) is not None and s.sector == stock.sector]
+        near = {s.id: s for s in db.query(Stock).filter(Stock.sector == stock.sector)}
+        peers = [(r.stock_id, near[r.stock_id].basic_industry, near[r.stock_id].industry, float(r.quality) if r.quality is not None else None)
+                 for r in store.latest_for_all(db, near, detail=False)]
         from app.fundamental.framework.decisions import best_alternative, replacement, values
 
         from app.fundamental.risk.record import for_stock

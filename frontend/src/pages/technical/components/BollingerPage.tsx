@@ -3,6 +3,7 @@
 // Phase 4 adds the confluence score (0–100, five parts, backend app/technical/bollinger/confluence.py) and entry readiness.
 import { useEffect, useMemo, useState } from "react";
 import { Slot } from "../../../daylight/AppFrame";
+import { names, useExplain } from "../../../insights/useExplain";
 import { Button, Card, DotText } from "../../../daylight/components";
 import { BollingerDetail, SignalChip } from "./BollingerDetail";
 import { getBollingerMatrix, SIGNAL_LOOK, TIMEFRAMES, type Cell, type Matrix, type MatrixRow, type Timeframe } from "../bollingerApi";
@@ -158,6 +159,9 @@ export function BollingerPage() {
       return d * sort.dir || a.sym.localeCompare(b.sym);
     });
   }, [base, activeView, tf, sort]);
+
+  const symbols = useMemo(() => names(rows.map((r) => r.sym)), [rows]);
+  useExplain(open ? null : "list.bollinger", matrix ? { timeframe: tf, shown: symbols, universe, by_sector: !!sector } : null);
 
   const count = (pred: (c: Cell | undefined) => boolean) => base.filter((r) => pred(r.tf[tf])).length;
   const cards = [

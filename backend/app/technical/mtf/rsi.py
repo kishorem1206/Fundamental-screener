@@ -3,7 +3,7 @@
   RSI            Wilder's RSI 14 on completed closes (the same smoothing as the app's RSI engines and TradingView).
   momentum       the RSI Momentum engine (indicators/plugins/rsi_momentum.py) with 60 as the line and a 20-candle
                  lookback: FRESH_BREAKOUT (crossed 60 on the last completed candle, first time in 20), APPROACHING_AGAIN
-                 (back into 55–60 after being above), APPROACHING (rising into 55–60), EXTENDED (≥ 70), ALREADY_STRONG
+                 (in 55–60 after being above; RSI can still be falling), APPROACHING (rising into 55–60), EXTENDED (≥ 70), ALREADY_STRONG
                  (60–70), NEUTRAL.
   divergences    the RSI Divergence engine (divergence/engine.py) with its defaults (3/3 pivots, second pivot within 10
                  candles, 5–60 candles apart); bullish regular pivots at RSI ≤ 40, bearish regular at RSI ≥ 60.
@@ -16,7 +16,7 @@ CLASS, first that applies:
   BEARISH_DIVERGENCE  a regular bearish divergence (price higher high, RSI lower high)
   APPROACHING_AGAIN / APPROACHING / EXTENDED (≥ 70; "very" at ≥ 80) / STRONG (60–70)
   HIDDEN_BULLISH      hidden bullish divergence (trend continuation: price higher low, RSI lower low)
-  HIDDEN_BEARISH      hidden bearish divergence
+  HIDDEN_BEARISH      never given today: the divergence engine does not look for it
   OVERSOLD            RSI ≤ 30 (a level, not a buy signal)
   WEAK                RSI below 40 and falling
   NEUTRAL
@@ -30,7 +30,7 @@ PERIOD, LINE, LOOKBACK, WINDOW = 14, 60.0, 20, 300
 
 LABELS = {
     "INSUFFICIENT_DATA": "Insufficient data", "FRESH_BREAKOUT": "Fresh breakout above 60", "BULLISH_DIVERGENCE": "Bullish divergence",
-    "BEARISH_DIVERGENCE": "Bearish divergence", "APPROACHING_AGAIN": "Approaching 60 again", "APPROACHING": "Approaching 60",
+    "BEARISH_DIVERGENCE": "Bearish divergence", "APPROACHING_AGAIN": "Back near 60", "APPROACHING": "Approaching 60",
     "EXTENDED": "Extended (RSI ≥ 70)", "STRONG": "Strong (60–70)", "HIDDEN_BULLISH": "Hidden bullish divergence",
     "HIDDEN_BEARISH": "Hidden bearish divergence", "OVERSOLD": "Oversold (≤ 30)", "WEAK": "Weak (< 40, falling)", "NEUTRAL": "Neutral",
 }
@@ -125,7 +125,7 @@ def classify(m: dict) -> dict:
         return _cls("BEARISH_DIVERGENCE", "confirmed" if "CONFIRMED" in d["status"] else "developing",
                     [*why, f"regular bearish divergence {div('REGULAR_BEARISH')}", "price made a higher high while RSI made a lower high"])
     if mom == "APPROACHING_AGAIN":
-        return _cls("APPROACHING_AGAIN", f"was above 60 {m['days_since_above_line']} candles ago", [*why, "back in the 55–60 zone after being above 60"])
+        return _cls("APPROACHING_AGAIN", f"was above 60 {m['days_since_above_line']} candles ago", [*why, "in the 55–60 zone after being above 60" + {"Falling": ", and still falling", "Rising": ", and rising again"}.get(direction, "")])
     if mom == "APPROACHING":
         return _cls("APPROACHING", "rising into 55–60", [*why, "rising toward 60, not above it in 20 candles"])
     if r >= 70:

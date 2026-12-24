@@ -21,6 +21,7 @@ FAMILY = {"trendline": "pre_breakout", "resistance": "pre_breakout", "volume": "
 FAMILY_LABEL = {"pre_breakout": "Pre-breakout", "participation": "Volume buildup", "contraction": "Contraction", "breakout": "Breakout / momentum",
                 "strength": "Relative strength", "trend": "Trend / alignment", "pullback": "Pullback / retest", "reversal": "Reversal / recovery",
                 "entry": "Entry timing", "elliott": "Elliott wave position"}
+LEAST = 10  # strength a place must have to count
 WEIGHTS = (0.5, 0.3, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
 
@@ -37,6 +38,21 @@ def counts(key: str, x: dict) -> bool:
     return True
 
 
+def strength(rank: int) -> float:
+    """100 for the first place, falling away with each lower one."""
+    return 100 * math.exp(-(rank - 1) / 20)
+
+
+def kinds(categories: dict[str, dict]) -> dict[str, set[str]]:
+    """The kinds of list each stock stands high on, as the top list counts them."""
+    out: dict[str, set[str]] = {}
+    for key, c in categories.items():
+        for x in c["items"]:
+            if key in FAMILY and counts(key, x) and strength(x["rank"]) >= LEAST:
+                out.setdefault(x["id"], set()).add(FAMILY[key])
+    return out
+
+
 def build(categories: dict[str, dict], stocks: dict[str, dict], top_families: int) -> list[dict]:
     hits: dict[str, list[tuple[str, dict, float]]] = {}
     for key, c in categories.items():
@@ -44,20 +60,19 @@ def build(categories: dict[str, dict], stocks: dict[str, dict], top_families: in
             if key in FAMILY and counts(key, x):
                 # strength falls away with absolute rank (#1 = 100, #20 ≈ 39, #50 ≈ 9): with ~27 lists, a rank percentile let a
                 # 50th place in a long list count as top tier, and most leaders tied at 100 (20 Nov 2026)
-                strength = 100 * math.exp(-(x["rank"] - 1) / 20)
-                if strength >= 10:          # about the top 47 of a list; lower places add a badge but no real evidence
-                    hits.setdefault(x["id"], []).append((key, x, strength))
+                if (held := strength(x["rank"])) >= LEAST:          # about the top 47 of a list; lower places add a badge but no real evidence
+                    hits.setdefault(x["id"], []).append((key, x, held))
     out = []
     weights = [w for w in WEIGHTS[:top_families]]
     total_w = sum(weights) or 1
     for sid, hs in hits.items():
         st = stocks.get(sid) or {}
         fam: dict[str, dict] = {}
-        for key, x, strength in hs:
+        for key, x, held in hs:
             f = FAMILY[key]
             e = fam.setdefault(f, {"family": f, "label": FAMILY_LABEL[f], "best": 0.0, "categories": []})
-            e["categories"].append({"key": key, "title": categories[key]["title"], "rank": x["rank"], "label": x["label"], "strength": round(strength, 1)})
-            e["best"] = max(e["best"], strength)
+            e["categories"].append({"key": key, "title": categories[key]["title"], "rank": x["rank"], "label": x["label"], "strength": round(held, 1)})
+            e["best"] = max(e["best"], held)
         ordered = sorted(fam.values(), key=lambda e: -e["best"])
         base_score = sum(w * e["best"] for w, e in zip(weights, ordered)) / total_w
         adj = []

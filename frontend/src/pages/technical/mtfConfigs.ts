@@ -42,7 +42,7 @@ export const RSI_CONFIG: IndicatorConfig = {
   looks: {
     FRESH_BREAKOUT: { short: "BO", label: "Fresh breakout above 60", color: "rgb(var(--tw-green-400))" },
     BULLISH_DIVERGENCE: { short: "BD", label: "Bullish divergence", color: "rgb(var(--tw-emerald-400))" },
-    APPROACHING_AGAIN: { short: "A2", label: "Approaching 60 again", color: "rgb(var(--tw-teal-400))" },
+    APPROACHING_AGAIN: { short: "A2", label: "Back near 60", color: "rgb(var(--tw-teal-400))" },
     APPROACHING: { short: "AP", label: "Approaching 60", color: "rgb(var(--tw-teal-300))" },
     STRONG: { short: "ST", label: "Strong (60–70)", color: "rgb(var(--tw-sky-400))" },
     EXTENDED: { short: "EX", label: "Extended (≥ 70)", color: "rgb(var(--tw-orange-400))" },
@@ -62,7 +62,7 @@ export const RSI_CONFIG: IndicatorConfig = {
     { id: "confluence", label: "MTF bullish confluence", hint: "RSI ≥ 50 and not falling on 1M, 1W and 1D, at least two of 4H/2H/1H the same, and a constructive readiness status",
       test: (_c, r) => count(r, ["1M", "1W", "1D"], rsiBull) === 3 && count(r, ["4H", "2H", "1H"], rsiBull) >= 2 && CONSTRUCTIVE_STATUS.has(r.status ?? "") },
     { id: "breakout", label: "Fresh breakouts", hint: "RSI closed above 60 on the last completed candle, for the first time in 20", test: (c) => cellSignal(c) === "FRESH_BREAKOUT" },
-    { id: "approaching", label: "Approaching 60", hint: "RSI in 55–60, rising toward 60 or back after being above it", test: (c) => ["APPROACHING", "APPROACHING_AGAIN"].includes(cellSignal(c)) },
+    { id: "approaching", label: "Approaching 60", hint: "RSI in 55–60, rising toward 60, or back there after being above it (it can still be falling)", test: (c) => ["APPROACHING", "APPROACHING_AGAIN"].includes(cellSignal(c)) },
     { id: "bull_div", label: "Bullish divergence", hint: "Price lower low, RSI higher low (confirmed first)", test: (c) => cellSignal(c) === "BULLISH_DIVERGENCE",
       sort: (a, b, tf) => Number(cellDetail(b.tf[tf]) === "confirmed") - Number(cellDetail(a.tf[tf]) === "confirmed") },
     { id: "hidden_bull", label: "Hidden bullish", hint: "Price higher low, RSI lower low: a continuation pattern in an uptrend", test: (c) => cellSignal(c) === "HIDDEN_BULLISH" },

@@ -80,7 +80,7 @@ function useChains(chain: Chain | null, symbol: string, legs: Leg[], once: boole
 }
 
 type Contract = Pick<Leg, 'right' | 'strike' | 'expiry' | 'iv'>
-const strikeKey = (l: Contract) => `${l.expiry} ${l.strike}`
+export const strikeKey = (l: Contract) => `${l.expiry} ${l.strike}`
 const ivNow = (chains: Record<string, Chain>, l: Contract) => chains[l.expiry]?.rows.find(r => r.strike === l.strike)?.iv || l.iv || chains[l.expiry]?.atm_iv || null
 
 export function usePayoff(chain: Chain | null, symbol: string, all: Leg[], forwards: Record<string, number>, lesson = false): Work {

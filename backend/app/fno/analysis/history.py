@@ -11,6 +11,8 @@ from collections import defaultdict
 from datetime import date
 from statistics import stdev
 
+from . import verdicts
+
 YEAR = 252
 MIN_HISTORY = 60  # fewer days than this and a percentile means little
 RV_WINDOW = 20
@@ -109,8 +111,9 @@ def standing(days: list[dict], years: int = 1) -> dict | None:
     if len(past) < MIN_HISTORY or not days[-1]["iv"]:
         return None
     now, lo, hi = past[-1], min(past), max(past)
+    percentile = sum(v < now for v in past[:-1]) / (len(past) - 1)
     return {"day": days[-1]["day"], "iv": now, "low": lo, "high": hi, "days": len(past), "rv": days[-1]["rv"],
-            "percentile": sum(v < now for v in past[:-1]) / (len(past) - 1),
+            "percentile": percentile, "place": verdicts.volatility(percentile),
             "rank": (now - lo) / (hi - lo) if hi > lo else None}
 
 

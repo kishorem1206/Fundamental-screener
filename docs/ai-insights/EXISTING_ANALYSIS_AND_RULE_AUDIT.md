@@ -100,7 +100,7 @@ A summary must name which one it uses. None of these is a fault by itself, since
 | "3M" | Calendar months or 63 sessions | The dates |
 | Portfolio value | Broker holdings · live overlay · trade ledger · last import | Named on every finding |
 | "Best holding period" | Three definitions | Total profit, named |
-| Yearly volatility | √252 (F&O) and √365 (stock screen) | √252. The stock screen's figure is held back |
+| Yearly volatility | √252 on both since 24 Dec 2026 (the stock screen used √365) | √252. The chart's Historical Volatility indicator keeps √365, as on TradingView |
 
 ## 5. What the app's own tests found
 
@@ -117,12 +117,12 @@ These limit how strongly anything can be worded.
 
 ## 6. Faults found
 
-Not fixed. **Blocks** means a summary would repeat the error, so the named phase fixes it or leaves the reading out.
+Fixed ones say so; the others stand. **Blocks** means a summary would repeat the error, so the named phase fixes it or leaves the reading out.
 
 | # | Fault | Where | Blocks |
 |---|---|---|---|
-| 1 | "Long-term trades dominate returns" appears at any share, even a small one | `portfolio/trade_engine.py:785` | A6 |
-| 2 | A missing XIRR becomes 12% and is still called "Your XIRR" | `frontend/src/pages/portfolio/pages/Projections.tsx:42` | A6 |
+| 1 | "Long-term trades dominate returns" appears at any share, even a small one **Fixed in A6: the heading now says which side made most of the profit.** | `portfolio/trade_engine.py:785` | A6 |
+| 2 | A missing XIRR becomes 12% and is still called "Your XIRR" **Fixed in A6: the choice then reads "12% (no XIRR yet)".** | `frontend/src/pages/portfolio/pages/Projections.tsx:42` | A6 |
 | 3 | The Overview loads a picture from an outside site that shows whether you beat the Nifty. The site can see the visit | `frontend/src/pages/portfolio/pages/Overview.tsx:90` | |
 | 4 | The assistant sends earlier answers, including portfolio text, again with later questions | `routes/technical/chat.py:121` | |
 | 5 | The stored total of futures OI leaves out the contract that ends that day, so monthly expiry looks like unwinding **The Explain rules avoid it since A1; the screener still has it.** | `future_oi`, used in `fno/analysis/history.py:174` | A1 |
@@ -133,18 +133,22 @@ Not fixed. **Blocks** means a summary would repeat the error, so the named phase
 | 10 | Zero is treated as missing in four list rules | `technical/opportunities/categories.py:357`, `technical/opportunities/screens_more.py:127`, `technical/opportunities/screens.py:115` and `technical/opportunities/screens.py:250` | A3 |
 | 11 | "Approaching 60 again" can be given while RSI falls. Hidden bearish divergence has a label but no detector | `technical/mtf/rsi.py` | A2 |
 | 12 | The Bollinger summary can print "Confirmed … (developing)" | `technical/bollinger/refine.py:99` | A2 |
-| 13 | Yearly volatility uses √365 | `technical/chart/screens.py:197` | A2: figure held back |
-| 14 | Daily sector classes use the Nifty 50 while the page says Nifty 500 | `markets/structure/brief.py:13` | A7 |
-| 15 | A leading index in a downtrend gets the text "Close to the benchmark, with no clear relative trend" | `markets/structure/structure.py:90` | A7 |
+| 13 | Yearly volatility used √365 | `technical/chart/screens.py:197` | Fixed 24 Dec 2026: √252, the user's choice |
+| 14 | Daily sector classes use the Nifty 50 while the page says Nifty 500 **Fixed in A7a.** | `markets/structure/brief.py:13` | A7 |
+| 15 | A leading index in a downtrend gets the text "Close to the benchmark, with no clear relative trend" **Fixed in A7a** (stored texts follow at the next recalculation). | `markets/structure/structure.py:90` | A7 |
 | 16 | Average market cap in the industry table counts a missing one as zero | Explore page | |
 | 17 | Missing data scores 50, and valuation without a P/E reads FAIR | `fundamental/calculations/scoring.py:823` | A5: said as "no data" |
-| 18 | The verdict on Big moves is typed into the page, not read from the test | `frontend/src/pages/fno/StudyView.tsx:125` | A7 |
+| 18 | The verdict on Big moves is typed into the page, not read from the test **Fixed in A7b: the server reads it from the test.** | `frontend/src/pages/fno/StudyView.tsx:125` | A7 |
 | 19 | Two Trendline tiles only set the status filter, not what their names say | Trendline Pressure page | |
-| 20 | The 10% limit on Review is checked per account row, so one stock in two accounts can pass | `portfolio/analysis.py` | A6 |
+| 20 | The 10% limit on Review is checked per account row, so one stock in two accounts can pass **Fixed in A6: all accounts are added together.** | `portfolio/analysis.py` | A6 |
 | 21 | The Technical Screener still says "five setups"; there are 32 lists | `frontend/src/pages/technical/TechnicalScreener.tsx:27` | |
 | 22 | "Far above 1.3 or below 0.7 is unusual" for PCR has no calculation. For NIFTY 0.7 is about the lower quarter **Fixed in A1: the help text gives measured ranges.** | `frontend/src/pages/fno/OpenInterest.tsx:31` | A1 |
 | 23 | With too little history, "3Y" and "5Y" growth quietly use fewer years | `fundamental/calculations/engine.py:96` | A4: real span stated |
-| 24 | One day of FII data can carry three different tags on three tabs | FII / DII page | A7 |
-| 25 | `backend/.env.bak-20261207-094531-before-groq` is not ignored by git and may hold keys. It was not opened | `backend/` | |
+| 24 | One day of FII data can carry three different tags on three tabs **Fixed in A7b: one tag, the Summary tab's rule.** | FII / DII page | A7 |
+| 25 | `backend/.env.bak-20261207-094531-before-groq` was not ignored by git and might hold keys. It was not opened | `backend/` | Deleted 24 Dec 2026 at the user's word |
+| 26 | The Risk/Reward text printed the least distance (5%) as the real distance of a nearer level. Tata Steel: 1.7% shown as 5% **Fixed in A5: "-1.7% to the 20-week low, counted as -5%". Scores are unchanged; stored texts change at the next recalculation.** | `convergence/score.py` | A5 |
+| 27 | The Daily Log failed for a person without any trades **Fixed in A6.** | `portfolio/trade_analytics.py` | A6 |
+| 28 | Scores and Editorial Report went blank when an older analysis lists a promoter flag without its points **Fixed in A8.** | `frontend/src/pages/full-analysis/tabs/ScoresSection.tsx`, `EditorialReport.tsx` | |
+| 29 | Five older analyses hold a three-year growth rate that their own yearly figures do not give (Vadilal Enterprises 16.8%, its years 9.4%). The page still shows it; running the analysis again replaces it | stored analyses | A8: the summary uses the years |
 
 Two scoring questions left open by the validation audit were settled on 24 December 2026, outside this study: the two P/E readings now explain each other, and a small promoter pledge costs points in proportion. See [FIX_STATUS.md](../audits/full-analysis-validation/FIX_STATUS.md).

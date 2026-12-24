@@ -42,6 +42,10 @@ import { NavIcon, ToolIcon } from "../../../daylight/icons";
 import { RESEARCH_TABS } from "./panels/ResearchPanel";
 import { SymbolSearch } from "./shell/SymbolSearch";
 import type { DrawKind } from "./drawings/DrawingsPrimitive";
+import { Dock, useSqueezed } from "../../../insights/Explain";
+import { useExplain } from "../../../insights/useExplain";
+import { isConstructed } from "./engine/transforms";
+import { shownOn } from "./indicators/IndicatorSettings";
 
 const KEY = "chart_layout_v1";
 const OLD_SPECS = "chart_indicators_v1";      // Phase 5's single-chart indicator list, carried into the first chart
@@ -251,6 +255,16 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
     setSpeed, pick: () => setPicking((p) => !p),
   };
 
+  // ── Explain: what is in view, with the indicators and the panel beside it (backend/app/technical/explain_chart.py) ──
+  const [view, setView] = useState<{ start: number; end: number } | null>(null);
+  const squeezed = useSqueezed();
+  const panel = side === "mtf" || side === "sector" || side === "patterns" || side === "elliott" ? side : ewPrefs.pinned ? "elliott" : null;
+  useExplain(screen === "chart" && !isConstructed(active.type) ? "ta.chart" : null, view && {
+    symbol: active.symbol, tf: active.tf, ...view, adj: !!active.adj && !isIndex(active.symbol), replay: replayT, heikin: active.type === "heikin", panel,
+    drawn: drawPrefs.hideIndicators ? [] : active.specs.filter((s) => s.visible && shownOn(s, active.tf)).slice(0, 20).map((s) => ({ id: s.id, params: s.params })),
+    ...(panel === "patterns" ? { candle_patterns: prefs.candles, chart_patterns: prefs.charts, hidden: prefs.hidden } : {}),
+  });
+
   // ── tools, navigation, screen ──
   const setTool = (k: DrawKind | null) => { setToolState(k); send({ type: "tool", kind: k }); };
   const navN = useRef(0);
@@ -435,7 +449,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
                          bus={bus} syncCrosshair={layout.grid > 1 && layout.sync.crosshair} cmd={cmd} settings={settings}
                          onAction={onAction} nav={nav} onToolChange={setToolState} onScaleMenu={(x, y) => setScaleMenu({ x, y })}
                          drawPrefs={drawPrefs} onDrawCount={setDrawCount} onScreen={setScreen} onOpenSettings={() => setShowSettings(true)} store={store} setStore={setStore}
-                         daylight ohlcEl={ohlcEl} onMeta={onMeta} researchTab={researchTab} />
+                         daylight ohlcEl={ohlcEl} onMeta={onMeta} researchTab={researchTab} onView={setView} squeezed={squeezed} />
             ))}
           </div>
         </div>
@@ -477,6 +491,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
         <RightCards symbol={active.symbol} isIdx={isIdx} />
         <div ref={setSideEl} className="dl-side" />
       </aside>
+
+      <Dock />
 
       {scaleMenu && <ScaleMenu at={scaleMenu} scale={scale} onScale={onScale} settingsScales={{ ...(settings.scales ?? {}), symbolLabel: settings.scales?.symbolLabel === true }} onClose={() => setScaleMenu(null)}
                                onSettingsScales={(p) => setSettings({ ...settings, scales: { ...(settings.scales ?? {}), ...p } })} />}

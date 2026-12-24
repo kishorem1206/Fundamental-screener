@@ -1,9 +1,11 @@
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ExplainButton } from '../../insights/Explain'
 import { api, type CashSide, type FlowDay, type FlowSegment, type Lean, type Who } from './api'
 import { BarsUnderLine, Legend } from './charts'
-import FlowContracts from './FlowContracts'
+import FlowContracts, { ViewTag } from './FlowContracts'
 import { DASH, day, month, num, shortDay, signedPct, weekday } from './format'
-import { Card, Dialog, Pct, Seg } from './ui'
+import { Above, Card, Dialog, Pct, Seg } from './ui'
 
 export const FLOW_TABS = { summary: 'Summary', contracts: 'Futures and options', cash: 'Cash market', history: 'FII history' } as const
 export type FlowTab = keyof typeof FLOW_TABS
@@ -77,6 +79,7 @@ function Summary({ days, live }: { days: Held[]; live: boolean }) {
   const [segments, setSegments] = useState<Segment[]>(ALL)
   const [open, setOpen] = useState<string[]>([])
   const d = days[at]
+  useExplain('fno.flows.summary', who.length && segments.length ? { day: d.day, who, segments } : null)
 
   useEffect(() => {
     if (!playing) return
@@ -180,6 +183,7 @@ function Cash({ days }: { days: FlowDay[] }) {
   const first = known[0]?.day
   const from = span === 'monthly' ? first : m.shown[0]?.day
   const gaps = from ? days.filter(d => d.who && !d.cash && d.day >= from && d.day <= (span === 'monthly' ? days.at(-1)! : m.shown.at(-1)!).day) : []
+  useExplain('fno.flows.cash', !rows.length ? null : span === 'monthly' ? { start: known[0].day, end: known.at(-1)!.day, monthly: true } : { start: m.shown[0].day, end: m.shown.at(-1)!.day, monthly: false })
   if (!rows.length) return <main className="full"><Card><p className="empty">No cash market figures are stored yet.</p></Card></main>
   const r = rows[Math.min(picked ?? rows.length - 1, rows.length - 1)]
   const pages = Math.ceil(rows.length / PAGE), table = [...rows].reverse().slice((page - 1) * PAGE, page * PAGE)
@@ -216,21 +220,20 @@ function Contracts({ days }: { days: Held[] }) {
   return <FlowContracts days={m.shown as Held[]} people={PEOPLE} month={m.select} />
 }
 
-const UpDown = ({ up }: { up: number }) => (up ? <span className={`tag ${tone(up)}`}>{up > 0 ? 'Bullish' : 'Bearish'}</span> : null)
-
 function Table({ days }: { days: Held[] }) {
   const m = useMonth(days)
-  return <main className="full"><Card title="FII history" sub="What foreign funds changed each day. A rise in CE or futures is bullish, a rise in PE is bearish." right={m.select}>
+  useExplain('fno.flows.history', { start: m.shown[0].day, end: m.shown.at(-1)!.day })
+  return <main className="full"><Card title="FII history" sub="What foreign funds held and changed each day. Each view reads both together, as on Summary." right={m.select}>
     <div className="scroll"><table className="plain fii-history"><thead>
-      <tr><th rowSpan={3}>Date</th><th rowSpan={3}>NIFTY</th><th colSpan={2}>Options</th><th colSpan={4}>Futures</th><th colSpan={2}>Cash</th></tr>
-      <tr><th rowSpan={2} className="edge">FII CE OI change</th><th rowSpan={2}>FII PE OI change</th><th colSpan={4} className="edge">FII index futures</th><th rowSpan={2} className="edge">FII cash</th><th rowSpan={2}>DII cash</th></tr>
+      <tr><th rowSpan={3}>Date</th><th rowSpan={3}>NIFTY</th><th colSpan={3}>Options</th><th colSpan={4}>Futures</th><th colSpan={2}>Cash</th></tr>
+      <tr><th rowSpan={2} className="edge">FII CE OI change</th><th rowSpan={2}>FII PE OI change</th><th rowSpan={2}>View</th><th colSpan={4} className="edge">FII index futures</th><th rowSpan={2} className="edge">FII cash</th><th rowSpan={2}>DII cash</th></tr>
       <tr><th className="edge">Bought or sold</th><th>OI change</th><th>View</th><th title="Contracts held bought less contracts held sold, at the close">Net OI</th></tr></thead>
       <tbody>{[...m.shown].reverse().map(x => {
         const d = x as Held, f = d.who.fii, ce = f.index_options.ce.change, pe = f.index_options.pe.change, fut = f.index_futures, c = d.cash
         return <tr key={d.day}><th scope="row">{day(d.day)}</th><td>{num(d.nifty?.close, 0)} <span className={tone(d.nifty?.change ?? 0)}>{d.nifty?.change != null && signedPct(d.nifty.change, 2)}</span></td>
-          <td className="edge">{contracts(ce)}<UpDown up={ce ?? 0} /></td><td>{contracts(pe)}<UpDown up={-(pe ?? 0)} /></td>
-          <td className="edge">{crore(d.fii_futures?.amount)}</td><td>{contracts(fut.change)}</td><td><UpDown up={fut.change ?? 0} /></td><td>{contracts(fut.net)}</td>
-          <td className="edge">{crore(c?.fii.net)}<UpDown up={c?.fii.net ?? 0} /></td><td className={c ? tone(c.dii.net) : undefined}>{crore(c?.dii.net)}</td></tr>
+          <td className="edge">{contracts(ce)}</td><td>{contracts(pe)}</td><td><ViewTag v={f.index_options} /></td>
+          <td className="edge">{crore(d.fii_futures?.amount)}</td><td>{contracts(fut.change)}</td><td><ViewTag v={fut} /></td><td>{contracts(fut.net)}</td>
+          <td className={`edge ${c ? tone(c.fii.net) : ''}`}>{crore(c?.fii.net)}</td><td className={c ? tone(c.dii.net) : undefined}>{crore(c?.dii.net)}</td></tr>
       })}</tbody></table></div>
     <p className="note">Contracts at the close, from NSE. Cash figures are provisional and start on {day(days.find(d => d.cash)?.day ?? days[0].day)}.</p></Card></main>
 }
@@ -245,7 +248,7 @@ export default function Flows({ tab, onTab, live }: { tab: FlowTab; onTab: (t: F
     return () => { on = false; clearTimeout(timer) }
   }, [])
   const held = useMemo(() => (days ?? []).filter((d): d is Held => !!d.who), [days])
-  const tabs = <div className="tabs"><Seg label="FII and DII" value={tab} onChange={onTab} options={(Object.keys(FLOW_TABS) as FlowTab[]).map(id => ({ id, label: FLOW_TABS[id] }))} /></div>
+  const tabs = <Above><div className="tabs"><Seg label="FII and DII" value={tab} onChange={onTab} options={(Object.keys(FLOW_TABS) as FlowTab[]).map(id => ({ id, label: FLOW_TABS[id] }))} /><span className="across"><ExplainButton className="btn" /></span></div></Above>
   if (!held.length) return <>{tabs}<main className="full"><Card><p className="empty">{error || 'Loading FII and DII figures…'}</p></Card></main></>
   return <>{tabs}{tab === 'summary' ? <Summary days={held} live={live} /> : tab === 'contracts' ? <Contracts days={held} /> : tab === 'cash' ? <Cash days={days!} /> : <Table days={held} />}</>
 }

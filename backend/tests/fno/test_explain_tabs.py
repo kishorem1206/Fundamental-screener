@@ -11,9 +11,9 @@ from app.fno.analysis.pricing import IST
 from app.fno.marketdata.models import DataUnavailable
 from app.fno.web import explain as ex
 from app.insights import render as say
-from app.insights import wording
 from tests.fno.test_explain import BODY, NOW, STRIKES, at, boards, client, found  # noqa: F401
 from tests.fno.test_minutes import EXP
+from app.insights.rules.oi_held import Option
 
 NOW_1D = datetime(2026, 12, 22, 20, 0, tzinfo=IST)
 
@@ -21,6 +21,14 @@ NOW_1D = datetime(2026, 12, 22, 20, 0, tzinfo=IST)
 def total(boards, every="1m", **kw):
     b, daily = boards
     return ex.oi_total(ex.OiTotalIn(**{"symbol": "NIFTY", "every": every, "expiries": [EXP], "each": 2} | kw), b if every == "1m" else daily, daily, {}, (), NOW)
+
+
+def test_one_option_says_its_figures_can_be_newer(boards):  # noqa: F811
+    b, daily = boards
+    ask = ex.OiTotalIn(symbol="NIFTY", every="1m", expiries=[EXP], each=2)
+    made = lambda options: ex.oi_total(ask, b, daily, {}, (), NOW, options)  # noqa: E731
+    told = lambda r: any("latest option chain" in x for x in r["limits"])  # noqa: E731
+    assert told(made([Option("CE", 100, 50, 100, 2000, 1000)])) and not told(made([Option("CE", 100, 100, 100, 1001, 1000)])) and not told(made(None))
 
 
 def over(boards, page, every="1m", **kw):
@@ -134,12 +142,6 @@ def test_the_past_stops_before_the_day_and_at_its_length():
     found_ = usual.past(b, days[200], 0, 100)
     assert {b.day[t] for t, _ in found_} == {d for d in days[100:200] if date.fromisoformat(d).weekday() == 3}
     assert usual.totals(b, found_)[0] == (10.0, 2.0) and usual.top_share([4, 3, 2, 1]) == 0.9 and usual.top_share([0]) is None
-
-
-def test_no_figure_and_no_typed_name_would_reach_a_model(boards):  # noqa: F811
-    lines = [{"name": "my 2 walls", "legs": [{"right": "CE", "strike": float(STRIKES[0]), "expiry": EXP}]}]
-    for r in (total(boards), over(boards, "strikes", lines=lines), over(boards, "options", expiries=[EXP]), over(boards, "options", "1d", rolls=["week"]), over(boards, "futures", "1d", rolls=["month"])):
-        assert "walls" not in str(wording.request(r)["findings"])  # request() itself refuses a digit outside a blank
 
 
 # The addresses ------------------------------------------------------------------------------

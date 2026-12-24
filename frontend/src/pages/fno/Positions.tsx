@@ -1,4 +1,5 @@
 /** Open F&O positions of the Kite account, read only: P&L, groups, limits, Greeks and an analysis window. */
+import { useExplain } from '../../insights/useExplain'
 import { NeedsLogin } from './broker'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, CHARGE_PARTS, type Chain, type HeldShare, type HeldBook, type HeldRow, type Leg, type Margin, type Underlier } from './api'
@@ -176,6 +177,9 @@ export default function PositionsPage({ kite, configured, onBuilder, onSymbol, d
   const [ask, setAsk] = useState<{ kind: 'charges' } | { kind: 'new' } | { kind: 'rename' | 'remove'; id: string; name: string } | null>(null), close = () => setAsk(null)
   const [funds, setFunds] = useState<string | null>(null), [copied, setCopied] = useState('')
   const change = desk.change, removeGroup = useCallback((id: string) => change(d => ({ ...d, groups: d.groups.filter(g => g.id !== id) })), [change])
+  // rows that are hidden or not ticked are in none of the page's totals
+  const left = got?.b.rows.filter(r => (!closed && !r.qty) || !ticks.on(r.key)).map(r => r.key)
+  useExplain('fno.my.positions', kite && left && look.fno ? { off: left.sort() } : null)
   if (!kite) return <main className="full"><Card title="Positions" sub="Your open F&O positions from Kite, with P&L, limits and Greeks."><NeedsLogin configured={configured} what="positions" /><p className="note">The app only reads them. It can’t place, change or close anything, and it keeps no copy of quantities or prices.</p></Card></main>
   if (!got) return <main className="full"><Card><p className={error ? 'error' : 'empty'}>{error || 'Reading your positions…'}</p></Card></main>
   const rows = look.fno ? got.b.rows : [], visible = closed ? rows : rows.filter(r => r.qty), symbols = [...new Set(visible.map(r => r.symbol))], doc = desk.doc, groups = doc?.groups ?? []

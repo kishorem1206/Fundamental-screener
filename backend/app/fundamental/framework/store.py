@@ -3,10 +3,11 @@ updates that day's row; an earlier day's row is never touched, so the history
 Quality Momentum needs builds up on its own."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime, timezone
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.infrastructure.database.models import FrameworkScore
 
@@ -41,11 +42,14 @@ def latest(db: Session, stock_id: str) -> FrameworkScore | None:
     return next((r for r in same_day if r.basis == FULL), same_day[0])
 
 
-def latest_for_all(db: Session) -> list[FrameworkScore]:
+def latest_for_all(db: Session, ids: Iterable[str] | None = None, detail: bool = True) -> list[FrameworkScore]:
+    """`ids` reads those stocks only. `detail=False` leaves the large detail column out until it is asked for."""
     newest = (db.query(FrameworkScore.stock_id, func.max(FrameworkScore.as_of).label("as_of"))
               .group_by(FrameworkScore.stock_id).subquery())
-    rows = (db.query(FrameworkScore)
-            .join(newest, (FrameworkScore.stock_id == newest.c.stock_id) & (FrameworkScore.as_of == newest.c.as_of)).all())
+    query = db.query(FrameworkScore).join(newest, (FrameworkScore.stock_id == newest.c.stock_id) & (FrameworkScore.as_of == newest.c.as_of))
+    if ids is not None:
+        query = query.filter(FrameworkScore.stock_id.in_(list(ids)))
+    rows = query.all() if detail else query.options(defer(FrameworkScore.detail)).all()
     best: dict[str, FrameworkScore] = {}
     for r in rows:
         if r.stock_id not in best or r.basis == FULL:

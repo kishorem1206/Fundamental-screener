@@ -1,8 +1,9 @@
 /** The strategy builder: trades and ready-made strategies on the left, what they could make or lose on the right. */
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useState, type ReactNode } from 'react'
 import AddOrders from './AddOrders'
 import { api, type Chain, type Leg, type OpenLeg, type OpenLegs, type Payoff, type Portfolio, type Underlier, type Underlying } from './api'
-import { Extras, LegTables, PanelFacts, Ranges, StrikeIvs, Tabs, useMargin, useSetup, type Work } from './Analysis'
+import { Extras, LegTables, PanelFacts, Ranges, StrikeIvs, Tabs, useMargin, useSetup, type Work, strikeKey } from './Analysis'
 import { clock, day, exposure, num, shortDay, signedCompact, signedPct, signedRupees, tone } from './format'
 import { icons } from './icons'
 import { contractName, editPortfolio, isOpen, makePortfolio, makeStrategy, ordersFromLegs, type Drafts, type Held } from './portfolios'
@@ -108,6 +109,8 @@ export default function Strategy({ c, w, kite, names, drafts, save, info, onExpi
   const [plan, setPlan] = useState(''), [problem, setProblem] = useState('')
   const [{ kind, from }, setTabs] = useState(tabs), setKind = (k: Outlook) => setTabs(tabs = { ...tabs, kind: k }), setFrom = (f: From) => setTabs(tabs = { ...tabs, from: f })
   const [adding, setAdding] = useState(false), [naming, setNaming] = useState(false), [learn, setLearn] = useState(false), [note, setNote] = useState('')
+  useExplain('fno.strategy', w.error || !w.result ? null : { symbol: c.symbol, expiry: c.expiry, days_ahead: w.tune.ahead, iv_shift: w.tune.shift / 100, charged: w.tune.charged, booked: w.tune.booked,
+    legs: w.legs.map(l => ({ right: l.right, side: l.side, strike: l.strike, expiry: l.expiry, lots: l.lots, lot_size: l.lot_size, entry: l.entry, iv_shift: (w.tune.ivs[strikeKey(l)] ?? 0) / 100 })) })
   const r = w.error ? null : w.result, all = drafts.doc?.portfolios ?? [], saved = all.filter(p => p.name === SAVED)
   const start = async (id: string) => {
     const { legs, name } = PLANS[id]

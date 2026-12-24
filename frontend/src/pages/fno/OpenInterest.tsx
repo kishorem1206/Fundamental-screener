@@ -5,6 +5,7 @@ import { useTime, type Within } from './charttools'
 import { GroupedBars, Legend, LineChart } from './charts'
 import { icons } from './icons'
 import { compact, DASH, day, num, shortDay, signed, signedCompact, signedPct, strike, weekday } from './format'
+import { Beside } from '../../insights/Explain'
 import { useExplain } from '../../insights/useExplain'
 import { DaySlider, Expiries, FULL_DAY, inReach, StrikeRange, USUAL, type Between, type Reach } from './OiControls'
 import { CALL, ChangesTable, PUT, SIDES } from './Overview'
@@ -115,6 +116,11 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
     <div className="oi-head"><span>India VIX <b>{num(vixNow, 1)}</b>{vixNow != null && vixWas != null && <span className={vixNow >= vixWas ? 'dn' : 'up'}> {signed(vixNow - vixWas, 1)}</span>}</span>
       <span>PCR <b>{all?.ce ? num(all.pe / all.ce) : DASH}</b> <button className="link" aria-label="What is PCR?" onClick={() => setHelp('pcr')}>?</button></span>{info}</div>
     <Loading d={d} error={error} />
+    {!change && all && <Stats label="Open interest" items={[
+      { id: 'c', label: 'CE open interest', value: compact(all.ce), sub: `${signedCompact(all.ce - all.ceWas)} (${signedPct((all.ce - all.ceWas) / (all.ceWas || 1), 0)}) in the day` },
+      { id: 'p', label: 'PE open interest', value: compact(all.pe), sub: `${signedCompact(all.pe - all.peWas)} (${signedPct((all.pe - all.peWas) / (all.peWas || 1), 0)}) in the day` },
+      { id: 'r', label: 'PCR', value: all.ce ? num(all.pe / all.ce) : DASH, sub: 'PE ÷ CE, all strikes' },
+      { id: 'cw', label: 'Most CE OI', value: strike(top(b!.now.ce)), sub: 'watched as resistance' }, { id: 'pw', label: 'Most PE OI', value: strike(top(b!.now.pe)), sub: 'watched as support' }]} />}
     <div className="oi-page">
       <Card label="Choices" className="oi-controls">
         {!change && days.length > 1 && <div className="ctl-group"><span className="mut">Date</span><DayPicker label="Open interest on" days={days} value={on ?? days[days.length - 1]} onChange={x => { replay.stop(); setOn(x === days[days.length - 1] ? null : x) }} /></div>}
@@ -124,12 +130,7 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
         <StrikeRange strikes={b?.strikes ?? []} atm={(ranged || past ? b?.spot[1] : d?.atm) ?? null} reach={reach} onReach={setReach} />
       </Card>
       <div className="stack">
-        {!change && all && <Stats label="Open interest" items={[
-          { id: 'c', label: 'CE open interest', value: compact(all.ce), sub: `${signedCompact(all.ce - all.ceWas)} (${signedPct((all.ce - all.ceWas) / (all.ceWas || 1), 0)}) in the day` },
-          { id: 'p', label: 'PE open interest', value: compact(all.pe), sub: `${signedCompact(all.pe - all.peWas)} (${signedPct((all.pe - all.peWas) / (all.peWas || 1), 0)}) in the day` },
-          { id: 'r', label: 'PCR', value: all.ce ? num(all.pe / all.ce) : DASH, sub: 'PE ÷ CE, all strikes' },
-          { id: 'cw', label: 'Most CE OI', value: strike(top(b!.now.ce)), sub: 'watched as resistance' }, { id: 'pw', label: 'Most PE OI', value: strike(top(b!.now.pe)), sub: 'watched as support' }]} />}
-        <Card title={title} right={<><button className="link" onClick={() => setHelp(kind)}>How to read this?</button>
+        <Beside><Card title={title} right={<><button className="link" onClick={() => setHelp(kind)}>How to read this?</button>
           {!change && <button className="btn" disabled={!b || fetching} onClick={() => (replay.now ? replay.stop() : void start())}>{icons.replay}{replay.now ? 'Stop' : fetching ? 'Loading…' : 'Replay change'}</button>}
           {!change && <label className="check"><input type="checkbox" role="switch" checked={split} onChange={e => setSplit(e.target.checked)} />Show OI change</label>}{change && <label className="check"><input type="checkbox" role="switch" checked={behind} onChange={e => setBehind(e.target.checked)} />Show OI</label>}</>}>
           <Legend items={change ? [{ name: 'CE OI change', color: CALL, box: true }, { name: 'PE OI change', color: PUT, box: true }] : split ? [...SIDES, { name: 'CE added', color: CALL, striped: true }, { name: 'PE added', color: PUT, striped: true }, { name: 'CE closed', color: CALL, outline: true }, { name: 'PE closed', color: PUT, outline: true }] : SIDES} />
@@ -146,7 +147,7 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
             {change && <><div><dt>{symbol} {time(b.start, intraday ? 'at 9:15 AM' : 'the close before')}</dt><dd>{num(spot[0])}</dd></div><div><dt>{symbol} {time(b.end, '')}</dt><dd>{num(spot[1])}</dd></div></>}
             <p className="mut">Added up over the {shown.length} strikes shown, in shares.</p></dl>}
           {b && b.unlisted.length > 0 && change && <p className="note">{b.unlisted.map(shortDay).join(', ')} had no contracts open at the start, so everything there counts as new.</p>}
-        </Card>
+        </Card></Beside>
         {!change && !past && c && hedge.length > 1 && <Card title={`Hedging by strike, ${shortDay(c.expiry)} expiry`} sub="Rupees of the underlying that would have to be traded to stay hedged after a 1% move. Moves can speed up or stall near tall bars.">
           <Legend items={SIDES} /><GroupedBars label="Hedging by strike" height={260} xs={hedge.map(r => r.strike)} refs={[{ value: c.spot, label: `${symbol} ${num(c.spot)}` }]} xFormat={strike} yFormat={v => '₹' + compact(v)} tipTitle={v => `Strike ${strike(v)}`}
             series={[{ name: 'CE', color: CALL, values: hedge.map(r => hedged(r.call)) }, { name: 'PE', color: PUT, values: hedge.map(r => hedged(r.put)) }]} /></Card>}
@@ -193,11 +194,11 @@ function OptionsOverTime({ symbol, within, expiries, info, help }: TimeProps) {
           : <><Expiries all={expiries} picked={picked} onPick={setPicked} /><StrikeRange strikes={listed?.strikes ?? []} atm={listed?.atm ?? null} reach={reach} onReach={setReach} /></>}
       </Card>
       <div className="stack">
-        {rolling ? <Card title="Option open interest over time" sub={`In shares, on the left. PCR is on the right. The dashed line is ${symbol}, on its own scale.`} right={help}>
+        {rolling ? <Beside><Card title="Option open interest over time" sub={`In shares, on the left. PCR is on the right. The dashed line is ${symbol}, on its own scale.`} right={help}>
           {d && r ? <TimeBars label={OI_TABS.options} at={d.at} span={span} hover={hover} spot={spot!} format={compact} tick={big} empty="There is no open interest for this period."
-            bars={[{ name: 'CE OI', color: CALL, values: r.ce }, { name: 'PE OI', color: PUT, values: r.pe }]} line={{ name: 'PCR', color: 'var(--s7)', values: r.pcr, format: v => num(v) }} /> : plotEmpty(error)}</Card>
-          : <><Card title={`Option open interest, ${moves === 'total' ? 'all contracts still open' : 'change since the point before'}`} sub={`In shares. The dashed line is ${symbol}.`} right={<>{help}<Seg blue label="Show" value={moves} onChange={setMoves} options={[...TOTALS]} /></>}>
-            {d ? <TimeChart label={OI_TABS.options} at={d.at} span={span} hover={hover} lines={lines} spot={spot!} format={moves === 'change' ? signedCompact : compact} tick={big} height={380} zero={moves === 'change'} waiting={!!d.loading && !lines.length} empty="There is no open interest for this period." /> : plotEmpty(error)}</Card>
+            bars={[{ name: 'CE OI', color: CALL, values: r.ce }, { name: 'PE OI', color: PUT, values: r.pe }]} line={{ name: 'PCR', color: 'var(--s7)', values: r.pcr, format: v => num(v) }} /> : plotEmpty(error)}</Card></Beside>
+          : <><Beside><Card title={`Option open interest, ${moves === 'total' ? 'all contracts still open' : 'change since the point before'}`} sub={`In shares. The dashed line is ${symbol}.`} right={<>{help}<Seg blue label="Show" value={moves} onChange={setMoves} options={[...TOTALS]} /></>}>
+            {d ? <TimeChart label={OI_TABS.options} at={d.at} span={span} hover={hover} lines={lines} spot={spot!} format={moves === 'change' ? signedCompact : compact} tick={big} height={380} zero={moves === 'change'} waiting={!!d.loading && !lines.length} empty="There is no open interest for this period." /> : plotEmpty(error)}</Card></Beside>
             <Card title="PCR over time" sub="PE open interest divided by CE open interest, for the same choices">
               {d ? <TimeChart label="PCR" at={d.at} span={span} hover={hover} lines={d.pcr?.pcr.some(v => v != null) ? [{ name: 'PCR', color: 'var(--s7)', values: d.pcr.pcr }] : []} spot={spot!} format={v => num(v)} height={220} waiting={!!d.loading && !d.pcr} /> : plotEmpty(error)}</Card></>}
       </div>
@@ -230,13 +231,13 @@ function FuturesOverTime({ symbol, within, info, help }: TimeProps) {
         {daily ? <Ticks label="Expiries included" names={MONTHS} on={rolls} onChange={setRolls} />
           : <Ticks label="Months included" names={front.map(e => [e, day(e)])} on={wanted} onChange={on => setMonths([...on].sort())} />}
       </Card>
-      <div className="stack"><Card title={title} sub={`In shares${daily ? ', on the left' : ''}. The dashed line is ${symbol}${daily ? ', on the right' : ''}.`} right={<>{help}<Seg blue label="Show" value={moves} onChange={setMoves} options={[...TOTALS]} /></>}>
+      <div className="stack"><Beside><Card title={title} sub={`In shares${daily ? ', on the left' : ''}. The dashed line is ${symbol}${daily ? ', on the right' : ''}.`} right={<>{help}<Seg blue label="Show" value={moves} onChange={setMoves} options={[...TOTALS]} /></>}>
         {daily && <Legend items={(Object.keys(KINDS) as Kind[]).map(k => ({ name: k, box: true, ...KINDS[k] }))} />}
         {!d ? plotEmpty(error) : daily ? (r ? <TimeBars label={OI_TABS.futures} at={d.at} span={span} hover={hover} spot={spot!} format={format} tick={big} empty={rolls.length ? 'There is no futures open interest for this period.' : undefined}
           bars={[{ name: moves === 'total' ? 'Futures OI' : 'Change', color: 'var(--neutral)', values: moves === 'total' ? r.futures : r.futures_change, fills, note: i => <>{moves === 'total' && r.futures_change[i] != null && ` (${signedCompact(r.futures_change[i])})`} {r.kinds[i]}</> }]} /> : plotEmpty(error))
           : <TimeChart label={OI_TABS.futures} at={d.at} span={span} hover={hover} lines={held?.some(v => v != null) ? [{ name: 'Futures OI', color: 'var(--s7)', values: held }] : []} spot={spot!} format={format} tick={big} height={380} zero={moves === 'change'} waiting={!!d.loading && !held} empty="There is no open interest for this period." />}
         {daily && d && r && (r.since == null || d.at[span[0]] < r.since) && <p className="note">{r.since ? `Before ${day(r.since)} the` : 'The'} bars count every month, because open interest by month is stored for the last year only.</p>}
-      </Card></div>
+      </Card></Beside></div>
     </div>
     {d && d.at.length > 0 && <TimeStrip d={d} span={time.span} onSpan={time.setSpan} hover={hover} />}
   </>

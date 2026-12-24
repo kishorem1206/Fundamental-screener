@@ -1,3 +1,4 @@
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useState } from 'react'
 import { api, type Chain, type History } from './api'
 import { GroupedBars, Legend, LineChart } from './charts'
@@ -22,6 +23,7 @@ export default function Volatility({ c, h: year }: { c: Chain; h: Past }) {
     return () => abort.abort()
   }, [c.symbol, c.expiry, years, key])
   const h = years !== '1' && longer?.key === key ? longer.h : year, loading = years !== '1' && longer?.key !== key && !error
+  useExplain('fno.volatility', h && !loading ? { symbol: c.symbol, expiry: c.expiry, years: +years } : null)
   const s = h?.standing
   const term = h?.term ?? [], score = (h?.scorecard ?? []).slice(-26)
   const paid = h && h.scorecard.length > 3 ? straddleNote(h) : null

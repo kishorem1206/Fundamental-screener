@@ -37,13 +37,15 @@ def daily_sessions():
 
 
 @router.get("/research")
-def daily_research():
+def daily_research(on: date | None = None):
     """Each research engine's stored reading per stock (framework, convergence, Quick Screener, CANSLIM,
-    stage, trendline, sector rotation), for the research shortlist. Kept ten minutes."""
-    from app.markets.daily import research
+    stage, trendline, sector rotation), kept ten minutes, and the shortlist's seven checks of each share
+    for the session `on` (the latest without it)."""
+    from app.markets.daily import lists, research
 
     db = get_db()
     try:
-        return research.readings(db)
+        got = research.readings(db)
+        return {**got, "checks": lists.checked(session.get(db, on)["rows"], got["stocks"])}
     finally:
         db.close()

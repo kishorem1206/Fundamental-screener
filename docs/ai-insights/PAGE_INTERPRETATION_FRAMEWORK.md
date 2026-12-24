@@ -116,7 +116,7 @@ No size word is given, because usual sizes have been measured for whole days onl
 | Patterns | `CH_PATTERN_STATUS_001` | A finished pattern | Pending. No success rate exists |
 | Technicals | `CH_DIAL_001` | All 26 readings made | Counts only |
 | Seasonals | `CH_SEASONAL_001` | 5 or more years | Fewer. Never a forecast |
-| Options, Volatility | `DV_EXPECTED_MOVE_001`, `CH_VOLATILITY_GAP_001` | √252 is used on both sides | `NOT_READY` until that is settled |
+| Options, Volatility | `DV_EXPECTED_MOVE_001`, `CH_VOLATILITY_GAP_001` | √252 is used on both sides, since 24 Dec 2026 | Not built for the stock's Volatility screen |
 | Strategy tester | `CH_STRATEGY_TEST_001` | 20 or more trades | Fewer |
 | Plan a trade | `CH_PLAN_CHECK_001` | Fixed text only | |
 

@@ -25,7 +25,11 @@ export type DailyRow = {
 };
 export type ResearchReading = Partial<Pick<DailyRow, "quality" | "fw_class" | "fw_action" | "combined" | "conv_class" | "quick" | "canslim" | "stage" | "sub_stage"
   | "stage_weeks" | "stage_near_breakout" | "tl_d_status" | "tl_d_distance" | "tl_w_status" | "tl_w_distance" | "sector_index" | "sector_quadrant" | "sector_rank">>;
-export type Research = { stocks: Record<string, ResearchReading>; computed_at: string };
+export type Research = { stocks: Record<string, ResearchReading>; computed_at: string;
+  // the shortlist's seven checks of each share, in the order of CHECKS (backend app/markets/daily/lists.py)
+  checks: Record<string, (boolean | null)[]> };
+/** What a section filters its table by, for the Explain button (backend app/markets/explain.py ListIn). */
+export type ListChoice = { id?: string; rvol?: number; pv?: string; tight?: boolean; near_high?: boolean; frame?: string; change?: number; clv?: number; rsi?: boolean; breakout?: boolean; score?: number; met?: number; need?: string[] };
 export type IndexMove = { available: boolean; close?: number; change_pct?: number | null; ret20?: number | null; provisional?: boolean; note?: string };
 export type Breadth = { stocks: number; advances: number; declines: number; unchanged: number; above_20: number | null; above_50: number | null;
   above_200: number | null; new_highs: number; new_lows: number };

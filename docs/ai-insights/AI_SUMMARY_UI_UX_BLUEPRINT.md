@@ -4,7 +4,8 @@
 
 - **One button, same place on every page:** at the right end of the page title, next to the existing "i".
 - **Icon:** a **speech bubble with lines** and the word "Explain", in place of "!" (your decision, 24 December 2026). The reasons are in section 1.
-- **One panel, different contents.** It slides over the right side, so the chart or table stays visible.
+- **One panel, different contents.** On a page with a chart it opens in a box beside the chart, at the same height, and the chart narrows (your decision, 24 December 2026). On every other page it is a column on the right that starts level with the first box on the left (your decision, 24 December 2026). On the Open interest tabs the left box also ends level with it. On a narrow screen, or in the stock drawer, it opens over the page.
+- **Two colours in the panel:** one for headings, one for everything under them (your decision, 24 December 2026).
 - **It always says what it covers:** instrument, filters, window and the time of the data.
 
 ## 1. The icon
@@ -43,10 +44,11 @@ The app draws its page frame in three places, so the button is placed three time
 
 ## 3. The panel
 
-- **Wide screens:** 380 pixels wide on the right, over the page. The page does not move or resize.
+- **Wide screens:** a column of 380 pixels on the right, or a box beside a single chart. The page becomes narrower and nothing is covered. From 1,800 pixels the app's own right column stays as well; below that it steps aside while the panel is open.
+- **Notes above the first box stay in view while you scroll,** such as when option prices were last saved.
 - **Under 1,000 pixels:** full width, from the bottom, at most 80% of the height.
 - **Opens** with a click or the keyboard on the button. There is no letter shortcut, because typing on the chart starts a symbol search.
-- **Closes** with the cross, Escape or the button. Focus goes back to the button. On wide screens a click on the page does not close it, so you can change a filter and compare.
+- **Closes** with the cross, Escape or the button. Focus goes back to the button. A click on the page does not close it, so you can change a filter and compare.
 - **Layer:** drawn at the top of the page, not inside the title bar, which would cut it off. Above the stock drawer, below dialogs.
 
 ```text

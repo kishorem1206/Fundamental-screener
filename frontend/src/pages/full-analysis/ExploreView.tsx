@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useExplain } from "../../insights/useExplain";
 import { Building2, Layers, Wallet, CheckCircle2, ArrowUpDown } from "lucide-react";
 import { api } from "../../api";
 import type { TaxonomyCombination, ScreenedStock, FullAnalysis } from "../../types";
@@ -93,6 +94,8 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.macro_sector, filters.sector, filters.industry, filters.basic_industry]);
 
+  useExplain(hasAnyFilter ? "ex.universe" : null, loading ? null : { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), search: searchQuery });
+
   const filteredStocks = stocks.filter((s) =>
     !searchQuery ||
     s.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -167,6 +170,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
       )}
 
       {/* Hero + cascading filters */}
+      <div className="space-y-6">
       <div className="card-rich p-6">
         <h2 className="text-lg font-semibold mb-1" style={{ color: "var(--text-primary)" }}>
           Explore by industry classification
@@ -317,6 +321,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
           {error}
         </div>
       )}
+      </div>
     </div>
   );
 }

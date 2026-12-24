@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Bar, BarChart, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../../../api";
 import ResultsCalendar from "./ResultsCalendar";
+import { useExplain } from "../../../insights/useExplain";
 
 export interface MacroSeries { id: string; label: string; unit: string; source: string; frequency: string; value: number; date: string;
   stale: boolean; previous: number | null; change: number | null; history: { date: string; value: number }[] }
@@ -175,6 +176,8 @@ function MarketWatchPanel() {
 export default function MacroPage() {
   const [d, setD] = useState<MacroOverview | null>(null);
   const [err, setErr] = useState("");
+  const [day, setDay] = useState<string | null>(null);
+  useExplain("mc.macro", d ? (day ? { on: day } : {}) : null);
   useEffect(() => { api.macroOverview().then(setD).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load")); }, []);
   const monthly = d?.groups.flatMap((g) => g.series).find((s) => s.id === "fpi_equity_month");
   return (
@@ -189,7 +192,7 @@ export default function MacroPage() {
       {err && <div className="text-xs" style={{ color: "var(--accent-red)" }}>{err}</div>}
       {!d && !err && <div className="text-xs" style={{ color: DIM }}>Loading…</div>}
       <MarketWatchPanel />
-      <ResultsCalendar />
+      <ResultsCalendar onDay={setDay} />
       {d && d.groups.map((g) => (
         <section key={g.group} className="space-y-2">
           <h2 className="text-xs font-semibold uppercase tracking-widest" style={{ color: DIM }}>{g.group}</h2>

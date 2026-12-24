@@ -10,12 +10,13 @@ import MarketIndexDetail from "./MarketIndexDetail";
 import RotationChart, { type RotationPoint } from "./RotationChart";
 import SettingsPanel from "../../../shared/components/SettingsPanel";
 import { useLiveTick } from "../../../shared/hooks/useLive";
+import { useExplain } from "../../../insights/useExplain";
 
 export interface MarketRow extends RotationPoint { group: string; members_id: string | null; rank: number | null; rel_1m: number | null; rel_3m: number | null; rel_6m: number | null; rel_12m: number | null; abs_1m: number | null; abs_3m: number | null;
   price_state: string | null; opportunity: string; weakening: string | null; reason: string | null; close: number | null; as_of: string }
 export interface BreadthDay { date: string; stocks: number; advances: number; declines: number; unchanged: number; ad_ratio: number | null; above_20: number | null; above_50: number | null; above_150: number | null; above_200: number | null;
   new_highs: number; new_lows: number; bullish: number | null; bearish: number | null }
-export interface MarketOverview { as_of: string | null; condition: string | null; condition_since: string | null; reasons: string[]; indices: MarketRow[]; breadth: BreadthDay | null; breadth_week_ago: BreadthDay | null; sector_counts: Record<string, number>; recalculating: boolean }
+export interface MarketOverview { as_of: string | null; condition: string | null; condition_since: string | null; reasons: string[]; decided_by: string; indices: MarketRow[]; breadth: BreadthDay | null; breadth_week_ago: BreadthDay | null; sector_counts: Record<string, number>; recalculating: boolean }
 export interface MarketRotation { as_of: string | null; indices: MarketRow[] }
 interface Transition { from: string; to: string; events: number; held: number | null; mean_1m: number | null; beat_1m: number | null; mean_3m: number | null; beat_3m: number | null }
 export interface MarketHistory { from: string | null; to?: string; sectors?: number; transitions?: Transition[]; lasted?: { quadrant: string; median_bars: number; reversed_in_5: number; spells: number }[]; normal?: { mean_1m: number; beat_1m: number; mean_3m: number; beat_3m: number };
@@ -147,6 +148,7 @@ function Breadth() {
     picked.forEach((u) => (data[u] ?? []).forEach((d) => { const row = byDay.get(d.date) ?? { date: d.date }; row[u] = d[metric] as number | null; byDay.set(d.date, row); }));
     return [...byDay.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }, [data, picked, metric]);
+  useExplain("ms.breadth", data ? { universe: focus } : null);
   if (!data) return <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>;
   const series = (data[focus] ?? []).map((d) => ({ ...d, net: d.advances - d.declines, lows: -d.new_lows }));
   return <>
@@ -181,6 +183,7 @@ function Breadth() {
 function History({ benchmark }: { benchmark: string }) {
   const [h, setH] = useState<MarketHistory | null>(null);
   useEffect(() => { setH(null); api.marketHistory(benchmark).then(setH).catch(() => setH({ from: null })); }, [benchmark]);
+  useExplain("ms.history", h?.from ? { benchmark } : null);
   if (!h) return <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>;
   if (!h.from || !h.transitions) return <p className="text-sm" style={{ color: "var(--text-secondary)" }}>No history yet.</p>;
   const cell = "text-right px-2 py-1.5 tabular-nums";
@@ -244,6 +247,7 @@ export default function MarketStructurePage() {
   const inGroup = useCallback((r: MarketRow) => (groups === "ALL" ? true : groups === "SECTOR" ? r.group === "SECTOR" || r.group === "THEME" : r.group === "BROAD" || r.group === "SIZE"), [groups]);
   const all = useMemo(() => rotation?.indices ?? [], [rotation]);
   const shown = useMemo(() => all.filter((r) => inGroup(r) && !hidden.includes(r.quadrant)), [all, hidden, inGroup]);
+  useExplain(picked || tab !== "structure" ? null : "ms.structure", overview?.as_of && rotation ? { benchmark, timeframe, group: groups } : null);
   if (picked) return <div className="stage-root"><MarketIndexDetail name={picked} benchmark={benchmark} onBack={() => setPicked(null)} /></div>;
   const o = overview, b = o?.breadth, ago = o?.breadth_week_ago, guide = GUIDE[tab][level], detailed = level === "detailed";
   const of = (label: string) => all.filter((r) => r.opportunity === label);
@@ -260,7 +264,7 @@ export default function MarketStructurePage() {
           <span className="flex-1" />
           <select aria-label="Explanation level" value={level} onChange={(e) => setLevel(e.target.value as Level)} className="rounded-lg px-3 py-1.5 text-xs"><option value="simple">Simple view</option><option value="standard">Standard view</option><option value="detailed">Detailed view</option></select>
           <select aria-label="Benchmark" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option>Nifty 50</option><option>Nifty 500</option></select>
-          <button className="stage-pill flex items-center gap-1.5" onClick={() => setBook(true)}><CircleHelp size={13} /> Explain</button>
+          <button className="stage-pill flex items-center gap-1.5" onClick={() => setBook(true)}><CircleHelp size={13} /> How to read this</button>
           <button className="stage-pill flex items-center gap-1.5" aria-pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={13} /> Method</button>
           <button className="stage-pill" aria-pressed={guideOpen} onClick={() => setGuideOpen(!guideOpen)}>Decision guide</button>
         </div>
@@ -276,12 +280,13 @@ export default function MarketStructurePage() {
           <div className="grid md:grid-cols-3 gap-5 text-sm">{(["Goal", "Evidence", "Limit"] as const).map((h, i) => <div key={h}><p className="eyebrow mb-1">{h}</p><p style={{ color: "var(--text-secondary)" }}>{guide[i]}</p></div>)}</div>
           <p className="text-[11px] mt-3" style={{ color: "var(--text-dim)" }}><b style={{ color: "var(--stage-2)" }}>Observed</b> is source data. <b style={{ color: "var(--stage-1)" }}>Calculated</b> is a rule or score. <b style={{ color: "var(--stage-3)" }}>Candidate</b> needs your judgement. Prices to {o?.as_of ?? "—"}.</p>
         </div>}
+        <div className="min-w-0">
         {tab === "breadth" && <Breadth />}
         {tab === "history" && <History benchmark={benchmark} />}
         {tab === "structure" && <>
           {o?.condition && <div className="card-rich p-5 mb-5">
             <div className="flex flex-wrap items-start gap-6">
-              <div className="min-w-[220px]"><p className="eyebrow mb-1">Market condition</p><div className="text-3xl font-bold" style={{ color: CONDITION_COLOR[o.condition] }}>{o.condition}</div>{o.condition_since && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Since {o.condition_since}</p>}</div>
+              <div className="min-w-[220px]"><p className="eyebrow mb-1">Market condition</p><div className="text-3xl font-bold" style={{ color: CONDITION_COLOR[o.condition] }}>{o.condition}</div>{o.condition_since && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Since {o.condition_since}</p>}{o.decided_by && <p className="text-xs mt-1" style={{ color: "var(--text-secondary)", maxWidth: 260 }}>Because {o.decided_by}.</p>}</div>
               <div className="flex-1 min-w-[280px] text-sm" style={{ color: "var(--text-secondary)" }}>{o.reasons.map((r) => <p key={r} className="py-0.5">{r}</p>)}</div>
             </div>
             {b && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 mt-4 -mx-4" style={{ borderTop: "1px solid var(--border-subtle)" }}>
@@ -316,6 +321,7 @@ export default function MarketStructurePage() {
           <RankTable title="Lagging" rows={[...of("Lagging"), ...of("Avoid / Underperforming")]} detailed={detailed} onPick={setPicked} />
           <Research />
         </>}
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,9 @@
 // One stock from the opportunity dashboard: which lists it is on and why (the exact conditions with their values),
 // what is still pending, what would invalidate it, setup quality apart from entry timing, every timeframe at a glance,
 // and the Bollinger (with volume), RSI and MACD charts. Full screen with a pinned header, like the other stock panels.
+import { Beside, ExplainButton } from "../../../insights/Explain";
+import { read } from "../../../insights/store";
+import { useExplain } from "../../../insights/useExplain";
 import { useEffect, useState } from "react";
 import { BollingerChart } from "./BollingerChart";
 import { BollingerDetail, SignalChip } from "./BollingerDetail";
@@ -121,10 +124,12 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
     return () => { off = true; };
   }, [symbol, tf, kind, bars, tlTick]);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !deeper) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !deeper && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose, deeper]);
+
+  useExplain(deeper ? null : "opp.stock", data ? { symbol, opened: cat, settings } : null);
 
   const listed = data ? CATEGORY_KEYS.filter((k) => data.categories[k]) : [];
   const item = data?.categories[cat];
@@ -148,6 +153,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
             <button className="stage-pill" onClick={() => setDeeper("bb")}>Bollinger view</button>
             <button className="stage-pill" onClick={() => setDeeper("rsi")}>RSI view</button>
             <button className="stage-pill" onClick={() => setDeeper("macd")}>MACD view</button>
+            <ExplainButton />
             <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none ml-2" aria-label="Close">×</button></div>
           </div>
         </div>
@@ -288,7 +294,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
             </table>
           </div>
 
-          <div className="tech-panel p-4">
+          <Beside off={!!deeper}><div className="tech-panel p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex flex-wrap gap-1">
                 {(["bb", "rsi", "macd", "tl"] as const).map((k) => <button key={k} className="stage-pill" style={{ padding: "3px 10px", fontSize: 11 }} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "bb" ? "Bollinger + volume" : k === "tl" ? "Trendline" : k.toUpperCase()}</button>)}
@@ -305,7 +311,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
               : kind === "tl" ? (tlData ? <TrendlineChart data={tlData} stockId={`NSE:${symbol}`} onChanged={() => setTlTick((n) => n + 1)} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading trendlines…</div>)
               : kind === "bb" ? (bbChart ? <BollingerChart candles={bbChart.candles} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>)
               : mtfChart ? <MtfChart candles={mtfChart.candles} pane={kind} divergences={mtfChart.divergences} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-          </div>
+          </div></Beside>
           <p className="text-[10px] text-gray-600">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
         </>)}
       </div>

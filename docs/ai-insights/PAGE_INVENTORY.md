@@ -1060,7 +1060,7 @@ The Chart tab draws its own frame (`frontend/src/pages/technical/chart/ChartTab.
 | Endpoints | GET `/api/technical/chart/screen/volatility` |
 | Freshness | Last close |
 | Labels and readings today | None |
-| Missing context | Yearly figure uses √365, so it reads about 20% higher than the F&O pages |
+| Missing context | None since 24 Dec 2026: the yearly figure uses √252, as on the F&O pages (it was √365) |
 | Possible summary | Held back until that is settled |
 
 ### Stock screen · Bonds

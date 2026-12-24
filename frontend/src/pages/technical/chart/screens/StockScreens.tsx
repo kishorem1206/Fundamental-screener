@@ -2,6 +2,7 @@
 // (dials of counts per timeframe, never buy or sell words), Seasonals (monthly returns by year), News and Filings.
 // Each view: a summary on top (dark hero + stat cards), one visual that explains the data, then every row it had
 // before. Every summary figure is worked out in ./derive.ts from the data the view loads.
+import { useExplain } from "../../../../insights/useExplain";
 import { Fragment, useMemo, useState } from "react";
 import type { Counts, Filing, NewsItem, RatingRow, SeasonYear, TechTf } from "../chartApi";
 import { req } from "../../../../api/client";
@@ -94,6 +95,7 @@ export function TechnicalsScreen({ symbol }: { symbol: string }) {
   const when = cur ? new Date(cur.as_of * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
   const below = cur ? cur.mas.filter((m) => m.value != null && m.value < cur.close).length : 0;
   const above = cur ? cur.mas.filter((m) => m.value != null && m.value > cur.close).length : 0;
+  useExplain("ta.technicals", cur && !cur.error ? { symbol, tf: key } : null);
   const unb = cur ? cur.oscillators.filter((o) => !oscScale(o.name) && o.value != null).map((o) => Math.abs(o.value!)) : [];
   return (
     <div aria-label="Technicals screen">
@@ -191,6 +193,7 @@ export function SeasonalsScreen({ symbol }: { symbol: string }) {
   const here = stats[m], sw = ys.length ? strongestWeakest(stats) : null, fy = fullYears(ys);
   const maxAbs = Math.max(1, ...ys.flatMap((y) => y.months.map((v) => Math.abs(v ?? 0))));
   const maxYear = Math.max(1, ...ys.map((y) => Math.abs(y.return)));
+  useExplain("ta.seasonals", ys.length ? { symbol, span: Number(span) } : null);
   return (
     <div aria-label="Seasonals screen">
       <ViewHead title="Seasonals" sub={ys.length ? `${short} · how each month has gone since ${ys[0].year}` : `${short} · monthly returns by year`}>

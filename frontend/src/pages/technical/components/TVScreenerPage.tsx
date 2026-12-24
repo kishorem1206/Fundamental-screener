@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getTVFields, getTVMarkets, getTVPresets, scanTV } from "../api";
 import type { TVField, TVFilterNode, TVMarkets, TVPreset, TVScanResult } from "../api";
 import { openTechnicalChart } from "../chart/open";
+import { useExplain } from "../../../insights/useExplain";
 
 // A condition row as edited in the UI. `rhsField` compares against another column instead of a number.
 interface Cond { field: string; op: string; value: string; value2: string; rhsField: boolean }
@@ -81,6 +82,7 @@ export function TVScreenerPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ms, setMs] = useState<number | null>(null);
+  const [ran, setRan] = useState<{ market: string; filters: number; at: string } | null>(null); // the scan on the screen, not the one being typed
   const [addCol, setAddCol] = useState("");
 
   useEffect(() => { getTVMarkets().then(setMeta).catch((e) => setError(String(e.message))); getTVPresets().then(setPresets).catch(() => {}); }, []);
@@ -119,9 +121,12 @@ export function TVScreenerPage() {
         index: index.trim() || null, asset_scope: isStock ? assetScope : "all",
       });
       setResult(r); setMs(Math.round(performance.now() - t0));
+      setRan({ market, filters: valid.length + (index.trim() ? 1 : 0) + (tickers.trim() ? 1 : 0) + (isStock && assetScope !== "all" ? 1 : 0), at: new Date().toISOString() });
     } catch (e) { setError((e as Error).message); setResult(null); }
     finally { setLoading(false); }
   }
+
+  useExplain("tv.rows", result && ran ? { ...ran, rows: Math.max(result.total, result.rows.length), shown: result.rows.length } : null);
 
   function exportCsv() {
     if (!result) return;

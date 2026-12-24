@@ -30,6 +30,7 @@ def test_every_rule_is_complete():
     r = registry.RULES["OI_NET_CHANGE_001"]
     assert registry.problems(dataclasses.replace(r, limit="")) and registry.problems(dataclasses.replace(r, thresholds=(registry.Threshold("oi_little_pct", "guess", "because"),)))
     assert registry.problems(dataclasses.replace(r, thresholds=(registry.Threshold("not_there", "choice", "x"),)))
+    assert registry.problems(dataclasses.replace(r, say={"ROSE": "It rose by 5 lakh shares."}))  # a typed figure would go wrong unnoticed
 
 
 def test_defaults_are_inside_their_range_and_a_change_gives_another_version():
@@ -87,7 +88,7 @@ def test_a_price_move_without_volatility_or_price():
 
 def test_what_a_list_holds():
     mix = lambda *rows: shared.list_mix(list(rows), 500, CFG)  # noqa: E731
-    assert mix().cls == "EMPTY" and mix(*["a"] * 19).cls == "TOO_FEW" and mix(*["a"] * 20).cls == "MOSTLY" and mix(*["a"] * 9, *["b"] * 6, *[None] * 5).cls == "MIXED"
+    assert mix().cls == "EMPTY" and mix(*["a"] * 19).cls == "TOO_FEW" and mix(*["a"] * 20).cls == "ALL_SAME" and mix(*["a"] * 19, "b").cls == "MOSTLY" and mix(*["a"] * 9, *["b"] * 6, *[None] * 5).cls == "MIXED"
     assert mix(*[None] * 12, *["a"] * 8).words == {"group": "not rated"}
 
 

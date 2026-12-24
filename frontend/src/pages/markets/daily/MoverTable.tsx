@@ -26,8 +26,8 @@ export default function MoverTable({ title, note, rows, cols, rank, filter, desc
   const [open, setOpen] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: keyof DailyRow; desc: boolean }>({ key: rank, desc });
   const [top, setTop] = useState(20);
+  const base = useMemo(() => rows.filter((r) => r[rank] != null && (!filter || filter(r))), [rows, rank, filter]);
   const ranked = useMemo(() => {
-    const base = rows.filter((r) => r[rank] != null && (!filter || filter(r)));
     const byRank = [...base].sort((a, b) => ((b[rank] as number) - (a[rank] as number)) * (desc ? 1 : -1)).slice(0, top);
     if (sort.key === rank && sort.desc === desc) return byRank;
     const v = (r: DailyRow) => r[sort.key];
@@ -38,14 +38,14 @@ export default function MoverTable({ title, note, rows, cols, rank, filter, desc
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       return sort.desc ? -c : c;
     });
-  }, [rows, rank, filter, desc, top, sort]);
+  }, [base, rank, desc, top, sort]);
   const click = (key: keyof DailyRow) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: true }));
   const exportCsv = () => downloadCsv(`${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, ranked.map((r) => ({
     symbol: r.symbol, company: r.name, sector: r.sector ?? "", ...Object.fromEntries(cols.map((c) => [c.label, c.csv ? c.csv(r) : r[c.key]])) })));
   return (
     <section className="dl-tbl flat" aria-label={title}>
       <div className="head" style={{ paddingBottom: 8 }}>
-        <div style={{ minWidth: 0, flex: "1 1 300px" }}><div className="ttl" style={{ fontSize: 13.5 }}>{title}</div><div className="dl-note">{note}</div></div>
+        <div style={{ minWidth: 0, flex: "1 1 300px" }}><div className="ttl" style={{ fontSize: 13.5 }}>{title}{filter && <span className="mut" style={{ fontWeight: 400 }}> · {base.length.toLocaleString("en-IN")} {base.length === 1 ? "share" : "shares"}</span>}</div><div className="dl-note">{note}</div></div>
         <button onClick={exportCsv} disabled={!ranked.length} className="dl-btn panel" title="Download these rows as CSV (opens in Excel)"><Download size={14} /> CSV</button>
       </div>
       <div style={{ overflow: "auto", maxHeight: 620 }}>

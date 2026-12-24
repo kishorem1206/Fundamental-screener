@@ -1,3 +1,4 @@
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type BacktestLeg, type BacktestResult, type Catalogue, type Compared, type Summary } from './api'
 import { Legend, LineChart, PROFIT_LOSS, Ranges, Ring } from './charts'
@@ -18,17 +19,16 @@ const asQuery = (t: Timing) => Object.fromEntries(Object.entries(t).filter(([, v
   .map(([k, v]) => [k, ['stop', 'target', 'spread'].includes(k) ? String(Number(v) / 100) : v]))
 
 const legName = (l: BacktestLeg) => `${l.side === 'BUY' ? 'Buy' : 'Sell'} ${l.quantity > 1 ? `${l.quantity} ` : ''}${l.right}`
-const FEW = 20
 const NEW_RULES = '2024-11-01' // larger lots, and weekly expiries on one index per exchange
 const yearAgo = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10) }
 
-function verdict(s: Summary | null): [string, ReactNode] {
-  if (!s) return ['No trades', 'No stored day met these rules. Widen the days to expiry or loosen the entry condition.']
+/** The server judges the test; this puts its judgement next to the average trade. */
+function verdict(s: Summary | null, told: BacktestResult['verdict']): [string, ReactNode] {
+  if (!s || told === 'NONE') return ['No trades', 'No stored day met these rules. Widen the days to expiry or loosen the entry condition.']
   const each = <>{signedRupees(s.average)} a trade after charges, one lot at a time.</>
-  if (!s.range || s.trades < FEW) return ['Too few trades to judge', <>{each} With {s.trades} trades, luck decides most of it.</>]
-  const [lo, hi] = s.range
-  if (lo > 0) return ['Made money', <>{each} The range stays above zero, but this is one market, and past trades don’t promise future ones.</>]
-  if (hi < 0) return ['Lost money', <>{each} The whole likely range is below zero.</>]
+  if (told === 'TOO_FEW') return ['Too few trades to judge', <>{each} With {s.trades} trades, luck decides most of it.</>]
+  if (told === 'MADE_MONEY') return ['Made money', <>{each} The range stays above zero, but this is one market, and past trades don’t promise future ones.</>]
+  if (told === 'LOST_MONEY') return ['Lost money', <>{each} The whole likely range is below zero.</>]
   return [s.average > 0 ? 'A gain that could be luck' : 'A loss that could be luck', <>{each} The likely range includes zero, so this doesn’t show an edge either way.</>]
 }
 
@@ -73,12 +73,13 @@ export default function Backtest({ symbol, index, strategy, onStrategy }: { symb
   }, [result])
   const ranked = useMemo(() => (others ?? []).flatMap(o => o.summary ? [{ ...o, summary: o.summary }] : []).sort((a, b) => b.summary.average - a.summary.average), [others])
 
+  useExplain('fno.backtest', result && chosen ? { ...JSON.parse(query), strategy: chosen.id, deltas: JSON.parse(legs) } : null)
   if (!known || !chosen || !wanted) return <main><Card><p className="empty">{error || 'Loading the strategies…'}</p></Card></main>
   const name = (id: string) => known.strategies.find(x => x.id === id)!.name
   const set = (k: keyof Timing) => (e: { target: { value: string } }) => setTiming({ ...timing, [k]: e.target.value })
   const field = (label: string, k: keyof Timing, unit = '', hint?: string, blank?: string) => <label className="field" title={hint}><span>{label}</span>
     <span className="box"><input type="number" min={0} step="any" value={timing[k]} placeholder={blank} onChange={set(k)} />{unit && <em>{unit}</em>}</span></label>
-  const [headline, why] = verdict(s)
+  const [headline, why] = verdict(s, result?.verdict ?? 'NONE')
   const rows = all ? [...curve.trades].reverse() : [...curve.trades].reverse().slice(0, 12)
 
   return <>

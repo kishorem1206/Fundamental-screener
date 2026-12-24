@@ -1,3 +1,4 @@
+import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState } from 'react'
 import { api, type IvDays, type History } from './api'
 import { IvPriceChart } from './charts'
@@ -20,9 +21,10 @@ export default function IvChart({ symbol, index, h, onOverview }: { symbol: stri
     return () => abort.abort()
   }, [symbol])
   const all = useMemo(() => d?.days.map(x => x.day) ?? [], [d])
+  const usual: Range = [all[Math.max(0, all.length - SESSIONS)], all[all.length - 1]], shown = range ?? usual
+  useExplain('fno.iv', all.length ? { symbol, start: shown[0], end: shown[1] } : null)
   if (!d) return <main className="full"><Card><p className="empty">{error || 'Loading the IV chart…'}</p></Card></main>
 
-  const usual: Range = [all[Math.max(0, all.length - SESSIONS)], all[all.length - 1]], shown = range ?? usual
   const rows = d.days.filter(x => x.day >= shown[0] && x.day <= shown[1])
   const plain = rows.every(x => x.open == null), gaps = rows.filter(x => x.open == null).length
   return <main className="full">

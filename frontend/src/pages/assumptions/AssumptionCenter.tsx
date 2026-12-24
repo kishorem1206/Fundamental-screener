@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useExplain } from "../../insights/useExplain";
 import { api } from "../../api";
 import DeepReportButton from "../../shared/components/DeepReportButton";
 
@@ -59,6 +60,7 @@ export default function AssumptionCenter() {
   }, [symbol, scenario]);
 
   useEffect(() => { load(); }, [load]);
+  useExplain("as.estimates", data && !data.skipped && !loading ? { symbol, scenario } : null);
   const [reports, setReports] = useState<{ symbol: string; company_name: string; built_at: string }[]>([]);
   const loadReports = useCallback(() => { api.bieReports().then((r) => setReports(r.reports)).catch(() => {}); }, []);
   useEffect(() => { loadReports(); }, [loadReports]);

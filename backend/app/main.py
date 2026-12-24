@@ -11,6 +11,7 @@ from app.routes.screens import screening, sectors, company_scores, quick_scores,
 from app.routes.markets import market_movers, ipo_issues, prices, nse, macro, market, daily
 from app.routes.portfolio import portfolio, portfolio_analytics
 from app.routes.technical import stages, trendlines
+from app.routes import insights
 from app.auth.middleware import AuthMiddleware
 from app.fno.mount import fno_app, updates as fno_updates
 from app.mcp.server import mcp_asgi_app, mcp_server
@@ -139,6 +140,7 @@ app.include_router(trendlines.router)
 app.include_router(voice.router)
 app.include_router(market.router)
 app.include_router(technical_router)
+app.include_router(insights.router)
 
 # The F&O pages (app/fno), an app of their own behind the same sign-in
 app.mount("/api/fno", fno_app())

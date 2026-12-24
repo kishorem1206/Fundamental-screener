@@ -9,6 +9,10 @@ import { CATEGORY_INFO, FAMILY_COLOR, getOpportunities, LABEL_COLOR, TIMING_COLO
 import { Slot } from "../../../daylight/AppFrame";
 import { Button, Card, Kpis, Note, Segmented, StatusTag, Tag } from "../../../daylight/components";
 import { NavIcon } from "../../../daylight/icons";
+import { names, useExplain } from "../../../insights/useExplain";
+
+/** The list a group has open, with the stocks that pass its filters. */
+interface Shown { chosen: CategoryKey; shown: string[]; universe: string; by_sector: boolean }
 
 const TFS = ["1M", "1W", "1D", "4H", "2H", "1H", "30M", "15M", "10M", "5M"];
 const UNIVERSES = [["ALL", "All stocks"], ["nifty-50", "Nifty 50"], ["nifty-100", "Nifty 100"], ["nifty-200", "Nifty 200"], ["nifty-500", "Nifty 500"], ["nifty-total-market", "Total Market"]];
@@ -245,7 +249,7 @@ const UNIVERSE_SELECT = (value: string, onChange: (v: string) => void) => (
 const SEARCH = (value: string, onChange: (v: string) => void) => (
   <label className="dl-field" style={{ width: 190 }}><NavIcon.search /><input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" /></label>);
 
-function Section({ k, cat, timeframe, collapsible, onOpen }: { k: CategoryKey; cat: OppDashboard["categories"][CategoryKey]; timeframe?: string; collapsible: boolean; onOpen: (x: OppItem, k: CategoryKey) => void }) {
+function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?: (x: Shown) => void; k: CategoryKey; cat: OppDashboard["categories"][CategoryKey]; timeframe?: string; collapsible: boolean; onOpen: (x: OppItem, k: CategoryKey) => void }) {
   const [chip, setChip] = useState(DEFAULT_CHIP[k] ?? "ranked");
   const [search, setSearch] = useState("");
   const [universe, setUniverse] = useState("ALL");
@@ -266,6 +270,7 @@ function Section({ k, cat, timeframe, collapsible, onOpen }: { k: CategoryKey; c
     return [...picked].sort((a, b) => { const p = f(a), q2 = f(b); return (typeof p === "string" ? p.localeCompare(String(q2)) : p - (q2 as number)) * sort.dir || a.sym.localeCompare(b.sym); });
   }, [cat.items, active, search, universe, sector, sort, cols]);
   const shown = all ? rows : rows.slice(0, cat.top);
+  useEffect(() => onShown?.({ chosen: k, shown: names(rows.map((x) => x.sym)), universe, by_sector: !!sector }), [k, rows, universe, sector, onShown]);
   const info = CATEGORY_INFO[k];
   return (
     <section id={`opp-${k}`} className="dl-tbl">
@@ -427,7 +432,7 @@ function TopOpportunities({ items, top, onOpen }: { items: TopItem[]; top: numbe
   );
 }
 
-function GroupBlock({ g, data, tfOf, onOpen, initial }: { g: OppGroup; data: OppDashboard; tfOf: (k: CategoryKey) => string | undefined; onOpen: (x: OppItem, k: CategoryKey) => void; initial?: CategoryKey }) {
+function GroupBlock({ g, data, tfOf, onOpen, initial, onShown }: { onShown?: (x: Shown) => void; g: OppGroup; data: OppDashboard; tfOf: (k: CategoryKey) => string | undefined; onOpen: (x: OppItem, k: CategoryKey) => void; initial?: CategoryKey }) {
   const first = g.categories.find((k) => (data.categories[k]?.qualifying ?? 0) > 0) ?? g.categories[0];
   const [k, setK] = useState<CategoryKey>(initial && g.categories.includes(initial) ? initial : first);
   useEffect(() => { if (initial && g.categories.includes(initial)) setK(initial); }, [initial, g.categories]);
@@ -441,7 +446,7 @@ function GroupBlock({ g, data, tfOf, onOpen, initial }: { g: OppGroup; data: Opp
             <div className="s">{g.title}</div>
           </button>))}
       </div>
-      {data.categories[k] && <Section key={k} k={k} cat={data.categories[k]} timeframe={tfOf(k)} collapsible={false} onOpen={onOpen} />}
+      {data.categories[k] && <Section key={k} k={k} cat={data.categories[k]} timeframe={tfOf(k)} collapsible={false} onOpen={onOpen} onShown={onShown} />}
     </div>
   );
 }
@@ -456,6 +461,9 @@ export function OpportunityDashboard() {
   const [jump, setJump] = useState<CategoryKey | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [open, setOpen] = useState<{ sym: string; k: CategoryKey } | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const one = layout === "tabs"; // with every group on the page, no single list is the open one
+  useExplain(open ? null : "opp.lists", data && (!one || shown) ? { settings, group: one ? group : null, ...(one ? shown : {}) } : null);
 
   const load = () => {
     setLoading(true); setError(null);
@@ -555,7 +563,7 @@ export function OpportunityDashboard() {
         </div>
 
         {(layout === "tabs" ? groups.filter((g) => g.id === group) : groups).map((g) => (
-          <GroupBlock key={g.id} g={g} data={data} tfOf={tfOf} initial={g.id === group ? jump : undefined} onOpen={(x, k) => setOpen({ sym: x.sym, k })} />))}
+          <GroupBlock key={g.id} g={g} data={data} tfOf={tfOf} initial={g.id === group ? jump : undefined} onShown={one ? setShown : undefined} onOpen={(x, k) => setOpen({ sym: x.sym, k })} />))}
         <Note>Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
           These are research shortlists of setups worth studying, not buy or sell calls.</Note>
       </>)}

@@ -19,7 +19,8 @@ import { useTheme } from '../../app/theme'
 import { readParam, writeParams } from '../../app/urlState'
 import { WorkspaceSwitch } from '../../daylight/WorkspaceSwitch'
 import { ToolIcon } from '../../daylight/icons'
-import { ExplainButton } from '../../insights/Explain'
+import { Column, ExplainButton } from '../../insights/Explain'
+import { useExplain } from '../../insights/useExplain'
 import { NotificationsPanel } from '../technical/chart/panels/MarketPanels'
 import './styles.css'
 import { icons } from './icons'
@@ -41,7 +42,7 @@ import Strategy from './Strategy'
 import StudyView from './StudyView'
 import Technical from './Technical'
 import TradePanel, { type Size } from './TradePanel'
-import { Card, Menu, Seg, useDismiss } from './ui'
+import { Above, AboveSlot, Card, Menu, Seg, useDismiss } from './ui'
 import Watchlist from './Watchlist'
 import Volatility from './Volatility'
 import Wizard from './Wizard'
@@ -58,6 +59,7 @@ const GROUPS: { name: string; pages: Page[] }[] = [
 ]
 const groupOf = (p: Page) => GROUPS.find(g => g.pages.includes(p))!.name
 const NOT_ONE_SYMBOL: Page[] = ['market', 'watchlist', 'screener', 'technical', 'positions', 'orders', 'drafts', 'expirytrades', 'flows', 'calendar', 'brokers'] // these cover the whole market
+const OWN_BUTTON: Page[] = ['strategy', 'oi', 'livecharts', 'straddles', 'flows', 'calendar', 'brokers', 'learn'] // drawn by the page itself, or nothing to explain
 const REFRESH_MS = 5000, CLOSED_MS = 60_000, STATUS_MS = 60_000
 const EXPIRIES_SHOWN = 4
 const MAX_LEGS = 20
@@ -98,6 +100,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   const desk = useDesk()
   const [panel, setPanel] = useState<Size>('open')
   const [info, setInfo] = useState(false)
+  const [above, setAbove] = useState<HTMLElement | null>(null)
   const nextId = useRef(kept.id)
   const wantedExpiry = useRef(start.expiry) // from the link, used once
   useEffect(() => { kept.positions = positions; kept.forwards = forwards; kept.id = nextId.current }, [positions, forwards])
@@ -224,6 +227,8 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
   const draftMenu = (name?: string, from?: Leg[]) => !drafts.doc ? [] : [...drafts.doc.portfolios.slice(0, 12).map(p => ({ label: `In ${p.name}`, go: () => saveDraft(p.id, name, from) })), { label: 'In a new portfolio', go: () => saveDraft(undefined, name, from) }]
   const save = drafts.doc && !work.error && work.legs.length > 0 && <Menu label="Add to drafts" button="Add to drafts" items={draftMenu()} />
   const infoButton = <><ExplainButton className="btn" /><button className="btn" disabled={!c} onClick={() => setInfo(true)}>Info</button></>
+  const chainPage = page === 'overview' ? 'fno.overview' : page === 'chain' ? 'fno.chain' : page === 'stockdata' ? 'fno.stock' : null
+  useExplain(chainPage, c && { symbol, expiry: c.expiry })
   const views: Partial<Record<Page, (c: Chain) => { main: ReactNode; side: ReactNode }>> = {
     overview: c => ({ main: <Overview c={c} h={h} />, side: <><VolHero h={h} /><Levels c={c} /><VolBars h={h} /><Returns c={c} h={h} /></> }),
     chain: c => ({ main: <ChainTable chain={c} h={h} legs={legs} onPick={pickRow} onInfo={() => setInfo(true)} onPage={go} />,
@@ -253,11 +258,13 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
         {bell && <div className="pop bell"><NotificationsPanel onClose={() => setBell(false)} /></div>}</div>
       <AccountMenu onAdmin={onAdmin} buttonClassName="dl-pill dl-round dl-account" buttonStyle={{}} /></div>
     </div>
-    <div className="tabs">{login && <button className={`pill ${login.ok ? 'up' : 'dn'}`} role="status" title="Hide" onClick={() => setLogin(null)}>{login.text} ×</button>}{!NOT_ONE_SYMBOL.includes(page) && <>
+    <div className="bars"><div className="tabs">{login && <button className={`pill ${login.ok ? 'up' : 'dn'}`} role="status" title="Hide" onClick={() => setLogin(null)}>{login.text} ×</button>}{!NOT_ONE_SYMBOL.includes(page) && <>
       <Seg label="Index" value={symbol} onChange={pick} options={[...indices.map(n => ({ id: n.symbol, label: n.symbol })), ...(isIndex ? [] : [{ id: symbol, label: symbol }])]} />
       {usesChain && expiries.length > 0 && <Seg label="Expiry" value={expiry} onChange={setExpiry} options={expiries.slice(0, EXPIRIES_SHOWN).map(id => ({ id, label: shortDay(id) }))}
         more={expiries.slice(EXPIRIES_SHOWN).map(id => ({ id, label: day(id) }))} />}
-      {!isIndex && <span className="r across"><button className="btn" title={`Full analysis of ${symbol}, under Investing`} onClick={() => onStock(symbol, 'analysis')}>Full analysis</button><button className="btn" title={`Chart of ${symbol}, under Trading`} onClick={() => onStock(symbol, 'chart')}>Chart</button></span>}</>}</div>
+      <span className="r across">{!isIndex && <><button className="btn" title={`Full analysis of ${symbol}, under Investing`} onClick={() => onStock(symbol, 'analysis')}>Full analysis</button><button className="btn" title={`Chart of ${symbol}, under Trading`} onClick={() => onStock(symbol, 'chart')}>Chart</button></>}{!OWN_BUTTON.includes(page) && <ExplainButton className="btn" />}</span></>}
+      {NOT_ONE_SYMBOL.includes(page) && !OWN_BUTTON.includes(page) && <ExplainButton className="btn across" />}</div><div className="above" ref={setAbove} /></div>
+    <AboveSlot.Provider value={above}>
     {page === 'backtest' ? <Backtest key={symbol} symbol={symbol} index={isIndex} strategy={tested} onStrategy={setTested} />
       : page === 'wizard' ? <Wizard key={symbol} symbol={symbol} index={isIndex} c={c} expiries={expiries} kite={account} desk={desk} notice={<Notice status={status} chain={c} />} onBuilder={rows => openInBuilder(symbol, rows, undefined)} onCalendar={() => go('calendar')}
           draftMenu={rows => draftMenu(symbol, legsFromPositions(rows).map((l, id) => ({ ...l, id })))} />
@@ -267,8 +274,8 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
       : page === 'oi' || page === 'livecharts' || page === 'straddles' ? <main className="full charts-page">
         {error && <div className="notice bad" role="alert"><span>{error}</span></div>}
         {status && !within.on && <div className="notice"><span><b>One point a day, from stored closes.</b> {whyDaily(status, symbol)}</span>{status.kite.configured && !account && <LoginButton />}</div>}
-        {status && within.on && !kite && <p className="note source">{savedSince(status)}</p>}
-        {!status ? <Card><p className="empty">Loading…</p></Card> : page === 'oi' ? <><Seg label="Open interest" value={oiTab} onChange={setOiTab} options={(Object.keys(OI_TABS) as OiTab[]).map(id => ({ id, label: OI_TABS[id] }))} /><OpenInterest key={symbol} tab={oiTab} symbol={symbol} within={within} c={c} h={h} expiries={expiries} info={infoButton} /></>
+        {status && within.on && !kite && <Above><p className="note source">{savedSince(status)}</p></Above>}
+        {!status ? <Card><p className="empty">Loading…</p></Card> : page === 'oi' ? <><Above><Seg label="Open interest" value={oiTab} onChange={setOiTab} options={(Object.keys(OI_TABS) as OiTab[]).map(id => ({ id, label: OI_TABS[id] }))} /></Above><OpenInterest key={symbol} tab={oiTab} symbol={symbol} within={within} c={c} h={h} expiries={expiries} info={infoButton} /></>
           : page === 'livecharts' ? <LiveCharts key={symbol} symbol={symbol} within={within} onBuilder={openCharted} onStraddles={() => setPage('straddles')} info={infoButton} />
           : <Straddles key={symbol} symbol={symbol} within={within} onBuilder={openCharted} info={infoButton} />}
         <p className="note foot">Analysis only. This app can’t place orders. Not investment advice.</p>
@@ -293,5 +300,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
             {shown?.main ?? <Card><p className="empty">{error ? 'No data to show yet.' : 'Loading the option chain…'}</p></Card>}
             <p className="note foot">Analysis only. This app can’t place orders. Not investment advice.</p>
           </main>{shown?.side && <aside>{shown.side}</aside>}{info && c && <ChainInfo c={c} h={h} onClose={() => setInfo(false)} onPage={go} />}</>}
+    {page !== 'oi' && page !== 'brokers' && page !== 'learn' && <Column />}
+    </AboveSlot.Provider>
   </div></div>
 }

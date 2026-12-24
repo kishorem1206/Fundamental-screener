@@ -15,6 +15,8 @@ import { useLiveTick } from "../../shared/hooks/useLive";
 import { Slot } from "../../daylight/AppFrame";
 import { Bar, Button, Card, ColumnsPicker, Pager, ScoreCell, Segmented, StatStrip, Tag } from "../../daylight/components";
 import { NavIcon } from "../../daylight/icons";
+import { Beside } from "../../insights/Explain";
+import { useExplain } from "../../insights/useExplain";
 
 export interface TrendlineRow { stock_id: string; symbol: string; company_name: string; sector: string | null; close: number; resistance: number; distance_pct: number; touches: number; quality: number; volume_ratio: number | null;
   dry_up: number | null; dried_up: boolean; accumulation: number | null; accumulating: boolean; improving: boolean; contraction: number | null; tightening: boolean; vcp: boolean; rsi: number | null; rs: number | null; pressure: number | null;
@@ -87,6 +89,7 @@ function Detail({ row, onBack, timeframe: first }: { row: TrendlineRow; onBack: 
   const prices = useLiveTick("prices");
   useEffect(() => { if (prices) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [prices]);
   const r = data?.reading;
+  useExplain("tl.stock", data ? { stock_id: row.stock_id, timeframe } : null);
   const checks: [string, boolean][] = r ? [["Rose 20% or more first", (r.prior_advance_pct ?? 0) >= 20], ["Within 5% of the line", r.distance_pct >= 0 && r.distance_pct <= 5], ["Two or more touches", r.touches >= 2], ["Tightening", r.tightening], ["Volume dried up", r.dried_up], ["Accumulating", r.accumulating]] : [];
   const vcp = r?.detail.vcp;
   const PARTS: [string, string][] = [["quality", "Line quality"], ["proximity", "Closeness"], ["dry_up", "Volume dry-up"], ["accumulation", "Accumulation"], ["contraction", "Tightening"], ["relative_strength", "Relative strength"]];
@@ -124,7 +127,7 @@ function Detail({ row, onBack, timeframe: first }: { row: TrendlineRow; onBack: 
         </div>
       </div>}
       {data && data.lifecycle.length > 0 && <Lifecycle lines={data.lifecycle} />}
-      {data && <div className="card-white p-4 mb-4"><TrendlineChart data={data} stockId={row.stock_id} onChanged={load} /></div>}
+      {data && <div className="mb-4"><Beside><div className="card-white p-4"><TrendlineChart data={data} stockId={row.stock_id} onChanged={load} /></div></Beside></div>}
       {r && <div className="card-rich p-5">
         <p className="eyebrow mb-3">How the Pressure Score is made</p>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -189,6 +192,8 @@ export default function TrendlinePage({ initialStock = null }: { initialStock?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe, nifty, status, search, sector, stages, rotation, minQuality, minTouches, flags, sortBy, order, page, version, screens]);
 
+  useExplain(picked ? null : "tl.list", rows && { timeframe, status, nifty_500: nifty, ...flags, stages, q: search.trim() || null, sector: sector || null, rotation: rotation || null, min_quality: Number(minQuality), min_touches: Number(minTouches) });
+
   // the stock's chart and reading open in place, inside the frame
   if (picked) return <div className="stage-root dl-card" style={{ padding: 0, flex: "1 0 auto" }}><Detail row={picked} timeframe={timeframe} onBack={() => setPicked(null)} /></div>;
 
@@ -243,7 +248,7 @@ export default function TrendlinePage({ initialStock = null }: { initialStock?: 
           <div className="dl-label">Setup traits</div>
           <div className="dl-chips-wrap">{flag("tightening", "Tightening")}{flag("dried_up", "Dried up")}{flag("accumulating", "Accumulating")}{flag("vcp", "VCP")}</div>
           <div className="r" style={{ gap: 8, marginTop: 16 }}>
-            <Button variant="panel" onClick={() => setGuide(true)}><CircleHelp size={14} /> Explain</Button>
+            <Button variant="panel" onClick={() => setGuide(true)}><CircleHelp size={14} /> How to read this</Button>
             <Button variant="panel" pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={14} /> Method</Button>
           </div>
         </Card>

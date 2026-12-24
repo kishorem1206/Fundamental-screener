@@ -782,8 +782,11 @@ def insights(matches: list[Match], negative_inventory: list[str]) -> dict:
     long = [m for m in matches if m.holding_days > 45]
     if long and total > 0:
         share = sum(m.profit for m in long) / total * 100
-        add("insights", "Long-term trades dominate returns", f"{share:.0f}% of your profits come from trades held longer than 45 days ({len(long)} trades)",
-            "high", "Holding period impact", f"{share:.0f}%")
+        kept = sum(m.profit for m in long)
+        title = "Trades held longer than 45 days made most of the profit" if share > 50 else "Trades held up to 45 days made most of the profit"
+        text = f"{share:.0f}% of your net profit comes from trades held longer than 45 days ({len(long)} trades)" if 0 <= share <= 100 else \
+            f"Trades held longer than 45 days ({len(long)}) made ₹{kept:,.0f} and the shorter ones ₹{total - kept:,.0f}, so they pull apart"
+        add("insights", title, text, "high", "Holding period impact", f"{share:.0f}%")
     by_symbol: dict[str, float] = defaultdict(float)
     for m in matches:
         by_symbol[m.symbol] += m.profit
