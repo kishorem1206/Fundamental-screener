@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.scoring import _score_metric
-from app.prices import store
+from app.prices import breaks, store
 from app.technical.divergence.engine import DivergenceConfig, detect_rsi_divergence
 from app.technical.indicators.plugin import OHLCVBar
 from app.technical.indicators.plugins.macd import MACDPlugin
@@ -44,7 +44,7 @@ _PIVOT = 5
 
 
 def ohlcv(db: Session, stock_id: str, end: date, days: int = 420) -> list[OHLCVBar]:
-    rows = store.bars(db, stock_id, since=end - timedelta(days=days))
+    rows = breaks.clean(db, stock_id, store.bars(db, stock_id, since=end - timedelta(days=days)))
     out = []
     for b in rows:
         if b.bar_date > end:

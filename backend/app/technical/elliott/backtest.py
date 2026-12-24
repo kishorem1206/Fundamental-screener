@@ -28,6 +28,7 @@ import numpy as np
 from sqlalchemy import text
 
 from app.infrastructure.database.client import get_db
+from app.prices import breaks
 
 HORIZON = {"1D": 60, "1W": 13}
 STEP = {"1D": 5, "1W": 1}
@@ -160,10 +161,13 @@ def run(db, log=print, stocks: list[str] | None = None, workers: int | None = No
         return {"skipped": True}
     ids = stocks or [r[0] for r in db.execute(text("select id from stocks where is_active and id like 'NSE:%'"))]
     jobs = []
+    first = breaks.starts(db)
     for i in range(0, len(ids), 300):
         chunk: dict[str, list] = {}
         for sid, *bar in db.execute(text("select stock_id, bar_date, open, high, low, close, adj_close, volume from price_bars_daily "
                                          "where stock_id = any(:ids) and bar_date >= current_date - 2000 order by stock_id, bar_date"), {"ids": ids[i:i + 300]}):
+            if sid in first and bar[0] < first[sid]:
+                continue
             chunk.setdefault(sid, []).append(bar)
         jobs += [(sid, bars) for sid, bars in chunk.items() if len(bars) > 150]
     in_500 = {r[0] for r in db.execute(text("select stock_id from index_constituents where index_id = 'nifty-500' and effective_to is null"))}

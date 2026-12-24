@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 
+from app.prices import breaks
 from app.technical.chart.studies import (NaN, Bars, Study, _adx, _bollinger, atr_series, ema, rma, rolling, sma, source,
                                          true_range, wma)
 
@@ -871,7 +872,8 @@ def _members_daily(b: Bars):
         select p.stock_id, p.bar_date, p.close, p.volume from price_bars_daily p
         join index_constituents m on m.stock_id = p.stock_id and m.index_id = :id and m.effective_to is null
         where p.bar_date >= :a order by p.bar_date"""), {"id": row[0], "a": datetime.fromtimestamp(float(b.t[0]), tz=timezone.utc).date()}).all()
-    return rows
+    first = breaks.starts(db)
+    return [r for r in rows if r.stock_id not in first or r.bar_date >= first[r.stock_id]]
 
 
 def _breadth_series(b: Bars):

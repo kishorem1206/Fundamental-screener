@@ -20,6 +20,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
 from app.technical.bollinger import candles as cd
 from app.technical.bollinger.sessions import INTRADAY, IST
 from app.logger import logger
@@ -65,6 +66,7 @@ def scan(db: Session, tfs: set[str] | None = None, log=print) -> dict:
     counts = {"stocks": 0, "intraday_stocks": 0, "failed": 0, "rows": 0}
     rows: list[dict] = []
     scores: list[dict] = []
+    breaks.latest(db)                    # read once here; candles.all_timeframes asks for each stock
     for sid in stocks:
         with_intraday = intraday and sid in universe
         if not daily and not with_intraday:

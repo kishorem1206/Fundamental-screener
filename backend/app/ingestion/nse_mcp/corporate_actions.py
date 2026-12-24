@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta, timezone
 
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -104,9 +105,16 @@ def rights_terms(purpose: str) -> tuple[float, float, float] | None:
 _website = None
 
 
-def _from_website(symbol: str, since: date, today: date) -> list[dict]:
+def _on_sme_board(db: Session, stock_id: str) -> bool:
+    """Has it ever traded on NSE's small-company board (series SM or ST)?"""
+    return bool(db.execute(text("select exists(select 1 from nse_bhavcopy_daily where stock_id = :s and series in ('SM', 'ST'))"), {"s": stock_id}).scalar())
+
+
+def _from_website(symbol: str, since: date, today: date, sme: bool = False) -> list[dict]:
     """NSE's own corporate-actions feed (the source NSE's MCP tool also reads),
-    through the paced NSE session the deep report uses."""
+    through the paced NSE session the deep report uses. The small-company board has its own list: until 24 Dec 2026
+    only the main one was asked, so V-Marc's 5:1 bonus of 7 Jul 2026 (and others) was missed. `sme`: ask both, since a
+    company that has moved to the main board keeps its older actions on the first list."""
     global _website
     from urllib.parse import quote
 
@@ -114,10 +122,12 @@ def _from_website(symbol: str, since: date, today: date) -> list[dict]:
 
     if _website is None:
         _website = NseFilings()
-    rows = _website._json(f"corporates-corporateActions?index=equities&symbol={quote(symbol)}"
-                          f"&from_date={since:%d-%m-%Y}&to_date={today:%d-%m-%Y}")
+    rows = []
+    for board in ("equities", "sme") if sme else ("equities",):
+        rows += _website._json(f"corporates-corporateActions?index={board}&symbol={quote(symbol)}"
+                               f"&from_date={since:%d-%m-%Y}&to_date={today:%d-%m-%Y}") or []
     out = []
-    for r in rows or []:
+    for r in rows:
         try:
             ex = datetime.strptime(r["exDate"], "%d-%b-%Y").date()
         except (KeyError, ValueError):
@@ -134,8 +144,9 @@ def ingest(db: Session, stock: Stock, years: int = YEARS) -> dict:
     today = date.today()
     since = today - timedelta(days=365 * years)
     via = "NSE website"
+    sme = _on_sme_board(db, stock.id)
     try:
-        actions = _from_website(stock.symbol, since, today)
+        actions = _from_website(stock.symbol, since, today, sme)
     except Exception as first:  # noqa: BLE001
         via = "NSE MCP"
         try:

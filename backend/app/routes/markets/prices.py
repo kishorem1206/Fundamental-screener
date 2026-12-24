@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import IndexBar, Stock
 from app.infrastructure.redis.client import cache_get_json, cache_set_json
-from app.prices import benchmarks, nse_bhavcopy, store
+from app.prices import benchmarks, breaks, nse_bhavcopy, store
 
 router = APIRouter(prefix="/api/prices")
 
@@ -16,6 +16,18 @@ def status():
     db = get_db()
     try:
         return store.coverage(db)
+    finally:
+        db.close()
+
+
+@router.get("/breaks")
+def price_breaks(days: int = 365):
+    """Stocks whose earlier prices are not used, because an unexplained break makes them incomparable (app/prices/breaks.py)."""
+    db = get_db()
+    try:
+        since = date.today() - timedelta(days=days)
+        found = sorted((b for b in breaks.latest(db).values() if b.day >= since), key=lambda b: b.day, reverse=True)
+        return {"since": since, "rule": breaks.__doc__.split("\n\n")[1], "breaks": [b.as_dict() for b in found]}
     finally:
         db.close()
 

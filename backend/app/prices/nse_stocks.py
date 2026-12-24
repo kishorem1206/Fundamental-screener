@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -40,7 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import NseCorporateAction, PriceBar, Stock
 from app.logger import logger
-from app.prices import store
+from app.prices import breaks, store
 
 SOURCE = "NSE"
 SERIES_ORDER = ("EQ", "BE", "BZ", "SM", "ST", "SZ")   # main board first; a stock moved between series stays one series
@@ -337,6 +338,32 @@ def rebuild(db: Session, stocks: list[Stock], years: int = 3, on_batch=None) -> 
             "stocks_with_unexplained_jumps": len({j["stock_id"] for j in jumps_all})}
 
 
+_RECHECK_DAYS = 120
+
+
+def _now_explained(db: Session, stocks: list[Stock]) -> list[str]:
+    """Stocks with a recent price break (breaks.py) that NSE has since listed an action for: their history is rebuilt.
+    NSE can list a demerger or an SME bonus days after the price moved. A handful of stocks, one request each."""
+    from app.ingestion.nse_mcp import corporate_actions
+
+    breaks.forget()
+    out, since, found = [], date.today() - timedelta(days=_RECHECK_DAYS), breaks.latest(db)
+    for s in stocks:
+        b = found.get(s.id)
+        if b is None or b.day < since:
+            continue
+        try:
+            corporate_actions.ingest(db, s, years=1)
+            listed = factors(_raw(db, [s.id], b.last_day - timedelta(days=30)).get(s.id, []), corporate_actions.for_stock(db, s.id))
+            f = math.prod(v for d, v in listed.items() if b.last_day < d <= b.day)
+            if f != 1 and abs(b.open / (b.last_close * f) - 1) <= breaks.GAP:      # it closes the gap; one already applied does not
+                out.append(s.id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("nse prices: price break re-check failed", stock_id=s.id, error=str(exc))
+    db.commit()
+    return out
+
+
 def update(db: Session, stocks: list[Stock]) -> dict:
     """New sessions only: fetches NSE's files for them, then appends each stock's new bars. A stock with a
     listed ex-date among its new sessions, or a jump the list doesn't explain, is rebuilt whole, since
@@ -365,6 +392,8 @@ def update(db: Session, stocks: list[Stock]) -> dict:
         store.upsert_price_bars(db, [r for r in rows if r["bar_date"] > have])
         appended += len(new)
     db.commit()
+    explained = _now_explained(db, [s for s in stocks if s.id not in rebuild_ids])
+    rebuild_ids += explained
     rebuilt = rebuild(db, [s for s in stocks if s.id in rebuild_ids], years=5) if rebuild_ids else None
-    return {"nse_files": fetched, "bars_appended": appended, "rebuilt_for_adjustment": rebuild_ids,
+    return {"nse_files": fetched, "bars_appended": appended, "rebuilt_for_adjustment": rebuild_ids, "breaks_now_explained": explained,
             "unexplained_jumps": (rebuilt or {}).get("unexplained_jumps", [])}

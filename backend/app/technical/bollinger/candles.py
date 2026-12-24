@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
 from app.technical.bollinger.sessions import IST, MINUTES, bucket, complete
 
 _DAILY_DAYS = {"1D": 800, "1W": 365 * 6, "1M": 365 * 16}
@@ -203,13 +204,16 @@ def all_timeframes(db: Session, stock_id: str, now: datetime | None = None, with
     want = set(tfs) if tfs else {"1M", "1W", "1D", *MINUTES}
     days = days or {}
     out: dict[str, list[Candle]] = {}
+    first = breaks.start(db, stock_id)            # nothing from before an unexplained price break (app/prices/breaks.py)
     daily_tfs = [t for t in ("1M", "1W", "1D") if t in want]
     if daily_tfs:
         rows = daily_rows(db, stock_id, today - timedelta(days=max(days.get(t) or _DAILY_DAYS[t] for t in daily_tfs)))
+        rows = [r for r in rows if r.bar_date >= first] if first else rows
         out.update({tf: daily(db, stock_id, tf, today, rows, days.get(tf)) for tf in daily_tfs})
     intraday_tfs = want & set(MINUTES)
     if with_intraday and intraday_tfs:
-        out.update(intraday_all(db, stock_id, now, intraday_tfs, lean))
+        got = intraday_all(db, stock_id, now, intraday_tfs, lean)
+        out.update({tf: [c for c in cs if c.start.date() >= first] for tf, cs in got.items()} if first else got)
     return out
 
 

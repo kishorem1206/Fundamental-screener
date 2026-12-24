@@ -34,6 +34,8 @@ import numpy as np
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
+
 MONTHS = 40
 MIN_INDUSTRY = 8
 _LOCK = threading.Lock()
@@ -44,8 +46,10 @@ def monthly_closes(db: Session) -> dict[str, list[tuple[date, float]]]:
                               where stock_id like 'NSE:%' and close is not null and bar_date >= current_date - make_interval(days => :d)
                               order by stock_id, date_trunc('month', bar_date), bar_date desc"""), {"d": MONTHS * 31}).all()
     out: dict[str, list[tuple[date, float]]] = defaultdict(list)
+    first = breaks.starts(db)
     for sid, d, c in rows:
-        out[sid].append((d, float(c)))
+        if sid not in first or d >= first[sid]:
+            out[sid].append((d, float(c)))
     return out
 
 

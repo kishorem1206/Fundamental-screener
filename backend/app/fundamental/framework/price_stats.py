@@ -14,7 +14,7 @@ from functools import lru_cache
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.prices import store
+from app.prices import breaks, store
 
 WINDOWS = {"1M": 30, "3M": 91, "6M": 182, "1Y": 365}
 TRADING_DAYS = 252
@@ -64,7 +64,7 @@ def volatility(series: list[tuple[date, float]]) -> float | None:
 
 
 def stock_year(db: Session, stock_id: str, end: date) -> list[tuple[date, float]]:
-    return [(d, v) for d, v in store.closes(db, stock_id, since=end - timedelta(days=372)) if d <= end]
+    return breaks.clean(db, stock_id, [(d, v) for d, v in store.closes(db, stock_id, since=end - timedelta(days=372)) if d <= end], day=lambda r: r[0])
 
 
 @lru_cache(maxsize=64)
@@ -99,6 +99,7 @@ def _universe_returns(end: date) -> dict[str, dict[str, float]]:
             return {sid: (d, float(v)) for sid, d, v in rows}
 
         first = dict(db.execute(text("select stock_id, min(bar_date) from price_bars_daily group by stock_id")).all())
+        first |= breaks.starts(db)               # no return across an unexplained price break
         latest = closes_at(end)
         out: dict[str, dict[str, float]] = {sid: {} for sid in latest}
         for name, days in WINDOWS.items():

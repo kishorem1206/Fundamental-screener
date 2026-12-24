@@ -27,6 +27,7 @@ from app.markets.structure import breadth as br
 from app.markets.structure import rs
 from app.markets.structure import settings as ms
 from app.prices import benchmarks
+from app.prices import breaks
 from app.prices.store import LIVE
 from app.technical.bollinger import candles as cd
 
@@ -96,7 +97,7 @@ def _closes(db: Session, chart_id: str) -> pd.Series:
     if chart_id.startswith(IDX):
         rows = db.execute(text("select bar_date, close from index_bars_daily where index_name = :n order by bar_date"), {"n": chart_id[len(IDX):]}).all()
     else:
-        rows = db.execute(text("select bar_date, close from price_bars_daily where stock_id = :s order by bar_date"), {"s": chart_id}).all()
+        rows = breaks.clean(db, chart_id, db.execute(text("select bar_date, close from price_bars_daily where stock_id = :s order by bar_date"), {"s": chart_id}).all())
     return pd.Series([float(r.close) for r in rows], index=[r.bar_date for r in rows], dtype=float)
 
 
@@ -152,6 +153,7 @@ def _calendar(db: Session) -> list[date]:
 def _member_matrices(db: Session, ids: list[str], calendar: list[date]) -> dict[str, pd.DataFrame]:
     rows = pd.read_sql(text("select stock_id, bar_date, high, low, close from price_bars_daily where stock_id = any(:ids) and bar_date >= :d"),
                        db.bind, params={"ids": ids, "d": calendar[0]})
+    rows = breaks.clean_frame(db, rows).copy()
     for col in ("high", "low", "close"):
         rows[col] = rows[col].astype(float)
     return {name: rows.pivot(index="bar_date", columns="stock_id", values=col).reindex(calendar) for name, col in (("raw", "close"), ("high", "high"), ("low", "low"))}
@@ -187,6 +189,7 @@ def leaders(db: Session, stock_id: str, against: str | None) -> dict:
                            db.bind, params={"ids": ids, "d": since})
         if rows.empty:
             continue
+        rows = breaks.clean_frame(db, rows).copy()
         rows["close"] = rows["close"].astype(float)
         px = rows.pivot(index="bar_date", columns="stock_id", values="close").sort_index()
         b = base.reindex(px.index)

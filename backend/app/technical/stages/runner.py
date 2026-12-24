@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.fundamental.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore
+from app.prices import breaks
 from app.prices.benchmarks import BROAD_MARKET
 from app.technical.stages import classify as cl
 from app.technical.stages import indicators, settings
@@ -30,9 +31,12 @@ def _universe(db) -> list[str]:
 
 def _daily(db, ids: list[str]) -> dict[str, list]:
     out: dict[str, list] = {}
+    first = breaks.starts(db)            # prices from before an unexplained break cannot be compared (app/prices/breaks.py)
     for sid, *bar in db.execute(text("""select stock_id, bar_date, open, high, low, close, adj_close, volume from price_bars_daily
         where stock_id = any(:ids) and bar_date >= current_date - 2000 order by stock_id, bar_date"""), {"ids": ids}):
         # ~5.5 years, the span the store held before the archive reached 1994 (2026-12-07), so stages read as before
+        if sid in first and bar[0] < first[sid]:
+            continue
         out.setdefault(sid, []).append(bar)
     return out
 

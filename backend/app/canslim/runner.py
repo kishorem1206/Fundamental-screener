@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.canslim import score as sc
 from app.fundamental.framework import price_stats, sector_rank, store
+from app.prices import breaks
 from app.prices.benchmarks import MARKET
 from app.fundamental.framework.screener_series import annual, cagr, quarterly
 from app.infrastructure.database.client import get_db
@@ -21,9 +22,12 @@ _YEAR_DAYS = 370
 
 def _prices(db, end) -> dict[str, tuple[list[float], list[float]]]:
     out: dict[str, tuple[list[float], list[float]]] = {}
-    for sid, close, volume in db.execute(text(
-            "select stock_id, close, volume from price_bars_daily where bar_date > :s and bar_date <= :e order by stock_id, bar_date"),
+    first = breaks.starts(db)
+    for sid, day, close, volume in db.execute(text(
+            "select stock_id, bar_date, close, volume from price_bars_daily where bar_date > :s and bar_date <= :e order by stock_id, bar_date"),
             {"s": end - timedelta(days=_YEAR_DAYS), "e": end}):
+        if sid in first and day < first[sid]:
+            continue
         c, v = out.setdefault(sid, ([], []))
         c.append(float(close))
         if volume is not None:

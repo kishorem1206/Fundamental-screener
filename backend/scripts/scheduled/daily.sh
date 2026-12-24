@@ -30,6 +30,7 @@ $PY -m app.technical.bollinger.yahoo_bars   # completed 5-minute candles of the 
 $PY -m app.technical.bollinger.scan
 $PY -m app.technical.mtf.scan
 $PY -m app.technical.elliott.scan
+$PY -m app.technical.setups.scan
 $PY -m app.markets.structure.runner
 $PY -m app.technical.opportunities.structure_job
 $PY -m app.technical.opportunities.build --snapshot

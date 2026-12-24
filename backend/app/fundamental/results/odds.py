@@ -39,6 +39,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.results.reaction import sessions_for
+from app.prices import breaks
 
 FEATURES = ["gap50", "gap200", "rs63", "run20", "off_high", "rsi14", "vol_ratio", "prev_rel"]
 ABOUT = {"gap50": "close vs its 50-day average", "gap200": "close vs its 200-day average", "rs63": "3-month return vs the market",
@@ -58,7 +59,7 @@ _LOCK = threading.Lock()
 def load_prices(db: Session, since: date) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     rows = db.execute(text("select stock_id, bar_date, close, high, volume from price_bars_daily where stock_id like 'NSE:%' "
                            "and close is not null and bar_date >= :d"), {"d": since}).all()
-    df = pd.DataFrame(rows, columns=["s", "d", "c", "h", "v"])
+    df = breaks.clean_frame(db, pd.DataFrame(rows, columns=["s", "d", "c", "h", "v"]), "s", "d").copy()
     df[["c", "h", "v"]] = df[["c", "h", "v"]].astype(float)
     close = df.pivot(index="d", columns="s", values="c").sort_index()
     keep = close.notna().sum(axis=1) >= MIN_STOCKS_A_DAY             # real sessions only
@@ -275,6 +276,7 @@ def stock_now(db: Session, stock_id: str, m: dict) -> dict | None:
     """The eight facts at the latest close, as if results came out after it."""
     rows = db.execute(text("select bar_date, close, high, volume from price_bars_daily where stock_id = :s and close is not null "
                            "order by bar_date desc limit 300"), {"s": stock_id}).all()
+    rows = breaks.clean(db, stock_id, rows)
     if len(rows) < 200:
         return None
     df = pd.DataFrame(rows[::-1], columns=["d", "c", "h", "v"]).set_index("d").astype(float)

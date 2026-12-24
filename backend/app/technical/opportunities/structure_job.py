@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.logger import logger
 from app.technical.opportunities.structure import Daily, read
 from app.prices.benchmarks import NSE_SECTOR_INDEX
+from app.prices import breaks
 from app.prices.store import LIVE
 
 SESSIONS = 420
@@ -58,6 +59,7 @@ def run(db: Session, log=print) -> dict:
     deliv = _delivery(db, date.today() - timedelta(days=90))
     prices = pd.read_sql(text("select stock_id, bar_date, open, high, low, close, adj_close, volume from price_bars_daily "
                               "where bar_date >= :d and source <> all(:live) order by stock_id, bar_date"), db.bind, params={"d": since, "live": list(LIVE)})
+    prices = breaks.clean_frame(db, prices)
     counts = {"stocks": 0, "stored": 0, "short": 0, "failed": 0}
     rows = []
     for sid, g in prices.groupby("stock_id"):

@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from sqlalchemy import text
 
 from app.infrastructure.database.client import get_db
+from app.prices import breaks
 from app.technical.data.market_data import get_ohlcv
 from app.technical.indicators.plugin import OHLCVBar
 from app.technical.shared.errors import DataUnavailableError, ValidationError
@@ -45,6 +46,7 @@ def get_stored_ohlcv(exchange: str, symbol: str, timeframe: str = "1D") -> list[
     try:
         rows = db.execute(text("select bar_date, open, high, low, close, adj_close, volume from price_bars_daily "
                                "where stock_id = :s order by bar_date"), {"s": f"{exchange}:{symbol}"}).all()
+        rows = breaks.clean(db, f"{exchange}:{symbol}", rows)
     finally:
         db.close()
     if not rows:

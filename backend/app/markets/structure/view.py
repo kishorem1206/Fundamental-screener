@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import MarketBreadth, MarketIndex, MarketReading, MarketRegime, StageScore, Stock
 from app.markets.structure import rs, settings, structure
+from app.prices import breaks
 
 _KEY_INDICES = ("Nifty 50", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250")
 _TRAIL_BARS = {"1D": {"1M": 21, "3M": 63, "6M": 126, "12M": 252}, "1W": {"1M": 5, "3M": 13, "6M": 26, "12M": 52}, "1M": {"1M": 2, "3M": 3, "6M": 6, "12M": 12}}
@@ -118,7 +119,10 @@ def members(db: Session, members_id: str, index_name: str) -> list[dict]:
              m as (select stock_id from index_constituents where index_id = :id and effective_to is null)
         select p.stock_id, p.bar_date, p.adj_close from price_bars_daily p join m on m.stock_id = p.stock_id join d on d.bar_date = p.bar_date order by p.bar_date"""), {"n": index_name, "id": members_id, "far": _QUARTER + 1}).all()
     series: dict[str, list[float]] = {}
-    for sid, _, close in rows:
+    first = breaks.starts(db)
+    for sid, day, close in rows:
+        if sid in first and day < first[sid]:
+            continue
         series.setdefault(sid, []).append(float(close))
     base = [float(c) for (c,) in db.execute(text("select close from (select bar_date, close from index_bars_daily where index_name = :n order by bar_date desc limit :far) t order by bar_date"), {"n": index_name, "far": _QUARTER + 1})]
     move = lambda s, n: (s[-1] / s[-n - 1] - 1) * 100 if len(s) > n else None

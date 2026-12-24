@@ -31,6 +31,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
 from app.technical.bollinger import candles as cd
 from app.technical.bollinger.classify import classify
 from app.technical.bollinger.confluence import score as confluence_score
@@ -91,6 +92,7 @@ def scan(db: Session, daily: bool = True, intraday: bool = True, log=print, tfs:
     scores: list[dict] = []
     partial_scan = tfs is not None or not (daily and intraday)
     stored = _stored_cells(db) if partial_scan else {}   # a partial scan scores with the other timeframes as stored
+    breaks.latest(db)                    # read once here; candles.all_timeframes asks for each stock
     for sid in stocks:
         with_intraday = intraday and sid in universe
         if not daily and not with_intraday:

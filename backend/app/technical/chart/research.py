@@ -20,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.redis.client import cache_get_json, cache_set_json
+from app.prices import breaks
 
 CACHE_SECONDS = 600
 PERIODS = (("1M", 30), ("3M", 91), ("6M", 182), ("1Y", 365), ("3Y", 1095))
@@ -55,7 +56,7 @@ def returns(series: list[tuple[date, float]]) -> dict[str, float | None]:
 def _closes(db: Session, stock_id: str) -> list[tuple[date, float]]:
     rows = db.execute(text("select bar_date, close from price_bars_daily where stock_id = :s and close is not null "
                            "and bar_date >= current_date - interval '1200 days' order by bar_date"), {"s": stock_id}).all()
-    return [(d, float(c)) for d, c in rows]
+    return [(d, float(c)) for d, c in breaks.clean(db, stock_id, rows)]
 
 
 def _index_closes(db: Session, name: str) -> list[tuple[date, float]]:
@@ -114,7 +115,7 @@ def range_52w(series: list[tuple[date, float]], highs_lows: list[tuple[date, flo
 def _highs_lows(db: Session, stock_id: str) -> list[tuple[date, float, float]]:
     rows = db.execute(text("select bar_date, high, low from price_bars_daily where stock_id = :s and bar_date >= current_date - interval '400 days' "
                            "order by bar_date"), {"s": stock_id}).all()
-    return [(d, None if h is None else float(h), None if l is None else float(l)) for d, h, l in rows]
+    return [(d, None if h is None else float(h), None if l is None else float(l)) for d, h, l in breaks.clean(db, stock_id, rows)]
 
 
 def vs_nifty(stock: list[tuple[date, float]], index: list[tuple[date, float]]) -> list[dict]:
@@ -238,6 +239,7 @@ def plan_facts(db: Session, stock) -> dict:
     Read from stored data; nothing here is advice."""
     rows = db.execute(text("select bar_date, high, low, close from price_bars_daily where stock_id = :s and close is not null "
                            "order by bar_date desc limit 60"), {"s": stock.id}).all()[::-1]
+    rows = breaks.clean(db, stock.id, rows)
     atr = None
     if len(rows) >= 15:
         trs = [max(float(h) - float(l), abs(float(h) - float(pc)), abs(float(l) - float(pc))) for (_, h, l, _c), (_, _h, _l, pc) in zip(rows[1:], rows[:-1])]

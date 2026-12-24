@@ -51,12 +51,14 @@ def _nse_bars(exchange: str, symbol: str, tf: str) -> list[OHLCVBar]:
 
     from app.infrastructure.database.client import get_db
     from app.infrastructure.database.models import PriceBar
+    from app.prices import breaks
 
     years = {"1D": 2, "1W": 5, "1M": 10}[tf]
     db = get_db()
     try:
         rows = db.query(PriceBar).filter(PriceBar.stock_id == f"NSE:{symbol.upper()}",
                                          PriceBar.bar_date >= date.today() - timedelta(days=365 * years)).order_by(PriceBar.bar_date).all()
+        rows = breaks.clean(db, f"NSE:{symbol.upper()}", rows)
     except Exception:  # noqa: BLE001
         return []
     finally:

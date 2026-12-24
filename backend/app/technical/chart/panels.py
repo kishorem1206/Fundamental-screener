@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
+
 
 def quotes(db: Session, symbols: list[str]) -> dict[str, dict]:
     """Last close, change and % change from the latest two daily rows (today's provisional row while NSE is open)."""
@@ -59,7 +61,12 @@ def hotlists(db: Session, limit: int = 20) -> dict:
         select t.stock_id, t.close, p.close, t.volume, t.high, t.low, y.hi, y.lo from t join p using (stock_id) left join y using (stock_id)
         where p.close > 0"""), {"d": day}).all()
     items = []
+    broke = breaks.starts(db)
     for sid, c, pc, v, h, l, yh, yl in rows:
+        if sid in broke and broke[sid] > day - timedelta(days=365):       # an unexplained price break inside the year
+            yh = yl = None
+            if broke[sid] == day:
+                continue
         c, pc = float(c), float(pc)
         items.append({"symbol": sid.removeprefix("NSE:"), "last": round(c, 2), "chg_pct": round((c / pc - 1) * 100, 2),
                       "value_cr": round(c * float(v or 0) / 1e7, 2), "high52": bool(yh is not None and h is not None and float(h) > float(yh)),

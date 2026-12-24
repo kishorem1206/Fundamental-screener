@@ -15,6 +15,8 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.prices import breaks
+
 _AVERAGES = (20, 50, 150, 200)
 _YEAR = 252
 _CARRY = 5
@@ -27,6 +29,7 @@ def matrices(db: Session, calendar: list) -> dict[str, pd.DataFrame]:
     # only the calendar's days (the store reaches 1994 since 2026-12-07; reading it all would be ~10M rows)
     rows = pd.read_sql(text("select stock_id, bar_date, high, low, close, adj_close from price_bars_daily where bar_date >= :a"), db.bind,
                        params={"a": min(calendar) if len(calendar) else date.today()})
+    rows = breaks.clean_frame(db, rows).copy()
     for name in ("high", "low", "close", "adj_close"):
         rows[name] = rows[name].astype(float)
     scale = rows["adj_close"] / rows["close"]

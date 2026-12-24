@@ -47,6 +47,7 @@ from sqlalchemy.orm import Session
 
 from app.markets.daily import accumulation
 from app.infrastructure.redis.client import cache_get, cache_get_json, cache_set, cache_set_json
+from app.prices import breaks
 
 HISTORY = 260                     # sessions loaded: a year, for the 52-week measures of later phases
 SERIES_ORDER = ("EQ", "BE", "BZ", "SM", "ST", "SZ")
@@ -124,6 +125,10 @@ def build(db: Session, day: date | None = None, live: dict | None = None) -> dic
     pivot = lambda col: raw.pivot(index="bar_date", columns="symbol", values=col).reindex(days)  # noqa: E731
     close, volume, turnover, deliv_pct = pivot("close"), pivot("volume"), pivot("turnover_lacs"), pivot("deliv_pct")
     factors = _factors(db, days).reindex(columns=close.columns).fillna(1.0)
+    symbols = dict(zip(raw["stock_id"], raw["symbol"]))
+    for sid, b in breaks.latest(db).items():                     # days before an unexplained price break are not used
+        if symbols.get(sid) in factors.columns and days[0] < b.day <= day:
+            factors.loc[factors.index < b.day, symbols[sid]] = np.nan
     adj_close, adj_volume = close * factors, volume / factors
     adj_high, adj_low = pivot("high") * factors, pivot("low") * factors
     ext = _extended(adj_close, adj_high, adj_low, adj_volume)
@@ -156,11 +161,12 @@ def build(db: Session, day: date | None = None, live: dict | None = None) -> dic
     def num(v, digits=2):
         return None if v is None or (isinstance(v, float) and not np.isfinite(v)) or pd.isna(v) else round(float(v), digits)
 
+    broke = {s for s, b in breaks.latest(db).items() if b.day == day}
     rows = []
     for symbol, t in today.iterrows():
         sid = t["stock_id"] if isinstance(t["stock_id"], str) else None
         s = info.get(sid)
-        prev_close = t["prev_close"]
+        prev_close = None if sid in broke else t["prev_close"]          # not comparable today
         a20 = avg20.get(symbol)
         vol = t["volume"]
         prev_deliv = deliv_pct.at[prev_day, symbol] if prev_day is not None and symbol in deliv_pct.columns else None
@@ -278,7 +284,13 @@ def _stored_high(db: Session, day: date) -> dict[str, tuple[float, date]]:
     # Yahoo's high is adjusted for splits and bonuses but not dividends, like the bhavcopy close it is compared with
     rows = db.execute(text("""select stock_id, max(high), min(bar_date) from price_bars_daily
                               where bar_date < :d and source not like 'live%' group by stock_id"""), {"d": day}).all()
-    return {sid: (float(h), since) for sid, h, since in rows if h is not None}
+    out = {sid: (float(h), since) for sid, h, since in rows if h is not None}
+    first = {s: d for s, d in breaks.starts(db).items() if d < day}      # a high from before an unexplained price break is on another basis
+    for sid, h in db.execute(text("""select p.stock_id, max(p.high) from price_bars_daily p join unnest(cast(:ids as text[]), cast(:days as date[])) as b(id, since)
+                                     on p.stock_id = b.id and p.bar_date >= b.since where p.bar_date < :d and p.source not like 'live%' group by p.stock_id"""),
+                             {"ids": list(first), "days": list(first.values()), "d": day}).all() if first else []:
+        out[sid] = (float(h), first[sid])
+    return out
 
 
 def _vs_history(stored: tuple[float, date] | None, high, close) -> dict:
