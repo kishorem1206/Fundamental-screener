@@ -67,15 +67,15 @@ A live count or an open session lowers a rule by one grade.
 | [OI_STRIKE_POSITION_001](#oi_strike_position_001) | Additions above and below the price | A1 | 3 new logic | page |
 | [OI_WINDOW_COMPARE_001](#oi_window_compare_001) | Short window against long window | A1 | 3 new logic | page |
 | [OI_DOMINANT_STRIKE_SHIFT_001](#oi_dominant_strike_shift_001) | Has the largest strike moved | A1 | 3 new logic | page |
-| [OI_LARGEST_TOTAL_001](#oi_largest_total_001) | Strikes with the most open contracts | A1 | 1 already calculated | page |
-| [OI_TOTAL_CONCENTRATION_001](#oi_total_concentration_001) | How concentrated total OI is | A1 | 2 from stored data | page |
+| [OI_LARGEST_TOTAL_001](#oi_largest_total_001) | Strikes with the most open interest | A1 | 1 already calculated | page |
+| [OI_TOTAL_CONCENTRATION_001](#oi_total_concentration_001) | How concentrated all open interest is | A1 | 2 from stored data | page |
 | [OI_PCR_LEVEL_001](#oi_pcr_level_001) | Put-call ratio against its own past | A1 | 2 from stored data | page |
 | [OI_PCR_CHANGE_001](#oi_pcr_change_001) | Change in the put-call ratio | A1 | 3 new logic | page |
-| [OI_PRICE_CONTEXT_001](#oi_price_context_001) | OI change beside the price move | A1 | 3 new logic | page |
-| [OI_STRIKE_PATTERN_001](#oi_strike_pattern_001) | One option's price and OI together | A1 | 1 already calculated | page |
-| [OI_FUTURES_ACTION_001](#oi_futures_action_001) | Futures price and OI together | A1 | 1 already calculated | shared |
+| [OI_PRICE_CONTEXT_001](#oi_price_context_001) | Open interest change beside the price move | A1 | 3 new logic | page |
+| [OI_STRIKE_PATTERN_001](#oi_strike_pattern_001) | One option's price and open interest together | A1 | 1 already calculated | page |
+| [OI_FUTURES_ACTION_001](#oi_futures_action_001) | Futures open interest beside the price | A1 | 1 already calculated | shared |
 | [OI_STRIKE_LINES_001](#oi_strike_lines_001) | Chosen strikes over time | A1 | 3 new logic | page |
-| [OI_OVER_TIME_001](#oi_over_time_001) | Option OI over days | A1 | 3 new logic | page |
+| [OI_OVER_TIME_001](#oi_over_time_001) | Option open interest over days | A1 | 3 new logic | page |
 | [OI_FUTURES_OVER_TIME_001](#oi_futures_over_time_001) | Futures readings over days | A1 | 3 new logic | page |
 | [OI_VIX_CONTEXT_001](#oi_vix_context_001) | India VIX beside the window | A1 | 3 new logic | page |
 | [TA_RSI_STATE_001](#ta_rsi_state_001) | RSI level and direction | A2 | 1 already calculated | page |
@@ -389,23 +389,27 @@ What this shows:
 - The daily table does not apply within a day. Saved minutes began on 24 December 2026, so size words for 15 minutes or an hour stay off until 60 sessions exist (about the end of March 2027). The changes themselves are shown from the first day.
 - The table is in `backend/app/insights/rules/oi.py`, with its date. It is measured again every quarter, and a new table raises the version of the rules that use it.
 
+**Levels, and additions near the price, use no stored table.** The put-call ratio, the share held by the top three strikes, totals over days, and the share within two strikes are compared with the symbol's own closes of the last two years that were equally far from expiry. This is worked out on each click (`backend/app/fno/analysis/usual.py`). It needs 60 such days and is used only once the day is over. The "Share within 2 strikes" column above is therefore for reference only.
+
+**Futures around a monthly expiry.** Measured on 8 symbols over 2026: the current month's open interest changes by 3% or more on 45% of days that are five sessions before its expiry, on 82 to 100% of the days after that, and on about 20% of ordinary days. Expiry days are never read. The five sessions before are left out when one month alone is ticked, and get a lower grade when both are.
+
 ### OI_SCOPE_001
 
-**What the figures cover** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
+**What the figures cover** · version 2 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest, all tabs |
+| Page | F&O › Open interest › OI change, Open interest |
 | Metric inputs | expiries, strike range, start and end |
 | Formula and source | read back from the choices |
 | Required data | the page's choices |
 | Thresholds and their origin | none |
-| Conditions and result classes | SHOWN_STRIKES; ALL_STRIKES |
+| Conditions and result classes | SHOWN_STRIKES; ALL_STRIKES; HELD; HELD_AND_CHANGE |
 | Supporting evidence | number of strikes, both ends, expiries |
 | Contradictory evidence | none |
 | Missing data | a choice that cannot be applied stops the summary with a reason |
 | Evidence grade | A; one lower while counts are running |
-| Sentence | Totals cover the {count} strikes shown, {low} to {high}, in shares. The put-call ratio on the page covers all strikes. <br> Totals cover all {count} strikes, in shares. |
+| Sentence | Totals cover the {count} strikes shown, {low} to {high}, in shares. The put-call ratio on the page covers all strikes. <br> Totals cover all {count} strikes, in shares. <br> The figures cover all {count} strikes of the expiries chosen, in shares. <br> The figures cover all {count} strikes of the expiries chosen, in shares. Only the net changes are of the {shown} strikes shown, {low} to {high}. |
 | Limit always stated | With no start chosen, the page compares with the previous close, although its slider reads 9:15 AM. |
 | Tests beyond the standard set | no start; chosen start; two expiries; a new expiry; expiry day |
 
@@ -531,43 +535,43 @@ What this shows:
 
 ### OI_ATM_PROXIMITY_001
 
-**How close to the price the additions are** · version 1 · group 3 new logic · page rule
+**How close to the price the additions are** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | rises per strike; at-the-money strike |
-| Formula and source | near share = rises within two strikes of the at-the-money strike ÷ all rises |
-| Required data | rises larger than falls; at least 10 strikes |
-| Thresholds and their origin | usual range by symbol and days to expiry; for NIFTY 5 to 7 days out the middle half is 32% to 47% [measured] |
+| Metric inputs | rises per shown strike; the strike at the money |
+| Formula and source | near share = rises within two strikes of the strike at the money ÷ all rises |
+| Required data | rises larger than falls; at least 10 strikes and 4 rises |
+| Thresholds and their origin | two strikes each side [choice]; quarters of the symbol's own past closes equally far from expiry, worked out on the day (fno/analysis/usual.py). Used only once the day is over [measured] (`oi_history_days`); the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`) |
 | Conditions and result classes | NEAR_THE_PRICE; USUAL; AWAY_FROM_THE_PRICE; NO_HISTORY |
-| Supporting evidence | near share, at-the-money strike |
-| Contradictory evidence | price that moved during the window, since "near" is measured at the end price |
-| Missing data | rule is silent |
-| Evidence grade | B |
-| Sentence | {near_share} of {side} additions are within two strikes of {atm}. |
-| Limit always stated | the strike step differs between symbols, so shares are not compared across symbols |
-| Tests beyond the standard set | price between two strikes, price moved three strikes in the window |
+| Supporting evidence | near share, the strikes counted, the usual range |
+| Contradictory evidence | a price that moved in the window, since near is measured at its end |
+| Missing data | silent |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | {near} of {side} additions are within two strikes of {atm}, the strike at the money, more than usual this close to expiry. <br> {near} of {side} additions are within two strikes of {atm}, the strike at the money, a usual share this close to expiry. <br> {near} of {side} additions are within two strikes of {atm}, the strike at the money, less than usual this close to expiry. <br> {near} of {side} additions are within two strikes of {atm}, the strike at the money. |
+| Limit always stated | The distance between strikes differs between symbols, so this share cannot be compared across them. |
+| Tests beyond the standard set | price between two strikes; strike at the money outside the range |
 
 ### OI_STRIKE_POSITION_001
 
-**Additions above and below the price** · version 1 · group 3 new logic · page rule
+**Additions above and below the price** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | rises per strike and side; end price |
-| Formula and source | share of each side's rises at strikes above the price |
-| Required data | OI_TOP_ADDITIONS_001 |
-| Thresholds and their origin | MOSTLY at 75% or more on one side of the price [choice] |
-| Conditions and result classes | MOSTLY_ABOVE; MOSTLY_BELOW; BOTH_SIDES |
-| Supporting evidence | share above, share below |
+| Metric inputs | rises per shown strike and side; the price at the end |
+| Formula and source | share of CE rises above the price; share of PE rises below it |
+| Required data | rises on both sides; strikes shown on both sides of the price |
+| Thresholds and their origin | three quarters is mostly [choice] (`oi_mostly_pct`) |
+| Conditions and result classes | USUAL_SHAPE; BOTH_SIDES |
+| Supporting evidence | both shares |
 | Contradictory evidence | none |
 | Missing data | silent |
-| Evidence grade | A |
-| Sentence | {share_above} of CE additions are above the price and {share_below} of PE additions are below it. |
-| Limit always stated | this is the usual shape, since options away from the money trade most. It is context, not a signal |
-| Tests beyond the standard set | strike equal to the price counts in neither share |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | {share_above} of CE additions are above the price and {share_below} of PE additions are below it, where most trading usually is. <br> {share_above} of CE additions are above the price and {share_below} of PE additions are below it. |
+| Limit always stated | Options away from the price trade most, so this shape is common. It is context, not a sign of direction. |
+| Tests beyond the standard set | a strike equal to the price counts in neither share; 74.9% and 75% |
 
 ### OI_WINDOW_COMPARE_001
 
@@ -591,223 +595,223 @@ What this shows:
 
 ### OI_DOMINANT_STRIKE_SHIFT_001
 
-**Has the largest strike moved** · version 1 · group 3 new logic · page rule
+**Has the largest strike moved** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest › OI change, Open interest |
-| Metric inputs | strike with most total OI on each side at start and end |
-| Formula and source | compare the two strikes; margin = lead of the first over the second strike |
-| Required data | total OI per strike at both ends |
-| Thresholds and their origin | a move counts only when the new leader leads by 5% or more of its own OI [choice, stops flicker between near-equal strikes] |
+| Page | F&O › Open interest › Open interest, OI change |
+| Metric inputs | the strike with most open interest on each side at both ends |
+| Formula and source | compare the two strikes; lead = first less second ÷ first |
+| Required data | all strikes at both ends |
+| Thresholds and their origin | stops flicker between strikes that are nearly equal [choice] (`oi_lead_pct`) |
 | Conditions and result classes | MOVED_UP; MOVED_DOWN; SAME; TOO_CLOSE |
-| Supporting evidence | both strikes, both totals |
-| Contradictory evidence | price move in the same window |
+| Supporting evidence | both strikes at both ends |
+| Contradictory evidence | the price moving the same way |
 | Missing data | silent |
-| Evidence grade | B |
-| Sentence | The strike with most {side} open interest moved from {old_strike} to {new_strike}. |
-| Limit always stated | a move often only follows the price |
-| Tests beyond the standard set | lead of 4.9% and 5%, tie, a new contract listed in the window |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | The strike with the most {side} open interest moved up, from {old_strike} to {new_strike}. <br> The strike with the most {side} open interest moved down, from {old_strike} to {new_strike}. |
+| Limit always stated | A move often only follows the price. |
+| Tests beyond the standard set | lead of 4.9% and 5%; tie; a strike first listed in the window |
 
 ### OI_LARGEST_TOTAL_001
 
-**Strikes with the most open contracts** · version 1 · group 1 already calculated · page rule
+**Strikes with the most open interest** · version 1 · **built 24 December 2026** · group 1 already calculated · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest › Open interest; Overview |
-| Metric inputs | total OI per strike and side, every strike of the ticked expiries |
-| Formula and source | highest total per side, as `fno/analysis/chain.py:193`; distance from the price |
-| Required data | all strikes, not only those shown |
+| Page | F&O › Open interest › Open interest, OI change |
+| Metric inputs | open interest of every strike of the chosen expiries |
+| Formula and source | largest per side; distance from the price |
+| Required data | open interest on both sides |
 | Thresholds and their origin | none |
-| Conditions and result classes | BELOW_AND_ABOVE; SAME_STRIKE; INVERTED when the largest PE strike is above the largest CE strike |
-| Supporting evidence | both strikes, totals, distances |
-| Contradictory evidence | a lead under 5% over the next strike |
+| Conditions and result classes | BELOW_AND_ABOVE; SAME_STRIKE; INVERTED |
+| Supporting evidence | both strikes, both counts, their lead over the next strike |
+| Contradictory evidence | a small lead over the next strike |
 | Missing data | silent |
-| Evidence grade | A for the strikes. No grade for support or resistance |
-| Sentence | The most open CE contracts are at {ce_strike} and the most PE contracts at {pe_strike}. Traders often watch these strikes. |
-| Limit always stated | "often watched" is the furthest this may go. In our own history the expiry close fell between these two strikes no more often than between the same distances swapped (NIFTY 79.8% against 84.1% of 397 days; BANKNIFTY 48.5% against 53.3% of 377) |
-| Tests beyond the standard set | same strike on both sides, inverted, lead under 5% |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | The most CE open interest is at {ce_strike} and the most PE open interest at {pe_strike}. Traders often watch these strikes. <br> The most open interest of both CE and PE is at {strike}. Traders often watch this strike. <br> The most CE open interest is at {ce_strike} and the most PE open interest is above it, at {pe_strike}. |
+| Limit always stated | Often watched does not mean they hold. In our stored closes, expiry fell between these two strikes no more often than between equal distances the other way round. |
+| Tests beyond the standard set | same strike on both sides; PE strike above the CE one; tie |
 
 ### OI_TOTAL_CONCENTRATION_001
 
-**How concentrated total OI is** · version 1 · group 2 from stored data · page rule
+**How concentrated all open interest is** · version 1 · **built 24 December 2026** · group 2 from stored data · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › Open interest |
-| Metric inputs | total OI per strike |
+| Metric inputs | open interest of every strike of one expiry |
 | Formula and source | share of the three largest strikes in the side's total |
-| Required data | all strikes of one expiry |
-| Thresholds and their origin | quarter ranges per symbol and days to expiry, to be measured from the stored chains in A1 [measured, pending] |
+| Required data | one expiry; 15 strikes with open interest |
+| Thresholds and their origin | quarters of the symbol's own past closes equally far from expiry, worked out on the day (fno/analysis/usual.py). Used only once the day is over [measured] (`oi_history_days`); the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`); with fewer strikes the share is high by itself [choice] (`oi_total_strikes`) |
 | Conditions and result classes | CONCENTRATED; USUAL; SPREAD_OUT; NO_HISTORY |
-| Supporting evidence | three strikes and their share |
-| Contradictory evidence | round-number strikes, which always hold more |
-| Missing data | silent |
-| Evidence grade | B |
-| Sentence | Three strikes hold {top3_share} of all open {side} contracts. |
-| Limit always stated | several expiries together blur the picture, so the rule runs on one expiry at a time |
-| Tests beyond the standard set | one expiry, two expiries ticked, fewer than 15 strikes |
+| Supporting evidence | the three strikes, their shares, the usual range |
+| Contradictory evidence | round strikes, which always hold more |
+| Missing data | more than one expiry or too few strikes: not given, and the page says why |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | Three strikes hold {share} of all {side} open interest, more than usual this close to expiry. <br> Three strikes hold {share} of all {side} open interest, a usual share this close to expiry. <br> Three strikes hold {share} of all {side} open interest, less than usual this close to expiry. <br> Three strikes hold {share} of all {side} open interest. |
+| Limit always stated | Says how open interest is spread, not how much there is. |
+| Tests beyond the standard set | one expiry and two; 14 and 15 strikes |
 
 ### OI_PCR_LEVEL_001
 
-**Put-call ratio against its own past** · version 1 · group 2 from stored data · page rule
+**Put-call ratio against its own past** · version 1 · **built 24 December 2026** · group 2 from stored data · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest; Overview; Live charts; Stock data |
-| Metric inputs | PE OI ÷ CE OI, all strikes, one expiry |
-| Formula and source | ratio from `fno/analysis/chain.py:190`; place = share of earlier closes with a lower ratio, same symbol and days to expiry |
-| Required data | 60 past closes |
-| Thresholds and their origin | lower quarter LOW, upper quarter HIGH. For NIFTY's nearest expiry the middle half is 0.70 to 1.06, for BANKNIFTY 0.82 to 1.00 [measured] |
+| Page | F&O › Open interest › Open interest, OI change, Option OI over time |
+| Metric inputs | PE and CE open interest over the page's own strikes and expiries |
+| Formula and source | PE ÷ CE; place among past closes equally far from expiry |
+| Required data | CE open interest; 60 past closes for the place |
+| Thresholds and their origin | quarters of the symbol's own past closes equally far from expiry, worked out on the day (fno/analysis/usual.py). Used only once the day is over [measured] (`oi_history_days`); the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`) |
 | Conditions and result classes | LOW; USUAL; HIGH; NO_HISTORY |
-| Supporting evidence | ratio, place in history, number of closes |
-| Contradictory evidence | the ratio of only the strikes shown (0.88 against 0.66 for all strikes on 24 Dec) |
-| Missing data | silent |
-| Evidence grade | B |
-| Sentence | The put-call ratio over all strikes is {pcr}, {place_word} for {symbol} this close to expiry. |
-| Limit always stated | a high ratio is read both ways by traders, so no direction is given. The page's help text calls "above 1.3 or below 0.7" unusual, but 0.7 is about the lower quarter for NIFTY |
-| Tests beyond the standard set | CE OI of zero, 59 and 60 closes, two expiries ticked |
+| Supporting evidence | ratio, both sides, middle half of past closes |
+| Contradictory evidence | the ratio of only the strikes shown can be quite different |
+| Missing data | no CE open interest: silent. No past: the ratio without a place |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | The put-call ratio {over} is {pcr}, in the lowest quarter of past closes this close to expiry. <br> The put-call ratio {over} is {pcr}, in the middle half of past closes this close to expiry. <br> The put-call ratio {over} is {pcr}, in the highest quarter of past closes this close to expiry. <br> The put-call ratio {over} is {pcr}. |
+| Limit always stated | Traders read a high ratio both ways, so no direction is given. |
+| Tests beyond the standard set | no CE open interest; 59 and 60 closes; two expiries |
 
 ### OI_PCR_CHANGE_001
 
-**Change in the put-call ratio** · version 1 · group 3 new logic · page rule
+**Change in the put-call ratio** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest; Live charts |
-| Metric inputs | ratio at start and end, same contracts |
-| Formula and source | end − start, with the side that caused it |
+| Page | F&O › Open interest › Open interest, OI change, Option OI over time |
+| Metric inputs | PE and CE open interest of the same contracts at both ends |
+| Formula and source | end − start; the side whose own change moved it more |
 | Required data | both sides at both ends |
-| Thresholds and their origin | LITTLE_CHANGED under 0.02 [choice: below the two decimals the page prints] |
-| Conditions and result classes | ROSE; FELL; LITTLE_CHANGED |
+| Thresholds and their origin | about the smallest change its two decimals show clearly [choice] (`pcr_little`) |
+| Conditions and result classes | ROSE_PE_ROSE; ROSE_CE_FELL; FELL_CE_ROSE; FELL_PE_FELL; LITTLE_CHANGED |
 | Supporting evidence | both ratios, both sides' changes |
 | Contradictory evidence | an expiry that ended inside the window |
 | Missing data | silent |
-| Evidence grade | A |
-| Sentence | The put-call ratio went from {pcr_start} to {pcr_end}, mainly because {side} open interest {direction_word}. |
-| Limit always stated | the ratio can fall while PE contracts are being added |
-| Tests beyond the standard set | both sides up, expiry inside the window |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | The put-call ratio rose from {pcr_start} to {pcr_end}, mainly because PE open interest rose. <br> The put-call ratio rose from {pcr_start} to {pcr_end}, mainly because CE open interest fell. <br> The put-call ratio fell from {pcr_start} to {pcr_end}, mainly because CE open interest rose. <br> The put-call ratio fell from {pcr_start} to {pcr_end}, mainly because PE open interest fell. <br> All sentences are in `registry.py`. |
+| Limit always stated | The ratio can fall while PE positions are being added. |
+| Tests beyond the standard set | both sides up; each side as the cause; 0.019 and 0.02 |
 
 ### OI_PRICE_CONTEXT_001
 
-**OI change beside the price move** · version 1 · group 3 new logic · page rule
+**Open interest change beside the price move** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › OI change |
-| Metric inputs | SH_PRICE_WINDOW_001 and OI_SIDE_BALANCE_001, same window |
-| Formula and source | the pair of classes looked up in a fixed table |
+| Metric inputs | SH_PRICE_WINDOW_001 and OI_SIDE_BALANCE_001 of the same window |
+| Formula and source | the two classes looked up in a fixed table |
 | Required data | both findings |
-| Thresholds and their origin | those of the two rules |
-| Conditions and result classes | PRICE_FELL_CE_ADDED; PRICE_FELL_PE_ADDED; PRICE_ROSE_CE_ADDED; PRICE_ROSE_PE_ADDED; PRICE_MOVED_OI_FELL; INCONCLUSIVE when either is LITTLE_CHANGED or OPPOSITE |
-| Supporting evidence | price change, both nets, balance |
-| Contradictory evidence | option prices, volatility change |
-| Missing data | INCONCLUSIVE |
+| Thresholds and their origin | those of the two rules [app] |
+| Conditions and result classes | PRICE_ROSE_CE_ADDED; PRICE_ROSE_PE_ADDED; PRICE_ROSE_OI_FELL; PRICE_FELL_CE_ADDED; PRICE_FELL_PE_ADDED; PRICE_FELL_OI_FELL; INCONCLUSIVE |
+| Supporting evidence | price change and both net changes |
+| Contradictory evidence | option prices and volatility, which this does not look at |
+| Missing data | silent when the price changed little, or the sides moved apart or evenly |
 | Evidence grade | C |
-| Sentence | While {instrument} {price_word} {change_pct}, open interest rose mainly on the {side} side. |
-| Limit always stated | two things that happened together. Neither writing nor buying can be read from it, and it does not say what comes next |
-| Tests beyond the standard set | every pair in the table, both dead bands |
+| Sentence | While {ctx.instrument} rose {price_pct}, open interest rose mainly on the CE side. <br> While {ctx.instrument} rose {price_pct}, open interest rose mainly on the PE side. <br> While {ctx.instrument} rose {price_pct}, open interest fell on both sides. <br> While {ctx.instrument} fell {price_pct}, open interest rose mainly on the CE side. <br> All sentences are in `registry.py`. |
+| Limit always stated | Two things that happened together. It does not show who bought or who sold, or what comes next. |
+| Tests beyond the standard set | every pair in the table; price little changed; sides moved apart |
 
 ### OI_STRIKE_PATTERN_001
 
-**One option's price and OI together** · version 1 · group 1 already calculated · page rule
+**One option's price and open interest together** · version 1 · **built 24 December 2026** · group 1 already calculated · page rule
 
 | Field | |
 |---|---|
-| Page | F&O › Open interest › Open interest ("What traders did"); Chain |
-| Metric inputs | the option's own price change and OI change since the previous close |
-| Formula and source | `history.buildup` (`fno/analysis/history.py:149`), with the size limits it lacks |
-| Required data | previous close's price and OI of the same option |
-| Thresholds and their origin | price 1% and OI 3%, the limits the screener already uses in `fno/analysis/screener.py:25` [app, extended to options: choice] |
+| Page | F&O › Open interest › Open interest |
+| Metric inputs | price and open interest of the option with the largest change on each side, since the previous close |
+| Formula and source | history.buildup (fno/analysis/history.py), with the size limits it lacks |
+| Required data | previous close and open interest of the same option; a recent trade |
+| Thresholds and their origin | the screener's limit for futures, extended to options by choice [app] (`pattern_price_pct`); the screener's limit for futures, extended to options by choice [app] (`pattern_oi_pct`) |
 | Conditions and result classes | OI_UP_PRICE_UP; OI_UP_PRICE_DOWN; OI_DOWN_PRICE_UP; OI_DOWN_PRICE_DOWN; TOO_SMALL |
-| Supporting evidence | both changes, the strike, the last trade's age |
-| Contradictory evidence | volatility change and time decay, which lower an option's price with no selling |
-| Missing data | TOO_SMALL or silent; an old last trade gives no finding |
+| Supporting evidence | both prices and both counts |
+| Contradictory evidence | time and falling volatility, which lower an option's price without any selling |
+| Missing data | too small or an old last trade: silent |
 | Evidence grade | C |
-| Sentence | In the {strike} {side}, open interest rose {oi_change} while its price fell {price_change}. The app calls this {app_label} in this option. |
-| Limit always stated | the app's names (long build-up and so on) describe the usual reading and belong to that option only. In a PE, a "long build-up" leans against the index |
-| Tests beyond the standard set | below each limit, stale price, expiry day, CE and PE with the same signs |
+| Sentence | In the {strike} {side}, open interest rose {oi_change} while its price rose {price_change}. The app calls this {label} in this option. <br> In the {strike} {side}, open interest rose {oi_change} while its price fell {price_change}. The app calls this {label} in this option. <br> In the {strike} {side}, open interest fell {oi_change} while its price rose {price_change}. The app calls this {label} in this option. <br> In the {strike} {side}, open interest fell {oi_change} while its price fell {price_change}. The app calls this {label} in this option. |
+| Limit always stated | The name is the usual reading, for this option only. In a PE, a long build-up leans against the index. |
+| Tests beyond the standard set | under each limit; old last trade; no previous count |
 
 ### OI_FUTURES_ACTION_001
 
-**Futures price and OI together** · version 1 · group 1 already calculated · shared rule
-
-| Field | |
-|---|---|
-| Page | F&O › Open interest › Futures; Stock data; Screener |
-| Metric inputs | change of the month's future; OI change of the first two futures |
-| Formula and source | `screener.action` (`fno/analysis/screener.py:88`) |
-| Required data | the same contracts on both days |
-| Thresholds and their origin | price 1% and OI 3% [app] |
-| Conditions and result classes | LONG_BUILD_UP; SHORT_BUILD_UP; SHORT_COVERING; LONG_UNWINDING; TOO_SMALL |
-| Supporting evidence | both changes and the contracts used |
-| Contradictory evidence | rollover days, when the near month empties into the next |
-| Missing data | TOO_SMALL is said as "no clear reading" |
-| Evidence grade | B; C in the four sessions before a monthly expiry |
-| Sentence | The future {price_word} {price_change} and futures open interest {oi_word} {oi_change}. The usual name for this is {app_label}. |
-| Limit always stated | a name for a pattern, not proof of who traded. `history.screen` must not be used on a monthly expiry day, because its stored total leaves out the contract that ends that day |
-| Tests beyond the standard set | 0.99% and 1%, monthly expiry day, rollover week, one future only |
-
-### OI_STRIKE_LINES_001
-
-**Chosen strikes over time** · version 1 · group 3 new logic · page rule
-
-| Field | |
-|---|---|
-| Page | F&O › Open interest › Multi-strike OI |
-| Metric inputs | OI of each ticked strike over the span |
-| Formula and source | change % per line; the largest rise and the largest fall |
-| Required data | first and last point of each line |
-| Thresholds and their origin | 5% to be named [choice] |
-| Conditions and result classes | GREW_MOST; SHRANK_MOST; LITTLE_CHANGED |
-| Supporting evidence | first and last value and times |
-| Contradictory evidence | a strike added part-way |
-| Missing data | a line with one point is left out and named |
-| Evidence grade | A |
-| Sentence | Of the strikes ticked, {strike_1} grew most ({change_1}) and {strike_2} shrank most ({change_2}). |
-| Limit always stated | "most active" on this page means most traded, not most open |
-| Tests beyond the standard set | a strike first listed in the span, one strike ticked |
-
-### OI_OVER_TIME_001
-
-**Option OI over days** · version 1 · group 3 new logic · page rule
-
-| Field | |
-|---|---|
-| Page | F&O › Open interest › Option OI over time |
-| Metric inputs | daily CE and PE totals for the rolling or fixed expiries chosen |
-| Formula and source | last value against the median of earlier days equally far from expiry |
-| Required data | 60 past days |
-| Thresholds and their origin | quarter ranges at the same days to expiry [measured, pending] |
-| Conditions and result classes | HIGHER_THAN_USUAL; USUAL; LOWER_THAN_USUAL; NO_HISTORY |
-| Supporting evidence | last total, median, number of days |
-| Contradictory evidence | totals drop after every expiry |
-| Missing data | silent |
-| Evidence grade | B |
-| Sentence | Open {side} contracts are {place_word} for {days_to_expiry} days before expiry. |
-| Limit always stated | comparing with yesterday across an expiry is meaningless, so it is never done |
-| Tests beyond the standard set | the day after an expiry, fixed expiry with few days |
-
-### OI_FUTURES_OVER_TIME_001
-
-**Futures readings over days** · version 1 · group 3 new logic · page rule
+**Futures open interest beside the price** · version 1 · **built 24 December 2026** · group 1 already calculated · shared rule
 
 | Field | |
 |---|---|
 | Page | F&O › Open interest › Futures OI over time |
-| Metric inputs | daily price and futures OI change, same contracts |
-| Formula and source | OI_FUTURES_ACTION_001 for each day; count per class |
-| Required data | 20 days in the span |
-| Thresholds and their origin | 1% and 3% [app]. The page's own labels have no minimum size |
-| Conditions and result classes | MOSTLY_X at half or more of the readable days; MIXED; TOO_FEW |
+| Metric inputs | the symbol's price change and the open interest change of the ticked months, against the day before |
+| Formula and source | screener.action (fno/analysis/screener.py), on the page's own price and months |
+| Required data | the same contracts on both days |
+| Thresholds and their origin | MIN_MOVE in fno/analysis/screener.py [app] (`pattern_price_pct`); MIN_OI_MOVE in fno/analysis/screener.py [app] (`pattern_oi_pct`); positions move to the next month from five sessions before a monthly expiry (ROLLOVER in fno/web/explain.py) [measured] |
+| Conditions and result classes | LONG_BUILD_UP; SHORT_COVERING; SHORT_BUILD_UP; LONG_UNWINDING; TOO_SMALL |
+| Supporting evidence | both changes and the months used |
+| Contradictory evidence | the days before a monthly expiry, when positions move to the next month; the grade is then lower |
+| Missing data | expiry days, and those days when one month alone is ticked: not read, and the page says why |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | On {day}, {ctx.instrument} rose {price} and futures open interest rose {oi}. The usual name for this is {label}. <br> On {day}, {ctx.instrument} rose {price} and futures open interest fell {oi}. The usual name for this is {label}. <br> On {day}, {ctx.instrument} fell {price} and futures open interest rose {oi}. The usual name for this is {label}. <br> On {day}, {ctx.instrument} fell {price} and futures open interest fell {oi}. The usual name for this is {label}. <br> All sentences are in `registry.py`. |
+| Limit always stated | A name for a pattern, not proof of who traded. |
+| Tests beyond the standard set | 0.99% and 1%; monthly expiry day; week before a monthly expiry |
+
+### OI_STRIKE_LINES_001
+
+**Chosen strikes over time** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
+
+| Field | |
+|---|---|
+| Page | F&O › Open interest › Multi-strike OI |
+| Metric inputs | open interest of each ticked line at its first and last point of the period |
+| Formula and source | last − first in shares; the largest rise and the largest fall |
+| Required data | something open at the first point |
+| Thresholds and their origin | smaller changes are in the evidence [choice] (`oi_line_pct`); from ten times its start no percentage is given, because the line began almost empty [choice] |
+| Conditions and result classes | BOTH_WAYS; GREW_MOST; SHRANK_MOST; LITTLE_CHANGED; ONE_ROSE; ONE_FELL; ONE_LITTLE |
+| Supporting evidence | every line with its change, counts and first time |
+| Contradictory evidence | a strike first listed inside the period |
+| Missing data | a line with nothing open at its start is left out and named |
+| Evidence grade | A; one lower while counts are running |
+| Sentence | Of the lines ticked, {grew} grew most, by {up} shares ({up_by}), and {shrank} shrank most, by {down} ({down_by}). <br> Of the lines ticked, {grew} grew most, by {up} shares ({up_by}). None shrank much. <br> Of the lines ticked, {shrank} shrank most, by {down} shares ({down_by}). None grew much. <br> Open interest of the lines ticked changed little. <br> All sentences are in `registry.py`. |
+| Limit always stated | Most active on this page means most traded, not most open. |
+| Tests beyond the standard set | one line; 4.9% and 5%; a strike first listed in the period |
+
+### OI_OVER_TIME_001
+
+**Option open interest over days** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
+
+| Field | |
+|---|---|
+| Page | F&O › Open interest › Option OI over time |
+| Metric inputs | daily CE and PE totals of the chosen expiries |
+| Formula and source | last total; place among past closes equally far from expiry |
+| Required data | 60 past closes for the place |
+| Thresholds and their origin | quarters of the symbol's own past closes equally far from expiry, worked out on the day (fno/analysis/usual.py). Used only once the day is over [measured] (`oi_history_days`); the app's own minimum in fno/analysis/history.py [app] (`oi_past_days`) |
+| Conditions and result classes | HIGHER_THAN_USUAL; USUAL; LOWER_THAN_USUAL; NO_HISTORY |
+| Supporting evidence | last total, middle half of past closes |
+| Contradictory evidence | totals drop after every expiry |
+| Missing data | no past: the total without a place |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | {side} open interest is {total} shares, higher than usual {when}. <br> {side} open interest is {total} shares, usual {when}. <br> {side} open interest is {total} shares, lower than usual {when}. <br> {side} open interest is {total} shares at the end of the period. |
+| Limit always stated | Totals drop after every expiry, so they are never compared with the day before. |
+| Tests beyond the standard set | expiry day; 59 and 60 closes; expiries chosen by date |
+
+### OI_FUTURES_OVER_TIME_001
+
+**Futures readings over days** · version 1 · **built 24 December 2026** · group 3 new logic · page rule
+
+| Field | |
+|---|---|
+| Page | F&O › Open interest › Futures OI over time |
+| Metric inputs | price and futures open interest change of each day in the period, same contracts |
+| Formula and source | OI_FUTURES_ACTION_001 on each day; count per class |
+| Required data | 20 days with open interest by month |
+| Thresholds and their origin | as OI_FUTURES_ACTION_001. The page's own colours have no minimum size [app] (`pattern_price_pct`); as OI_FUTURES_ACTION_001 [app] (`pattern_oi_pct`); about a month of sessions [choice] (`oi_span_days`); one or two days are not a pattern [choice] (`oi_span_read`); half or more of the readable days is mostly [def] |
+| Conditions and result classes | MOSTLY_LONG_BUILD_UP; MOSTLY_SHORT_COVERING; MOSTLY_SHORT_BUILD_UP; MOSTLY_LONG_UNWINDING; MIXED; FEW_READABLE; NONE_READABLE |
 | Supporting evidence | count per class, days too small to read |
-| Contradictory evidence | rollover days |
-| Missing data | days before the stored start are left out |
-| Evidence grade | B |
-| Sentence | On {readable} of {days} days both changes were large enough to read. {top_class} came up most, {count} times. |
-| Limit always stated | past days only. It does not carry forward |
-| Tests beyond the standard set | all days too small, monthly expiry inside the span |
+| Contradictory evidence | days near a monthly expiry |
+| Missing data | days without open interest by month are left out and named |
+| Evidence grade | B; one lower while counts are running |
+| Sentence | On {readable} of {days} days both changes were large enough to read. The most common was {label}, {count} times. <br> On {readable} of {days} days both changes were large enough to read. No pattern made up half of them. <br> Only {readable} of {days} days had both changes large enough to read. <br> On none of the {days} days were both changes large enough to read. |
+| Limit always stated | Past days only. It does not carry forward. |
+| Tests beyond the standard set | all days too small; a monthly expiry inside the period; 19 and 20 days |
 
 ### OI_VIX_CONTEXT_001
 

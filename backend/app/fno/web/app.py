@@ -36,7 +36,9 @@ from ..marketdata.models import INDICES, DataUnavailable
 from ..marketdata.service import MarketService, Result
 from .desk import LISTS, Desk, DeskStore
 from .drafts import Changed, Drafts, DraftStore
-from .explain import OiChangeIn, oi_change
+from app.insights.rules.oi_held import Option
+
+from .explain import OiChangeIn, OiFuturesIn, OiOptionsIn, OiStrikesIn, OiTotalIn, oi_change, oi_futures, oi_options, oi_strikes, oi_total
 
 CONFIG = Path(__file__).parents[1] / "config" / "default.toml"
 SIGNAL_REFRESH = 20  # seconds between candle requests for one symbol
@@ -181,6 +183,14 @@ def _view(v: OptionView | None, live: bool, now: datetime, timed: bool = True) -
         **({k: getattr(v.greeks, k) for k in ("delta", "gamma", "theta", "vega")} if v.greeks
            else dict.fromkeys(("delta", "gamma", "theta", "vega"))),
     }
+
+
+def options_of(result: Result) -> list[Option]:
+    """The chain as the Explain rules read it."""
+    a, c = analyse(result.chain, result.oi_baseline), result.chain
+    timed = any(q.last_trade_time for q in c.quotes)
+    return [Option(right, r.strike, v.price, v.price - v.change if v.price is not None and v.change is not None else None, v.quote.oi, v.quote.oi - v.oi_change if v.oi_change is not None else None,
+                   _view(v, c.live, c.captured_at, timed)["stale"]) for r in a.rows for right, v in (("CE", r.call), ("PE", r.put)) if v]
 
 
 def chain_json(result: Result, a: ChainAnalysis) -> dict:
@@ -562,7 +572,7 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
 
     charts, saved = LiveCharts(service), SavedCharts(MinuteStore(data / "minutes.sqlite"), service.eod)
 
-    @lru_cache(maxsize=4)
+    @lru_cache(maxsize=8)
     def closes(symbol: str, since: str, files: int) -> timecharts.Board:
         return daily_board(service.eod, symbol, since)
 
@@ -640,22 +650,52 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
             "loading": {"done": progress.done, "total": progress.total, "seconds": progress.seconds} if progress and progress.done < progress.total else None,
             "error": progress.error if progress else None}
 
+    def explained(symbol: str, every: str, years: int, need: Need) -> tuple[timecharts.Board, timecharts.Board]:
+        """The board a page draws from, and two years of closes to compare it with."""
+        files = service.eod.coverage()["files"]
+        past = closes(symbol, back(366 * 2), files)
+        if every == "1d":
+            b = closes(symbol, back(366 * years), files)
+            return b, b if years > 2 else past
+        if not kite() and saved.covers(symbol):
+            return saved.board(symbol, every, past), past
+        b, progress = charts.board(symbol, every, need, past)
+        if need.full - progress.full or need.legs - progress.legs:
+            raise DataUnavailable(progress.error or "The open interest is still being read. Try again in a moment.")
+        return b, past
+
+    vix_closes = lambda symbol: {day: prices[3] for day, prices in service.eod.candles(VIX).items()} if symbol == "NIFTY" else {}  # noqa: E731
+    today = lambda: ((calendar_store.read() or {}).get("holidays", {}).get("data", {}), datetime.now(IST))  # noqa: E731
+    whole = lambda expiries: Need(full=frozenset(e.isoformat() for e in expiries))  # noqa: E731
+
+    # The Explain panel: what a page's figures show, by fixed rules. A page sends its choices only; the figures are read again here.
     @app.post("/insights/oi-change")
     def explain_oi_change(body: OiChangeIn) -> dict:
-        """The Explain panel of the OI change page: what its figures show, by fixed rules. The page sends its choices only; the figures are read again here."""
-        symbol, files = body.symbol, service.eod.coverage()["files"]
-        daily = closes(symbol, back(366 * 5 if body.every == "1d" else 60), files)
-        if body.every == "1d":
-            b = daily
-        elif not kite() and saved.covers(symbol):
-            b = saved.board(symbol, body.every, daily)
-        else:
-            wanted = frozenset(e.isoformat() for e in body.expiries)
-            b, progress = charts.board(symbol, body.every, Need(full=wanted), daily)
-            if wanted - progress.full:
-                raise DataUnavailable(progress.error or "The open interest is still being read. Try again in a moment.")
-        held = {day: prices[3] for day, prices in service.eod.candles(VIX).items()} if symbol == "NIFTY" else {}
-        return oi_change(body, b, daily, held, (calendar_store.read() or {}).get("holidays", {}).get("data", {}), datetime.now(IST))
+        return oi_change(body, *explained(body.symbol, body.every, 5, whole(body.expiries)), vix_closes(body.symbol), *today())
+
+    @app.post("/insights/oi-total")
+    def explain_oi_total(body: OiTotalIn) -> dict:
+        options, why = None, ""
+        if body.chain and body.chain in body.expiries and body.on is None:
+            try:
+                result = service.chain(body.symbol, body.chain)
+                options = options_of(result) if result.oi_basis == "the previous close" else None
+            except DataUnavailable:
+                why = "the option chain could not be read"
+        return oi_total(body, *explained(body.symbol, body.every, 5, whole(body.expiries)), vix_closes(body.symbol), *today(), options, why)
+
+    @app.post("/insights/oi-strikes")
+    def explain_oi_strikes(body: OiStrikesIn) -> dict:
+        legs = frozenset((x.expiry.isoformat(), x.strike, x.right) for line in body.lines for x in line.legs)
+        return oi_strikes(body, *explained(body.symbol, body.every, body.years, Need(legs=legs)), *today())
+
+    @app.post("/insights/oi-options")
+    def explain_oi_options(body: OiOptionsIn) -> dict:
+        return oi_options(body, *explained(body.symbol, body.every, body.years, whole(body.expiries)), *today())
+
+    @app.post("/insights/oi-futures")
+    def explain_oi_futures(body: OiFuturesIn) -> dict:
+        return oi_futures(body, *explained(body.symbol, body.every, body.years, Need(futures=frozenset(e.isoformat() for e in body.months))), *today())
 
     @app.get("/expiry-ideas")
     def expiry_ideas(symbol: str) -> dict:

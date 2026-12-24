@@ -47,6 +47,8 @@ class Rule:
 ALL = ("every page",)
 LISTS = ("every list and screener",)
 CHANGE = ("fno.oi.change",)
+TOTAL = ("fno.oi.total",)
+TIMES = ("fno.oi.strikes", "fno.oi.options", "fno.oi.futures")
 
 
 def _sizes(rose: str, fell: str, plain: str) -> dict[str, str]:
@@ -64,6 +66,13 @@ def _concentration(side: str) -> dict[str, str]:
 _PLACE = {"_LOW": ", in the lowest quarter of its past year", "_USUAL": ", in the middle half of its past year", "_HIGH": ", in the highest quarter of its past year", "": ""}
 _PAST = (Threshold("", "measured", "lower and upper quarter of the symbol's own history for the same days to expiry (OI_USUAL in rules/oi.py, 24 Dec 2026)"),
          Threshold("oi_past_days", "app", "the app's own minimum in fno/analysis/history.py"))
+
+
+_LIKE = Threshold("oi_history_days", "measured", "quarters of the symbol's own past closes equally far from expiry, worked out on the day (fno/analysis/usual.py). Used only once the day is over")
+_DAYS = Threshold("oi_past_days", "app", "the app's own minimum in fno/analysis/history.py")
+_NEAR = "{near} of {side} additions are within two strikes of {atm}, the strike at the money"
+_HOLD = "Three strikes hold {share} of all {side} open interest"
+_PCR = "The put-call ratio {over} is {pcr}"
 
 
 def _concentration_rule(side: str) -> Rule:
@@ -92,7 +101,7 @@ _RULES = (
          evidence="names of what is missing", against="none", missing="this rule reports what is missing", grade="A",
          say={"PARTIAL": "{missing} of {asked} readings could not be made: {names}.", "THIN": "Most of this page could not be read: {missing} of {asked} readings are missing ({names})."},
          silent=("FULL",), limit="Coverage is not reliability.", tests=("none missing", "one missing", "all missing", "a zero is not missing")),
-    Rule("SH_PRICE_WINDOW_001", 1, "Price change over the chosen window", ("fno.oi.change",),
+    Rule("SH_PRICE_WINDOW_001", 1, "Price change over the chosen window", (*CHANGE, *TOTAL, *TIMES),
          inputs="price at both ends; yearly volatility at the start (India VIX for NIFTY, at-the-money IV for the others)",
          formula="end ÷ start − 1; usual move = volatility ÷ √252 × √(sessions, or minutes ÷ 375 within a day)", needs="both prices",
          thresholds=(Threshold("price_little", "def", "a quarter of normally distributed moves are smaller"), Threshold("price_large", "def", "about one normally distributed move in ten is larger")),
@@ -126,13 +135,15 @@ _RULES = (
          say={"HELD_BACK": "{figures} left out, because two sources give different values."}, silent=("OK",),
          limit="Covers only the figures the report check compares.", tests=("one mismatch", "none", "no check stored")),
     # ── open interest change ──
-    Rule("OI_SCOPE_001", 1, "What the figures cover", CHANGE,
+    Rule("OI_SCOPE_001", 2, "What the figures cover", (*CHANGE, *TOTAL),
          inputs="expiries, strike range, start and end", formula="read back from the choices", needs="the page's choices", thresholds=(), evidence="number of strikes, both ends, expiries", against="none",
          missing="a choice that cannot be applied stops the summary with a reason", grade="A",
          say={"SHOWN_STRIKES": "Totals cover the {count} strikes shown, {low} to {high}, in shares. The put-call ratio on the page covers all strikes.",
-              "ALL_STRIKES": "Totals cover all {count} strikes, in shares."},
+              "ALL_STRIKES": "Totals cover all {count} strikes, in shares.",
+              "HELD": "The figures cover all {count} strikes of the expiries chosen, in shares.",
+              "HELD_AND_CHANGE": "The figures cover all {count} strikes of the expiries chosen, in shares. Only the net changes are of the {shown} strikes shown, {low} to {high}."},
          limit="With no start chosen, the page compares with the previous close, although its slider reads 9:15 AM.", tests=("no start", "chosen start", "two expiries", "a new expiry", "expiry day")),
-    Rule("OI_NET_CHANGE_001", 1, "Net open interest change on each side", CHANGE,
+    Rule("OI_NET_CHANGE_001", 1, "Net open interest change on each side", (*CHANGE, *TOTAL),
          inputs="open interest per shown strike at start and end", formula="net = Σ(end − start); net % = net ÷ Σ start", needs="both ends for the same contracts",
          thresholds=(Threshold("oi_little_pct", "choice", "9 in 10 daily changes of NIFTY and SENSEX in our history are larger"), *_PAST, Threshold("oi_day_done", "choice", "before this the day is not over, so a day's usual size does not apply")),
          evidence="start, additions, closings, net, usual range", against="a running count, which can be far above the final one", missing="no open interest at the start: said as new, without a percentage", grade="A",
@@ -176,7 +187,7 @@ _RULES = (
               "QUIET_ROSE": "{side} open interest changed little {short}, after it rose {day_pct} since the previous close.",
               "QUIET_FELL": "{side} open interest changed little {short}, after it fell {day_pct} since the previous close."}, silent=("NOT_AVAILABLE",),
          limit="Many positions are closed near the end of a day, so a late fall is common.", tests=("24 Dec 2026", "minutes stored from 12:54", "window equal to the day")),
-    Rule("OI_VIX_CONTEXT_001", 1, "India VIX beside the window", CHANGE,
+    Rule("OI_VIX_CONTEXT_001", 1, "India VIX beside the window", (*CHANGE, *TOTAL),
          inputs="India VIX at both ends; its past year of closes", formula="change in points; place = share of past closes that were lower", needs="both readings; 60 closes for the place",
          thresholds=(Threshold("vix_little", "choice", "smaller changes happen most days"), Threshold("vix_past_days", "app", "the app's own minimum in fno/analysis/history.py"),
                      Threshold("", "measured", "quarters of its own past year, worked out on the day")),
@@ -184,12 +195,112 @@ _RULES = (
          say={f"{way}{k}": text + v + "." for way, text in (("ROSE", "India VIX rose from {start} to {end}"), ("FELL", "India VIX fell from {start} to {end}"), ("LITTLE_CHANGED", "India VIX changed little, {start} to {end}"))
               for k, v in _PLACE.items()},
          limit="India VIX is worked out from NIFTY options, so it is shown only for NIFTY.", tests=("BANKNIFTY is silent", "missing minutes")),
+    Rule("OI_ATM_PROXIMITY_001", 1, "How close to the price the additions are", CHANGE,
+         inputs="rises per shown strike; the strike at the money", formula="near share = rises within two strikes of the strike at the money ÷ all rises", needs="rises larger than falls; at least 10 strikes and 4 rises",
+         thresholds=(Threshold("", "choice", "two strikes each side"), _LIKE, _DAYS),
+         evidence="near share, the strikes counted, the usual range", against="a price that moved in the window, since near is measured at its end", missing="silent", grade="B",
+         say={"NEAR_THE_PRICE": _NEAR + ", more than usual this close to expiry.", "USUAL": _NEAR + ", a usual share this close to expiry.",
+              "AWAY_FROM_THE_PRICE": _NEAR + ", less than usual this close to expiry.", "NO_HISTORY": _NEAR + "."},
+         limit="The distance between strikes differs between symbols, so this share cannot be compared across them.", tests=("price between two strikes", "strike at the money outside the range")),
+    Rule("OI_STRIKE_POSITION_001", 1, "Additions above and below the price", CHANGE,
+         inputs="rises per shown strike and side; the price at the end", formula="share of CE rises above the price; share of PE rises below it", needs="rises on both sides; strikes shown on both sides of the price",
+         thresholds=(Threshold("oi_mostly_pct", "choice", "three quarters is mostly"),), evidence="both shares", against="none", missing="silent", grade="A",
+         say={"USUAL_SHAPE": "{share_above} of CE additions are above the price and {share_below} of PE additions are below it, where most trading usually is.",
+              "BOTH_SIDES": "{share_above} of CE additions are above the price and {share_below} of PE additions are below it."},
+         limit="Options away from the price trade most, so this shape is common. It is context, not a sign of direction.", tests=("a strike equal to the price counts in neither share", "74.9% and 75%")),
+    Rule("OI_PRICE_CONTEXT_001", 1, "Open interest change beside the price move", CHANGE,
+         inputs="SH_PRICE_WINDOW_001 and OI_SIDE_BALANCE_001 of the same window", formula="the two classes looked up in a fixed table", needs="both findings", thresholds=(Threshold("", "app", "those of the two rules"),),
+         evidence="price change and both net changes", against="option prices and volatility, which this does not look at", missing="silent when the price changed little, or the sides moved apart or evenly", grade="C",
+         say={f"PRICE_{way}_{key}": f"While {{ctx.instrument}} {word} {{price_pct}}, {rest}." for way, word in (("ROSE", "rose"), ("FELL", "fell"))
+              for key, rest in (("CE_ADDED", "open interest rose mainly on the CE side"), ("PE_ADDED", "open interest rose mainly on the PE side"), ("OI_FELL", "open interest fell on both sides"))},
+         silent=("INCONCLUSIVE",), limit="Two things that happened together. It does not show who bought or who sold, or what comes next.", tests=("every pair in the table", "price little changed", "sides moved apart")),
+    # ── open interest held ──
+    Rule("OI_LARGEST_TOTAL_001", 1, "Strikes with the most open interest", (*TOTAL, *CHANGE),
+         inputs="open interest of every strike of the chosen expiries", formula="largest per side; distance from the price", needs="open interest on both sides", thresholds=(),
+         evidence="both strikes, both counts, their lead over the next strike", against="a small lead over the next strike", missing="silent", grade="A",
+         say={"BELOW_AND_ABOVE": "The most CE open interest is at {ce_strike} and the most PE open interest at {pe_strike}. Traders often watch these strikes.",
+              "SAME_STRIKE": "The most open interest of both CE and PE is at {strike}. Traders often watch this strike.",
+              "INVERTED": "The most CE open interest is at {ce_strike} and the most PE open interest is above it, at {pe_strike}."},
+         limit="Often watched does not mean they hold. In our stored closes, expiry fell between these two strikes no more often than between equal distances the other way round.",
+         tests=("same strike on both sides", "PE strike above the CE one", "tie")),
+    Rule("OI_TOTAL_CONCENTRATION_001", 1, "How concentrated all open interest is", TOTAL,
+         inputs="open interest of every strike of one expiry", formula="share of the three largest strikes in the side's total", needs="one expiry; 15 strikes with open interest",
+         thresholds=(_LIKE, _DAYS, Threshold("oi_total_strikes", "choice", "with fewer strikes the share is high by itself")),
+         evidence="the three strikes, their shares, the usual range", against="round strikes, which always hold more", missing="more than one expiry or too few strikes: not given, and the page says why", grade="B",
+         say={"CONCENTRATED": _HOLD + ", more than usual this close to expiry.", "USUAL": _HOLD + ", a usual share this close to expiry.", "SPREAD_OUT": _HOLD + ", less than usual this close to expiry.", "NO_HISTORY": _HOLD + "."},
+         limit="Says how open interest is spread, not how much there is.", tests=("one expiry and two", "14 and 15 strikes")),
+    Rule("OI_DOMINANT_STRIKE_SHIFT_001", 1, "Has the largest strike moved", (*TOTAL, *CHANGE),
+         inputs="the strike with most open interest on each side at both ends", formula="compare the two strikes; lead = first less second ÷ first", needs="all strikes at both ends",
+         thresholds=(Threshold("oi_lead_pct", "choice", "stops flicker between strikes that are nearly equal"),), evidence="both strikes at both ends", against="the price moving the same way", missing="silent", grade="B",
+         say={f"MOVED_{w}": f"The strike with the most {{side}} open interest moved {w.lower()}, from {{old_strike}} to {{new_strike}}." for w in ("UP", "DOWN")},
+         silent=("SAME", "TOO_CLOSE"), limit="A move often only follows the price.", tests=("lead of 4.9% and 5%", "tie", "a strike first listed in the window")),
+    Rule("OI_PCR_LEVEL_001", 1, "Put-call ratio against its own past", (*TOTAL, *CHANGE, "fno.oi.options"),
+         inputs="PE and CE open interest over the page's own strikes and expiries", formula="PE ÷ CE; place among past closes equally far from expiry", needs="CE open interest; 60 past closes for the place",
+         thresholds=(_LIKE, _DAYS), evidence="ratio, both sides, middle half of past closes", against="the ratio of only the strikes shown can be quite different", missing="no CE open interest: silent. No past: the ratio without a place", grade="B",
+         say={"LOW": _PCR + ", in the lowest quarter of past closes this close to expiry.", "USUAL": _PCR + ", in the middle half of past closes this close to expiry.",
+              "HIGH": _PCR + ", in the highest quarter of past closes this close to expiry.", "NO_HISTORY": _PCR + "."},
+         limit="Traders read a high ratio both ways, so no direction is given.", tests=("no CE open interest", "59 and 60 closes", "two expiries")),
+    Rule("OI_PCR_CHANGE_001", 1, "Change in the put-call ratio", (*TOTAL, *CHANGE, "fno.oi.options"),
+         inputs="PE and CE open interest of the same contracts at both ends", formula="end − start; the side whose own change moved it more", needs="both sides at both ends",
+         thresholds=(Threshold("pcr_little", "choice", "about the smallest change its two decimals show clearly"),), evidence="both ratios, both sides' changes", against="an expiry that ended inside the window", missing="silent", grade="A",
+         say={"ROSE_PE_ROSE": "The put-call ratio rose from {pcr_start} to {pcr_end}, mainly because PE open interest rose.", "ROSE_CE_FELL": "The put-call ratio rose from {pcr_start} to {pcr_end}, mainly because CE open interest fell.",
+              "FELL_CE_ROSE": "The put-call ratio fell from {pcr_start} to {pcr_end}, mainly because CE open interest rose.", "FELL_PE_FELL": "The put-call ratio fell from {pcr_start} to {pcr_end}, mainly because PE open interest fell.",
+              "LITTLE_CHANGED": "The put-call ratio changed little, {pcr_start} to {pcr_end}."},
+         limit="The ratio can fall while PE positions are being added.", tests=("both sides up", "each side as the cause", "0.019 and 0.02")),
+    Rule("OI_STRIKE_PATTERN_001", 1, "One option's price and open interest together", TOTAL,
+         inputs="price and open interest of the option with the largest change on each side, since the previous close", formula="history.buildup (fno/analysis/history.py), with the size limits it lacks", needs="previous close and open interest of the same option; a recent trade",
+         thresholds=(Threshold("pattern_price_pct", "app", "the screener's limit for futures, extended to options by choice"), Threshold("pattern_oi_pct", "app", "the screener's limit for futures, extended to options by choice")),
+         evidence="both prices and both counts", against="time and falling volatility, which lower an option's price without any selling", missing="too small or an old last trade: silent", grade="C",
+         say={f"OI_{o}_PRICE_{p}": f"In the {{strike}} {{side}}, open interest {ow} {{oi_change}} while its price {pw} {{price_change}}. The app calls this {{label}} in this option."
+              for o, ow in (("UP", "rose"), ("DOWN", "fell")) for p, pw in (("UP", "rose"), ("DOWN", "fell"))},
+         silent=("TOO_SMALL",), limit="The name is the usual reading, for this option only. In a PE, a long build-up leans against the index.", tests=("under each limit", "old last trade", "no previous count")),
+    # ── open interest over time ──
+    Rule("OI_STRIKE_LINES_001", 1, "Chosen strikes over time", ("fno.oi.strikes",),
+         inputs="open interest of each ticked line at its first and last point of the period", formula="last − first in shares; the largest rise and the largest fall", needs="something open at the first point",
+         thresholds=(Threshold("oi_line_pct", "choice", "smaller changes are in the evidence"), Threshold("", "choice", "from ten times its start no percentage is given, because the line began almost empty")), evidence="every line with its change, counts and first time", against="a strike first listed inside the period", missing="a line with nothing open at its start is left out and named", grade="A",
+         say={"BOTH_WAYS": "Of the lines ticked, {grew} grew most, by {up} shares ({up_by}), and {shrank} shrank most, by {down} ({down_by}).",
+              "GREW_MOST": "Of the lines ticked, {grew} grew most, by {up} shares ({up_by}). None shrank much.", "SHRANK_MOST": "Of the lines ticked, {shrank} shrank most, by {down} shares ({down_by}). None grew much.",
+              "LITTLE_CHANGED": "Open interest of the lines ticked changed little.", "ONE_ROSE": "Open interest of {name} rose by {net} shares ({by}).", "ONE_FELL": "Open interest of {name} fell by {net} shares ({by}).",
+              "ONE_LITTLE": "Open interest of {name} changed little, {pct_signed}."},
+         limit="Most active on this page means most traded, not most open.", tests=("one line", "4.9% and 5%", "a strike first listed in the period")),
+    Rule("OI_OVER_TIME_001", 1, "Option open interest over days", ("fno.oi.options",),
+         inputs="daily CE and PE totals of the chosen expiries", formula="last total; place among past closes equally far from expiry", needs="60 past closes for the place",
+         thresholds=(_LIKE, _DAYS), evidence="last total, middle half of past closes", against="totals drop after every expiry", missing="no past: the total without a place", grade="B",
+         say={"HIGHER_THAN_USUAL": "{side} open interest is {total} shares, higher than usual {when}.", "USUAL": "{side} open interest is {total} shares, usual {when}.",
+              "LOWER_THAN_USUAL": "{side} open interest is {total} shares, lower than usual {when}.", "NO_HISTORY": "{side} open interest is {total} shares at the end of the period."},
+         limit="Totals drop after every expiry, so they are never compared with the day before.", tests=("expiry day", "59 and 60 closes", "expiries chosen by date")),
+    Rule("OI_FUTURES_ACTION_001", 1, "Futures open interest beside the price", ("fno.oi.futures",),
+         inputs="the symbol's price change and the open interest change of the ticked months, against the day before", formula="screener.action (fno/analysis/screener.py), on the page's own price and months", needs="the same contracts on both days",
+         thresholds=(Threshold("pattern_price_pct", "app", "MIN_MOVE in fno/analysis/screener.py"), Threshold("pattern_oi_pct", "app", "MIN_OI_MOVE in fno/analysis/screener.py"),
+                     Threshold("", "measured", "positions move to the next month from five sessions before a monthly expiry (ROLLOVER in fno/web/explain.py)")),
+         evidence="both changes and the months used", against="the days before a monthly expiry, when positions move to the next month; the grade is then lower", missing="expiry days, and those days when one month alone is ticked: not read, and the page says why", grade="B",
+         say={"LONG_BUILD_UP": "On {day}, {ctx.instrument} rose {price} and futures open interest rose {oi}. The usual name for this is {label}.",
+              "SHORT_COVERING": "On {day}, {ctx.instrument} rose {price} and futures open interest fell {oi}. The usual name for this is {label}.",
+              "SHORT_BUILD_UP": "On {day}, {ctx.instrument} fell {price} and futures open interest rose {oi}. The usual name for this is {label}.",
+              "LONG_UNWINDING": "On {day}, {ctx.instrument} fell {price} and futures open interest fell {oi}. The usual name for this is {label}.",
+              "TOO_SMALL": "On {day} there is no clear reading: {ctx.instrument} moved {price_signed} and futures open interest {oi_signed}."},
+         limit="A name for a pattern, not proof of who traded.", tests=("0.99% and 1%", "monthly expiry day", "week before a monthly expiry")),
+    Rule("OI_FUTURES_OVER_TIME_001", 1, "Futures readings over days", ("fno.oi.futures",),
+         inputs="price and futures open interest change of each day in the period, same contracts", formula="OI_FUTURES_ACTION_001 on each day; count per class", needs="20 days with open interest by month",
+         thresholds=(Threshold("pattern_price_pct", "app", "as OI_FUTURES_ACTION_001. The page's own colours have no minimum size"), Threshold("pattern_oi_pct", "app", "as OI_FUTURES_ACTION_001"),
+                     Threshold("oi_span_days", "choice", "about a month of sessions"), Threshold("oi_span_read", "choice", "one or two days are not a pattern"), Threshold("", "def", "half or more of the readable days is mostly")),
+         evidence="count per class, days too small to read", against="days near a monthly expiry", missing="days without open interest by month are left out and named", grade="B",
+         say={**{f"MOSTLY_{k}": "On {readable} of {days} days both changes were large enough to read. The most common was {label}, {count} times." for k in ("LONG_BUILD_UP", "SHORT_COVERING", "SHORT_BUILD_UP", "LONG_UNWINDING")},
+              "MIXED": "On {readable} of {days} days both changes were large enough to read. No pattern made up half of them.", "FEW_READABLE": "Only {readable} of {days} days had both changes large enough to read.",
+              "NONE_READABLE": "On none of the {days} days were both changes large enough to read."},
+         limit="Past days only. It does not carry forward.", tests=("all days too small", "a monthly expiry inside the period", "19 and 20 days")),
 )
 RULES: dict[str, Rule] = {r.id: r for r in _RULES}
 
 # page -> its sections in order. A finding names one of them as its part.
 SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
-    "fno.oi.change": (("overview", "Overview"), ("strikes", "Strikes"), ("totals", "Totals by side"), ("vix", "India VIX"), ("compare", "Short against long window"), ("conflicts", "Conflicting")),
+    "fno.oi.change": (("overview", "Overview"), ("strikes", "Strikes"), ("totals", "Totals by side"), ("largest", "Largest strikes"), ("pcr", "Put-call ratio"),
+                      ("vix", "India VIX"), ("compare", "Short against long window"), ("conflicts", "Conflicting")),
+    "fno.oi.total": (("largest", "Largest strikes"), ("share", "How concentrated"), ("pcr", "Put-call ratio"), ("totals", "Net change on the strikes shown"),
+                     ("pattern", "Price and open interest of one option"), ("overview", "Price"), ("vix", "India VIX"), ("conflicts", "Conflicting")),
+    "fno.oi.strikes": (("lines", "Chosen strikes"), ("overview", "Price"), ("conflicts", "Conflicting")),
+    "fno.oi.options": (("totals", "Open interest"), ("pcr", "Put-call ratio"), ("overview", "Price"), ("conflicts", "Conflicting")),
+    "fno.oi.futures": (("last", "Last day shown"), ("days", "Over the period"), ("overview", "Price"), ("conflicts", "Conflicting")),
 }
 
 

@@ -12,7 +12,7 @@ import { MultiStrike } from './MultiStrike'
 import { DayPicker, plusDays, RangePicker, type Range } from './RangePicker'
 import { useStrikes } from './sets'
 import { Buildups, type Past } from './side'
-import { big, ends, Loading, makeHover, moment, TimeBars, TimeChart, TimeNav, TimeStrip, useTimeCharts } from './timecharts'
+import { big, ends, inView, Loading, makeHover, moment, TimeBars, TimeChart, TimeNav, TimeStrip, useTimeCharts } from './timecharts'
 import { Card, Dialog, Seg, Stats } from './ui'
 
 export const OI_TABS = { change: 'OI change', total: 'Open interest', strikes: 'Multi-strike OI', options: 'Option OI over time', futures: 'Futures OI over time' } as const
@@ -29,7 +29,7 @@ const HELP = {
     'The strikes with the most open interest are watched as resistance (CE) and support (PE). They can hold the price, or give way fast when it gets past them.',
     'Max pain is the price at which option buyers together would collect the least at expiry.'],
   pcr: ['PCR is PE open interest divided by CE open interest, over the expiries and all strikes chosen here.',
-    'Above 1 means more PE than CE is open, often read as sellers expecting support below. Far above 1.3 or below 0.7 is unusual for NIFTY.', 'It says how positions stand, not where the price goes next.'],
+    'Above 1 means more PE than CE is open, often read as sellers expecting support below. For the nearest expiry of NIFTY, half of all closes since December 2021 were between 0.70 and 1.07, so 0.7 is not rare. Above 1.25 or below 0.6 happened on about one day in ten each. Explain compares today with days equally far from expiry.', 'It says how positions stand, not where the price goes next.'],
   strikes: ['Each line is every contract still open at one strike, in shares. A group adds up several strikes.', 'A rising line means new contracts are being opened there. A falling line means contracts are being closed.',
     'A CE strike above the price where open interest keeps rising is often read as resistance, and a PE strike below it as support. When the price crosses such a strike and its line falls fast, sellers may be getting out.'],
   options: ['The bars are all CE and all PE contracts still open at each close, for the expiries ticked. The line is PCR, PE divided by CE.', 'Totals drop after every expiry, because those contracts are gone. Compare days that are as far from their expiry.',
@@ -86,7 +86,9 @@ function ByStrike({ kind, symbol, within, c, h, expiries, info }: Props & { kind
   const today = useMemo(() => at.filter(t => t.slice(0, 10) === at[n - 1].slice(0, 10)), [at, n])
 
   const shown = b ? inReach(b.strikes, ranged || past ? b.spot[1] : d!.atm, reach) : [], from = b && shown.length ? b.strikes.indexOf(shown[0]) : 0, cut = (v: number[]) => v.slice(from, from + shown.length)
-  useExplain(change ? 'fno.oi.change' : null, shown.length ? { symbol, every, mode, expiries: picked, ...moments, each: reach.each, low: reach.min ?? null, high: reach.max ?? null } : null)
+  const strikes = { expiries: picked, each: reach.each, low: reach.min ?? null, high: reach.max ?? null }
+  useExplain(change ? 'fno.oi.change' : 'fno.oi.total', !shown.length ? null : change ? { symbol, every, mode, ...strikes, ...moments, show_oi: behind }
+    : { symbol, every, ...strikes, on, show_change: split, chain: !past && c?.oi_change_basis && picked.includes(c.expiry) ? c.expiry : null })
   const end = b ? { ce: cut(b.now.ce), pe: cut(b.now.pe) } : { ce: [], pe: [] }, now = !change && replay.now?.ce.length === shown.length ? replay.now : end, was = b ? { ce: cut(b.was.ce), pe: cut(b.was.pe) } : now
   const bars = change ? { ce: now.ce.map((v, i) => v - was.ce[i]), pe: now.pe.map((v, i) => v - was.pe[i]) } : now
   const all = b ? { ce: sum(b.now.ce), pe: sum(b.now.pe), ceWas: sum(b.was.ce), peWas: sum(b.was.pe) } : null
@@ -178,6 +180,8 @@ function OptionsOverTime({ symbol, within, expiries, info, help }: TimeProps) {
   const { d, error } = useTimeCharts({ symbol, every, years: +time.years, ...(rolling ? { rolling: { options: wanted, futures: [] } } : { oi: q, oi_change: q, pcr: q }) })
   if (d?.rolling && d.rolling.weekly !== weekly) setWeekly(d.rolling.weekly)
   const span = d ? ends(time.span, d.at.length) : ([0, 0] as [number, number]), spot = useMemo(() => d && { name: symbol, values: d.spot, before: d.spot_before }, [d, symbol])
+  const view = { symbol, every, years: +time.years, ...inView(time.span, d?.at ?? []) }
+  useExplain('fno.oi.options', !d?.at.length || !(rolling ? d.rolling : d.oi) ? null : rolling ? { ...view, rolls: wanted } : { ...view, expiries: picked, strikes })
   const held = d?.[moves === 'total' ? 'oi' : 'oi_change'], lines = held && [...held.ce, ...held.pe].some(v => v != null) ? [{ name: 'CE OI', color: CALL, values: held.ce }, { name: 'PE OI', color: PUT, values: held.pe }] : [], r = d?.rolling
   return <>
     <TimeNav every={every} onEvery={time.setEvery} within={within.on} d={d} span={time.span} onSpan={time.setSpan} years={time.years} onYears={time.setYears}>{info}</TimeNav>
@@ -215,6 +219,7 @@ function FuturesOverTime({ symbol, within, info, help }: TimeProps) {
   const { d, error } = useTimeCharts({ symbol, every, years: +time.years, ...(daily ? { rolling: { options: [], futures: rolls } } : { futures: wanted, futures_change: wanted }) })
   if (d && d.futures_listed.length && d.futures_listed.join() !== front.join()) setFront(d.futures_listed)
   const span = d ? ends(time.span, d.at.length) : ([0, 0] as [number, number]), spot = useMemo(() => d && { name: symbol, values: d.spot, before: d.spot_before }, [d, symbol])
+  useExplain('fno.oi.futures', !d?.at.length || !(daily ? d.rolling && rolls.length : d.futures && wanted.length) ? null : { symbol, every, years: +time.years, ...inView(time.span, d.at), ...(daily ? { rolls } : { months: wanted }) })
   const r = d?.rolling, held = moves === 'total' ? d?.futures : d?.futures_change, format = moves === 'change' ? signedCompact : compact, title = `Futures open interest${moves === 'change' ? ', change since the point before' : ' over time'}`
   const fills = useMemo(() => r?.kinds.map(k => k && KINDS[k]), [r])
   return <>

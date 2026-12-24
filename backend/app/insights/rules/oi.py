@@ -3,13 +3,15 @@
 A rise means more positions are open. It never says who bought and who sold, so nothing here is called writing or a build-up."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import render as say
-from ..contract import Finding, Gap, Reading, Row
+from ..contract import Finding, Gap, Past, Reading, Row
+from . import oi_held
 from .shared import price_window
 
 SIDES = ("CE", "PE")
+NEAR = 2  # strikes each side of the one at the money that count as close to the price
 # (symbol, fewest and most days to expiry) -> readings, (lower, upper quarter) of the top-3 share of additions, and of the net change, in %.
 # One-day changes of the nearest expiry on the 21 strikes the page shows, 5 May 2025 to 23 Dec 2026, without expiry days and the day
 # after. Measured again every quarter; a new table raises the version of the rules that use it.
@@ -51,6 +53,10 @@ class OiChange:
     # `chosen` tells which of the two the page shows: the long one since the previous close, or the short one.
     other: tuple[str, dict[str, list[float]]] | None = None  # (words of the short window, counts at the other window's start)
     chosen: str = "long"
+    atm: float | None = None  # the strike at the money at the end of the window
+    near_past: dict[str, Past] = field(default_factory=dict)  # CE and PE: the share of additions close to the price on days like this one
+    held: oi_held.Held | None = None  # every strike of the same expiries, for the put-call ratio and the largest strikes
+    show_held: bool = False  # the page also draws all open interest
 
 
 def usual_for(symbol: str, days: int, cfg: dict[str, float]) -> tuple[Usual | None, str]:
@@ -162,6 +168,49 @@ def unwinding(x: OiChange, side: str, cfg: dict[str, float]) -> Finding | None:
                    {"closed": say.shares(closed), "pct": say.pct(closed / base), **{f"k{i}": say.strike(k) for i, (k, _) in enumerate(top, 1)}}, {"side": side, "where": where}, rows, side, x.window)
 
 
+def proximity(x: OiChange, side: str, cfg: dict[str, float]) -> Finding | None:
+    """How much was added close to the price. Silent where the share of additions would mean nothing, as in `concentration`."""
+    rises, falls = _moves(x, side)
+    added = sum(v for _, v in rises)
+    if not rises or added < -sum(v for _, v in falls) or len(x.strikes) < cfg["oi_few_strikes"] or len(rises) < 4 or x.atm not in x.strikes:
+        return None
+    at = x.strikes.index(x.atm)
+    close = set(x.strikes[max(0, at - NEAR):at + NEAR + 1])
+    share = sum(v for k, v in rises if k in close) / added
+    rows = [Row(f"{say.strike(min(close))} to {say.strike(max(close))}", say.pct(share), f"of {say.signed(added)}")]
+    make = lambda cls, weight, grade: Finding("OI_ATM_PROXIMITY_001", cls, "strikes", weight, grade, {"near": say.pct(share), "atm": say.strike(x.atm)}, {"side": side}, rows, side, x.window)  # noqa: E731
+    if not (past := oi_held.enough(x.near_past.get(side), cfg)):
+        return make("NO_HISTORY", "low", "A")
+    place, (low, high) = past.place(share), past.quarters()
+    rows.append(Row("Usual share", f"{low * 100:.0f} to {high * 100:.0f}%", past.note))
+    return make(("AWAY_FROM_THE_PRICE", "USUAL", "NEAR_THE_PRICE")[place + 1], "medium" if place else "low", "B")
+
+
+def position(x: OiChange, cfg: dict[str, float]) -> Finding | None:
+    """Whether additions lie where they usually do: CE above the price and PE below it. A strike at the price counts as neither."""
+    spot, rises = x.spot[1], {s: _moves(x, s)[0] for s in SIDES}
+    if not spot or not all(rises.values()) or not (x.strikes[0] < spot < x.strikes[-1]):
+        return None
+    share = {s: sum(v for k, v in rises[s] if (k > spot if s == "CE" else k < spot)) / sum(v for _, v in rises[s]) for s in SIDES}
+    outside = all(v * 100 >= cfg["oi_mostly_pct"] for v in share.values())
+    rows = [Row("CE additions above the price", say.pct(share["CE"])), Row("PE additions below the price", say.pct(share["PE"]))]
+    return Finding("OI_STRIKE_POSITION_001", "USUAL_SHAPE" if outside else "BOTH_SIDES", "strikes", "low", "A", {"share_above": say.pct(share["CE"]), "share_below": say.pct(share["PE"])}, {}, rows, window=x.window)
+
+
+def price_context(price: Finding | None, balance: Finding | None) -> Finding | None:
+    """The two findings side by side. Silent when the price or the balance gives no clear side."""
+    if not price or not balance or price.cls == "LITTLE_CHANGED" or not balance.cls.startswith("BOTH_"):
+        return None
+    way, both = "ROSE" if price.cls.startswith("ROSE") else "FELL", balance.cls.split("_")
+    if both[1] == "FELL":
+        cls = f"PRICE_{way}_OI_FELL"
+    elif both[2] in SIDES:
+        cls = f"PRICE_{way}_{both[2]}_ADDED"
+    else:
+        return None
+    return Finding("OI_PRICE_CONTEXT_001", cls, "overview", "low", "C", {"price_pct": price.values["pct"]}, {}, [*price.evidence[2:3], *balance.evidence], window=balance.window)
+
+
 def window_compare(x: OiChange, side: str, cfg: dict[str, float]) -> Finding | None:
     """The window since the previous close against a shorter one with the same end."""
     if not x.other:
@@ -200,6 +249,50 @@ def scope(x: OiChange) -> Finding:
     return Finding("OI_SCOPE_001", "ALL_STRIKES" if x.every_strike else "SHOWN_STRIKES", "limits", "medium", "A", values, {}, [Row("Expiries", say.listed([say.short_day(e) for e in x.expiries]))], window=x.window)
 
 
+def take_ratio(take, h: oi_held.Held, cfg: dict[str, float]) -> None:
+    ends = [tuple(sum(held[s]) for s in SIDES) for held in (h.was, h.now)]
+    take("the change of the put-call ratio", oi_held.pcr_change(*ends, h.window, cfg))
+    take("the put-call ratio", oi_held.pcr_level(*ends[1], h.past.get("pcr"), h.window, cfg), wanted=True)
+
+
+def read_held(x: OiChange, options: list[oi_held.Option] | None, no_options: str, show_change: bool, cfg: dict[str, float]) -> Reading:
+    """Every finding for the Open interest tab: what is held first, then what changed if the page shows that."""
+    out, h = Reading(), x.held
+
+    def take(part: str, made: Finding | Gap | None, wanted: bool = False) -> None:
+        out.asked.append(part)
+        if isinstance(made, Finding):
+            out.findings.append(made)
+        elif isinstance(made, Gap):
+            out.gaps.append(made)
+        elif wanted:
+            out.gaps.append(Gap("", part, "no figures are stored for it"))
+
+    values = {"count": str(len(h.strikes)), "shown": str(len(x.strikes)), "low": say.strike(x.strikes[0]), "high": say.strike(x.strikes[-1])}
+    out.findings.append(Finding("OI_SCOPE_001", "HELD_AND_CHANGE" if show_change else "HELD", "limits", "medium", "A", values if show_change else {"count": values["count"]}, {}, [Row("Expiries", say.listed([say.short_day(e) for e in x.expiries]))], window=x.window))
+    take("the largest strikes", oi_held.largest_total(h, cfg), wanted=True)
+    for side in SIDES:
+        take(f"share of the three largest {side} strikes", oi_held.total_concentration(h, side, cfg))
+    take_ratio(take, h, cfg)
+    if show_change:
+        for side in SIDES:
+            take(f"shift of the largest {side} strike", oi_held.dominant_shift(h, side, cfg))
+            take(f"{side} net change", net_change(x, side, cfg), wanted=True)
+        if not x.usual and x.no_usual:
+            out.gaps.append(Gap("OI_NET_CHANGE_001", "size words", x.no_usual, missing=False))
+    if options is not None:
+        for side in SIDES:
+            take(f"what the largest {side} change did", oi_held.strike_pattern(options, side, x.window, cfg))
+    elif no_options:
+        take("price and open interest of single options", Gap("OI_STRIKE_PATTERN_001", "price and open interest of single options", no_options))
+    take("the price", price_window(*x.spot, x.volatility, x.sessions, x.window, cfg), wanted=True)
+    if x.symbol == "NIFTY":
+        take("India VIX", vix_context(x, cfg), wanted=True)
+    if h.no_past:
+        out.gaps.append(Gap("OI_PCR_LEVEL_001", "past levels", h.no_past, missing=False))
+    return out
+
+
 def read_change(x: OiChange, cfg: dict[str, float]) -> Reading:
     """Every finding for the OI change page, in the order they are shown."""
     out = Reading()
@@ -215,22 +308,33 @@ def read_change(x: OiChange, cfg: dict[str, float]) -> Reading:
             out.gaps.append(Gap("", part, "no figures are stored for it"))
 
     out.findings.append(scope(x))
-    take("the price", price_window(*x.spot, x.volatility, x.sessions, x.window, cfg), wanted=True)
-    balance = side_balance(x, cfg)
+    price, balance = price_window(*x.spot, x.volatility, x.sessions, x.window, cfg), side_balance(x, cfg)
+    take("the price", price, wanted=True)
     take("the balance of the sides", balance)
+    take("the price beside open interest", price_context(price, balance))
     for side in SIDES:
         take(f"largest {side} additions", top_additions(x, side, cfg))
         take(f"share of the top {side} strikes", concentration(x, side, cfg))
+        take(f"{side} additions close to the price", proximity(x, side, cfg))
         take(f"{side} positions closed", unwinding(x, side, cfg))
+    take("additions above and below the price", position(x, cfg))
     for side in SIDES:
         net = net_change(x, side, cfg)
         if net and not balance and net.cls != "LITTLE_CHANGED":
             net.part = "overview"  # only this side moved, so it is the main point
         take(f"{side} net change", net, wanted=True)
+    if h := x.held:
+        take_ratio(take, h, cfg)
+        if x.show_held:
+            take("the largest strikes", oi_held.largest_total(h, cfg), wanted=True)
+            for side in SIDES:
+                take(f"shift of the largest {side} strike", oi_held.dominant_shift(h, side, cfg))
     if x.symbol == "NIFTY":
         take("India VIX", vix_context(x, cfg), wanted=True)
     for side in SIDES:
         take(f"{side} against the longer window", window_compare(x, side, cfg))
     if not x.usual and x.no_usual:
         out.gaps.append(Gap("OI_NET_CHANGE_001", "size words", x.no_usual, missing=False))
+    if x.held and x.held.no_past:
+        out.gaps.append(Gap("OI_PCR_LEVEL_001", "past levels", x.held.no_past, missing=False))
     return out

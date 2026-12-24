@@ -162,4 +162,4 @@ Seen while building:
 
 Each page adds one line: its page id and its current choices.
 
-**Not checked:** the Open interest screenshot named in the brief did not reach me. This layout is based on the page's code. If you attach it again, I will compare them before A1.
+**Checked on 24 December 2026:** the Open interest screenshot shows the layout this design was made for, and its totals agree with the panel for the same moment (3:23 pm).

@@ -47,7 +47,7 @@ For every page: the question its summary answers, the rules that answer it, when
 | B. Strike by strike | `OI_CE_CONCENTRATION_001`, `OI_PE_CONCENTRATION_001`, `OI_TOP_ADDITIONS_001`, `OI_UNWINDING_001`, `OI_ATM_PROXIMITY_001`, `OI_STRIKE_POSITION_001` | At least 10 strikes shown | More closed than added: the shares are not given |
 | C. Over time | `OI_WINDOW_COMPARE_001`, `OI_DOMINANT_STRIKE_SHIFT_001`, `OI_STRIKE_LINES_001`, `OI_OVER_TIME_001` | Saved minutes exist for both windows (NIFTY and BANKNIFTY since 24 December 2026) | Other symbols within the day; the two largest strikes within 5% of each other |
 | D. Context | `SH_PRICE_WINDOW_001`, `OI_VIX_CONTEXT_001`, `OI_PCR_LEVEL_001`, `OI_LARGEST_TOTAL_001`, `OI_TOTAL_CONCENTRATION_001` | 60 earlier closes at the same distance from expiry | Fewer closes: figure without a size word |
-| E. Price and OI together | `OI_PRICE_CONTEXT_001`, `OI_STRIKE_PATTERN_001`, `OI_FUTURES_ACTION_001`, `OI_FUTURES_OVER_TIME_001` | Price moved 1% and OI 3% | Below either: "no clear reading" |
+| E. Price and OI together | `OI_PRICE_CONTEXT_001`, `OI_STRIKE_PATTERN_001`, `OI_FUTURES_ACTION_001`, `OI_FUTURES_OVER_TIME_001` | Price moved 1% and OI 3% | Below either: "no clear reading" for futures, nothing for a single option. Futures near a monthly expiry |
 
 **By tab.** OI change leads with A and B. Open interest leads with the largest totals and says “change” only if “show change” is on. Multi-strike OI speaks only of the ticked strikes. Option OI over time compares with the same distance from past expiries, because totals always drop after an expiry. Futures OI over time counts only days on which both changes were large enough.
 

@@ -8,7 +8,7 @@
 
 **The app's own fixed sentences can carry the whole feature.** The AI makes them flow better. So the plan builds the fixed sentences first and tests the AI before relying on it.
 
-**A0a, the shared frame and one page, is done. Next is your choice:** the AI trial (A0b) or the other Open interest tabs (A1).
+**A0a (the shared frame) and A1 (all five Open interest tabs) are done, with fixed sentences and no AI. Next, as you chose, is the AI trial (A0b).**
 
 ## Your decisions
 
@@ -69,7 +69,7 @@ Your A0 to A8, with A0 split so that the frame comes before any AI call, and A7 
 - **The app disagrees with itself in places,** for example six limits for debt to equity and five meanings of "IV percentile". Summaries name the one they use.
 - **Its own tests show weak forecasting power** for stages, trendlines and OI strikes. Summaries describe and never predict.
 - **The nightly job is paused until 23 January 2027,** so some data will be old. Each summary shows its date.
-- **The Open interest screenshot did not reach me.** The design uses the page's code and stored data.
+- **The Open interest screenshot arrived after A0a.** For the same moment, 3:23 pm on 24 December, the panel's totals agree with it.
 
 ## The documents
 

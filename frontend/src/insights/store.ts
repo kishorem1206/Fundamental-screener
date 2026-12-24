@@ -12,7 +12,10 @@ export interface Summary {
 }
 
 /** Pages that can be explained, and where their findings are made. */
-export const WHERE = { 'fno.oi.change': '/api/fno/insights/oi-change' } as const
+export const WHERE = {
+  'fno.oi.change': '/api/fno/insights/oi-change', 'fno.oi.total': '/api/fno/insights/oi-total', 'fno.oi.strikes': '/api/fno/insights/oi-strikes',
+  'fno.oi.options': '/api/fno/insights/oi-options', 'fno.oi.futures': '/api/fno/insights/oi-futures',
+} as const
 export type PageId = keyof typeof WHERE
 
 export interface State {

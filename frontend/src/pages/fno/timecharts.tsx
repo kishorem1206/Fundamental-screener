@@ -20,6 +20,9 @@ export function ends(span: Span, n: number): [number, number] {
   return [Math.max(0, last - span.size + 1), Math.max(last, 0)]
 }
 
+/** The part of a chart in view, as the Explain panel asks for it. The latest point is left open, so a new minute is not a new choice. */
+export const inView = (span: Span, at: string[]) => ({ size: span.size, end: span.end == null || span.end >= at.length - 1 ? null : at[span.end] })
+
 const daily = (iso: string) => iso.length === 10
 const time = (iso: string) => { const h = +iso.slice(11, 13); return `${h % 12 || 12}:${iso.slice(14, 16)} ${h < 12 ? 'am' : 'pm'}` }
 export const moment = (iso: string) => (daily(iso) ? new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : `${shortDay(iso.slice(0, 10))}, ${time(iso)}`)

@@ -125,7 +125,7 @@ Not fixed. **Blocks** means a summary would repeat the error, so the named phase
 | 2 | A missing XIRR becomes 12% and is still called "Your XIRR" | `frontend/src/pages/portfolio/pages/Projections.tsx:42` | A6 |
 | 3 | The Overview loads a picture from an outside site that shows whether you beat the Nifty. The site can see the visit | `frontend/src/pages/portfolio/pages/Overview.tsx:90` | |
 | 4 | The assistant sends earlier answers, including portfolio text, again with later questions | `routes/technical/chat.py:121` | |
-| 5 | The stored total of futures OI leaves out the contract that ends that day, so monthly expiry looks like unwinding | `future_oi`, used in `fno/analysis/history.py:174` | A1 |
+| 5 | The stored total of futures OI leaves out the contract that ends that day, so monthly expiry looks like unwinding **The Explain rules avoid it since A1; the screener still has it.** | `future_oi`, used in `fno/analysis/history.py:174` | A1 |
 | 6 | AI range ignores plus and minus signs, shows text that failed its check, and needs no AI permission | `technical/chart/ai_range.py` | |
 | 7 | Balance-sheet flags for working-capital drag and liquidity never receive their inputs. Three others always lack a source. One archetype cannot be reached | `fundamental/calculations/balance_sheet_intelligence/red_flags.py:217` | A4: listed as "not tested" |
 | 8 | Gross margin shows the arrow of another margin. Net debt to EBITDA and interest cover show the arrow of debt | `frontend/src/pages/full-analysis/tabs/FinancialsSection.tsx:117` | A4: arrows not used |
@@ -142,7 +142,7 @@ Not fixed. **Blocks** means a summary would repeat the error, so the named phase
 | 19 | Two Trendline tiles only set the status filter, not what their names say | Trendline Pressure page | |
 | 20 | The 10% limit on Review is checked per account row, so one stock in two accounts can pass | `portfolio/analysis.py` | A6 |
 | 21 | The Technical Screener still says "five setups"; there are 32 lists | `frontend/src/pages/technical/TechnicalScreener.tsx:27` | |
-| 22 | "Far above 1.3 or below 0.7 is unusual" for PCR has no calculation. For NIFTY 0.7 is about the lower quarter | `frontend/src/pages/fno/OpenInterest.tsx:31` | A1 |
+| 22 | "Far above 1.3 or below 0.7 is unusual" for PCR has no calculation. For NIFTY 0.7 is about the lower quarter **Fixed in A1: the help text gives measured ranges.** | `frontend/src/pages/fno/OpenInterest.tsx:31` | A1 |
 | 23 | With too little history, "3Y" and "5Y" growth quietly use fewer years | `fundamental/calculations/engine.py:96` | A4: real span stated |
 | 24 | One day of FII data can carry three different tags on three tabs | FII / DII page | A7 |
 | 25 | `backend/.env.bak-20261207-094531-before-groq` is not ignored by git and may hold keys. It was not opened | `backend/` | |

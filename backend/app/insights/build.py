@@ -7,12 +7,24 @@ from datetime import datetime
 
 from . import render as say
 from . import settings
-from .contract import RECORD_VERSION, Finding, Page, Reading, Source
+from .contract import RECORD_VERSION, Finding, Gap, Page, Reading, Source
 from .registry import RULES, SECTIONS
 from .rules import shared
 
 WEIGHTS = ("high", "medium", "low")
 MOST_MEANINGS = 2
+
+
+# What is not compared with the past, by the part of a gap.
+UNPLACED = {"size words": "No change is called usual or unusual here", "past levels": "Levels are not compared with the past here"}
+
+
+def _unplaced(gaps: list[Gap]) -> list[str]:
+    """Why nothing is called usual. One sentence when changes and levels have the same reason."""
+    why = {part: next((g.reason for g in gaps if g.part == part), None) for part in UNPLACED}
+    if len(set(why.values())) == 1:
+        return [f"Nothing is called usual or unusual here: {reason}." for reason in set(why.values()) if reason]
+    return [f"{UNPLACED[part]}: {reason}." for part, reason in why.items() if reason]
 
 
 def _lowered(grade: str, live: bool) -> str:
@@ -35,9 +47,8 @@ def record(page: Page, reading: Reading, sources: list[Source], cfg: dict[str, f
     fixed = [f for f in reading.findings if f.part == "limits"]
     fixed += [f for f in (*shared.freshness(sources, behind, cfg), shared.coverage(reading.asked, reading.gaps, cfg)) if f]
     said = [text(f) for f in fixed] + (limits or [])
-    for reason in dict.fromkeys(g.reason for g in reading.gaps if g.part == "size words"):
-        said.append(f"No size is called usual or unusual here: {reason}.")
-    said += [f"The {g.part} is not given: {g.reason}." for g in reading.gaps if not g.missing and g.part != "size words"]
+    said += _unplaced(reading.gaps)
+    said += [f"The {g.part} is not given: {g.reason}." for g in reading.gaps if not g.missing and g.part not in UNPLACED]
 
     top = sorted(findings, key=lambda f: WEIGHTS.index(f.weight))
     means = list(dict.fromkeys(m for f in top if f.weight != "low" and (m := RULES[f.rule].means)))[:MOST_MEANINGS]

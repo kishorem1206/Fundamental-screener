@@ -56,7 +56,7 @@ function Panel() {
     {old && <div className="ex-strip" role="status"><span>{s.moved ? 'The findings have changed since this was written.' : 'The page has changed since this was written.'}</span><button disabled={s.loading} onClick={() => void ask()}>Update</button></div>}
     {s.error && <p className="ex-strip bad" role="alert">{s.error}</p>}
     <div className="ex-body" key={x?.made_at} aria-busy={s.loading}>{x ? <Body s={x} /> : !s.error && <p className="ex-note" role="status">Reading the page’s figures…</p>}</div>
-    {x && <footer><p>Data: {x.data_time}{x.sources.some(y => y.provisional) && ' · not final'}</p><p>Written by the app, {time(x.made_at)} · {x.findings.length} findings</p></footer>}
+    {x && <footer><p>Data: {x.data_time}{x.sources.some(y => y.provisional) && ' · not final'}</p><p>Written by the app, {time(x.made_at)} · {x.findings.length} {x.findings.length === 1 ? 'finding' : 'findings'}</p></footer>}
   </div>
 }
 

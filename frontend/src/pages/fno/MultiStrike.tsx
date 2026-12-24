@@ -1,10 +1,11 @@
 /** Open interest of chosen strikes over time: the most traded ones, any others, and named groups added up into one line. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Right } from './api'
+import { useExplain } from '../../insights/useExplain'
 import { useTime, type Within } from './charttools'
 import { compact, day, shortDay, strike } from './format'
 import { chainOf, colorOf, MOST, useStrikes } from './sets'
-import { big, ends, Loading, makeHover, TimeChart, TimeNav, TimeStrip, useTimeCharts, type Points, type SetSpec, type TimeLine } from './timecharts'
+import { big, ends, inView, Loading, makeHover, TimeChart, TimeNav, TimeStrip, useTimeCharts, type Points, type SetSpec, type TimeLine } from './timecharts'
 import { Card, Dialog, Menu, Seg } from './ui'
 
 interface Pick { right: Right; strike: number; expiry: string }
@@ -97,6 +98,7 @@ export function MultiStrike({ symbol, within, expiries, info, help }: { symbol: 
   const valuesOf = (i: Item): Points | null => { const l = lineOf(spec(i)); return l && l.ce_oi.map((ce, t) => { const pe = l.pe_oi[t]; return ce == null && pe == null ? null : (ce ?? 0) + (pe ?? 0) }) }
   const lines: TimeLine[] = on.flatMap(i => { const values = valuesOf(i); return values ? [{ name: i.name, color: colorOf(slots[i.id]), values }] : [] }), known = lines.some(l => l.values.some(v => v != null))
   const last = (d?.at.length ?? 0) - 1, span = d ? ends(time.span, d.at.length) : ([0, 0] as [number, number])
+  useExplain('fno.oi.strikes', d?.at.length && known ? { symbol, every, years: +time.years, ...inView(time.span, d.at), lines: on.map(i => ({ name: i.group ? i.name : null, legs: i.legs })) } : null)
   const beside = d && (price === 'future' && d.future_price ? { name: `${symbol} future`, values: d.future_price, before: [], axis: true } : { name: symbol, values: d.spot, before: d.spot_before, axis: true })
   const row = (i: Item, extra?: ReactNode) => { const ticked = slots[i.id] != null, l = ticked ? lines.find(x => x.name === i.name)?.values[last] : null
     return <li key={i.id}><label className="check grow"><input type="checkbox" checked={ticked} disabled={!ticked && full} onChange={() => put([i.id], !ticked)} /><i className="swatch" style={{ background: ticked ? colorOf(slots[i.id]) : 'var(--neutral-soft)' }} />{i.name}</label>{l != null && <b>{compact(l)}</b>}{extra}</li> }

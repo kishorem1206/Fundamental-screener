@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from statistics import quantiles
 
 RECORD_VERSION = 1
 
@@ -28,6 +29,22 @@ class Finding:
     about: str = ""  # CE or PE, so only like is compared with like
     window: str = ""
     id: str = ""
+
+
+@dataclass(frozen=True)
+class Past:
+    """The same figure on earlier days that were alike, for saying whether today's is usual."""
+    values: tuple[float, ...]
+    note: str  # which days they are
+
+    def quarters(self) -> tuple[float, float]:
+        low, _, high = quantiles(self.values, n=4, method="inclusive")
+        return low, high
+
+    def place(self, value: float) -> int:
+        """-1 in the lowest quarter, 1 in the highest, 0 between them."""
+        low, high = self.quarters()
+        return -1 if value < low else 1 if value > high else 0
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,7 @@ A0a ─ A0b ─ A1 ─┬─ A2 ─ A3 ─┐
 |---|---|---|---|
 | A0a Frame (built) | 7 shared, 9 OI | OI change | 0 |
 | A0b AI trial | | none | 30 to 60, about 70,000 to 140,000 tokens |
-| A1 Open interest | 13 left | 5 tabs | 20, about 45,000 |
+| A1 Open interest (built) | 13 | 5 tabs | 20, about 45,000 |
 | A2 Technical and chart | 24 | 4 stock views, chart, panels, stock screens | 30, about 70,000 |
 | A3 Trendlines, stages, lists | 18 | 4 pages and the 4 list views | 20, about 45,000 |
 | A4 Fundamentals | 30 | 19 tabs as one summary | 30, about 70,000 |
@@ -91,6 +91,16 @@ Not used by a page yet: `SH_LIST_MIX_001`, `SH_LIST_SECTOR_001` and `SH_REPORT_G
 **Risk:** a day's allowance is partly used, so it runs on a day without company analyses.
 
 ## A1: Open interest
+
+**Status: built on 24 December 2026, with fixed sentences and no AI.** It differs from the plan below in these ways:
+
+- **Usual levels come from stored closes on each click,** not from a stored table. Only the size of a one-day change still uses the table of A0a.
+- **Rollover is left out of the futures readings.** Fault 5 was wider than thought: positions move to the next month from five sessions before a monthly expiry.
+- **Futures are read with the price and months the page draws,** not the future's own price, so the panel and the bars agree.
+- **Chosen strikes are ranked by shares, as on the chart.** A percentage is left out when a strike began almost empty.
+- **A group's typed name is treated like a figure,** so it would never be sent to a model.
+- **Still open:** `history.screen`, used by the F&O screener, keeps fault 5 in its stored total. It was not changed here.
+- **Your part of the acceptance:** ten states of your choice, read beside the chart.
 
 **Pages:** OI change, Open interest, Multi-strike OI, Option OI over time, Futures OI over time.
 
