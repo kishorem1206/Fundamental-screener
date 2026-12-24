@@ -61,3 +61,9 @@ def test_a_failing_step_does_not_take_the_others_down(monkeypatch, db):
     assert results["corporate_actions"] == 1 and results["governance_risk"] == 1
     assert calls == ["consensus", "later", "insider", "later", "later", "later", "later"]
     assert db.query(InsiderActivity).filter_by(id="dup").first() is None   # the failed step left nothing behind
+
+
+def test_yahoos_word_none_is_no_rating():
+    assert yx.rating_word("strong_buy") == "STRONG_BUY"
+    for raw in ("none", "None", "", None):
+        assert yx.rating_word(raw) is None

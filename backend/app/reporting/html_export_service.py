@@ -21,7 +21,10 @@ regenerated (`npm run build:export` in `frontend/`) after any change to
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
+
+from fastapi import HTTPException
 
 from app.config import config
 from app.logger import logger
@@ -37,12 +40,17 @@ def _safe(fn, *args):
     req()'s embedded-lookup then rejects for that path exactly like a failed
     fetch() would, and every section's own error/empty-state handling
     already covers that (same fallback as a live 404/500 today)."""
-    try:
-        return fn(*args)
-    except Exception:
-        logger.warning("html export: endpoint failed, omitting from bundle",
-                        fn=getattr(fn, "__name__", str(fn)), args=args)
-        return None
+    for attempt in (1, 2):   # once more after a moment: one passing database error cost Kotak Bank's report all its research cards
+        try:
+            return fn(*args)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("html export: endpoint failed" + (", omitting from bundle" if attempt == 2 or isinstance(exc, HTTPException) else ", trying again"),
+                           fn=getattr(fn, "__name__", str(fn)), args=args, error=f"{type(exc).__name__}: {exc}"[:300])
+            if isinstance(exc, HTTPException):   # "not found" is an answer, not a failure
+                return None
+        if attempt == 1:
+            time.sleep(1)
+    return None
 
 
 def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:

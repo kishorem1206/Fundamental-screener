@@ -1669,8 +1669,10 @@ def _task_pl_intelligence(ctx: PipelineContext) -> None:
         try:
             from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
             from app.fundamental.calculations.pl_intelligence.persistence import save_pl_score, sync_to_metric_ledger
+            from app.fundamental.pipeline.analysis_in_hand import reporting_on
             pli_sector_name = sector_analysis.get("sector_name") if sector_analysis else None
-            pli_result = compute_pl_intelligence(db, stock.id, sector_name=pli_sector_name)
+            with reporting_on(analysis.id):  # ranks the margins against this run's peers, not the previous run's
+                pli_result = compute_pl_intelligence(db, stock.id, sector_name=pli_sector_name)
             if pli_result.get("period"):
                 save_pl_score(db, stock.id, pli_result["period"], pli_result)
                 sync_to_metric_ledger(db, stock.id, pli_result["period"], pli_result)

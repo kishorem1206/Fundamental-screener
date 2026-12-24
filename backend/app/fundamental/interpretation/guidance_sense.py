@@ -49,6 +49,27 @@ def asked(text: str) -> bool:
     return bool(_ASKED.search(text or ""))
 
 
+_OPENS_ASKING = re.compile(r"\bsir\b|\b(?:one|last|next|second) (?:last |more )?question\b", re.I)
+
+
+def _is_question(text: str) -> bool:
+    """The whole utterance is an analyst's: it opens with "Understood, sir. One last question …" and asks something."""
+    return bool(_OPENS_ASKING.search(text[:120]) and "?" in text)
+
+
+_BPS = re.compile(r"^\s*(?:to|-|–)?\s*(?:\d[\d.]*)?\s*(?:bps|basis points?)\b", re.I)
+_LEVELS = {"roa", "roe", "roce", "nim"}
+
+
+def unit_for(statement: str, figures: list[float], unit: str | None) -> str | None:
+    """Basis points when the words say so: "increase by only around 15 to 20 basis points" was printed as a cost of funds of 15–20%."""
+    text = statement or ""
+    after = [text[s:s + 40] for s in _figures_at(text, figures)]
+    if any(_BPS.search(re.sub(r"^\d[\d,.]*", "", x)) for x in after):
+        return "bps"
+    return unit
+
+
 def _figures_at(statement: str, figures: list[float]) -> list[int]:
     spots = []
     for m in re.finditer(r"\d[\d,]*(?:\.\d+)?", statement):
@@ -71,16 +92,36 @@ def _sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.?!])\s+(?=[A-Z“\"'])", re.sub(r"\s+", " ", text or "").strip())
 
 
+_PAGE_FOOTER = re.compile(r"External Document © \d{4} .{3,60}? Limited \d{0,3}\s*")
+
+
+def said_ahead(key: str, text: str) -> str | None:
+    """A stored "guidance" line of the deep report as it may be quoted, or None: a question, a refusal and a remark about nothing to
+    come were quoted under "What management has said" (Wabag: "I'll take the easier question first")."""
+    text = _PAGE_FOOTER.sub("", text or "").strip()
+    if not text or asked(text):
+        return None
+    if key == "outlook":
+        return text
+    if key in _NAME:
+        return excerpt(text, [], metric=key) if label_for(key, text, []) else None       # the sentence that says it, not how the reply began
+    return next((x for x in _sentences(text) if re.search(r"\d", x) and _AHEAD.search(x) and not _HOUSEKEEPING.search(x)), None)
+
+
 def label_for(metric: str, statement: str, figures: list[float], unit: str | None = None) -> str | None:
     """The label this statement supports, or None when the row should not be shown at all."""
     text = statement or ""
+    if _is_question(text):
+        return None
     if not figures:
+        if metric not in _NAME:
+            return None  # neither a figure nor a subject: "Another six, seven would be 18-, 20-year plus"
         if _NOTHING_SAID.search(text) or _OPENING.search(text) and len(text) > 400:
             return None
         return metric if any(_ahead_on(metric, x) for x in _sentences(text)) else None
     spots = _figures_at(text, figures)
-    if not spots:
-        return None
+    if not spots or metric in _LEVELS and unit_for(text, figures, unit) == "bps":
+        return None  # "the impact is around 25 to 30 bps on our ROA" is a change, not the return guided to
 
     def distance(name: re.Pattern) -> int | None:
         return min((abs(m.start() - s) for m in name.finditer(text) for s in spots if abs(m.start() - s) <= _NEAR), default=None)

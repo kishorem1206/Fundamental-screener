@@ -53,3 +53,55 @@ def test_trend_reads_price_against_two_averages():
     assert _trend(rising, 50, 200)["state"] == "Up"
     assert _trend(falling, 50, 200)["state"] == "Down"
     assert _trend(rising[:100], 50, 200) is None   # too short for the slow average
+
+
+def test_the_industry_card_reads_what_management_said(db):
+    """A word missing from its query emptied the whole card in every report of 23 Dec 2026, and only the log said so."""
+    from datetime import datetime, timezone
+    from app.infrastructure.database.models import Stock
+    from app.reporting.research_more import industry
+
+    now = datetime.now(timezone.utc)
+    stock = Stock(id="TEST:SAID", symbol="SAID", exchange="TEST", company_name="Said Test Ltd", is_active=True, created_at=now, updated_at=now)
+    db.add(stock)
+    db.flush()
+    assert industry(db, stock)["management_says"] == []
+
+
+def test_a_split_day_gives_a_reason_and_not_a_false_fall(monkeypatch):
+    """Bosch, 23 Dec 2026: 20 shares for 1, and "-93.7% in a month, below its 49,846 average"."""
+    from types import SimpleNamespace
+    from app import glance
+    from app.prices import basis
+    from app.reporting import governance, research_context as rc, research_more as more
+
+    for name in ("_valuation_and_segments", "_goodwill", "_deals", "_ownership", "_index_pe", "_macro", "_results_dates", "_canslim"):
+        monkeypatch.setattr(rc, name, lambda *a, **k: None)
+    for name in ("value_chain", "industry", "growth_mix", "cycle", "_framework_sector", "fair_values"):
+        monkeypatch.setattr(more, name, lambda *a, **k: None)
+    monkeypatch.setattr(more, "_sales", lambda *a: {})
+    monkeypatch.setattr(governance, "build", lambda *a: None)
+    monkeypatch.setattr(glance, "glance", lambda *a: {"stages": {"stage": 2}, "technical": {"rsi": {"value": 9.0}}, "market": None})
+    monkeypatch.setattr(rc, "_returns", lambda *a: {"as_of": "2026-12-23", "close": 3060.0, "sma50": 49846.0, "sma200": 40000.0, "benchmarks": ["Nifty 50"],
+                                                    "rows": [{"months": 1, "stock": -93.7, "Nifty 50": 0.4}], "beta": {"beta": 9.0}})
+    monkeypatch.setattr(basis, "on_old_share_count", lambda *a: True)
+    out = rc.build(SimpleNamespace(rollback=lambda: None), SimpleNamespace(id="NSE:X", symbol="X", sector=None))
+    assert out["technical"] == {"withheld": basis.REASON} and out["trend_table"] is None
+    rel = out["relative"]
+    assert rel["rows"] == [{"months": 1, "stock": None, "Nifty 50": 0.4}] and rel["sma50"] is None and rel["beta"] is None and rel["close"] == 3060.0
+    monkeypatch.setattr(basis, "on_old_share_count", lambda *a: False)
+    monkeypatch.setattr(more, "trend_table", lambda *a: {"rows": []})
+    out = rc.build(SimpleNamespace(rollback=lambda: None), SimpleNamespace(id="NSE:X", symbol="X", sector=None))
+    assert out["relative"]["rows"][0]["stock"] == -93.7 and out["technical"]["stages"]["stage"] == 2
+
+
+def test_deals_are_plain_text_and_listed_once():
+    from datetime import date
+    from types import SimpleNamespace
+    from app.reporting.research_context import _deals
+
+    long = "X Limited has informed the Exchange about acquisition of 38,222 equity shares of face value &#8377;10/- each in Creative Port " + "Development " * 20
+    rows = [("ACQUISITION", date(2026, 11, 23), "X Limited has informed the Exchange about Acquisition of equity stake in APL"),
+            ("ACQUISITION", date(2026, 11, 23), "X Limited has informed the Exchange about acquisition of equity stake in APL"), ("ACQUISITION", date(2026, 11, 7), long)]
+    got = _deals(SimpleNamespace(execute=lambda *a: SimpleNamespace(all=lambda: rows)), "NSE:X")
+    assert len(got) == 2 and "₹10/- each" in got[1]["text"] and got[1]["text"].endswith("Development …")

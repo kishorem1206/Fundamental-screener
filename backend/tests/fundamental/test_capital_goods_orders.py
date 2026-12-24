@@ -122,3 +122,19 @@ def test_construction_shares_the_order_book_engine(db):
 def test_vehicle_industries_route_to_capital_goods_not_construction():
     from app.fundamental.sectors.classification_map import BASIC_INDUSTRY_TO_FRAMEWORK as m
     assert m["tractors"] == "Capital Goods" and m["construction vehicles"] == "Capital Goods"
+
+
+def test_a_backlog_read_by_hand_gets_its_ratio_too(db):
+    """BEL and L&T, 24 Dec 2026: the backlog was printed in the report while Order Book / Revenue said there was no figure."""
+    def put(key, period, value):
+        metric_store.insert_metric_value(db, company_id=_CO, metric_key=key, period=period, value=value, unit="cr", statement_type="STANDALONE",
+                                         source="MANUAL" if "backlog" in key else "SCREENER", source_tier=1, reported_or_calculated="REPORTED", confidence="MEDIUM")
+    put("qtr_capgoods_order_backlog", _P, 1150.0)
+    for p, v in [("2025-09-30", 100.0), ("2025-12-31", 110.0), ("2026-03-31", 120.0)]:
+        put("qtr_sales", p, v)
+    assert "order_book_to_revenue" not in inject_ledger_bridge({}, db, _CO, ["order_book_to_revenue"])["_ledger_metrics"]   # three quarters are not a year
+    put("qtr_sales", _P, 130.0)
+    put("qtr_sales", "2026-09-30", 500.0)                                                                                    # after the backlog's date
+    out = inject_ledger_bridge({}, db, _CO, ["order_book_to_revenue"])
+    assert out["_ledger_metrics"]["order_book_to_revenue"] == 2.5
+    assert "June 2026" in out["_ledger_notes"]["order_book_to_revenue"]

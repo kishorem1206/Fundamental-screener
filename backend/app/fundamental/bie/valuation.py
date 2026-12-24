@@ -458,7 +458,8 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
                 glide = (u["start"] if k == 1 else u["end"]) if u["break"] else u["start"] + (u["end"] - u["start"]) * (k - 1) / (YEARS - 1)
                 growth = path("revenue_growth", u["name"], name, end.year, glide, sign * u["g_shift"], 1.0)
                 rev = prev[u["name"]] * (1 + growth)
-                result = rev * path("margin", u["name"], name, end.year, u["margin"], 0.0, 1 + sign * u["m_shift"])
+                result = rev * path("margin", u["name"], name, end.year, u["margin"], 0.0,
+                                    1 + sign * u["m_shift"] * (1 if u["margin"] >= 0 else -1))  # a loss gets smaller in Bull, not larger
                 prev[u["name"]] = rev
                 result_total += result
                 unit_rows.append({"name": u["name"], "revenue": rev, "result": result, "growth": growth})

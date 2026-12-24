@@ -1137,6 +1137,17 @@ _TRANSCRIPT_PREFIX = (
 _NSE_ANNOUNCEMENTS_URL = "https://www.nseindia.com/api/corporate-announcements"
 
 
+def _quarter_of_call(filing: dict) -> str | None:
+    """A results call is about the quarter that had just ended. Infosys heads its transcript "Earnings Call, October 23, 2026" and
+    names no quarter, so its figures were left out. Press releases get no such guess: most are not about results."""
+    from app.fundamental.calculations.period_labels import quarter_before
+
+    try:
+        return quarter_before(datetime.strptime(filing["an_dt"].split(" ")[0], "%d-%b-%Y").date()).isoformat()
+    except (KeyError, ValueError, AttributeError):
+        return None
+
+
 def _find_nse_filings(symbol: str, kind: str, session, lookback_days: int = 120) -> list[dict]:
     """Newest-first NSE filings of one kind: "press" (desc "Press Release" —
     the results press release, which for hospitals carries a clean KPI table
@@ -1213,6 +1224,8 @@ def _ingest_from_filing(db: Session, company_id: str, symbol: str, sector_name: 
         if not area_text:
             continue
         period = _parse_quarter_end_date(head) or _parse_quarter_end_date(area_text)
+        if period is None and kind == "transcript":
+            period = _quarter_of_call(filing)
         if period is None:
             logger.warning("quarterly_operating_metrics_ingestion: quarter unparseable, skipping filing", symbol=symbol, kind=kind)
             continue

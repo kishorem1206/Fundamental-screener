@@ -114,6 +114,22 @@ def test_the_report_check_flags_two_values_for_one_figure():
     assert _compare("ROCE %", {"metrics": 14.0, "peer table": None}, abs_=0.1)["status"] == "SKIPPED"   # missing is never zero
 
 
+def test_the_report_check_reads_the_run_it_checks(monkeypatch):
+    """The run is not complete yet, so the P&L engine ranked it against the previous run's peers: Coromandel's PAT margin was in
+    the 57th percentile in one place and the 40th in the other (24 Dec 2026)."""
+    from types import SimpleNamespace
+
+    from app.fundamental.pipeline import analysis_in_hand
+    from app.reporting import report_check
+
+    seen = []
+    monkeypatch.setattr(report_check, "_screener_latest", lambda *a: seen.append(analysis_in_hand._READING.get()) or {})
+    monkeypatch.setattr(report_check, "_screener_pe", lambda *a: None)
+    report_check.run(None, SimpleNamespace(id="FA-1", stock_id="NSE:X", company_info={}, metrics={}, financial_data={}, peers={}, scores={},
+                                           sector_analysis={}, overall_score=None))
+    assert seen == ["FA-1"] and analysis_in_hand._READING.get() is None
+
+
 def test_beta_against_the_index_from_daily_returns():
     from datetime import timedelta
 

@@ -138,6 +138,17 @@ export function useResearch(stockId: string, readOnly = false): { ctx: ResearchC
 }
 
 // ── A. Industry drivers and market context ──────────────────────────────────────────────────────────────────────
+/** A company's own figure with its unit as people write it: filings say "INR Cr", "crs", "₹ in billion", "units". */
+export function measured(value: number, unit?: string | null): string {
+  const v = value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const u = (unit ?? "").trim();
+  const rupees = /^(?:(?:₹|rs\.?|inr)(?:\s+in)?\s*)?(cr|crs|crores?|bn|billions?|mn|millions?|lakhs?)(?:\s+inr)?$/i.exec(u);
+  if (rupees && (/₹|rs|inr/i.test(u) || /^cr/i.test(u))) return `₹${v} ${/^cr/i.test(rupees[1]) ? "Cr" : rupees[1].toLowerCase().replace("billion", "bn").replace("million", "mn")}`;
+  if (/^(inr|₹|rs\.?)$/i.test(u)) return `₹${v}`;
+  if (u === "%" || u === "x") return `${v}${u}`;
+  return !u || /^(units?|count|nos?\.?|number)$/i.test(u) ? v : `${v} ${u}`;
+}
+
 export function IndustryCard({ ctx }: { ctx: ResearchContext | null }) {
   const ind = ctx?.industry;
   if (!ind) return null;
@@ -163,7 +174,7 @@ export function IndustryCard({ ctx }: { ctx: ResearchContext | null }) {
       {ind.company_measures.length > 0 && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>The company's own operating figures</h4>
         <Table head={["Measure", "Period", "Value", "A year earlier"]} right={[2, 3]}
-          rows={ind.company_measures.map((m) => [m.label, m.period, `${m.value?.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "—"} ${m.unit ?? ""}`, m.year_ago != null ? `${m.year_ago.toLocaleString("en-IN")} ${m.unit ?? ""}` : "—"])} />
+          rows={ind.company_measures.map((m) => [m.label, m.period, m.value != null ? measured(m.value, m.unit) : "—", m.year_ago != null ? measured(m.year_ago, m.unit) : "—"])} />
       </>)}
       {ind.management_says.length > 0 && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>What management has said</h4>
@@ -505,6 +516,7 @@ export function ReturnsCard({ ctx }: { ctx: ResearchContext | null }) {
         <Table head={["Period", "Stock", ...rel.benchmarks]} right={[1, ...rel.benchmarks.map((_, i) => i + 2)]}
           rows={rel.rows.map((r) => [r.months === 12 ? "1 year" : `${r.months} month${r.months > 1 ? "s" : ""}`, <strong>{pct(r.stock)}</strong>, ...rel.benchmarks.map((b) => pct(r[b] as number | null))])} />
       ) : <Empty>No NSE price history on record.</Empty>}
+      {rel?.withheld && <Note>{rel.withheld}.</Note>}
       {rel?.beta && <Note>Beta against {rel.beta.index}: <strong style={{ color: STRONG }}>{rel.beta.beta.toFixed(2)}</strong> (correlation {rel.beta.correlation.toFixed(2)}) from {rel.beta.sessions} daily price-only returns, {rel.beta.from} to {rel.beta.to}, NSE prices.</Note>}
       {mk && <Note>Sector index <strong style={{ color: STRONG }}>{mk.index_name}</strong> is in the <strong>{(mk.quadrant ?? "—").toLowerCase()}</strong> quadrant of the sector rotation map{mk.rank ? ` (rank ${mk.rank})` : ""}{mk.price_state ? `; price state: ${mk.price_state.toLowerCase()}` : ""}.</Note>}
       {ctx.index_pe && <Note>Market valuation: {ctx.index_pe.index} P/E {ctx.index_pe.pe} on {ctx.index_pe.as_of} (NSE), at the {ordinal(ctx.index_pe.percentile)} percentile of its range since {ctx.index_pe.window_from}; median {ctx.index_pe.median}.</Note>}
@@ -519,10 +531,12 @@ export function TechnicalPositionCard({ ctx }: { ctx: ResearchContext | null }) 
   const st = t?.stages;
   const tl = (t?.trendlines ?? []).find((x) => x.timeframe === "1D");
   const ind = t?.technical;
+  if (t?.withheld) return <Box title="Technical position" tag="unavailable"><Empty>{t.withheld}.</Empty></Box>;
   const above = (lvl: number | null | undefined) => (rel && lvl != null ? (rel.close >= lvl ? "above" : "below") : null);
   return (
     <Box title="Technical position" sub={ind?.as_of ? `As of ${ind.as_of}` : ""} tag="calculated">
-      {st ? <Stat label="Stage (Weinstein)" value={`Stage ${st.stage}${st.sub_stage ? ` · ${st.sub_stage}` : ""}${st.weeks_in_stage ? ` · ${st.weeks_in_stage} weeks` : ""}${st.confidence != null ? ` · confidence ${st.confidence.toFixed(0)}%` : ""}`} /> : null}
+      {st && st.stage == null ? <Stat label="Stage (Weinstein)" value="No clear stage" /> : null}
+      {st?.stage != null ? <Stat label="Stage (Weinstein)" value={`Stage ${st.stage}${st.sub_stage ? ` · ${st.sub_stage}` : ""}${st.weeks_in_stage ? ` · ${st.weeks_in_stage} weeks` : ""}${st.confidence != null ? ` · confidence ${st.confidence.toFixed(0)}%` : ""}`} /> : null}
       {rel && <Stat label="Price vs 50 / 200-day average" value={`${rupee(rel.close)} · ${above(rel.sma50) ?? "—"} ${rupee(rel.sma50)} / ${above(rel.sma200) ?? "—"} ${rupee(rel.sma200)}`} />}
       {tl && <Stat label="Daily trendline" value={`${tl.status.toLowerCase()}${tl.resistance ? ` · line at ${rupee(tl.resistance)}` : ""}${tl.distance_pct != null ? ` (${pct(tl.distance_pct)} from price)` : ""}${tl.touches ? ` · ${tl.touches} touches` : ""}`} />}
       {ind?.rsi && <Stat label="RSI (14) · MACD, daily" value={`${ind.rsi.value.toFixed(1)} ${ind.rsi.signal.toLowerCase()} · MACD ${ind.macd?.signal.toLowerCase() ?? "—"}`} />}

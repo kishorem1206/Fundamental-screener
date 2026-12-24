@@ -43,6 +43,12 @@ def _to_float(v) -> float | None:
         return None
 
 
+def rating_word(raw) -> str | None:
+    """Yahoo writes the word "none" when it has a target but no rating: that is no rating, not one called NONE."""
+    word = str(raw or "").strip().upper()
+    return None if word in ("", "NONE", "N/A") else word
+
+
 # ── Analyst consensus (targets + ratings) — Yahoo Finance's own analysts ───
 # Reuses the analyst_consensus table (migration 0012) via source="YAHOO_FINANCE",
 # side by side with any IndMoney row for the same company — never blended,
@@ -69,7 +75,7 @@ def ingest_analyst_consensus_yahoo(db: Session, company_id: str, symbol: str, ex
 
     fields = dict(
         num_analysts=int(num_analysts) if num_analysts is not None else None,
-        sentiment=(info.get("recommendationKey") or "").upper() or None,
+        sentiment=rating_word(info.get("recommendationKey")),
         target_price_mean=target_mean,
         target_price_low=_to_float(info.get("targetLowPrice")),
         target_price_high=_to_float(info.get("targetHighPrice")),

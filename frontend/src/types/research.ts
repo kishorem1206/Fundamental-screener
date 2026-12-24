@@ -25,14 +25,15 @@ export interface ResearchContext {
     fpi_flow: null | { sector: string; period_end: string; fortnights: number; latest_net_cr: number; net_cr: number; held_cr: number | null; net_pct_of_holding: number | null; rank: number; of: number } };
   results?: null | { last: { date: string; purpose: string } | null; next: { date: string; purpose: string } | null; next_quarter_end: string; due_by: string };
   technical: null | {
+    withheld?: string;   // why no reading is given (the first day of a split or bonus)
     combined?: { combined: number | null; technical: number | null; relative_strength: number | null; research_class: string | null; risk_reward: number | null } | null;
-    stages?: { stage: number; sub_stage: string | null; weeks_in_stage: number | null; confidence: number | null; near_breakout: boolean | null; high_distance_pct: number | null; as_of: string | null } | null;
+    stages?: { stage: number | null; sub_stage: string | null; weeks_in_stage: number | null; confidence: number | null; near_breakout: boolean | null; high_distance_pct: number | null; as_of: string | null } | null;
     trendlines?: { timeframe: string; status: string; resistance: number | null; distance_pct: number | null; touches: number | null; quality: number | null }[];
     technical?: { as_of: string; close: number; rsi?: { value: number; signal: string }; macd?: { signal: string; histogram: number };
       bollinger?: { signal: string; percent_b: number }; volume_as_of?: string; volume_strength?: { signal: string; volume_ratio: number } } | null;
   };
   market: null | { index_name: string | null; quadrant: string | null; opportunity: string | null; price_state: string | null; rank: number | null };
-  relative: null | { as_of: string; close: number; sma50: number | null; sma200: number | null; benchmarks: string[];
+  relative: null | { withheld?: string; as_of: string; close: number; sma50: number | null; sma200: number | null; benchmarks: string[];
     rows: ({ months: number; stock: number | null } & Record<string, number | null>)[];
     beta?: { beta: number; correlation: number; sessions: number; from: string; to: string; index: string } | null };
   lender?: boolean;

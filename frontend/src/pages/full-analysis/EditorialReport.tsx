@@ -774,7 +774,7 @@ export default function EditorialReport({ analysis }: Props) {
             {unavailableKeyMetrics.length > 0 && (
               <div className="er-callout er-callout-blue" style={{ marginTop: 16 }}>
                 <div className="er-icon">i</div>
-                <div><strong>Not measured for this company</strong>{unavailableKeyMetrics.map((m) => m.label || m.name).join(", ")}. The company's results, presentation, calls and annual report, as far as this app has read them, do not state these.</div>
+                <div><strong>Not measured for this company</strong>{unavailableKeyMetrics.map((m) => m.label || m.name).join(", ")}. This app did not find these in what it has read of the company's results, presentation, calls and annual report; the company may still state them there.</div>
               </div>
             )}
 
@@ -1783,7 +1783,7 @@ export default function EditorialReport({ analysis }: Props) {
                     <div key={source} style={{ marginBottom: 10 }}>
                       <div className="er-mini-stat">
                         <span>{source} ({e.num_analysts ?? "—"} analysts)</span>
-                        <strong>{readable(e.sentiment)}</strong>
+                        <strong>{!e.sentiment || /^(none|n\/a)$/i.test(e.sentiment) ? "No rating given" : readable(e.sentiment)}</strong>
                       </div>
                       <p className="er-muted" style={{ fontSize: 11.5 }}>{line || NA}</p>
                     </div>

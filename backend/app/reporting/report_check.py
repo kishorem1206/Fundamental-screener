@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.pipeline.analysis_in_hand import reporting_on
 from app.logger import logger
 
 
@@ -76,7 +77,9 @@ def run(db: Session, analysis) -> dict:
     pc = (analysis.peers or {}).get("company_metrics") or {}
     scores = analysis.scores or {}
     try:
-        scr = _screener_latest(db, analysis.stock_id, (analysis.sector_analysis or {}).get("sector_name"))
+        # This run is not marked complete yet, so without this the P&L engine would rank against the previous run's peers.
+        with reporting_on(analysis.id):
+            scr = _screener_latest(db, analysis.stock_id, (analysis.sector_analysis or {}).get("sector_name"))
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("report check: Screener figures unavailable", analysis_id=analysis.id, error=str(exc))

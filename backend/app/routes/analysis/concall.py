@@ -13,6 +13,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.infrastructure.database.client import get_db
+from app.fundamental.interpretation.concall_highlights_fallback import sections_of
 from app.infrastructure.database.models import ConcallHighlight, ConcallTranscript
 from app.fundamental.interpretation.concall_report_data import build_concall_report_data
 
@@ -32,7 +33,7 @@ def get_concall_intelligence(company_id: str):
         if latest_transcript is not None:
             row = db.query(ConcallHighlight).filter_by(transcript_id=latest_transcript.id).first()
             if row is not None:
-                highlights = {"source": row.source, "source_url": row.source_url, "sections": row.sections}
+                highlights = {"source": row.source, "source_url": row.source_url, "sections": sections_of(db, row)}
         data["highlights"] = highlights
         return data
     finally:

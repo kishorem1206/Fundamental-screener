@@ -29,7 +29,8 @@ from datetime import date, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.interpretation.guidance_sense import asked
+from app.fundamental.calculations.plain_text import plain
+from app.fundamental.interpretation.guidance_sense import said_ahead
 from app.fundamental.bie.latest import LATEST_FILED
 from app.fundamental.calculations import finance_arm
 from app.fundamental.calculations.financial_companies import FINANCIAL, framework_sector
@@ -128,6 +129,12 @@ def _framework_sector(db: Session, stock_id: str) -> str | None:
     return framework_sector(stock) if stock is not None else None
 
 
+def _same_measure(a: str | None, b: str | None) -> bool:
+    """Every word of the shorter name stands in the longer one ("CASK ex fuel", "CASK ex-Fuel")."""
+    x, y = (set(re.findall(r"[a-z0-9]+", (s or "").lower())) for s in (a, b))
+    return bool(x and y) and (x <= y or y <= x)
+
+
 def industry(db: Session, stock: Stock) -> dict:
     from app.fundamental.bie.sector import DRIVERS, driver_for
 
@@ -175,16 +182,19 @@ def industry(db: Session, stock: Stock) -> dict:
     from app.fundamental.sectors.reported_figures import headline_measures
     named = {(k["label"] or "").lower() for k in kpis}
     for m in headline_measures(db, stock.id):
-        if m["label"].lower() not in named:
+        # IndiGo's seat-kilometres stood there twice, as "Available Seat-Km (ASK)" and as "ASK", with last year's figure on the second only
+        if (twin := next((k for k in kpis if k["period"] == m["period"] and k["value"] == m["value"] and _same_measure(k["label"], m["label"])), None)):
+            twin["year_ago"] = twin["year_ago"] if twin["year_ago"] is not None else m["year_ago"]
+        elif m["label"].lower() not in named:
             kpis.append({"label": m["label"], "unit": m["unit"], "period": m["period"], "value": m["value"], "year_ago": m["year_ago"],
                          "source": f"Investor presentation, page {m['page']}" if m["page"] else "Investor presentation"})
     out["company_measures"] = kpis[:10]
 
     said = [{"topic": t, "text": x, "source": "Investor presentation"} for t, x in db.execute(text(
         "select topic, text from company_plans where stock_id = :s order by id desc limit 5"), {"s": stock.id}).all()]
-    said += [{"topic": k.replace("_", " "), "text": re.sub(r"^\W+", "", v), "source": f"Earnings call, {day}" if day else "Earnings call"} for k, v, day in db.execute(text(
-        "select key, value_text, coalesce(period_end::text, attributes->>'call_date') day from bie_facts where company_id = :s and fact_type = 'guidance' "
-        "and value_text is not null order by day desc nulls last limit 15"), {"s": stock.id}).all() if not asked(v)][:5]
+    said += [{"topic": k.replace("_", " "), "text": re.sub(r"^\W+", "", quoted), "source": f"Earnings call, {day}" if day else "Earnings call"} for k, v, day in db.execute(text(
+        "select key, value_text, coalesce(period_end::text, attributes->>'call_date') as day from bie_facts where company_id = :s and fact_type = 'guidance' "
+        "and value_text is not null order by day desc nulls last limit 25"), {"s": stock.id}).all() if (quoted := said_ahead(k, v))][:5]
     out["management_says"] = said[:8]
     return out
 
@@ -211,7 +221,7 @@ def growth_mix(db: Session, stock_id: str, sales: dict[str, float] | None = None
         a = attrs or {}
         if a.get("status") != "completed":
             continue
-        deals.append({"date": when.isoformat(), "what": re.sub(r"^.*?informed the exchange (?:about|regarding|that)\s*", "", txt or "", flags=re.I)[:160],
+        deals.append({"date": when.isoformat(), "what": re.sub(r"^.*?informed the exchange (?:about|regarding|that)\s*", "", plain(txt) or "", flags=re.I)[:160],
                       "turnover_cr": round(a["target_turnover"] / 1e7, 1) if a.get("target_turnover") is not None else None,
                       "turnover_fy": a.get("turnover_fy"), "quote": a.get("turnover_quote")})
     growth = sales[y1] - sales[y0]
@@ -396,7 +406,9 @@ def _stage_detail(st: dict) -> str | None:
     return f"near 52-week high ({dist:+.1f}%)" if dist is not None else "near 52-week high"
 
 
-def trend_table(stock: Stock, glance_out: dict | None) -> dict:
+def trend_table(stock: Stock, glance_out: dict | None) -> dict | None:
+    if (glance_out or {}).get("withheld"):  # the first day of a split: every reading below would compare two share counts
+        return None
     from app.technical.data.stored_bars import get_stored_ohlcv
     from app.technical.shared.errors import DataUnavailableError
 

@@ -30,10 +30,11 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.fundamental.bie.latest import LATEST_FILED
+from app.fundamental.calculations.plain_text import plain
 from app.infrastructure.database.models import Stock
 from app.logger import logger
 
-VERSION = 6
+VERSION = 9
 
 
 def _f(v, d: int = 2):
@@ -120,11 +121,11 @@ def _deals(db: Session, stock_id: str, years: int = 5) -> list[dict]:
         "order by period_end desc limit 12"), {"c": stock_id, "s": date.today() - timedelta(days=365 * years)}).all()
     seen, out = set(), []
     for key, end, txt in rows:
-        t = (txt or "").replace("has informed the Exchange", "informed NSE").strip()
-        if (end, t[:60]) in seen:
+        t = plain((txt or "").replace("has informed the Exchange", "informed NSE"))
+        if (end, t[:60].lower()) in seen:
             continue
-        seen.add((end, t[:60]))
-        out.append({"date": end.isoformat(), "kind": key.replace("_", " ").title(), "text": t[:240]})
+        seen.add((end, t[:60].lower()))
+        out.append({"date": end.isoformat(), "kind": key.replace("_", " ").title(), "text": t if len(t) <= 240 else t[:240].rsplit(" ", 1)[0] + " …"})
     return out
 
 
@@ -303,8 +304,15 @@ def build(db: Session, stock: Stock, start_deep: bool = True) -> dict:
         db.rollback()
         logger.warning("research context: one-stock view failed", stock_id=stock.id, error=str(exc))
         out["technical"], out["market"] = None, None
+    from app.prices import basis
+    withheld = basis.on_old_share_count(db, stock.id)
+    if withheld:   # Bosch, 23 Dec 2026: "-93.7% in a month, below its ₹49,846 average, RSI 9" on the day of its 20-for-1
+        out["technical"] = {"withheld": basis.REASON}
     try:
         out["relative"] = _returns(db, stock.id, (out.get("market") or {}).get("index_name"))
+        if withheld:   # the index's returns stand; the close stays for the cards that need today's price
+            out["relative"] = {**out["relative"], "withheld": basis.REASON, "sma50": None, "sma200": None, "beta": None,
+                               "rows": [{**r, "stock": None} for r in out["relative"].get("rows", [])]}
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("research context: returns failed", stock_id=stock.id, error=str(exc))

@@ -112,6 +112,25 @@ def _quarterly_value(db: Session, company_id: str, sector_metric: str):
     return None
 
 
+def _orders_to_sales(db: Session, company_id: str) -> tuple[float, str] | None:
+    """Order backlog ÷ the four quarters' sales up to its date, where only the backlog was stored. The ratio is otherwise worked out
+    as a filing is read, so a backlog read by hand had none (BEL and L&T, 24 Dec 2026)."""
+    from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
+
+    for key in ("qtr_capgoods_order_backlog", "qtr_util_order_backlog"):
+        for statement_type in ("CONSOLIDATED", "STANDALONE"):
+            row = metric_store.get_latest_period_value(db, company_id, key, statement_type=statement_type)
+            if row is None or row.confidence not in _SCORABLE_CONFIDENCE:
+                continue
+            sales = quarter_series(db, company_id, "qtr_sales", statement_type)
+            last4 = [p for p in sorted(sales) if p <= row.period][-4:]
+            if len(last4) < 4 or last4[-1] != row.period or (date.fromisoformat(last4[-1]) - date.fromisoformat(last4[0])).days > 290:
+                continue
+            if (ttm := sum(sales[p] for p in last4)) > 0:
+                return round(float(row.value) / ttm, 2), f"{date.fromisoformat(row.period):%B %Y}, order backlog ÷ the last four quarters' sales"
+    return None
+
+
 def _note(row) -> str:
     """Period and source in words. A figure for only part of the business says so ("the India business, not the whole company")."""
     try:
@@ -142,6 +161,8 @@ def inject_ledger_bridge(financial_data: dict, db: Session, company_id: str, met
                 continue
             values[metric_id] = float(row.value)
             notes[metric_id] = _note(row)
+    if "order_book_to_revenue" in metric_ids and "order_book_to_revenue" not in values and (found := _orders_to_sales(db, company_id)):
+        values["order_book_to_revenue"], notes["order_book_to_revenue"] = found
     missing = [m for m in metric_ids if m in _FROM_NSE_FILING and m not in values]
     if missing:
         from app.fundamental.ratios.calculator import filed_figures

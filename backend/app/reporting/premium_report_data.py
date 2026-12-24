@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.interpretation.concall_highlights_fallback import sections_of
 from app.infrastructure.database.models import CompanyBrand, ConcallHighlight, ConcallTranscript, FundamentalAnalysis
 from app.fundamental.interpretation.peer_price_performance import compute_rebased_performance
 from app.fundamental.interpretation.price_chart import build_price_charts
@@ -56,7 +57,7 @@ def _concall_highlights(db: Session, company_id: str) -> dict | None:
     row = db.query(ConcallHighlight).filter_by(transcript_id=latest_transcript.id).first()
     if row is None:
         return None
-    return {"source": row.source, "source_url": row.source_url, "sections": row.sections}
+    return {"source": row.source, "source_url": row.source_url, "sections": sections_of(db, row)}
 
 
 def _peer_performance(company_info: dict, peers_field: dict | None, period: str = "1y") -> dict:

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.interpretation.guidance_sense import excerpt, label_for
+from app.fundamental.interpretation.guidance_sense import excerpt, label_for, unit_for
 from app.infrastructure.database.models import (
     ConcallTopicSentiment, ConcallTranscript, ManagementCredibility, ManagementGuidance, ManagementPromise,
 )
@@ -34,11 +34,13 @@ def _as_said(rows: list[ManagementGuidance]) -> list[ManagementGuidance]:
     """Rows whose own words support them, under the label those words support (guidance_sense.py). Nothing is written back."""
     out = []
     for g in rows:
-        label = label_for(g.metric, g.statement or "", [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None], g.unit)
+        figures = [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None]
+        label, unit = label_for(g.metric, g.statement or "", figures, g.unit), unit_for(g.statement or "", figures, g.unit)
         if label is None:
             continue
         # a corrected copy for the page; the stored row stays as it was read
-        out.append(g if label == g.metric else SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {"metric": label}))
+        out.append(g if (label, unit) == (g.metric, g.unit) else
+                   SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {"metric": label, "unit": unit}))
     return out
 
 

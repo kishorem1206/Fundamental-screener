@@ -145,3 +145,75 @@ def test_words_inside_words_and_questions_are_not_guidance():
     assert label_for("volume", "Going forward we expect to sell more units in the second half.", []) == "volume"
     assert asked("Jinesh Joshi: Sir, I have a question which does not necessarily pertain to this quarter, but on the ASK guidance of 300 billion")
     assert not asked("Now given our 1H performance, perhaps we may end the year with an ASKM of about 178 to 180 billion.")
+
+
+def test_analyst_questions_bare_remarks_and_changes_in_a_return_are_not_guidance():
+    from app.fundamental.interpretation.guidance_sense import label_for, unit_for
+    asks = "Understood, sir. One last question from my side. Will the fluorination plant take capex of 500 crores in the second half?"
+    assert label_for("capex", asks, [500.0], "crores") is None                                       # Coromandel: the analyst's own words
+    assert label_for("capex", "To get you as a first question, capex will be 500 crores in the second half. Is that clear?", [500.0], "crores") == "capex"
+    assert label_for("other", "Another six, seven would be 18-, 20-year plus going forward.", []) is None
+    impact = "The impact will be around 25 to 30 bps on our ROA next year."
+    assert label_for("roa", impact, [25.0, 30.0], "bps") is None                                     # a change, not the return guided to
+    cost = "Our cost of funds will increase by only around 15 to 20 basis points from here."
+    assert unit_for(cost, [15.0, 20.0], "%") == "bps"                                                # Chola: printed as 15-20%
+    assert unit_for("We expect a margin of 15% to 20% next year, up 50 bps.", [15.0, 20.0], "%") == "%"
+
+
+def _said(**kw):
+    from app.infrastructure.database.models import ManagementGuidance
+    return ManagementGuidance(**{"metric": "other", "category": "Operating", "period": None, "statement": "", "unit": None, "status": "NEW", **kw})
+
+
+def test_the_summary_of_a_call_gives_only_figures_somebody_stated():
+    from types import SimpleNamespace
+    from app.fundamental.interpretation import concall_highlights_fallback as f
+
+    rows = [_said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),
+            _said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),
+            _said(metric="volume", statement="We expect our volume growth to stay good going forward."),
+            _said(statement="Another six, seven would be 18-, 20-year plus.")]
+    found = {"ManagementGuidance": rows, "ConcallTranscript": [SimpleNamespace(id="t")]}
+
+    class Query:
+        def __init__(self, model): self.rows = found.get(getattr(model, "__name__", ""), [])
+        def __getattr__(self, _): return lambda *a, **k: self
+        def all(self): return self.rows
+        def first(self): return self.rows[0] if self.rows else None
+
+    db = SimpleNamespace(query=lambda *m: Query(m[0]))
+    bullets = [b for s in f.generate_highlights_fallback(db, "t") or [] if s["heading"] == "Management Guidance" for b in s["bullets"]]
+    assert bullets == ["ROA: 5.2–5.8% (FY27)."]
+    # a copy stored before the correction is worked out again; the exchange's or a model's own text is left alone
+    old = SimpleNamespace(source="GENERATED", transcript_id="t", sections=[{"heading": "Management Guidance", "bullets": ["Other guidance reiterated for the guided period."]}])
+    assert "reiterated" not in str(f.sections_of(db, old))
+    assert f.sections_of(db, SimpleNamespace(source="SCREENER", transcript_id="t", sections=["as it was"])) == ["as it was"]
+
+
+@pytest.mark.parametrize("unit, said", [("crore INR", "₹20,000 crore"), ("INR crores", "₹20,000 crore"), ("count", "20,000"), ("bps", "20,000 bps"), ("USD million", "20,000 USD million")])
+def test_units_are_written_the_way_people_write_them(unit, said):
+    from app.fundamental.interpretation.concall_highlights_fallback import _fmt_guidance_target
+    assert _fmt_guidance_target(_said(target_value=20000.0, unit=unit)) == said
+
+
+def test_only_what_looks_ahead_is_quoted_from_the_call():
+    from app.fundamental.interpretation.guidance_sense import said_ahead
+    assert said_ahead("ebitda_margin", "Okay. I'll take the easier question first. The TSGENCO arbitration is sub-judice.") is None      # Wabag
+    assert said_ahead("other", "I think we look at longer term. The market share number gets impacted by two things.") is None           # HDFC AMC
+    assert said_ahead("ebitda_margin", "See, I think that is not the right way to look at it. But we expect the EBITDA margin to stay in the corridor next year.") \
+        == "But we expect the EBITDA margin to stay in the corridor next year."
+    assert said_ahead("other", "The ESOP cost for the full year FY27 would be around INR79 crores.")
+    assert said_ahead("outlook", "External Document © 2025 Infosys Limited 21 company overall, we are comfortable with the guidance of 20% to 22%.").startswith("company overall")
+    assert said_ahead("outlook", "Sir, I have a question on your guidance for FY27") is None
+
+
+def test_one_measure_under_two_names_is_one_measure():
+    from app.reporting.research_more import _same_measure
+    assert _same_measure("Available Seat-Km (ASK)", "ASK") and _same_measure("CASK ex-Fuel", "CASK ex fuel")
+    assert not _same_measure("Order Inflow", "Order Backlog") and not _same_measure("", "ASK")
+
+
+def test_a_call_that_names_no_quarter_is_about_the_one_just_ended():
+    from app.ingestion.quarterly_operating_metrics_ingestion import _quarter_of_call
+    assert _quarter_of_call({"an_dt": "28-Oct-2026 19:02:11"}) == "2026-09-30"       # Infosys
+    assert _quarter_of_call({}) is None and _quarter_of_call({"an_dt": "soon"}) is None
