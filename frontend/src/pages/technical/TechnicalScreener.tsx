@@ -3,30 +3,27 @@ import { OscillatorScreen } from "./components/MtfPage";
 import { MACD_CONFIG, RSI_CONFIG } from "./mtfConfigs";
 import { TVScreenerPage } from "./components/TVScreenerPage";
 import { BollingerPage } from "./components/BollingerPage";
-import { OpportunityDashboard } from "./components/OpportunityDashboard";
 import { ElliottPage } from "./components/ElliottPage";
-import { SetupsPage } from "./components/SetupsPage";
 import { ChartTab } from "./chart/ChartTab";
 import { onOpenTechnicalChart } from "./chart/open";
 import type { SideId } from "./chart/shell/Bars";
 import type { ChartTf } from "./chart/chartApi";
 import { readParam, writeParams } from "../../app/urlState";
+import type { PageFocus } from "../../shared/components/StockGlance";
 import type { Section } from "../../app/TopBar";
 import "./technical.css";
 import { Slot } from "../../daylight/AppFrame";
 
-type Tab = "dashboard" | "setups" | "rsi" | "macd" | "bollinger" | "elliott" | "tv" | "chart";
-const TABS: Tab[] = ["dashboard", "setups", "rsi", "macd", "bollinger", "elliott", "tv", "chart"];
-const TAB_LABEL: Record<Tab, string> = { dashboard: "Opportunities", setups: "Setups", rsi: "RSI", macd: "MACD", bollinger: "Bollinger", elliott: "Elliott Wave", tv: "TradingView", chart: "Chart" };
+type Tab = "rsi" | "macd" | "bollinger" | "elliott" | "tv" | "chart";
+const TABS: Tab[] = ["rsi", "macd", "bollinger", "elliott", "tv", "chart"];
+const TAB_LABEL: Record<Tab, string> = { rsi: "RSI", macd: "MACD", bollinger: "Bollinger", elliott: "Elliott Wave", tv: "TradingView", chart: "Chart" };
 const TAB_TITLE: Record<Tab, string> = {
-  dashboard: "Today's technical shortlists.", setups: "Known swing-trading setups, rule by rule.", rsi: "RSI momentum and divergence, every timeframe.",
+  rsi: "RSI momentum and divergence, every timeframe.",
   macd: "MACD crosses and momentum, every timeframe.", bollinger: "Bollinger Bands across ten timeframes.",
   elliott: "Where each stock's wave is, where the next could go, and where the count fails.", tv: "TradingView's screener, inside the app.",
   chart: "One stock, every timeframe.",
 };
 const TAB_NOTE: Record<Tab, string> = {
-  dashboard: "Every stock scanned automatically into five setups, each ranked its own way, with the reasons behind each name. Stocks worth researching, not buy or sell calls.",
-  setups: "Every stock is read each evening against the rules of a known method. First the Qullamaggie breakout: a strong rise, a tight rest, then a close above it. Past results are shown, failures included.",
   rsi: "RSI 14 with 60 as the momentum line, and divergences, from monthly to 5-minute. Scored for alignment across timeframes.",
   macd: "MACD 12/26/9 signal-line and zero-line crosses and histogram momentum, from monthly to 5-minute. Scored for alignment across timeframes.",
   bollinger: "Squeezes, breakouts, pullbacks and band rides from monthly to 5-minute. Scored for alignment across timeframes.",
@@ -36,18 +33,19 @@ const TAB_NOTE: Record<Tab, string> = {
 };
 
 export default function TechnicalScreener({ initialChart, onSection, onFullPage }: {
-  initialChart?: string;
+  /** a stock another page opened in the chart */
+  initialChart?: Pick<PageFocus, "symbol" | "tf" | "side">;
   /** the app's pages: the chart page has its own left menu (Daylight) */
   onSection?: (s: Section) => void;
   /** the chart page draws the whole screen; the app hides its own header while it is open */
   onFullPage?: (full: boolean) => void;
 } = {}) {
   // tab, stock and timeframe live in the address bar, so a reload comes back to the same view
-  const [tab, setTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "dashboard"));
-  const [chartSymbol, setChartSymbol] = useState(() => initialChart ?? readParam("symbol") ?? "RELIANCE");
-  const [chartTf, setChartTf] = useState<ChartTf>(() => (readParam("tf") as ChartTf | null) ?? "1D");
+  const [tab, setTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "rsi"));
+  const [chartSymbol, setChartSymbol] = useState(() => initialChart?.symbol ?? readParam("symbol") ?? "RELIANCE");
+  const [chartTf, setChartTf] = useState<ChartTf>(() => initialChart?.tf ?? (readParam("tf") as ChartTf | null) ?? "1D");
   useEffect(() => { writeParams(tab === "chart" ? { tab, symbol: chartSymbol, tf: chartTf } : { tab, symbol: null, tf: null }); }, [tab, chartSymbol, chartTf]);
-  const [chartSide, setChartSide] = useState<{ side: SideId | null; n: number }>({ side: null, n: 0 });
+  const [chartSide, setChartSide] = useState<{ side: SideId | null; n: number }>({ side: initialChart?.side ?? null, n: 0 });
   useEffect(() => onOpenTechnicalChart(({ symbol, tf, side }) => {
     setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart");
     if (side) setChartSide((x) => ({ side, n: x.n + 1 }));
@@ -67,12 +65,10 @@ export default function TechnicalScreener({ initialChart, onSection, onFullPage 
         </div>
       </Slot>
       <Slot name="info"><p style={{ fontWeight: 600 }}>{TAB_LABEL[tab]}: {TAB_TITLE[tab]}</p><p className="mut" style={{ marginTop: 4 }}>{TAB_NOTE[tab]}</p></Slot>
-      {tab === "dashboard" ? <OpportunityDashboard />
-        : tab === "rsi" ? <OscillatorScreen key="rsi" config={RSI_CONFIG} />
+      {tab === "rsi" ? <OscillatorScreen key="rsi" config={RSI_CONFIG} />
         : tab === "macd" ? <OscillatorScreen key="macd" config={MACD_CONFIG} />
         : tab === "bollinger" ? <div className="technical-root" style={{ display: "contents" }}><BollingerPage /></div>
         : tab === "elliott" ? <ElliottPage />
-        : tab === "setups" ? <SetupsPage />
         : <div className="technical-root flex" style={{ flex: "1 0 auto", height: "100%", minHeight: 0, background: "var(--card)", borderRadius: 22, overflow: "hidden" }}>
             <TVScreenerPage />
           </div>}

@@ -1,13 +1,14 @@
 // Daily candles with the rest shaded, its level and the reference stop. Hand-drawn SVG like the other detail charts.
 // `mini` is the small card version: no volume, no axis figures, no pointer reading.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SetupBar, SetupReading } from "../setupsApi";
-import { day, inr } from "../setupsView";
+import type { Average, SetupBar, SetupReading } from "./setupsApi";
+import { AVERAGES, day, inr } from "./setupsView";
 
 const UP = "var(--chart-up)", DOWN = "var(--chart-down)", INK = "var(--muted)", GRID = "var(--grid)";
-const LINES = [{ key: "ema10", name: "10-day", color: "var(--accent)" }, { key: "ema20", name: "20-day", color: "var(--neutral)" }, { key: "sma50", name: "50-day", color: "var(--text)" }] as const;
+const COLORS = ["var(--accent)", "var(--neutral)", "var(--text)"];
 
 export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBar[]; reading: SetupReading | null; mini?: boolean }) {
+  const dips = reading?.dips, lines = AVERAGES[dips ? "minervini" : "qullamaggie"].map((l, i) => ({ ...l, color: COLORS[i] }));
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(mini ? 300 : 800);
   const [hover, setHover] = useState<number | null>(null);
@@ -35,7 +36,7 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
   const at = (d: string | undefined) => (d ? bars.findIndex((b) => b.date >= d) : -1);
   const from = reading ? at(reading.base.start) : -1, to = reading ? at(reading.base.end) : -1, broke = reading?.breakout ? at(reading.breakout.date) : -1;
   const h = bars[hover ?? bars.length - 1], edge = left + g.plot;
-  const line = (key: (typeof LINES)[number]["key"]) => bars.map((b, i) => (b[key] == null ? "" : `${i && bars[i - 1][key] != null ? "L" : "M"}${g.x(i).toFixed(1)} ${g.y(b[key]!).toFixed(1)}`)).join("");
+  const line = (key: Average) => bars.map((b, i) => (b[key] == null ? "" : `${i && bars[i - 1][key] != null ? "L" : "M"}${g.x(i).toFixed(1)} ${g.y(b[key]!).toFixed(1)}`)).join("");
   const mark = (v: number, text: string, color: string, dash: string) => (
     <g>
       <line x1={from >= 0 ? g.x(from) : left} x2={edge} y1={g.y(v)} y2={g.y(v)} stroke={color} strokeWidth={1.4} strokeDasharray={dash} />
@@ -48,7 +49,7 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
         <div className="r" style={{ gap: 14, flexWrap: "wrap", fontSize: 12, color: INK, marginBottom: 6, fontVariantNumeric: "tabular-nums" }}>
           <b style={{ color: "var(--text)" }}>{day(h.date)}</b><span>Open {inr(h.open)}</span><span>High {inr(h.high)}</span><span>Low {inr(h.low)}</span><span>Close <b style={{ color: "var(--text)" }}>{inr(h.close)}</b></span>
           <span>Volume {h.volume.toLocaleString("en-IN")}</span>
-          {LINES.map((l) => <span key={l.key} className="r" style={{ gap: 5 }}><i style={{ width: 12, height: 2, background: l.color, display: "inline-block" }} />{l.name}</span>)}
+          {lines.map((l) => <span key={l.key} className="r" style={{ gap: 5 }}><i style={{ width: 12, height: 2, background: l.color, display: "inline-block" }} />{l.name}</span>)}
         </div>)}
       <svg width={width} height={priceH + (mini ? 0 : volH + 14) + axis} role="img" aria-label="Daily prices with the rest, its level and the reference stop" style={{ display: "block" }}
            onMouseLeave={mini ? undefined : () => setHover(null)}
@@ -62,7 +63,10 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
             <rect x={g.x(i) - g.body / 2} y={t} width={g.body} height={Math.max(g.y(Math.min(b.open, b.close)) - t, 1)} fill={color} />
             {!mini && <rect x={g.x(i) - g.body / 2} y={g.vy(b.volume)} width={g.body} height={Math.max(priceH + 14 + volH - g.vy(b.volume), 0)} fill={b.close >= b.open ? "var(--chart-vol-up)" : "var(--chart-vol-down)"} />}
           </g>); })}
-        {(mini ? LINES.slice(1, 2) : LINES).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {(mini ? (dips ? lines.slice(0, 1) : lines.slice(1, 2)) : lines).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {dips?.map((d) => { const a = at(d.high_day), z = at(d.low_day); return a >= 0 && z >= a && bars[a].date === d.high_day ? (
+          <g key={d.high_day}><line x1={g.x(a)} y1={g.y(d.high)} x2={g.x(z)} y2={g.y(d.low)} stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" />
+            {!mini && <text x={g.x(z)} y={g.y(d.low) + 14} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--accent)">{d.depth_pct.toFixed(0)}%</text>}</g>) : null; })}
         {reading && mark(reading.level, "Level", "var(--accent)", "")}
         {reading && !mini && mark(reading.stop, "Ref. stop", "var(--dn-t)", "5 4")}
         {broke >= 0 && <path d={`M${g.x(broke)} ${g.y(bars[broke].low) + 5} l-4 7 h8 z`} fill="var(--up-t)" />}

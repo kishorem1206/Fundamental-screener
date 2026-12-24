@@ -54,7 +54,7 @@ CATEGORIES = {
     "entry_trigger": ("Entry trigger developing", None),  # views of the refined list
     "ltf": ("Lower timeframe confirmation", None),
     **sew.LISTS,                                          # E5: the Elliott Wave lists, from the stored Elliott scan
-    **named.LISTS,                                        # the Setups tab's stored scan; not in CONSTRUCTIVE_LISTS or top.FAMILY
+    **named.LISTS,                                        # the Setups page's stored scan; not in CONSTRUCTIVE_LISTS or top.FAMILY
 }
 # the dashboard's groups, in order; a category appears in one group
 GROUPS = [

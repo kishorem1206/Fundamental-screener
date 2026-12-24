@@ -61,7 +61,9 @@ const NAV: Record<"investing" | "trading", Item[]> = {
     { key: "macro", label: "Macro", icon: NavIcon.markets, title: "Market & Macro" },
   ],
   trading: [
+    { key: "opportunities", label: "Opportunities", icon: NavIcon.opportunities, title: "Opportunities: today's technical shortlists" },
     { key: "technical", label: "Technical", icon: NavIcon.technical, title: "Technical Screener" },
+    { key: "setups", label: "Setups", icon: NavIcon.setups, title: "Setups: Qullamaggie breakout, Minervini VCP" },
     { key: "stages", label: "Stage", icon: NavIcon.stage, title: "Stage Screener" },
     { key: "trendlines", label: "Trendline", icon: NavIcon.trendline, title: "Trendline Pressure" },
     { key: "daily", label: "Daily", icon: NavIcon.daily, title: "Daily Market Intelligence" },

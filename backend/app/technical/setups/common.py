@@ -12,6 +12,7 @@ from functools import cached_property
 import numpy as np
 
 from app.technical.opportunities.structure import Daily, ema, sma
+from app.technical.setups.settings import CHECK_POINTS, LENGTH_POINTS
 
 CRORE = 1e7
 MIN_BARS = 80              # fewer sessions than this: the 50-day average and a rise before a rest cannot both be read
@@ -28,8 +29,10 @@ def rolling_median(a: np.ndarray, n: int) -> np.ndarray:
 class Series:
     """One stock's bars; each average is worked out once, when first asked for."""
 
-    def __init__(self, d: Daily):
+    def __init__(self, d: Daily, rs: np.ndarray | None = None):
+        """`rs`: the stock's RS Rating at each close (rs.py), for the methods that ask for it."""
         self.d, self.dates = d, d.dates
+        self.rs = np.full(len(d.close), np.nan) if rs is None else rs
         self.o, self.h, self.l, self.c, self.v = d.open, d.high, d.low, d.close, d.volume
 
     def __len__(self) -> int:
@@ -41,6 +44,8 @@ class Series:
     def e20(self): return ema(self.c, 20)
     @cached_property
     def s50(self): return sma(self.c, 50)
+    @cached_property
+    def s150(self): return sma(self.c, 150)
     @cached_property
     def s200(self): return sma(self.c, 200)
     @cached_property
@@ -115,3 +120,38 @@ def rising_200(x: Series, t: int) -> bool | None:
         return None
     return bool(x.c[t] > x.s200[t] and x.s200[t] > x.s200[t - SLOPE_200])
 
+
+def score_of(passed: int, of: int, sessions: int, shortest: int, longest: int) -> dict[str, float]:
+    """Points for the checks passed and for the length of the rest: none at the shortest rest allowed, all at the longest,
+    rising evenly between."""
+    share = min(max((sessions - shortest) / max(longest - shortest, 1), 0.0), 1.0)
+    return {"checks": round(CHECK_POINTS * passed / max(of, 1), 1), "length": round(LENGTH_POINTS * share, 1)}
+
+
+def times_usual(x: Series, i: int) -> float | None:
+    """A session's volume against the 50-day average of the evening before."""
+    usual = float(x.v50[i - 1])
+    return float(x.v[i]) / usual if usual > 0 else None
+
+
+def after_breakout(x: Series, day: int, t: int, level: float, wanted_volume: float) -> dict:
+    """What the breakout of session `day` looked like and, when `t` is back at or under the level, when it fell back."""
+    vol = times_usual(x, day)
+    out = {"date": x.dates[day], "age": t - day, "close": figure(x.c[day]), "above_pct": figure((x.c[day] / level - 1) * 100), "volume_ratio": figure(vol),
+           "strong_volume": bool(vol and vol >= wanted_volume), "fell_back": None}
+    if x.c[t] <= level:
+        i = t
+        while i - 1 > day and x.c[i - 1] <= level:
+            i -= 1
+        out["fell_back"] = {"date": x.dates[i], "sessions": i - day, "close": figure(x.c[i]), "volume_ratio": figure(times_usual(x, i)), "lowest": figure(x.l[i:t + 1].min())}
+    return out
+
+
+def breakout_checks(broke: dict | None) -> dict[str, bool | None]:
+    """Whether the breakout had the volume and still holds; None, not counted, before there is one."""
+    return {"breakout_volume": broke and broke["strong_volume"], "holds_level": broke and broke["fell_back"] is None}
+
+
+def figure(v, n: int = 2) -> float | None:
+    """A figure as stored; None when there is none."""
+    return None if v is None or not np.isfinite(v) else round(float(v), n)

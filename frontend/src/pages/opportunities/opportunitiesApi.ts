@@ -1,12 +1,12 @@
-// Daily Technical Opportunity Dashboard (backend app/technical/opportunities, /api/technical/opportunities).
+// The Opportunities page (backend app/technical/opportunities, /api/technical/opportunities).
 export type CategoryKey = "upper" | "monthly_lower" | "div_macd" | "confluence" | "refined" | "trendline" | "volume" | "squeeze" | "retest" | "rs"
   | "resistance" | "consolidation" | "breakouts" | "high52" | "expansion" | "pullback" | "reclaim" | "middle" | "stage2" | "golden" | "trend"
   | "rsi_div" | "macd_rev" | "oversold" | "rr" | "entry_trigger" | "ltf"
   | "ew_wave2" | "ew_wave4" | "ew_wave3" | "ew_abc" | "ew_fib"
-  | "qm_ready" | "qm_breakout";
+  | "qm_ready" | "qm_breakout" | "vcp_ready" | "vcp_breakout";
 export const CATEGORY_KEYS: CategoryKey[] = ["trendline", "resistance", "volume", "squeeze", "consolidation", "breakouts", "rs", "high52", "upper", "expansion",
   "pullback", "retest", "reclaim", "middle", "stage2", "golden", "confluence", "trend", "rsi_div", "macd_rev", "div_macd", "monthly_lower", "oversold",
-  "refined", "ltf", "rr", "entry_trigger", "ew_wave2", "ew_wave4", "ew_wave3", "ew_abc", "ew_fib", "qm_ready", "qm_breakout"];
+  "refined", "ltf", "rr", "entry_trigger", "ew_wave2", "ew_wave4", "ew_wave3", "ew_abc", "ew_fib", "qm_ready", "qm_breakout", "vcp_ready", "vcp_breakout"];
 
 type Cols = Record<string, unknown>;
 export interface OppItem {
@@ -107,9 +107,11 @@ export const CATEGORY_INFO: Record<CategoryKey, { short: string; explain: string
   ew_wave3: { short: "Early wave 3", explain: "A daily count with wave 3 developing and still before its first projection (161.8% of wave 1 and other relationships). The count can be wrong: it fails below the end of wave 2." },
   ew_abc: { short: "Correction completing", explain: "A falling correction completing: an ABC's C or a double three's Y at or turning from its zone, a triangle's E at its zone, or the correction just complete. A correction ends only once price confirms it." },
   ew_fib: { short: "Fib confluence 3+", explain: "A rising daily count testing a zone where 3 or more independent Fibonacci relationships meet (ratios of different swings, not one swing's ratios twice)." },
-  // from the Setups tab's stored scan, with its standard limits; they do not count toward the Top list
-  qm_ready: { short: "Qullamaggie, ready", explain: "A strong rise, then a tight rest of two weeks to two months, with the price just under the top of the rest. Standard limits of the Setups tab. In the app's test most such breakouts lost a little." },
-  qm_breakout: { short: "Qullamaggie, breaking out", explain: "Closed above the top of such a rest in the last five sessions and still close above it. Standard limits of the Setups tab. In the app's test most such breakouts lost a little." },
+  // from the Setups page's stored scan, with its standard limits; they do not count toward the Top list
+  qm_ready: { short: "Qullamaggie, ready", explain: "A strong rise, then a tight rest of two weeks to two months, with the price just under the top of the rest. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  qm_breakout: { short: "Qullamaggie, breaking out", explain: "Closed above the top of such a rest in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  vcp_ready: { short: "Minervini, ready", explain: "A leader in an uptrend, resting for two weeks or more in pullbacks that shrink each time, with the price just under the top of the last one. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  vcp_breakout: { short: "Minervini, breaking out", explain: "Closed above the top of the last such pullback in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
 };
 export const FAMILY_COLOR: Record<string, string> = {
   pre_breakout: "rgb(var(--tw-teal-400))", participation: "rgb(var(--tw-cyan-400))", contraction: "rgb(var(--tw-violet-400))", breakout: "rgb(var(--tw-green-400))",

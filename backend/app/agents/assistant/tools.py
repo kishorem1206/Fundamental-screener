@@ -39,7 +39,7 @@ _DIVERGENCES = {"REGULAR_BULLISH": "Regular bullish", "HIDDEN_BULLISH": "Hidden 
 _CROSSOVERS = {"BULLISH": "MACD crossed above its signal line", "BEARISH": "MACD crossed below its signal line", "BULLISH_BELOW_ZERO": "MACD crossed above its signal line while below zero",
                "BULLISH_ABOVE_ZERO": "MACD crossed above its signal line while above zero", "BEARISH_ABOVE_ZERO": "MACD crossed below its signal line while above zero", "BEARISH_BELOW_ZERO": "MACD crossed below its signal line while below zero"}
 _PAGES = {"market": "Market Structure", "combined": "Combined Score", "explore": "Full Analysis", "quick": "Quick Screener", "canslim": "CANSLIM", "stages": "Stage Screener", "trendlines": "Trendline Pressure",
-          "technical": "Technical Screener", "portfolio": "Portfolio", "macro": "Market & Macro", "assumptions": "Assumptions"}
+          "technical": "Technical Screener", "setups": "Setups", "opportunities": "Opportunities", "portfolio": "Portfolio", "macro": "Market & Macro", "assumptions": "Assumptions"}
 _TRENDLINE_SCREENS = {"pre_breakout": "PRE_BREAKOUT", "developing": "DEVELOPING", "breakout_confirmed": "CONFIRMED"}
 _SUMMARY = ("quality", "fundamental", "business_quality", "technical", "relative_strength", "valuation", "valuation_view", "trend", "quality_direction", "classification", "action", "size",
             "combined", "research_class", "stage", "cmp", "risk_reward", "sector_rank", "as_of")

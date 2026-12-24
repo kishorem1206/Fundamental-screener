@@ -6,7 +6,7 @@ import { liveTime, useLive } from "../shared/hooks/useLive";
 import { findStocks } from "./stockSearch";
 import type { Stock } from "../types";
 
-export type Section = "combined" | "explore" | "quick" | "canslim" | "stages" | "trendlines" | "technical" | "assistant" | "portfolio" | "market" | "macro" | "daily" | "fno" | "assumptions" | "admin";
+export type Section = "combined" | "explore" | "quick" | "canslim" | "stages" | "trendlines" | "opportunities" | "technical" | "setups" | "assistant" | "portfolio" | "market" | "macro" | "daily" | "fno" | "assumptions" | "admin";
 
 interface Props {
   allStocks: Stock[];

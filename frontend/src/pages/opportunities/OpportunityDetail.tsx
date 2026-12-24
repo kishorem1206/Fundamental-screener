@@ -1,23 +1,25 @@
 // One stock from the opportunity dashboard: which lists it is on and why (the exact conditions with their values),
 // what is still pending, what would invalidate it, setup quality apart from entry timing, every timeframe at a glance,
 // and the Bollinger (with volume), RSI and MACD charts. Full screen with a pinned header, like the other stock panels.
-import { Beside, ExplainButton } from "../../../insights/Explain";
-import { read } from "../../../insights/store";
-import { useExplain } from "../../../insights/useExplain";
+import { Beside, ExplainButton } from "../../insights/Explain";
+import { read } from "../../insights/store";
+import { useExplain } from "../../insights/useExplain";
 import { useEffect, useState } from "react";
-import { BollingerChart } from "./BollingerChart";
-import { BollingerDetail, SignalChip } from "./BollingerDetail";
-import { MtfChart } from "./MtfChart";
-import { MtfDetail } from "./MtfDetail";
-import { SetupDetail } from "./SetupDetail";
-import { getBollingerChart, STATUS_COLOR, TIMEFRAMES, type ChartData, type Timeframe } from "../bollingerApi";
-import { getMtfChart, type MtfChartData } from "../mtfApi";
-import { MACD_CONFIG, RSI_CONFIG } from "../mtfConfigs";
-import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "../opportunitiesApi";
-import TrendlineChart, { type TrendlineStock } from "../../trendlines/TrendlineChart";
-import { api } from "../../../api";
-import { openTechnicalChart } from "../chart/open";
-import type { ChartTf } from "../chart/chartApi";
+import { BollingerChart } from "../technical/components/BollingerChart";
+import { BollingerDetail, SignalChip } from "../technical/components/BollingerDetail";
+import { MtfChart } from "../technical/components/MtfChart";
+import { MtfDetail } from "../technical/components/MtfDetail";
+import { SetupDetail } from "../setups/SetupDetail";
+import { SETUPS, type SetupId } from "../setups/setupsApi";
+import { METHOD_NAME } from "../setups/setupsView";
+import { getBollingerChart, STATUS_COLOR, TIMEFRAMES, type ChartData, type Timeframe } from "../technical/bollingerApi";
+import { getMtfChart, type MtfChartData } from "../technical/mtfApi";
+import { MACD_CONFIG, RSI_CONFIG } from "../technical/mtfConfigs";
+import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "./opportunitiesApi";
+import TrendlineChart, { type TrendlineStock } from "../trendlines/TrendlineChart";
+import { api } from "../../api";
+import { openTechnicalChart } from "../technical/chart/open";
+import type { ChartTf } from "../technical/chart/chartApi";
 
 type ChartKind = "bb" | "rsi" | "macd" | "tl";
 
@@ -74,7 +76,8 @@ const PART_MAX: Partial<Record<CategoryKey, Record<string, number>>> = {
 PART_MAX.entry_trigger = PART_MAX.refined;
 const EW_MAX = { count_fit: 30, fib_confluence: 25, ew_confirmation: 20, tf_agreement: 15, room: 10 };
 PART_MAX.ew_wave2 = EW_MAX; PART_MAX.ew_wave4 = EW_MAX; PART_MAX.ew_wave3 = EW_MAX; PART_MAX.ew_abc = EW_MAX; PART_MAX.ew_fib = EW_MAX;
-PART_MAX.qm_ready = PART_MAX.qm_breakout = { setup_checks: 70, rest_length: 30 };
+PART_MAX.qm_ready = PART_MAX.qm_breakout = PART_MAX.vcp_ready = PART_MAX.vcp_breakout = { setup_checks: 70, rest_length: 30 };
+const SETUP_LISTS: Record<SetupId, CategoryKey[]> = { qullamaggie: ["qm_ready", "qm_breakout"], minervini: ["vcp_ready", "vcp_breakout"] };
 const STANDARD = {};   // the setup lists are made with the standard limits
 PART_MAX.ltf = PART_MAX.refined;
 const CHART_DEFAULT: Partial<Record<CategoryKey, ChartKind>> = { upper: "bb", monthly_lower: "bb", div_macd: "rsi", confluence: "bb", refined: "bb",
@@ -104,7 +107,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
   const [bbChart, setBbChart] = useState<ChartData | null>(null);
   const [mtfChart, setMtfChart] = useState<MtfChartData | null>(null);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [deeper, setDeeper] = useState<"bb" | "rsi" | "macd" | "setup" | null>(null);
+  const [deeper, setDeeper] = useState<"bb" | "rsi" | "macd" | SetupId | null>(null);
 
   useEffect(() => {
     let off = false;
@@ -150,11 +153,11 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
       <div className="w-full min-h-full px-6 pb-6 space-y-4">
         <div className="sticky top-0 z-10 -mx-6 px-6 py-3 flex flex-wrap items-start justify-between gap-3" style={{ background: "var(--bg-base)", borderBottom: "1px solid var(--border-subtle)" }}>
           <div>
-            <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· Opportunity dashboard</span></div>
+            <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· Opportunities</span></div>
             <div className="text-xs text-gray-500">{data ? `${data.name}${data.sector ? ` · ${data.sector}` : ""} · daily candles to ${data.as_of ?? "—"} · lists built ${when(data.computed_at)}` : ""}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {(data?.categories.qm_ready || data?.categories.qm_breakout) && <button className="stage-pill" onClick={() => setDeeper("setup")}>Setup view</button>}
+            {SETUPS.filter((id) => SETUP_LISTS[id].some((k) => data?.categories[k])).map((id) => <button key={id} className="stage-pill" title={METHOD_NAME[id]} onClick={() => setDeeper(id)}>{METHOD_NAME[id].split(" ")[0]} setup</button>)}
             <button className="stage-pill" onClick={() => setDeeper("bb")}>Bollinger view</button>
             <button className="stage-pill" onClick={() => setDeeper("rsi")}>RSI view</button>
             <button className="stage-pill" onClick={() => setDeeper("macd")}>MACD view</button>
@@ -320,7 +323,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
           <p className="text-[10px] text-gray-600">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
         </>)}
       </div>
-      {deeper === "setup" && <SetupDetail setup="qullamaggie" symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
+      {(deeper === "qullamaggie" || deeper === "minervini") && <SetupDetail setup={deeper} symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
       {deeper === "bb" && <BollingerDetail symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "rsi" && <MtfDetail cfg={RSI_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "macd" && <MtfDetail cfg={MACD_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}

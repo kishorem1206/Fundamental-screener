@@ -1,4 +1,4 @@
-"""Gathers what the Setups tab shows and hands it to the summary rules (app/insights). Reads only; no model is called. The figures
+"""Gathers what the Setups page shows and hands it to the summary rules (app/insights). Reads only; no model is called. The figures
 are the ones the page got from its own route, worked out again from the page's limits."""
 from __future__ import annotations
 
@@ -17,13 +17,13 @@ from app.insights.rules.shared import list_mix, list_sectors
 from .explain_screens import INDEX, Symbol, Universe, _In, _record
 from .setups.settings import CHECK_POINTS, LENGTH_POINTS
 
-TITLES = {"qullamaggie": "Qullamaggie breakout"}
+TITLES = {"qullamaggie": "Qullamaggie breakout", "minervini": "Minervini VCP"}
 OWN_LIMITS = "You are seeing your own limits. The past results are for the standard ones."
 
 
 class SetupIn(_In):
-    setup: Literal["qullamaggie"]
-    limits: dict[str, float] = Field(default_factory=dict, max_length=20)
+    setup: Literal["qullamaggie", "minervini"]
+    limits: dict[str, float] = Field(default_factory=dict, max_length=30)
 
 
 class SetupStockIn(SetupIn):
@@ -48,12 +48,14 @@ def stock(ask: SetupStockIn, data: dict, past: dict | None, closed: Collection[s
     if r is None:
         reading.gaps.append(Gap("SU_STATUS_001", "setup", str(data["why_not"] or "it could not be read").rstrip("."), missing=False))
     else:
-        found = [rules.status(r, s), rules.rest(r, s), rules.tightness(r, s), rules.checks(r), rules.stop(r, s)]
+        vcp = rules.is_vcp(r)
+        shape = [rules.leader(r, s), rules.rest(r, s), rules.pullbacks(r, s)] if vcp else [rules.rest(r, s), rules.tightness(r, s)]
+        found = [rules.status(r, s), *rules.failure(r, s, data.get("failure")), *shape, rules.checks(r), rules.stop(r, s)]
         if r["status"] != "NONE":  # a stock without the setup is not in the list, so its place in it and past breakouts say nothing
             found += [rules.score(r, (CHECK_POINTS, LENGTH_POINTS)), rules.history(past, r)]
         reading.findings += [f for f in found if f]
         if not r["eligible"]:
-            limits.append(f"It moves or trades less than the limits ask for, so it is not in the list: an average daily range of {r['adr_pct']:.1f}% and ₹{say.grouped(r['value_cr'], 1)} crore a day.")
+            limits.append(f"It trades less than the limits ask for or costs less, so it is not in the list: a close of {say.grouped(r['close'], 2)} and ₹{say.grouped(r['value_cr'], 1)} crore a day." if vcp else f"It moves or trades less than the limits ask for, so it is not in the list: an average daily range of {r['adr_pct']:.1f}% and ₹{say.grouped(r['value_cr'], 1)} crore a day.")
     if ask.limits:
         limits.append(OWN_LIMITS)
     return _record("su.stock", f"{name} · {TITLES[ask.setup]}", name, [data["name"], "Daily candles"], ask.model_dump(), reading, r["as_of"] if r else data["last_trade"], False, limits, cfg, closed, now)

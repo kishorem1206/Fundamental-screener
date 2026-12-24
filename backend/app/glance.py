@@ -137,7 +137,7 @@ def _elliott(db: Session, stock: Stock) -> dict | None:
 
 
 def _setups(db: Session, stock: Stock) -> list[dict] | None:
-    """The Setups tab's stored reading of each method, with its standard limits; display only."""
+    """The Setups page's stored reading of each method, with its standard limits; display only."""
     if not db.execute(text("select to_regclass('setup_scan') is not null")).scalar():
         return None
     rows = db.execute(text("select setup, status, eligible, as_of, metrics from setup_scan where stock_id = :s order by setup"), {"s": stock.id}).all()

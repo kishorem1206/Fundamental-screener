@@ -3,8 +3,9 @@
     cd backend && .venv/bin/python -m app.technical.setups.scan [--live]
 
 `--live`: does nothing when the last completed day is already stored (the backend asks every few minutes).
-A stock whose prices have an unexplained break (app/prices/breaks.py) is read from that day on; until it has enough
-sessions again it is stored as LEFT_OUT with the reason. A stock that did not trade on the last day is not listed.
+Every stock is considered (user, 25 Dec 2026). One that did not trade on the last day is read at its own last close, up to
+QUIET_SESSIONS back. What cannot be read is stored as LEFT_OUT with the reason: too few sessions since it listed, no trade
+for longer, or an unexplained price break (app/prices/breaks.py), after which a stock is read from that day on.
 """
 from __future__ import annotations
 
@@ -21,19 +22,27 @@ from app.logger import logger
 from app.prices import breaks
 from app.prices.store import LIVE
 from app.technical.opportunities.structure import Daily
-from app.technical.setups import qullamaggie
-from app.technical.setups.common import MIN_BARS, Series
-from app.technical.setups.settings import Qullamaggie
+from app.technical.setups import minervini, qullamaggie, rs
+from app.technical.setups.common import Series
+from app.technical.setups.settings import Minervini, Qullamaggie
 
 LEFT_OUT = "LEFT_OUT"
+QUIET_SESSIONS = 5             # a last close older than this many market sessions is no longer today's price
 WINDOW_DAYS = 420              # the 200-day average and its value 20 sessions ago, with room for holidays
-SETUPS = {"qullamaggie": (Qullamaggie, qullamaggie.read)}         # name: (its settings, its reader)
+SETUPS = {"qullamaggie": (Qullamaggie, qullamaggie), "minervini": (Minervini, minervini)}         # name: (its settings, its rules)
 
 
-def to_series(g: pd.DataFrame) -> Series:
-    """One stock's rows as bars. Stored prices and volumes are both split-adjusted already (app/prices/nse_stocks.py)."""
+def to_series(g: pd.DataFrame, rated: tuple | None = None) -> Series:
+    """One stock's rows as bars, with its RS Rating when `rated` = (days, ratings) is given. Stored prices and volumes are both split-adjusted already (app/prices/nse_stocks.py)."""
     a = {k: g[k].fillna(0).to_numpy(float) for k in ("open", "high", "low", "close", "volume")}
-    return Series(Daily([str(d) for d in g["bar_date"]], *a.values()))
+    dates = [str(d) for d in g["bar_date"]]
+    return Series(Daily(dates, *a.values()), rs.along(*rated, dates) if rated else None)
+
+
+def rating(db: Session, day: date):
+    """{stock_id: what to_series needs to rate it} for the last sessions."""
+    got = rs.recent(db, day)
+    return lambda sid: (got["days"], got["ratings"].get(sid, []))
 
 
 def load(db: Session, since: date | str) -> dict[str, pd.DataFrame]:
@@ -51,33 +60,37 @@ def last_day(db: Session) -> date | None:
 
 def readings(db: Session, setup: str, settings=None, bars: dict[str, pd.DataFrame] | None = None) -> tuple[dict[str, dict], dict]:
     """{stock_id: reading} at the last completed close, and the counts of what is not in it."""
-    make, read = SETUPS[setup]
+    make, rules = SETUPS[setup]
     s = settings or make()
     day = last_day(db)
-    counts = {"stocks": 0, "read": 0, "left_out": 0, "short": 0, "not_traded": 0, "failed": 0}
+    counts = {"stocks": 0, "read": 0, "break": 0, "new": 0, "quiet": 0, "failed": 0}
     if day is None:
         return {}, counts
     bars = load(db, day - timedelta(days=WINDOW_DAYS)) if bars is None else bars
+    rated = rating(db, day) if rules.NEEDS_RS else lambda sid: None
     broken = {sid: b for sid, b in breaks.latest(db).items() if b.day > day - timedelta(days=WINDOW_DAYS)}
+    sessions = sorted({d for g in bars.values() for d in g["bar_date"].iloc[-QUIET_SESSIONS - 1:]})
+    oldest = sessions[-min(QUIET_SESSIONS, len(sessions))] if sessions else day
     out: dict[str, dict] = {}
     for sid, g in bars.items():
         counts["stocks"] += 1
-        if g["bar_date"].iloc[-1] != day:
-            counts["not_traded"] += 1
+        b, last = broken.get(sid), g["bar_date"].iloc[-1]
+
+        def left(why: str, reason: str, **more) -> dict:
+            counts[why] += 1
+            return {"as_of": str(day), "status": LEFT_OUT, "eligible": False, "close": round(float(g["close"].iloc[-1]), 2), "why": why, "reason": reason, "last_trade": str(last), "sessions_since": len(g), **more}
+
+        if last < oldest:
+            out[sid] = left("quiet", f"Last traded on {last.day} {last:%b %Y}.")
             continue
-        b = broken.get(sid)
         try:
-            r = read(to_series(g), s) if len(g) > MIN_BARS else None
+            r = rules.read(to_series(g, rated(sid)), s) if len(g) > rules.MIN_BARS else None
         except Exception as exc:  # noqa: BLE001 — one stock never stops the scan
             counts["failed"] += 1
             logger.warning("setups scan: stock failed", setup=setup, stock_id=sid, error=str(exc))
             continue
-        if r is None and b is None:
-            counts["short"] += 1                                    # listed too recently
-        elif r is None:
-            counts["left_out"] += 1
-            out[sid] = {"as_of": str(day), "status": LEFT_OUT, "eligible": False, "close": round(float(g["close"].iloc[-1]), 2), "reason": b.text,
-                        "break_day": b.day.isoformat(), "sessions_since": len(g), "sessions_needed": MIN_BARS + 1}
+        if r is None:
+            out[sid] = left("break", b.text, break_day=b.day.isoformat(), sessions_needed=rules.MIN_BARS + 1) if b else left("new", f"Only {len(g)} sessions of prices; {rules.MIN_BARS + 1} are needed.", sessions_needed=rules.MIN_BARS + 1)
         else:
             counts["read"] += 1
             out[sid] = {**r, "break_day": b.day.isoformat() if b else None}
@@ -89,6 +102,8 @@ def scan(db: Session, log=print) -> dict:
     t0, result = time.time(), {}
     day = last_day(db)
     bars = load(db, day - timedelta(days=WINDOW_DAYS)) if day else {}
+    if day:
+        rs.recent(db, day, refresh=True)                            # prices may have been corrected since it was last kept
     for setup in SETUPS:
         got, counts = readings(db, setup, bars=bars)
         if not got:                                                 # nothing readable: keep what is stored

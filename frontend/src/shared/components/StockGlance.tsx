@@ -9,8 +9,10 @@ import { api } from "../../api";
 import { ExplainButton } from "../../insights/Explain";
 import { cover, uncover } from "../../insights/store";
 import { SETUP_INFO } from "../../pages/technical/elliottView";
-import { METHOD_NAME, levelText, STATUS_INFO } from "../../pages/technical/setupsView";
-import type { SetupId, SetupStatus } from "../../pages/technical/setupsApi";
+import { METHOD_NAME, levelText, STATUS_INFO } from "../../pages/setups/setupsView";
+import type { ChartTf } from "../../pages/technical/chart/chartApi";
+import type { SideId } from "../../pages/technical/chart/shell/Bars";
+import type { SetupId, SetupStatus } from "../../pages/setups/setupsApi";
 
 export type Glance = {
   stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null;
@@ -156,7 +158,7 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
                 : <>
                   <div><b style={{ color: s.status === "BREAKOUT" ? "var(--accent-green)" : s.status === "FAILED" ? "var(--accent-red)" : TEXT }}>{STATUS_INFO[s.status].label}</b> · score {n(s.score)} · {s.passed} of {s.of} checks</div>
                   <div>{levelText({ to_level_pct: s.to_level_pct })}{s.level != null ? ` of ₹${s.level.toLocaleString("en-IN")}` : ""}</div>
-                  <div style={{ color: DIM }}>Rose {n(s.move_pct)}%, rested {s.sessions} sessions{s.eligible ? "" : ". Too quiet or thinly traded for the list"}</div>
+                  <div style={{ color: DIM }}>Rose {n(s.move_pct)}%, rested {s.sessions} sessions{s.eligible ? "" : ". Under the limits for price, range or trading, so not in the list"}</div>
                 </>}
             </div>)) : <None text="Not read" />}
         </Tile>}
@@ -184,7 +186,8 @@ const listeners = new Set<Listener>();
 export function openGlance(stockId: string) { listeners.forEach((l) => l(stockId)); }
 
 // Open a stock on its own page (App listens and switches the page): Stage Screener's or Trendline Pressure's detail.
-export type PageFocus = { section: "stages" | "trendlines" | "technical"; stock_id: string; symbol: string; company_name: string; sector: string | null; n: number };
+export type PageFocus = { section: "stages" | "trendlines" | "technical"; stock_id: string; symbol: string; company_name: string; sector: string | null; n: number;
+  /** technical: the chart's timeframe, and a panel to open with it */ tf?: ChartTf; side?: SideId };
 const pageListeners = new Set<(f: PageFocus) => void>();
 let opened = 0;
 export function openOnPage(f: Omit<PageFocus, "n">) { opened += 1; pageListeners.forEach((l) => l({ ...f, n: opened })); }

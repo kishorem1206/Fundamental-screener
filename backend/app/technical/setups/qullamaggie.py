@@ -21,14 +21,12 @@ from dataclasses import asdict
 
 import numpy as np
 
-from app.technical.setups.common import MIN_BARS, Base, Series, base_at, rising_200
-from app.technical.setups.settings import CHECK_POINTS, LENGTH_POINTS, Qullamaggie
+from app.technical.setups.common import MIN_BARS, Base, Series, after_breakout, base_at, breakout_checks, rising_200, score_of
+from app.technical.setups.common import figure as _r
+from app.technical.setups.settings import Qullamaggie
 
+NEEDS_RS = False
 STATUSES = ("BREAKOUT", "READY", "BUILDING", "RISING", "EXTENDED", "FAILED", "NONE")
-
-
-def _r(v, n: int = 2):
-    return None if v is None or not np.isfinite(v) else round(float(v), n)
 
 
 def eligible(x: Series, t: int, s: Qullamaggie) -> bool:
@@ -64,10 +62,8 @@ def is_setup(b: Base | None, s: Qullamaggie) -> bool:
 
 
 def score(passed: int, of: int, sessions: int, s: Qullamaggie) -> dict[str, float]:
-    """Points for the checks passed and for the length of the rest: none at the shortest rest allowed, all at the longest
-    (`max_base` sessions with the top itself, so one fewer after it), rising evenly between."""
-    lo, hi = shortest(s), s.max_base - 1
-    return {"checks": round(CHECK_POINTS * passed / max(of, 1), 1), "length": round(LENGTH_POINTS * min(max((sessions - lo) / max(hi - lo, 1), 0.0), 1.0), 1)}
+    """The longest rest is `max_base` sessions with the top itself, so one fewer after it."""
+    return score_of(passed, of, sessions, shortest(s), s.max_base - 1)
 
 
 def broke_out(x: Series, t: int, s: Qullamaggie) -> Base | None:
@@ -109,12 +105,13 @@ def read(x: Series, s: Qullamaggie = Qullamaggie(), t: int | None = None) -> dic
     stop = float(x.l[day]) if age is not None else float(x.l[t - 2:t + 1].min())
     entry = close if age is not None else max(b.level, close)
     risk = (entry - stop) / entry * 100
-    adr, vol = float(x.adr[t]), float(x.v[day] / x.v50[day - 1]) if x.v50[day - 1] > 0 else None
+    adr = float(x.adr[t])
     above_200 = rising_200(x, t)
+    broke = None if age is None else after_breakout(x, day, t, b.level, s.volume_ratio)
     checks = {
         "prior_move": strong, "short_averages": bool(close > x.e10[t] and close > x.e20[t]), "above_50": bool(close > x.s50[t]),
         "rising_200": above_200, "base_length": long_enough(b, s), "held_gain": b.held >= s.min_held, **tight,
-        "near_level": bool(-s.near_pct <= above <= s.extended_pct), "stop_distance": bool(np.isfinite(adr) and adr > 0 and risk <= s.max_risk_adr * adr),
+        "near_level": bool(-s.near_pct <= above <= s.extended_pct), "stop_distance": bool(np.isfinite(adr) and adr > 0 and risk <= s.max_risk_adr * adr), **breakout_checks(broke),
     }
     known = [v for v in checks.values() if v is not None]
     points = score(sum(known), len(known), b.sessions, s)
@@ -122,7 +119,7 @@ def read(x: Series, s: Qullamaggie = Qullamaggie(), t: int | None = None) -> dic
         "score": round(sum(points.values()), 1), "points": points,
         "as_of": x.dates[t], "status": status, "eligible": eligible(x, t, s), "close": _r(close), "level": _r(b.level),
         "to_level_pct": _r(-above), "checks": checks, "passed": sum(known), "of": len(known), "signs": sum(tight.values()),
-        "breakout": None if age is None else {"date": x.dates[day], "age": age, "volume_ratio": _r(vol), "strong_volume": bool(vol and vol >= s.volume_ratio)},
+        "breakout": broke,
         "stop": _r(stop), "risk_pct": _r(risk), "risk_adr": _r(risk / adr) if adr > 0 else None,
         "adr_pct": _r(adr), "value_cr": _r(x.value_cr[t]), "return_3m_pct": _r((close / x.c[t - 63] - 1) * 100) if t >= 63 and x.c[t - 63] > 0 else None,
         "averages": {"ema10": _r(x.e10[t]), "ema20": _r(x.e20[t]), "sma50": _r(x.s50[t]), "sma200": _r(x.s200[t])},

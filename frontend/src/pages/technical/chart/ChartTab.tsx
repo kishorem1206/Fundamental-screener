@@ -78,7 +78,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   symbol: string; tf: ChartTf; onSymbol: (s: string) => void; onTf: (tf: ChartTf) => void;
   /** a panel to open with the chart ("Open in chart" from a screener page, e.g. the Elliott panel); `n` changes on each request */
   initialSide?: { side: Side; n: number };
-  /** the Technical Screener's own tabs (Opportunities … Chart), shown first in the tab row */
+  /** the Technical Screener's own tabs (RSI … Chart), shown first in the tab row */
   tabs: { id: string; label: string }[]; onTab: (id: string) => void;
   /** the app's pages, from the left menu */
   onSection: (s: Section) => void;

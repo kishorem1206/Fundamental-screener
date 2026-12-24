@@ -18,6 +18,14 @@ def _st(status="READY", **kw):
     return st
 
 
+def _vcp(status="READY", **kw):
+    st = _st(status, **kw)
+    r = st["setups"].pop("qullamaggie")
+    del r["signs"]
+    st["setups"]["minervini"] = {**r, "rs": 90, "from_year_high_pct": -4.2, "dips": [{"depth_pct": 15.6}, {"depth_pct": 9.1}, {"depth_pct": 4.6}]}
+    return st
+
+
 READY, BROKE = (named.LISTS[k][1] for k in ("qm_ready", "qm_breakout"))
 
 
@@ -31,6 +39,20 @@ def test_a_breakout_names_its_day_and_its_volume():
     got = BROKE(_st("BREAKOUT"), DEFAULT)
     assert got["label"] == "Breaking out" and READY(_st("BREAKOUT"), DEFAULT) is None
     assert "closed above the level on 23 Dec 2026, volume 1.2 times its 50-day average" in got["why"] and got["pending"] == ["volume on the breakout day was not clearly higher"]
+
+
+def test_the_second_method_has_its_own_lists_and_columns():
+    ready, broke = (named.LISTS[k][1] for k in ("vcp_ready", "vcp_breakout"))
+    got = ready(_vcp(), DEFAULT)
+    assert got["cols"]["pullbacks"] == "16%, 9%, 5%" and got["cols"]["rs"] == 90 and sum(got["parts"].values()) == 82.0 and "signs" not in got["cols"]
+    assert "2.0% below the level of ₹100.00, the high the last pullback began from" in got["why"] and "in 3 pullbacks, each smaller than the one before: 16%, 9%, 5%" in got["why"][0]
+    assert broke(_vcp("BREAKOUT"), DEFAULT)["label"] == "Breaking out" and READY(_vcp(), DEFAULT) is None and ready(_st(), DEFAULT) is None
+
+
+def test_a_recent_listing_without_a_rating_is_said():
+    st = _vcp()
+    st["setups"]["minervini"]["rs"] = None
+    assert "without an RS Rating" in " ".join(named.LISTS["vcp_ready"][1](st, DEFAULT)["why"])
 
 
 def test_the_price_is_the_setups_own_when_the_other_scans_are_a_day_behind():
@@ -55,7 +77,7 @@ def test_the_setup_lists_feed_no_other_list_or_score():
 
 
 def test_wording_is_research_only():
-    words = " ".join(" ".join(x["why"] + x["pending"] + x["invalidation"]) for x in (READY(_st(), DEFAULT), BROKE(_st("BREAKOUT"), DEFAULT))).lower()
+    words = " ".join(" ".join(x["why"] + x["pending"] + x["invalidation"]) for x in (READY(_st(), DEFAULT), BROKE(_st("BREAKOUT"), DEFAULT), named.LISTS["vcp_ready"][1](_vcp(), DEFAULT))).lower()
     assert not re.search(r"\b(buy|sell|entry|target)s?\b", words), words
 
 
@@ -64,8 +86,9 @@ def test_the_stock_view_reads_the_stored_setup(db):
     assert SECTIONS["setups"] is _setups
     if not db.execute(text("select to_regclass('setup_scan') is not null")).scalar():
         pytest.skip("migration 0091 not applied to this database")
-    sid = db.execute(text("select stock_id from setup_scan where status = 'READY' limit 1")).scalar()
+    sid = db.execute(text("select stock_id from setup_scan where setup = 'qullamaggie' and status = 'READY' limit 1")).scalar()
     if sid is None:
         pytest.skip("no stored scan")
     got = _setups(db, resolve(db, sid))
-    assert got[0]["setup"] == "qullamaggie" and got[0]["status"] == "READY" and got[0]["level"] and got[0]["sessions"] >= 5
+    (mine,) = [x for x in got if x["setup"] == "qullamaggie"]
+    assert mine["status"] == "READY" and mine["level"] and mine["sessions"] >= 5

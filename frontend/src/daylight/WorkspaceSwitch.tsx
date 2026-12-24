@@ -7,13 +7,13 @@ import type { Section } from "../app/TopBar";
 export type Side = "investing" | "trading" | "fno";
 export const SIDES: { id: Side; label: string; title: string; first: Section }[] = [
   { id: "investing", label: "Investing", title: "Companies: scores, full analysis and long-term screens", first: "explore" },
-  { id: "trading", label: "Trading", title: "Charts, technical screens and the day's market", first: "technical" },
+  { id: "trading", label: "Trading", title: "Charts, technical screens and the day's market", first: "opportunities" },
   { id: "fno", label: "F&O", title: "Futures and options: chains, strategies and open interest", first: "fno" },
 ];
 
 const OWN: Partial<Record<Section, Side>> = {
   combined: "investing", explore: "investing", quick: "investing", canslim: "investing", macro: "investing",
-  technical: "trading", stages: "trading", trendlines: "trading", daily: "trading", market: "trading", fno: "fno",
+  opportunities: "trading", technical: "trading", setups: "trading", stages: "trading", trendlines: "trading", daily: "trading", market: "trading", fno: "fno",
 };
 /** The side a page is on; a shared page stays on the side already open. */
 export const sideOf = (section: Section, current: Side): Side => OWN[section] ?? (current === "fno" ? "investing" : current);

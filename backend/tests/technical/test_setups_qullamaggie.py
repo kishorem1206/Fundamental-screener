@@ -1,4 +1,6 @@
 """The Qullamaggie breakout on made-up prices whose answer is known, and the rule that nothing reads the future."""
+from dataclasses import fields
+
 import numpy as np
 import pytest
 
@@ -43,7 +45,7 @@ def test_a_tight_rest_under_its_high_is_ready():
     m = read(make([157.0]))
     assert m["status"] == "READY" and m["signs"] == 3
     # every check passes but one: a 5.7% stop is too wide for a stock that moves 3% a day
-    assert {k for k, v in m["checks"].items() if not v} == {"stop_distance"} and m["risk_adr"] > S.max_risk_adr
+    assert {k for k, v in m["checks"].items() if v is False} == {"stop_distance"} and m["risk_adr"] > S.max_risk_adr
     assert m["level"] == pytest.approx(160 * 0.98 * 1.04, abs=0.01)          # the highest high of the rest
     assert m["to_level_pct"] == pytest.approx((1 - 157 / m["level"]) * 100, abs=0.01)
     assert m["base"]["move_pct"] > 60 and m["base"]["held"] > 0.5
@@ -61,6 +63,7 @@ def test_a_breakout_can_run_away_or_fail():
     assert read(make([165.0, 180.0]))["status"] == "EXTENDED"
     failed = read(make([165.0, 158.0]))
     assert failed["status"] == "FAILED" and failed["breakout"]["age"] == 1 and failed["to_level_pct"] > 0
+    assert failed["breakout"]["fell_back"]["sessions"] == 1 and failed["breakout"]["fell_back"]["close"] == 158 and failed["checks"]["holds_level"] is False
 
 
 def test_a_wide_noisy_rest_is_only_building():
@@ -119,7 +122,7 @@ def test_a_recent_listing_is_judged_on_the_shorter_averages():
     c, r, v = setup([157.0])
     x = series(c[170:], r[170:], v[170:])
     m = read(x)
-    assert m["checks"]["rising_200"] is None and m["status"] == "READY" and m["of"] == len(m["checks"]) - 1
+    assert m["checks"]["rising_200"] is None and m["status"] == "READY" and m["of"] == len(m["checks"]) - 3          # nor the two checks of a breakout
 
 
 def test_a_small_new_high_inside_the_range_does_not_restart_the_rest():
@@ -140,16 +143,16 @@ def test_nothing_reads_the_future():
         assert read(x, t=t)["status"] in STATUSES
 
 
-def test_thin_or_quiet_stocks_are_marked_not_dropped():
+def test_every_stock_is_considered_unless_a_limit_is_set():
     c, r, v = setup([157.0])
-    assert read(make([157.0]))["eligible"]
-    assert not read(series(c, r, v / 100))["eligible"]                       # Rs 0.1 crore a day
-    assert not read(series(c, r / 4, v))["eligible"]                         # a 1% daily range
+    thin, calm = series(c, r, v / 100), series(c, r / 4, v)                  # Rs 0.1 crore a day; a 1% daily range
+    assert read(thin)["eligible"] and read(calm)["eligible"] and read(thin)["status"] == "READY"
+    assert not read(thin, S.with_(min_value_cr=1))["eligible"] and not read(calm, S.with_(min_adr_pct=3))["eligible"]
 
 
 def test_settings_are_checked():
     assert S.with_(min_move_pct=25, near_pct=None).min_move_pct == 25
-    assert set(BOUNDS) == set(S.__dataclass_fields__) and all(lo <= getattr(S, k) <= hi for k, (lo, hi) in BOUNDS.items())
+    assert set(BOUNDS) == {f.name for f in fields(S)} and all(lo <= getattr(S, k) <= hi for k, (lo, hi) in BOUNDS.items())
     for bad in ({"nope": 1}, {"min_move_pct": 5}):
         with pytest.raises(ValueError):
             S.with_(**bad)

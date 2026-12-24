@@ -6,14 +6,13 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import asdict, fields
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 from app.infrastructure.database.client import get_db
 from app.technical.setups import scan
-from app.technical.setups.common import MIN_BARS
-from app.technical.setups.settings import BOUNDS
 
 router = APIRouter(prefix="/setups", tags=["setups"])
 DISCLAIMER = "Describes past prices and which checks pass. Not advice, and not a forecast."
@@ -54,28 +53,32 @@ def _listing(db, name: str, make, settings) -> dict:
     if db.execute(text("select to_regclass('setup_scan')")).scalar() is None:
         raise HTTPException(status_code=503, detail="The setups table is not there yet (migration 0091)")
     day, stamp = db.execute(text("select max(as_of), max(computed_at) from setup_scan where setup = :k"), {"k": name}).one()
-    if day is None:
-        return {"rows": [], "left_out": [], "counts": {}, "as_of": None, "computed_at": None}
-    own = settings == make()
+    own, stored = settings == make(), day is not None
+    if not stored:                                                    # a method new since the last scan: worked out now, not stored
+        day = scan.last_day(db)
+        if day is None:
+            return {"rows": [], "left_out": [], "counts": {}, "as_of": None, "computed_at": None}
+        stamp = datetime(day.year, day.month, day.day)
     tag = "own" if own else hashlib.sha1(json.dumps(asdict(settings), sort_keys=True).encode()).hexdigest()[:16]
-    key = f"setups:{name}:v3:{stamp.isoformat()}:{tag}"
+    key = f"setups:{name}:v5:{'' if stored else 'live:'}{stamp.isoformat()}:{tag}"
     try:
         hit = cache_get_json(key)
     except Exception:  # noqa: BLE001 — without the cache the page is only slower
         hit = None
     if hit:
         return hit
-    if own:
+    if own and stored:
         got = dict(db.execute(text("select stock_id, metrics from setup_scan where setup = :k"), {"k": name}).all())
     else:
         got, _ = scan.readings(db, name, settings)
         day = max((r["as_of"] for r in got.values()), default=day)
+    total = db.execute(text("select count(*) from stocks where is_active and id like 'NSE:%'")).scalar()
     info = {r.id: r for r in db.execute(text("select id, symbol, company_name, sector, industry, market_cap, market_cap_category from stocks where id = any(:i)"),
                                        {"i": list(got)}).all()}
     members: dict[str, list[str]] = {}
     for sid, idx in db.execute(text("select stock_id, index_id from index_constituents where effective_to is null and index_id = any(:x)"), {"x": INDEXES}).all():
         members.setdefault(sid, []).append(idx)
-    rows, left, counts = [], [], {}
+    rows, left, counts, not_read = [], [], {}, {}
     for sid, r in got.items():
         s = info.get(sid)
         if s is None:
@@ -83,14 +86,17 @@ def _listing(db, name: str, make, settings) -> dict:
         who = {"stock_id": sid, "symbol": s.symbol, "name": s.company_name, "sector": s.sector, "industry": s.industry,
                "market_cap": float(s.market_cap) if s.market_cap is not None else None, "cap": s.market_cap_category, "indexes": members.get(sid, [])}
         if r["status"] == scan.LEFT_OUT:
-            left.append({**who, **{k: r[k] for k in ("reason", "break_day", "sessions_since", "sessions_needed")}})
+            why = r.get("why", "break")
+            not_read[why] = not_read.get(why, 0) + 1
+            if why == "break":
+                left.append({**who, **{k: r[k] for k in ("reason", "break_day", "sessions_since", "sessions_needed")}})
         elif r["eligible"]:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
             if r["status"] != "NONE":
                 rows.append({**who, **r})
     rows.sort(key=lambda r: (-(r.get("score") or 0), abs(r["to_level_pct"] or 0), r["symbol"]))
-    out = {"rows": rows, "left_out": sorted(left, key=lambda r: r["break_day"], reverse=True), "counts": counts, "read": len(got) - len(left),
-           "above_200_pct": _above_200(got), "eligible": sum(counts.values()), "as_of": str(day), "computed_at": stamp.isoformat()}
+    out = {"rows": rows, "left_out": sorted(left, key=lambda r: r["break_day"], reverse=True), "counts": counts, "read": len(got) - sum(not_read.values()), "all": total, "not_read": {**not_read, "no_prices": max(total - len(got), 0)},
+           "above_200_pct": _above_200(got), "eligible": sum(counts.values()), "as_of": str(day), "computed_at": stamp.isoformat() if stored else None}
     try:
         cache_set_json(key, out, _CACHE_SECONDS)
     except Exception:  # noqa: BLE001
@@ -116,7 +122,7 @@ def listed(db, name: str, limits: Mapping) -> dict:
     out = _listing(db, name, make, settings)
     base = make()
     return {"setup": name, **out, "limits": asdict(settings), "defaults": asdict(base), "changed": [f.name for f in fields(base) if getattr(settings, f.name) != getattr(base, f.name)],
-            "bounds": BOUNDS, "disclaimer": DISCLAIMER}
+            "bounds": make.bounds, "disclaimer": DISCLAIMER}
 
 
 @router.get("/{name}/past-results")
@@ -138,13 +144,22 @@ def one(name: str, symbol: str, request: Request):
         db.close()
 
 
+def _around(db, name: str, back: dict) -> dict:
+    """What a failed breakout is set beside: the Nifty 50 on the day it fell back, and how often past ones did the same."""
+    from app.technical.setups import history
+    got = db.execute(text("select bar_date, close from index_bars_daily where index_name = 'Nifty 50' and bar_date <= :d order by bar_date desc limit 2"), {"d": back["date"]}).all()
+    known = len(got) == 2 and str(got[0].bar_date) == back["date"] and got[1].close
+    past = next(iter((((history.saved(name) or {}).get("groups") or {}).get("all") or {}).values()), {})
+    return {"nifty_pct": round((float(got[0].close) / float(got[1].close) - 1) * 100, 2) if known else None, "past_fell_back_pct": past.get("fell_back_pct")}
+
+
 def stock(db, name: str, symbol: str, limits: Mapping) -> dict:
     """One stock as the page gets it."""
     import pandas as pd
 
     from app.prices import breaks
 
-    make, read = _setup(name)
+    make, rules = _setup(name)
     settings = _settings(make, limits)
     st = db.execute(text("select id, symbol, company_name from stocks where exchange = 'NSE' and symbol = :s"), {"s": symbol.upper()}).first()
     if st is None:
@@ -157,12 +172,14 @@ def stock(db, name: str, symbol: str, limits: Mapping) -> dict:
     rows = [r for r in rows if b is None or r.bar_date >= b.day]
     out = {"setup": name, "symbol": st.symbol, "name": st.company_name, "limits": asdict(settings), "disclaimer": DISCLAIMER, "break": b.as_dict() if b else None,
            "sessions": len(rows), "last_trade": rows[-1].bar_date.isoformat() if rows else None, "traded_last_day": bool(rows) and rows[-1].bar_date == day}
-    x = scan.to_series(pd.DataFrame(rows, columns=["bar_date", "open", "high", "low", "close", "volume"]).astype({k: float for k in ("open", "high", "low", "close", "volume")})) if rows else None
-    reading = read(x, settings) if x is not None and len(x) > MIN_BARS else None
+    rated = scan.rating(db, day)(st.id) if rules.NEEDS_RS and rows else None
+    x = scan.to_series(pd.DataFrame(rows, columns=["bar_date", "open", "high", "low", "close", "volume"]).astype({k: float for k in ("open", "high", "low", "close", "volume")}), rated) if rows else None
+    reading = rules.read(x, settings) if x is not None and len(x) > rules.MIN_BARS else None
+    back = (reading or {}).get("breakout") and reading["breakout"]["fell_back"]
     why = None
     if reading is None:
-        why = b.text if b else f"Only {len(rows)} sessions of prices; {MIN_BARS + 1} are needed." if rows else "No stored prices."
+        why = b.text if b else f"Only {len(rows)} sessions of prices; {rules.MIN_BARS + 1} are needed." if rows else "No stored prices."
     clean = lambda a, i: None if a[i] != a[i] else round(float(a[i]), 2)  # noqa: E731 — NaN is the only value unequal to itself
     bars = [{"date": x.dates[i], "open": clean(x.o, i), "high": clean(x.h, i), "low": clean(x.l, i), "close": clean(x.c, i), "volume": int(x.v[i]),
-             "ema10": clean(x.e10, i), "ema20": clean(x.e20, i), "sma50": clean(x.s50, i)} for i in range(max(0, len(x) - _CHART_SESSIONS), len(x))] if x is not None else []
-    return {**out, "reading": reading, "why_not": why, "bars": bars}
+             "ema10": clean(x.e10, i), "ema20": clean(x.e20, i), "sma50": clean(x.s50, i), "sma150": clean(x.s150, i), "sma200": clean(x.s200, i)} for i in range(max(0, len(x) - _CHART_SESSIONS), len(x))] if x is not None else []
+    return {**out, "failure": _around(db, name, back) if back else None, "reading": reading, "why_not": why, "bars": bars}

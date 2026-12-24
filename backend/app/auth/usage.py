@@ -25,7 +25,7 @@ _last: dict[int, float] = {}
 
 SECTIONS = {
     "combined": "Combined Score", "explore": "Full Analysis", "quick": "Quick Screener", "canslim": "CANSLIM", "stages": "Stage Screener",
-    "trendlines": "Trendline Pressure", "technical": "Technical Screener", "assistant": "AI Assistant", "portfolio": "Portfolio",
+    "trendlines": "Trendline Pressure", "technical": "Technical Screener", "setups": "Setups", "opportunities": "Opportunities", "assistant": "AI Assistant", "portfolio": "Portfolio",
     "market": "Market Structure", "macro": "Market & Macro", "daily": "Daily Market Intelligence", "fno": "F&O", "assumptions": "Assumptions", "admin": "Admin", "analysis": "Analysis report",
 }
 

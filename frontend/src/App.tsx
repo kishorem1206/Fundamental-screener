@@ -24,6 +24,8 @@ import PortfolioApp from "./pages/portfolio/PortfolioApp";
 import AdminPage from "./pages/admin/AdminPage";
 import { setUsageSection, startUsage } from "./app/usage";
 import { readParam, writeParams } from "./app/urlState";
+import { OpportunitiesPage } from "./pages/opportunities/OpportunitiesPage";
+import { SetupsPage } from "./pages/setups/SetupsPage";
 import TechnicalScreener from "./pages/technical/TechnicalScreener";
 import AnalysisProgress from "./pages/full-analysis/AnalysisProgress";
 import AnalysisDashboard from "./pages/full-analysis/AnalysisDashboard";
@@ -33,11 +35,15 @@ const FnoApp = lazy(() => import("./pages/fno/FnoApp"));
 
 type Phase = "explore" | "progress" | "result";
 
-const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "technical", "assistant", "portfolio", "market", "macro", "daily", "fno", "assumptions", "admin"];
+const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "opportunities", "technical", "setups", "assistant", "portfolio", "market", "macro", "daily", "fno", "assumptions", "admin"];
 // the page in the address bar (a reload opens it again); Zerodha's login sends people back to /?section=portfolio
-const initialSection = (): Section => { const s = readParam("section") as Section | null; return s && SECTIONS.includes(s) ? s : "explore"; };
+const MOVED: Record<string, Section> = { setups: "setups", dashboard: "opportunities" };      // Technical Screener tabs that became pages: their old addresses
+const initialSection = (): Section => {
+  const s = readParam("section") as Section | null;
+  return (s === "technical" && MOVED[readParam("tab") ?? ""]) || (s && SECTIONS.includes(s) ? s : "explore");
+};
 // the sub-page parameters that belong to one section, cleared when the user moves to another
-const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], assistant: ["chat"], fno: ["fno", "fno_symbol", "fno_expiry", "fno_tab", "fno_strategy", "fno_portfolio"] };
+const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], setups: ["setup", "setup_view"], assistant: ["chat"], fno: ["fno", "fno_symbol", "fno_expiry", "fno_tab", "fno_strategy", "fno_portfolio"] };
 
 export default function App() {
   // an analysis open at the reload opens again (its progress first, if it is still running)
@@ -145,6 +151,9 @@ export default function App() {
   const onOpenOnPage = useCallback((f: PageFocus) => { handleBack(); setFocus(f); setSection(f.section); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenOnPage(onOpenOnPage);
 
+  /** A page picked in the left menu: it opens as it is, not on the stock another page sent it. */
+  const openSection = (next: Section) => { handleBack(); setFocus(null); setSection(next); };
+
   /** From an F&O stock to its last full analysis or its chart. One without an analysis opens the drawer, where it can be started. */
   const openStock = async (symbol: string, to: "analysis" | "chart") => {
     const stock = allStocks.find((x) => x.symbol === symbol && x.exchange === "NSE") ?? allStocks.find((x) => x.symbol === symbol);
@@ -182,18 +191,20 @@ export default function App() {
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
       {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
           ("bare") without unmounting the page. */}
-      <AppFrame section={section} onSection={(next) => { handleBack(); setSection(next); }} allStocks={allStocks} onPick={handleTopBarPick}
+      <AppFrame section={section} onSection={openSection} allStocks={allStocks} onPick={handleTopBarPick}
                 onBack={handleBack} showBack={phase !== "explore"} bare={phase === "explore" && (section === "fno" || (fullPage && section === "technical"))}>
         {startError && (
           <div className="dl-card" role="alert" style={{ padding: "12px 16px", color: "var(--dn-t)", background: "var(--dn-soft)" }}>{startError}</div>
         )}
         {phase === "explore" && section === "technical" && (
-          <TechnicalScreener key={focus?.section === "technical" ? focus.n : 0} initialChart={focus?.section === "technical" ? focus.symbol : undefined}
-                             onSection={(next) => { handleBack(); setSection(next); }} onFullPage={setFullPage} />)}
+          <TechnicalScreener key={focus?.section === "technical" ? focus.n : 0} initialChart={focus?.section === "technical" ? focus : undefined}
+                             onSection={openSection} onFullPage={setFullPage} />)}
         {phase === "explore" && section === "stages" && (
           <StageScreener key={focus?.section === "stages" ? focus.n : 0} onAnalyse={startFullAnalysis} initialStock={focus?.section === "stages" ? focus.stock_id : null} />)}
         {phase === "explore" && section === "trendlines" && (
           <TrendlinePage key={focus?.section === "trendlines" ? focus.n : 0} initialStock={focus?.section === "trendlines" ? focus : null} />)}
+        {phase === "explore" && section === "opportunities" && <OpportunitiesPage />}
+        {phase === "explore" && section === "setups" && <SetupsPage />}
         {phase === "explore" && section === "market" && <MarketStructurePage />}
         {phase === "explore" && section === "daily" && <DailyPage />}
         {phase === "explore" && section === "fno" && isAdmin && (

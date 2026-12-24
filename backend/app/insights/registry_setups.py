@@ -1,4 +1,4 @@
-"""The rules of the Setups tab: one stock against a named setup, and the list of them. The rules and limits are the app's own
+"""The rules of the Setups page: one stock against a named setup, and the list of them. The rules and limits are the app's own
 (technical/setups); the past results are those of technical/setups/history.py."""
 from __future__ import annotations
 
@@ -10,15 +10,28 @@ _LIMITS = Threshold("", "app", "the limits on the page, or the standard ones (te
 _BROKE = "price closed above the level of {level} on {day} and is "
 
 RULES = (
-    Rule("SU_STATUS_001", 1, "Where a stock stands against the setup", ONE,
-         inputs="the reading of the last completed close", formula="technical/setups/qullamaggie.py, read", needs="81 sessions of prices", thresholds=(_LIMITS,), evidence="close, level, distance, volume of the breakout day",
+    Rule("SU_STATUS_001", 2, "Where a stock stands against the setup", ONE,
+         inputs="the reading of the last completed close", formula="technical/setups/qullamaggie.py and minervini.py, read", needs="81 sessions of prices", thresholds=(_LIMITS,), evidence="close, level, distance, volume of the breakout day",
          against="the checks that do not pass", missing="the page says why the stock is not read", grade="B",
          say={"READY": _READS + "ready: the rest is long and tight enough, and the close of {close} is {distance} below the level of {level}.", "READY_AT": _READS + "ready: the rest is long and tight enough, and the close of {close} is at the level of {level}.",
               "BREAKOUT": _READS + "breaking out: " + _BROKE + "still {distance} above it.", "EXTENDED": _READS + "well past the level: " + _BROKE + "now {distance} above it. More than {limit} counts as well past.",
               "FAILED": _READS + "a failed breakout: " + _BROKE + "no longer above it.", "BUILDING": _READS + "building: a rest is under way after a strong rise. Not met for the next step: {missing}.",
-              "RISING": _READS + "rising: there is a strong rise, but no rest to read yet.", "NO_RISE": "There is no setup now. Price rose {move} before its last high, and the method asks for {limit}.",
+              "RISING": _READS + "rising: there is a strong rise, but no rest to read yet.", "RISING_PAST": _READS + "rising: price is already above the level of {level}, and has not rested again since.", "NO_RISE": "There is no setup now. Price rose {move} before its last high, and the method asks for {limit}.",
               "NO_TREND": "There is no setup now, although price rose strongly before. Not met: {missing}.", "GAVE_BACK": "There is no setup now. The rest kept {held} of the rise, and the method asks for {limit}."},
          limit="A status says which rules are met. It does not say what price will do next.", tests=("each status", "a close exactly at the level", "a changed limit", "a stock without a 200-day average")),
+    Rule("SU_FAIL_001", 1, "When a breakout fell back", ONE,
+         inputs="closes since the breakout", formula="technical/setups/common.py, after_breakout", needs="a breakout of the last sessions that is back at or under its level", thresholds=(_LIMITS,), evidence="both closes, volume, the Nifty 50 that day, the reference stop", against="none", missing="silent", grade="A",
+         say={"BACK": "Price closed back at or under the level of {level} on {day}, {sessions} after the breakout. That alone makes it a failed breakout."},
+         limit="Price can close above the level again later. The reading then changes back.", tests=("back after one session", "above again and back once more")),
+    Rule("SU_FAIL_002", 1, "What was weak about it", ONE,
+         inputs="volume and close of the breakout day", formula="volume ÷ its 50-day average; close over the level ÷ average daily range", needs="as SU_FAIL_001", thresholds=(_LIMITS, Threshold("", "choice", "a close over the level by less than half an average daily range counts as a small margin")), evidence="in SU_FAIL_001", against="none", missing="silent", grade="B",
+         say={"BOTH": "Two things were weak on the breakout day. Volume was {volume} times its {average} average, and the method asks for {wanted}. The close was only {above} above the level, for a stock that moves {range} on an average day.",
+              "VOLUME": "Volume was weak on the breakout day: {volume} times its {average} average, and the method asks for {wanted}.", "MARGIN": "The breakout had little room: it closed only {above} above the level, for a stock that moves {range} on an average day.",
+              "SOUND": "The breakout day itself had enough volume and a clear close above the level. Nothing in its prices warned of this."},
+         limit="These are the weak points the prices show, not proof of the cause. The app does not know who sold or why.", tests=("weak volume", "a small margin", "both", "neither")),
+    Rule("SU_FAIL_003", 1, "How common this is", ONE,
+         inputs="every past breakout of the method", formula="share that closed at or under the level within the sessions a breakout is listed", needs="the weekly test", thresholds=(Threshold("", "app", "the sessions a breakout stays listed"),), evidence="technical/setups/history.py", against="none", missing="silent", grade="C",
+         say={"COMMON": "This is common: in the app’s own test, {share} of past breakouts closed back under their level within {days} sessions."}, limit="Companies that left the exchange are missing from the test.", tests=("no test stored",)),
     Rule("SU_REST_001", 1, "The rise and the rest after it", ONE,
          inputs="low before the rise, high, sessions of the rest and its low", formula="technical/setups/common.py, base_at", needs="a rest of five sessions, or the shorter one set on the page", thresholds=(_LIMITS,), evidence="dates of the low and of the rest; its depth",
          against="none", missing="silent", grade="A",
@@ -28,18 +41,28 @@ RULES = (
          inputs="lows, daily ranges and volume of the later part of the rest against the earlier part", formula="technical/setups/qullamaggie.py, signs", needs="as SU_REST_001", thresholds=(_LIMITS,), evidence="each sign with its figure", against="the signs not met", missing="silent", grade="B",
          say={"ALL": "All {all} signs that the rest is getting tighter are there: {names}.", "SOME": "Of the {all} signs that the rest is getting tighter, {met} can be seen: {names}.", "NONE": "None of the {all} signs that the rest is getting tighter can be seen."},
          limit="In the app’s own test, breakouts with more of these signs did not clearly do better.", tests=("none, one and three signs",)),
+    Rule("SU_VCP_001", 1, "The pullbacks of the rest", ONE,
+         inputs="highs and lows of the rest", formula="technical/setups/minervini.py, pullbacks and shape", needs="one pullback", thresholds=(_LIMITS,), evidence="each pullback with its dates and prices; volume since the last one began", against="none", missing="silent", grade="A",
+         say={"SMALLER": "The rest holds {count} pullbacks, each smaller than the one before: {depths}.", "UNEVEN": "The rest holds {count} pullbacks, and not every one is smaller than the one before: {depths}.", "ONE": "The rest holds one pullback so far, of {depth}."},
+         limit="A fall counts as a pullback from a set size on, and ends when price has won back half of it. Another way to measure can find more or fewer. In the app’s own test, breakouts after shrinking pullbacks did not do better than the others.",
+         tests=("one pullback", "two that shrink", "a second one that is larger")),
+    Rule("SU_LEAD_001", 1, "Strength against other stocks", ONE,
+         inputs="price changes over 3, 6 and 12 months of every stock", formula="technical/setups/rs.py, the RS Rating of the CANSLIM page", needs="a year of prices", thresholds=(_LIMITS,), evidence="distance from the year’s high and low; the three averages", against="none", missing="silent", grade="A",
+         say={"LEADER": "The RS Rating is {rs}, and the method asks for {limit} or more.", "BEHIND": "The RS Rating is {rs}, below the {limit} the method asks for."},
+         limit="The rating ranks past price changes from 1 to 99. It says nothing about the business.", tests=("at the limit and one under it", "no rating")),
     Rule("SU_CHECKS_001", 1, "Checks passed and not passed", ONE,
          inputs="every check of the setup", formula="counts", needs="a reading", thresholds=(_LIMITS,), evidence="each check", against="the ones not passed", missing="a check that cannot be made is not counted", grade="A",
          say={"ALL": "All {of} checks pass.", "SOME": "{passed} of {of} checks pass. Not passed: {names}.", "MANY": "Only {passed} of {of} checks pass."}, limit="The checks are of unequal weight to a reader, and the app counts them all the same.", tests=("all passed", "one not counted")),
     Rule("SU_SCORE_001", 1, "What the score is made of", ONE,
-         inputs="share of checks passed; sessions of the rest", formula="technical/setups/qullamaggie.py, score", needs="a reading", thresholds=(Threshold("", "choice", "70 points for the checks and 30 for a longer rest; the owner asked for a longer wait to score more"),), evidence="both parts", against="none", missing="silent", grade="B",
+         inputs="share of checks passed; sessions of the rest", formula="technical/setups/qullamaggie.py and minervini.py, score", needs="a reading", thresholds=(Threshold("", "choice", "70 points for the checks and 30 for a longer rest; the owner asked for a longer wait to score more"),), evidence="both parts", against="none", missing="silent", grade="B",
          say={"PARTS": "The score is {score} of {most}: {checks} for the checks passed and {length} for the length of the rest."}, limit="The score puts the list in order. It is not the chance of a breakout that works.", tests=("the shortest and the longest rest",)),
-    Rule("SU_STOP_001", 1, "How far the reference stop is", ONE,
+    Rule("SU_STOP_001", 2, "How far the reference stop is", ONE,
          inputs="reference stop, average daily range over 20 sessions", formula="distance ÷ average daily range", needs="both", thresholds=(_LIMITS,), evidence="the range; where the stop comes from", against="none", missing="silent", grade="B",
-         say={"WITHIN": "The reference stop of the method is at {stop}, {risk} away. That is {times} average daily ranges.", "WIDE": "The reference stop of the method is at {stop}, {risk} away. That is {times} average daily ranges, more than the {limit} it allows."},
+         say={"WITHIN": "The reference stop of the method is at {stop}, {risk} away. That is {times} average daily ranges.", "WIDE": "The reference stop of the method is at {stop}, {risk} away. That is {times} average daily ranges, more than the {limit} it allows.", "LAST_LOW": "The reference stop of the method is at {stop}, {risk} away, at the low of the last pullback.",
+              "CAPPED": "The reference stop of the method is at {stop}, {risk} away, the furthest it allows. The low of the last pullback is further down, at {low}."},
          limit="It is a point on the chart that the method uses, not a suggestion. A price can open below it.", tests=("just inside and just past the limit",)),
     Rule("SU_PAST_001", 1, "How past breakouts went", (*ONE, *LIST),
-         inputs="every past breakout of the method with the standard limits", formula="technical/setups/history.py, after costs", needs="the weekly test", thresholds=(Threshold("", "app", "0.5% for costs; sold at the stop or at the first close under the average"),),
+         inputs="every past breakout of the method with the standard limits", formula="technical/setups/history.py, after costs", needs="the weekly test", thresholds=(Threshold("", "app", "0.5% for costs; sold at the stop or at the first close under the average the method follows"),),
          evidence="average win and loss; the average without the best results; past breakouts like this one", against="most of the profit came from a few of them", missing="silent", grade="C",
          say={"RESULT": "In the app’s own test since {since}, {won} of {count} such breakouts made money. The average result was {average} and the middle one {middle}."},
          limit="Companies that left the exchange are missing, so the test flatters the method. The past does not say how the next one goes.", means="A setup of this kind loses a little most of the time and gains a lot now and then, so one result says little.", tests=("no test stored", "a group with no breakouts")),
@@ -52,6 +75,6 @@ RULES = (
          limit="The groups cover few separate periods, so the difference between them is uncertain.", tests=("39%, 40%, 59% and 60%", "no test stored")),
 )
 SECTIONS = {
-    "su.stock": (("state", "Where it stands"), ("rest", "The rise and the rest"), ("checks", "Checks and score"), ("stop", "The reference stop"), ("past", "How past breakouts went"), ("conflicts", "Conflicting")),
+    "su.stock": (("state", "Where it stands"), ("failure", "Why it failed"), ("rest", "The rise and the rest"), ("checks", "Checks and score"), ("stop", "The reference stop"), ("past", "How past breakouts went"), ("conflicts", "Conflicting")),
     "su.list": (("list", "The list"), ("market", "The market"), ("past", "How past breakouts went"), ("conflicts", "Conflicting")),
 }
