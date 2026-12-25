@@ -5,7 +5,7 @@ export on https://www.nseindia.com/market-data/all-upcoming-issues-ipo comes
 from) plus currently-open/upcoming issues (`/api/all-upcoming-issues?category=ipo`),
 and stores every row in `fa_ipo_issues` regardless of security type.
 
-Only mainboard equity (EQ/BE) issues get promoted into the `stocks`
+Only mainboard equity issues get promoted into the `stocks`
 universe (`promote_recent_ipos`) — SME-board, debt/NCDs, InvITs (IV) and
 REITs (RR) don't fit this app's equity-scoring model at all, and SME-board
 disclosure is too thin for Screener/Yahoo to usefully cover (2026-09-28
@@ -20,6 +20,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 import requests
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import IPOIssue
@@ -39,7 +40,9 @@ _UPCOMING_ISSUES_URL = "https://www.nseindia.com/api/all-upcoming-issues?categor
 
 # Mainboard equity only — see module docstring for why SME/DEBT/N0/IV/RR/etc
 # are stored (in `fa_ipo_issues`) but never promoted into `stocks`.
-MAINBOARD_SECURITY_TYPES = frozenset({"EQ", "BE"})
+# NSE wrote "EQ" until autumn 2026 and "Equity" since: every row was relabelled, so from
+# the end of September to 25 Dec 2026 no new listing reached the app.
+MAINBOARD_SECURITY_TYPES = frozenset({"EQ", "BE", "Equity"})
 
 
 def _session() -> requests.Session:
@@ -228,85 +231,109 @@ def ingest_ipo_issues(db: Session) -> dict:
             "upcoming_fetched": len(upcoming), "upcoming_written": upcoming_written}
 
 
+_CLASSIFICATION = ("macro_sector", "sector", "industry", "basic_industry")
+
+
+def industry_names(db: Session) -> dict[str, dict[str, str]]:
+    """{column: {name without commas: name as the app stores it}}. NSE's quote leaves the commas out ("Gems Jewellery
+    And Watches"), and a company under a name of its own would have no peers."""
+    names: dict[str, dict[str, str]] = {}
+    for column in _CLASSIFICATION:
+        rows = db.execute(text(f"select {column} from stocks where {column} is not null group by 1 order by count(*)"))
+        names[column] = {n.replace(",", ""): n for n, in rows}      # the most used spelling is read last and stays
+    return names
+
+
 def promote_recent_ipos(db: Session, since: date) -> dict:
-    """For every mainboard (EQ/BE) `fa_ipo_issues` row listed on/after
-    `since`: ensure a matching `stocks` row exists (creating one from
-    Yahoo's own sector/industry/market-cap when there isn't one yet — these
-    are too newly listed to be in the Screener-scraped classification
-    snapshot `classify_stocks_screener.py` builds; re-running that script
-    later will upgrade a promoted IPO stock to real NSE `basic_industry`
-    classification for free, same upsert-by-symbol convention it already
-    has), then Yahoo-only quick-score it (2026-09-28 scope decision — full
-    analysis stays a manual per-stock action, same as every other quick-
-    scored stock). One bad company never aborts the batch. Commits per
-    company (via `upsert_quick_score`), so a mid-run failure keeps whatever
-    already succeeded."""
+    """For every mainboard `fa_ipo_issues` row listed on/after `since`: ensure a
+    matching `stocks` row exists, then Yahoo-only quick-score it once
+    (2026-09-28 scope decision — full analysis stays a manual per-stock action).
+
+    A company is added only if NSE's own equity list has its symbol: the issue
+    list also carries second lines of a company already in the app (OLAPP, 6 Nov
+    2026, beside OLAELEC). Industry, issued shares and market cap come from NSE's
+    quote; its earlier rows in NSE's daily files, stored before the app knew the
+    company, are linked to it from the listing day on (an older company may have
+    used the same symbol). A company with a score is not asked for again.
+
+    One bad company never aborts the batch. Commits per company, so a mid-run
+    failure keeps whatever already succeeded."""
+    from app.ingestion.nse_equity_list_client import MAINBOARD_SERIES, fetch_equity_list
     from app.ingestion.yfinance_client import fetch_financial_data
     from app.infrastructure.database.models import QuickScore as StoredScore, Stock
     from app.fundamental.quick_analysis.scorer import quick_score as run_quick_score
     from app.fundamental.quick_analysis.store import upsert_quick_score
+    from app.jobs import progress
+    from app.prices import nse_market
 
     issues = (
         db.query(IPOIssue)
         .filter(IPOIssue.security_type.in_(MAINBOARD_SECURITY_TYPES))
         .filter(IPOIssue.listing_date.isnot(None), IPOIssue.listing_date >= since)
+        .order_by(IPOIssue.listing_date)
         .all()
     )
+    listed = {r["SYMBOL"]: r for r in fetch_equity_list() if (r.get("SERIES") or "").upper() in MAINBOARD_SERIES}
 
+    names = industry_names(db)
     now = datetime.now(timezone.utc)
-    created = linked = quick_scored = failed = 0
-    for issue in issues:
+    created: list[str] = []
+    not_listed: list[str] = []
+    linked = quick_scored = failed = 0
+    for issue in progress.each(issues, "companies"):
+        symbol = issue.symbol
         try:
-            stock_id = f"NSE:{issue.symbol}"
-            stock = db.get(Stock, stock_id)
-            data = fetch_financial_data("NSE", issue.symbol)
-
+            stock = db.get(Stock, f"NSE:{symbol}")
             if stock is None:
-                if not data or data.get("error"):
-                    # No Yahoo coverage yet (very common the first few days
-                    # after listing) and no existing stocks row to fall
-                    # back on — nothing usable to create it from, skip for
-                    # this run; the next weekly pass retries it.
-                    failed += 1
+                if symbol not in listed:
+                    not_listed.append(symbol)
                     continue
-                info = data.get("company_info") or {}
-                mkt = data.get("market") or {}
+                q = nse_market.quote(symbol)
+                if not q:
+                    failed += 1     # nothing to describe it with yet; the next run asks again
+                    continue
                 stock = Stock(
-                    id=stock_id, symbol=issue.symbol, exchange="NSE",
-                    company_name=info.get("long_name") or issue.company_name,
-                    sector=info.get("sector"), industry=info.get("industry"), basic_industry=None,
-                    macro_sector=None, market_cap=mkt.get("market_cap"),
+                    id=f"NSE:{symbol}", symbol=symbol, exchange="NSE", company_name=issue.company_name,
+                    isin=listed[symbol].get("ISIN NUMBER") or None,
+                    **{c: names[c].get((q.get(c) or "").replace(",", ""), q.get(c)) for c in _CLASSIFICATION},
+                    market_cap=q.get("market_cap"),
+                    shares_outstanding=q.get("issued_shares"), shares_as_of=now.date() if q.get("issued_shares") else None,
                     is_active=True, ipo_listing_date=issue.listing_date,
                     created_at=now, updated_at=now,
                 )
                 db.add(stock)
                 db.flush()
-                created += 1
+                db.execute(text("update nse_bhavcopy_daily set stock_id = :id where symbol = :s and stock_id is null and bar_date >= :d"),
+                           {"id": stock.id, "s": symbol, "d": issue.listing_date})
+                created.append(symbol)
             else:
                 if stock.ipo_listing_date is None:
                     stock.ipo_listing_date = issue.listing_date
-                stock.updated_at = now
+                    stock.updated_at = now
                 linked += 1
 
             issue.stock_id = stock.id
             issue.updated_at = now
+            db.commit()
 
             # Scored once, on arrival. After that its fundamentals update with
             # its results, through the results calendar, like every other stock.
-            if data and not data.get("error") and db.query(StoredScore.id).filter(StoredScore.stock_id == stock.id).first() is None:
-                result = run_quick_score(stock.symbol, data, stock.sector, stock.industry, stock.basic_industry,
-                                         db=db, company_id=stock.id)
-                if not result.error:
-                    upsert_quick_score(db, stock.id, result)
-                    quick_scored += 1
+            if db.query(StoredScore.id).filter(StoredScore.stock_id == stock.id).first() is None:
+                data = fetch_financial_data("NSE", symbol)
+                if data and not data.get("error"):
+                    result = run_quick_score(symbol, data, stock.sector, stock.industry, stock.basic_industry,
+                                             db=db, company_id=stock.id)
+                    if not result.error:
+                        upsert_quick_score(db, stock.id, result)
+                        quick_scored += 1
         except Exception as e:  # noqa: BLE001 — one bad company must never stop the batch
             db.rollback()
             failed += 1
             logger.warning("nse_ipo_client: promote_recent_ipos failed for one company",
-                            symbol=issue.symbol, error=str(e))
+                            symbol=symbol, error=str(e))
 
     db.commit()
-    logger.info("nse_ipo_client: promoted recent IPOs", candidates=len(issues), created=created,
-                linked=linked, quick_scored=quick_scored, failed=failed)
-    return {"candidates": len(issues), "created": created, "linked": linked,
-            "quick_scored": quick_scored, "failed": failed}
+    out = {"candidates": len(issues), "created": len(created), "linked": linked, "quick_scored": quick_scored,
+           "failed": failed, "added": created, "not_in_equity_list": not_listed}
+    logger.info("nse_ipo_client: promoted recent IPOs", **out)
+    return out

@@ -199,7 +199,7 @@ Tracks every NSE IPO (from NSE's own `/api/public-past-issues` + `/api/all-upcom
 cd backend && .venv/bin/python -m scripts.update_ipo_universe
 ```
 
-**Automatic run:** part of the weekly scheduled job (see Scheduled runs below).
+**Automatic run:** once a week, started by the app (see Scheduled runs below).
 
 ---
 
@@ -904,7 +904,7 @@ Weights and gates are on the page under Method. Saving rebuilds today's read; ea
 Three `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
 
 - **Daily, 20:30:** prices; results re-reads for stocks that reported (`app.fundamental.results.runner`: Quick Screener, Combined Score, decisions); Relative Strength and Technical for every stock; CANSLIM; stages for every stock; trendlines; convergence; macro, FPI, news; company KPIs from new filings; full analyses for stocks that have one and whose new quarter landed, at most 10 a night. Log: `backend/cache/scheduled_daily.log`
-- **Weekly, Sunday 09:00:** SEBI orders, rating letters, decisions, estimates, corporate actions, new IPOs, NSE's index lists. Log: `backend/cache/scheduled_weekly.log`
+- **Weekly, Sunday 09:00:** SEBI orders, rating letters, decisions, estimates, corporate actions, NSE's index lists. Log: `backend/cache/scheduled_weekly.log`
 - **F&O prices, Monday to Friday 9:10 to about 15:36:** saves NSE's option prices of NIFTY and BANKNIFTY every minute (F&O section above). It needs no
   Docker, uses no AI model, and does nothing on holidays. It is not part of the nightly job, so pausing one does not pause the other. If the Mac wakes
   or you log in later in the day, it starts then. It keeps the Mac from idle sleep until the close, but a closed lid still stops it.
@@ -914,12 +914,16 @@ The first two start Docker if it is off. A Mac that is asleep runs the job when 
 that is shut down misses it. A missed weekly job starts by itself when the app is open and the market is closed
 (`app/jobs/missed.py`); a missed nightly job does not, but the evening update covers its price steps.
 
+**New listings (in the app, once a week):** NSE's IPO list, and the newly listed main-board companies added with their prices. The backend starts it
+(`scripts/scheduled/ipo.sh`) once Sunday 9:00 has passed and the market is closed. It ends as failed if NSE's list gives no listing at all. Log:
+`backend/cache/scheduled_ipo.log`
+
 **Evening update (in the app, no schedule):** once NSE's daily file is out (about 18:00), the backend stores the final prices, fetches Yahoo's
 5-minute prices and runs every price-based screen. A step that fails or is cut off runs again at a later check, at most three times a session
 (`app/prices/catch_up_steps.py`).
 
 **Background jobs page (Jobs in the left menu, admin only):** what each job does, how far a running one is, when it should be finished, and
-what earlier runs did. Small windows at the bottom right show the evening, weekly and nightly jobs on every page. The record is
+what earlier runs did. Small windows at the bottom right show the evening, weekly, new-listings and nightly jobs on every page. The record is
 `backend/cache/jobs.sqlite` (`app/jobs/ledger.py`); the wording and the usual times are in `app/jobs/catalogue.py`, so a new step is described there.
 Every step runs at low priority and on the free AI models (`app/jobs/steps.py`).
 

@@ -44,5 +44,5 @@ export const STEP: Record<RunStep["status"], { label: string; color: string }> =
   waiting: { label: "Waiting", color: "var(--muted)" }, running: { label: "Running", color: "var(--accent)" }, ok: { label: "Done", color: "var(--up-t)" },
   failed: { label: "Failed", color: "var(--dn-t)" }, stopped: { label: "Took too long", color: "var(--dn-t)" }, cut: { label: "Cut off", color: "var(--dn-t)" }, "not run": { label: "Not run", color: "var(--muted)" },
 };
-const WHY: Record<string, string> = { "new prices": "New prices arrived", "missed steps": "Some steps were missed", missed: "Its last Sunday was missed", schedule: "At its set time", "by hand": "Started by hand" };
+const WHY: Record<string, string> = { "new prices": "New prices arrived", "missed steps": "Some steps were missed", missed: "Its last Sunday was missed", "weekly turn": "Its turn once a week", schedule: "At its set time", "by hand": "Started by hand" };
 export const why = (r: JobRun) => WHY[r.trigger] ?? r.trigger;

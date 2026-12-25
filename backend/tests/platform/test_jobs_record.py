@@ -158,27 +158,28 @@ def _weekly(monkeypatch, *found):
 
 def test_a_missed_sunday_is_made_up_once(started, monkeypatch):
     _weekly(monkeypatch, (datetime(2026, 12, 20, 9, 0, tzinfo=missed.IST), "ok"))
-    assert missed.weekly(SUN) and started == [True]
+    assert missed.start("weekly", SUN) and started == [True]
     _weekly(monkeypatch, (SUN, "failed"))
-    assert not missed.weekly(SUN)
+    assert not missed.start("weekly", SUN)
 
 
 def test_the_macs_own_start_comes_first_and_the_market_hours_stay_free(started, monkeypatch):
     _weekly(monkeypatch, (datetime(2026, 12, 20, 9, 0, tzinfo=missed.IST), "ok"))
-    assert not missed.weekly(SUN.replace(minute=5))
+    assert not missed.start("weekly", SUN.replace(minute=5))
     monday = datetime(2026, 12, 28, 10, 0, tzinfo=missed.IST)
-    assert not missed.weekly(monday) and missed.weekly(monday.replace(hour=16)) and len(started) == 1
+    assert not missed.start("weekly", monday) and missed.start("weekly", monday.replace(hour=16)) and len(started) == 1
 
 
 def test_one_cut_off_is_started_again_but_not_for_ever(started, monkeypatch):
     _weekly(monkeypatch, (SUN, "cut"))
-    assert missed.weekly(SUN)
+    assert missed.start("weekly", SUN)
     _weekly(monkeypatch, *[(SUN, "cut")] * missed.TRIES)
-    assert not missed.weekly(SUN)
+    assert not missed.start("weekly", SUN)
 
 
 def test_the_next_runs():
     now = datetime(2026, 12, 25, 19, 30, tzinfo=status.IST)       # a Friday
+    assert status.next_due("ipo", now) == "2026-12-27T09:00:00+05:30"
     assert status.next_due("weekly", now) == "2026-12-27T09:00:00+05:30"
     assert status.next_due("fno-minutes", now) == "2026-12-28T09:10:00+05:30"
     assert status.next_due("daily", now) == "2027-01-23T20:30:00+05:30"
@@ -210,3 +211,18 @@ def test_a_step_with_nothing_to_do_does_not_shorten_the_usual_time():
         for seconds, work in ((30, "2 methods read"), (1, ledger.NOTHING_NEW), (1, ledger.NOTHING_NEW)):
             db.execute("insert into steps (run_id, step, started, ended, status, work) values (?, 'x', 0, ?, 'ok', ?)", (run, seconds, work))
     assert ledger.usual_seconds() == {("evening", "x"): 30}
+
+
+def test_new_listings_run_once_a_week_and_never_wait_for_the_mac(started, monkeypatch):
+    _weekly(monkeypatch, (datetime(2026, 12, 20, 9, 0, tzinfo=missed.IST), "ok"))
+    assert missed.start("ipo", SUN.replace(minute=1)) and started == [True]
+    _weekly(monkeypatch, (SUN, "ok"))
+    assert not missed.start("ipo", SUN.replace(day=26, month=12, hour=18) + missed.timedelta(days=7))
+
+
+def test_every_job_the_app_starts_has_its_script_and_says_what_was_added():
+    for job in missed.JOBS:
+        text = (BACKEND / "scripts" / "scheduled" / f"{job}.sh").read_text()
+        assert f"JOB={job}\n" in text and all(f"$PY -m {s}" in text for s in catalogue.plan(job))
+    printed = "  {'candidates': 233, 'created': 2, 'failed': 1, 'added': ['AAA', 'BBB'], 'not_in_equity_list': []}\ndone"
+    assert catalogue.result("scripts.update_ipo_universe", printed) == (None, "233 listings checked, 2 new companies: AAA, BBB, 1 could not be read and will be tried again")

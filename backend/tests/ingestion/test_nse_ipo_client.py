@@ -6,8 +6,12 @@ tranches — confirmed live, "PKH" on 2023-06-30 appears twice)."""
 from __future__ import annotations
 
 from datetime import date
+from types import SimpleNamespace
 
-from app.infrastructure.database.models import IPOIssue
+import pytest
+from sqlalchemy import text
+
+from app.infrastructure.database.models import IPOIssue, Stock
 from app.ingestion import nse_ipo_client as ic
 
 _COMPANY = "TEST:PKH"
@@ -105,3 +109,64 @@ def test_ingest_ipo_issues_dedups_across_both_endpoints(db, monkeypatch):
     # the earlier (past) write established
     row = db.query(IPOIssue).filter_by(symbol="DUPCO").one()
     assert row.listing_date == date(2026, 1, 10)
+
+
+# ── adding the listed companies to the app ──────────────────────────────────
+
+def _promote(db, monkeypatch, *, types="Equity", equity_list=("ZZNEWCO",), symbol="ZZNEWCO"):
+    """One issue listed on 10 Dec 2026, with a row in NSE's daily file from before the symbol was this company's and two since."""
+    from app.fundamental.quick_analysis import scorer, store
+    from app.ingestion import nse_equity_list_client, yfinance_client
+    from app.prices import nse_market
+
+    asked: list[str] = []
+    monkeypatch.setattr(ic, "_session", lambda: object())
+    monkeypatch.setattr(ic, "fetch_upcoming_issues", lambda s: [])
+    monkeypatch.setattr(ic, "fetch_past_issues", lambda s: [
+        {"company": "ZZ New Company Limited", "symbol": symbol, "ipoStartDate": "02-DEC-2026", "ipoEndDate": "04-DEC-2026",
+         "priceRange": "Rs.50 to Rs.55", "securityType": types, "listingDate": "10-DEC-2026", "issuePrice": "-"}])
+    monkeypatch.setattr(nse_equity_list_client, "fetch_equity_list",
+                        lambda: [{"SYMBOL": s, "SERIES": "EQ", "ISIN NUMBER": "INE000ZZ0001"} for s in equity_list])
+    monkeypatch.setattr(nse_market, "quote", lambda s, **k: {"macro_sector": "Industrials", "sector": "Capital Goods", "industry": "Industrial Products",
+                                                             "basic_industry": "Gems Jewellery And Watches", "market_cap": 5e9, "issued_shares": 1e8})
+    monkeypatch.setattr(yfinance_client, "fetch_financial_data", lambda ex, s: asked.append(s) or {"error": "none yet"})
+    monkeypatch.setattr(scorer, "quick_score", lambda *a, **k: None)
+    monkeypatch.setattr(store, "upsert_quick_score", lambda *a, **k: None)
+    for day in ("2010-01-05", "2099-01-01", "2099-01-02"):       # days no real file has
+        db.execute(text("insert into nse_bhavcopy_daily (bar_date, symbol, series, close, read_at) values (:d, :s, 'EQ', 60, now())"),
+                   {"d": day, "s": symbol})
+    ic.ingest_ipo_issues(db)
+    db.commit()      # as the job does; the fixture's transaction still takes it all back
+    return ic.promote_recent_ipos(db, since=date(2026, 12, 10)), asked
+
+
+def test_a_listing_labelled_equity_is_added_with_nses_facts_and_prices(db, monkeypatch):
+    """NSE renamed the label "EQ" to "Equity": three months of listings were missed (25 Dec 2026)."""
+    out, _ = _promote(db, monkeypatch)
+    assert "ZZNEWCO" in out["added"]
+    s = db.get(Stock, "NSE:ZZNEWCO")
+    assert (s.sector, s.basic_industry, s.isin, s.ipo_listing_date) == ("Capital Goods", "Gems, Jewellery And Watches", "INE000ZZ0001", date(2026, 12, 10))
+    linked = db.execute(text("select bar_date from nse_bhavcopy_daily where stock_id = 'NSE:ZZNEWCO' order by 1")).scalars().all()
+    assert linked == [date(2099, 1, 1), date(2099, 1, 2)], "a day before the listing belongs to another company"
+
+
+def test_a_second_line_of_shares_is_not_a_new_company(db, monkeypatch):
+    out, _ = _promote(db, monkeypatch, equity_list=("OTHER",))
+    assert "ZZNEWCO" in out["not_in_equity_list"] and db.get(Stock, "NSE:ZZNEWCO") is None
+
+
+def test_an_sme_listing_is_not_added(db, monkeypatch):
+    out, _ = _promote(db, monkeypatch, types="SME")
+    assert "ZZNEWCO" not in out["added"] and db.get(Stock, "NSE:ZZNEWCO") is None
+
+
+def test_the_step_fails_when_nse_gives_no_listing_at_all(monkeypatch):
+    from scripts import update_ipo_universe as job
+
+    monkeypatch.setattr(job, "get_session_factory", lambda: lambda: SimpleNamespace(commit=lambda: None))
+    monkeypatch.setattr(job, "ingest_ipo_issues", lambda db: {"past_fetched": 1500})
+    monkeypatch.setattr(job, "promote_recent_ipos", lambda db, since: {"candidates": 0, "created": 0, "added": []})
+    monkeypatch.setattr("sys.argv", ["update_ipo_universe"])
+    with pytest.raises(SystemExit) as stop:
+        job.main()
+    assert stop.value.code

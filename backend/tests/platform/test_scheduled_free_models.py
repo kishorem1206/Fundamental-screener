@@ -15,7 +15,7 @@ def test_launchd_scripts_export_the_free_models_before_any_step():
     common = (BACKEND / "scripts/scheduled/_common.sh").read_text()
     export = common.index("export LLM_PRIMARY=groq COMPANY_KPI_READER=gemini")
     assert "$PY" not in common[:export]
-    for job in ("daily.sh", "weekly.sh"):
+    for job in ("daily.sh", "weekly.sh", "ipo.sh"):
         text = (BACKEND / "scripts/scheduled" / job).read_text()
         assert text.index('source "$(dirname "$0")/_common.sh"') < text.index("$PY")
 

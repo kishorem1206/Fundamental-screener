@@ -327,7 +327,8 @@ class LiveFeed:
         self.state.update(market_open=is_open, day=day.isoformat() if day else None)
         if not is_open and not self.catch_up() and time.monotonic() - self._weekly_at > CATCH_UP_SECONDS and not self._catch_up_lock.locked():
             self._weekly_at = time.monotonic()
-            missed.weekly()
+            for job in missed.JOBS:
+                missed.start(job)
         if day is None or (not is_open and self._final_for == day):
             return IDLE_SECONDS
         # NSE refreshes this reading about once a minute: look every few seconds so a new minute is stored soon after

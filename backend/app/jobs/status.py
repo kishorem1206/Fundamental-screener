@@ -102,7 +102,7 @@ def next_due(job: str, now: datetime) -> str | None:
     if job == "daily":
         first = at(paused_until(today) or today, 20, 30)
         due = first if first > now else first + timedelta(days=1)
-    elif job == "weekly":
+    elif job in ("weekly", "ipo"):
         due = at(today + timedelta(days=(6 - today.weekday()) % 7), 9, 0)
         due = due if due > now else due + timedelta(days=7)
     elif job == "fno-minutes":

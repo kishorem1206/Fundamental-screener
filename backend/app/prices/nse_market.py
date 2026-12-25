@@ -71,7 +71,8 @@ def quote(symbol: str, series: str = "EQ", client=None) -> dict | None:
             "free_float_market_cap": _num(trade.get("ffmc")), "pe": _num(sec.get("pdSymbolPe")),
             "sector_index": (sec.get("pdSectorInd") or "").strip() or None, "sector_pe": _num(sec.get("pdSectorPe")),
             "delivery_pct": _num(trade.get("deliveryToTradedQuantity")), "annual_volatility": _num(price.get("cmAnnualVolatility")),
-            "face_value": _num(trade.get("faceValue")), "basic_industry": sec.get("basicIndustry"), "source": "NSE",
+            "face_value": _num(trade.get("faceValue")), "basic_industry": sec.get("basicIndustry"), "macro_sector": sec.get("macro"), "sector": sec.get("sector"),
+            "industry": sec.get("industryInfo"), "source": "NSE",
         }
     return None
 

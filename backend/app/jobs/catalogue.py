@@ -93,6 +93,13 @@ def _results(d: dict, text: str) -> Result:
     return (int(m[1]) if m else None), f"{_n(d.get('DONE', 0))} new results read"
 
 
+def _listings(d: dict, _: str) -> Result:
+    new, more = d["added"], len(d["added"]) - 6
+    names = ": " + ", ".join(new[:6]) + (f" and {more} more" if more > 0 else "") if new else ""
+    later = f", {_n(d['failed'])} could not be read and will be tried again" if d["failed"] else ""
+    return None, f"{_n(d['candidates'])} listings checked, {_n(len(new)) if new else 'no'} new compan{'y' if len(new) == 1 else 'ies'}{names}{later}"
+
+
 def _imports(d: dict, _: str) -> Result:
     return None, f"{_n(d['imported'])} accounts imported"
 
@@ -126,7 +133,8 @@ STEPS: dict[str, Step] = {
     "app.fundamental.risk.runner": Step("SEBI orders and rating letters", "Reads new SEBI orders and credit rating letters, and refreshes the decisions.", None, "letters", _risk),
     "app.ingestion.estimate_revisions_client": Step("Analyst estimates", "Reads the analysts' estimates for every stock, to see them rise or fall over time.", None, "stocks", _of("read", "{with_estimates} stocks have estimates")),
     "app.ingestion.nse_mcp.runner": Step("Corporate actions", "Reads splits, bonuses, rights and dividends from NSE.", None, "stocks", _actions),
-    "scripts.update_ipo_universe": Step("New listings", "Adds newly listed companies to the app.", None, "companies", _of(None, "{created} companies added")),
+    "scripts.update_ipo_universe": Step("New listings", "Reads NSE's list of IPOs. A main-board company listed in the last two years that the app does not have is added, with its industry, shares, market value, "
+                                         "prices since its listing day and a quick score. SME listings are left out.", None, "companies", _listings),
     "scripts.refresh_nifty_lists": Step("Index lists", "Checks which stocks are in each Nifty index.", None, "indices", lambda *_: (None, "Lists checked")),
     "app.technical.trendlines.backtest": Step("Trendline past results", "Measures how earlier trendline breakouts went.", None, "stocks", _of("stocks", "{setups} past cases")),
     "app.technical.elliott.backtest": Step("Elliott past results", "Measures how earlier Elliott Wave readings went.", None, "stocks", _of("stocks", "{readings} past readings")),
@@ -146,6 +154,7 @@ JOBS: dict[str, Job] = {
     "live": Job("Screens during the day", "About every 5 minutes while the market is open", "Works out the price-based screens again on the newest prices.", "In the app", popup=False),
     "evening": Job("Evening update", "When NSE's daily file is out, from about 18:00", "Stores the day's final prices and works out every price-based screen again. A step that fails or is cut off runs again, up to three times.", "In the app"),
     "weekly": Job("Weekly job", "Sunday 9:00", "Slower reads that need not run every day: estimates, SEBI orders, rating letters, share counts, and how past setups went. If the Mac was off, it starts by itself the next time the app is open and the market is closed.", "On the Mac"),
+    "ipo": Job("New listings (IPOs)", "Once a week: Sunday 9:00, or when the app is next open with the market closed", "Adds the companies that listed on NSE's main board since the last time.", "In the app"),
     "daily": Job("Nightly job", "Every day 20:30", "The evening update, and also broker imports, new results, news, macro figures, company KPIs and full analyses.", "On the Mac"),
     "fno-minutes": Job("Option prices by the minute", "Monday to Friday, 9:10 to 15:36", "Saves the NIFTY and BANKNIFTY option chain every minute for the F&O charts. NSE keeps no past minutes, so a missed minute cannot be fetched later.", "On the Mac", popup=False),
     "fno-files": Job("F&O files", "Every 30 minutes", "Fetches the exchanges' newest files for the F&O pages.", "In the app", popup=False),
@@ -166,7 +175,7 @@ def plan(job: str) -> list[str]:
     from app.prices import live
 
     chains = {"daily": [n for n, _, _ in nightly.DAILY], "weekly": [n for n, _, _ in nightly.WEEKLY], "evening": list(live.CATCH_UP), "live": list(live.RECALCULATE)}
-    return chains.get(job) or {"fno-files": ["fno.calendars", "fno.closing", "fno.candles", "fno.flows", "fno.details"], "fno-minutes": ["fno.minutes"]}.get(job, [])
+    return chains.get(job) or {"fno-files": ["fno.calendars", "fno.closing", "fno.candles", "fno.flows", "fno.details"], "fno-minutes": ["fno.minutes"], "ipo": ["scripts.update_ipo_universe"]}.get(job, [])
 
 
 def result(module: str, text: str) -> Result:
