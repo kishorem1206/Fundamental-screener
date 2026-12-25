@@ -13,7 +13,7 @@ import re
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import ConcallTopicSentiment, ManagementGuidance
-from app.fundamental.interpretation.concall_report_data import _TOPIC_LABELS, _dedupe_guidance
+from app.fundamental.interpretation.concall_report_data import _TOPIC_LABELS, _company_figures, _dedupe_guidance
 
 _SENTIMENT_LABEL = {"POSITIVE": "Positive", "NEGATIVE": "Negative", "NEUTRAL": "Neutral", "MIXED": "Mixed"}
 
@@ -51,8 +51,8 @@ def generate_highlights_fallback(db: Session, transcript_id: str) -> list[dict]:
     (caller should skip storing an empty ConcallHighlight rather than
     persist a section-less row)."""
     topics = db.query(ConcallTopicSentiment).filter_by(transcript_id=transcript_id).all()
-    guidance_rows = _dedupe_guidance(
-        db.query(ManagementGuidance).filter_by(transcript_id=transcript_id).order_by(ManagementGuidance.retrieved_at.desc()).all())
+    rows = db.query(ManagementGuidance).filter_by(transcript_id=transcript_id).order_by(ManagementGuidance.retrieved_at.desc()).all()
+    guidance_rows = _dedupe_guidance(rows, _company_figures(db, rows[0].company_id) if rows else None)
 
     sections = []
 
@@ -71,7 +71,7 @@ def generate_highlights_fallback(db: Session, transcript_id: str) -> list[dict]:
         for g in guidance_rows:
             target = _fmt_guidance_target(g)
             if target and g.metric != "other":
-                bullets.append(f"{_name(g.metric)}: {target}{f' ({g.period})' if g.period else ', no period given'}.")
+                bullets.append(f"{_name(g.metric)}: {target}{f' ({g.period})' if g.period else ', no period given'}{f'; {g.scope}' if g.scope else ''}.")
         if bullets:
             sections.append({"heading": "Management Guidance", "bullets": list(dict.fromkeys(bullets))})
 

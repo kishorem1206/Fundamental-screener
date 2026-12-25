@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.balance_sheet_intelligence import archetype as archetype_module, common_size as common_size_module, coverage as coverage_module, historical_trends as trends_module, leverage as leverage_module, red_flags as red_flags_module, roce as roce_module, sector_routing, snapshot, sources_applications, working_capital as working_capital_module
 from app.fundamental.calculations.financial_companies import framework_sector
+from app.fundamental.calculations import screener_statements
 from app.fundamental.calculations.balance_sheet_intelligence.integrity import integrity_by_period, validate_accounting_identity
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
 from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
@@ -150,6 +151,9 @@ def compute_balance_sheet_intelligence(
     # only for a company whose breakdown has not been read yet.
     cash_screener = snapshot.build_schedule_series(db, company_id, "bs_sched_cash_equivalents", statement_type)
     cash_value, cash_source = cash_screener.get(period), "SCREENER_CASH"
+    filed = screener_statements.filed_balance(db, company_id, statement_type).get(period) or {}
+    if cash_value is None and filed.get("filed_cash") is not None:
+        cash_value, cash_source = filed["filed_cash"] + (filed.get("filed_bank") or 0.0), "NSE_FILING"
     if cash_value is None:
         cash_source = "YFINANCE_CASH"
         cash_value = (snapshot.yfinance_value_in_crores(cash_series_yf, period)
@@ -235,6 +239,10 @@ def compute_balance_sheet_intelligence(
         p.get("equity_capital"), p.get("reserves"), p.get("borrowings"),
         p.get("total_liabilities"), p.get("total_assets"), None if is_bank else cash_value,
         ebitda if pnl_statement_type == statement_type and not is_bank else None, cash_source=cash_source,
+        net_debt_parts=None if is_bank else screener_statements.net_debt_parts(
+            {**filed, "borrowings": p.get("borrowings"), "cash": cash_value,
+             "leases": snapshot.build_schedule_series(db, company_id, "bs_sched_lease_liabilities", statement_type).get(period)},
+            sector_name in screener_statements.LEASES_ARE_DEBT),
     )
     roce = roce_module.compute_roce(roce_total_assets, current_liabilities_value, ebit, revenue)
     # The ROCE shown is Screener's own published figure (fundamental/calculations/screener_roce.py — one ROCE on every

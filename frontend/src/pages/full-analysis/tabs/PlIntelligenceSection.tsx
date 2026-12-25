@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { averageLabel } from "../statedFigures";
 import { api } from "../../../api";
 import type { FullAnalysis, PlIntelligence, PlDoublingResult } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
@@ -63,7 +64,7 @@ function PlScoreTile({ label, value, color }: { label: string; value: number | n
 }
 
 function doublingLabel(d: PlDoublingResult): string {
-  if (d.doubling_years === null) return "Not doubling";
+  if (d.doubling_years === null) return d.method === "TOO_FEW_YEARS" ? "Too few years on file" : "Not doubling";
   if (d.method === "EMPIRICAL" && d.start_year && d.end_year) {
     return `${d.doubling_years.toFixed(0)}y (FY${d.start_year}→FY${d.end_year})`;
   }
@@ -203,7 +204,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           <div className="grid grid-cols-2 gap-4">
             {!financial && <StatBlock label="EBITDA Margin" value={fmt(pli.margins.ebitda_margin, "%")} sub={directionWords(pli.margins.ebitda_margin_direction, pli.margins.ebitda_margin_window)} />}
             <StatBlock label="PAT Margin" value={fmt(pli.margins.pat_margin, "%")} sub={directionWords(pli.margins.margin_direction, pli.margins.margin_window)} />
-            <StatBlock label="5Y Avg PAT Margin" value={fmt(pli.margins.stability.avg_5y, "%")} />
+            <StatBlock label={`${averageLabel(pli.margins.stability.avg_years)} avg PAT margin`} value={fmt(pli.margins.stability.avg_5y, "%")} />
             <StatBlock label="Stability" value={readable(pli.margins.stability.classification)} />
           </div>
         </ChartCard>

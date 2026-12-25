@@ -18,7 +18,7 @@ const DEFINITIONS: Record<string, string> = {
   roe: "Net profit ÷ shareholders' equity",
   fcf_to_pat: "Free cash flow ÷ net profit",
   debt_to_equity: "Borrowings ÷ shareholders' equity · lower ranks higher",
-  net_debt_to_ebitda: "(Borrowings − cash) ÷ EBITDA · lower ranks higher",
+  net_debt_to_ebitda: "Net debt (cash and current investments off, leases out) ÷ EBITDA · lower ranks higher",
   pe_ratio: "Price ÷ earnings per share",
   pb_ratio: "Price ÷ book value per share",
   ev_to_ebitda: "Enterprise value ÷ EBITDA",

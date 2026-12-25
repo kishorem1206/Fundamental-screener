@@ -136,9 +136,83 @@ def label_for(metric: str, statement: str, figures: list[float], unit: str | Non
     return nearest or ("other" if metric in _NAME else metric)
 
 
+_LEFT_OUT = re.compile(r"\bnot (?:in|part of|includ\w+)\b|\bdoes not have\b|\bexclud\w+", re.I)
+
+
+def said_with(statement: str, figures: list[float]) -> list[str]:
+    """The sentences that carry the figures: those with all of them where there is one (a range), those with any otherwise."""
+    sentences = _sentences(statement)
+    held = [(sum(1 for f in set(figures) if _figures_at(x, [f])), x) for x in sentences]
+    most = max((n for n, _ in held), default=0)
+    return [x for n, x in held if n == most and n > 0]
+
+
+# ── the year a figure is for ──────────────────────────────────────────────────
+_YEAR = re.compile(r"(?:\bf\.?y\.?|\bfiscal(?: year)?|\bfinancial year|\byear)\s*['‘’]?\s*(?:20\d{2}\s*[-–/]\s*)?(?:20)?(\d{2})(?![\d,.%]*\d|\s*(?:%|per ?cent))|(?<!\w)['‘’](\d{2})\b", re.I)
+_THIS = re.compile(r"\b(?:this|current) (?:financial |fiscal )?year\b|\bthis fiscal\b", re.I)
+_NEXT = re.compile(r"\bnext (?:financial |fiscal )?year\b|\bnext fiscal\b", re.I)
+_STARTING_FROM = re.compile(r"\b(?:from|over|versus|vs\.?|than|against|compared (?:to|with)|on top of|base of)\s+(?:the |a )?$", re.I)
+_BEGINS = re.compile(r"\b(?:start\w*|begin\w*|commenc\w*|effective|onwards?)\s+from\s+(?:the |a )?$", re.I)      # "will start from financial year '27"
+_CALL = re.compile(r"Q([1-4])\s*FY\s*'?(?:20)?(\d{2})", re.I)
+_HALF = re.compile(r"^H[12]$", re.I)
+
+
+def _years_named(sentence: str, this_year: int | None) -> set[int]:
+    """The fiscal years a sentence speaks of, less the one it only measures from: in "a 10% to 15% growth from this year's growth, '27,
+    because '27 the base would already be very high" the year guided to is next year."""
+    spots = [(int(m.group(1) or m.group(2)), m.start()) for m in _YEAR.finditer(sentence)]
+    if this_year is not None:
+        spots += [(this_year % 100, m.start()) for m in _THIS.finditer(sentence)] + [((this_year + 1) % 100, m.start()) for m in _NEXT.finditer(sentence)]
+    base = {year for year, at in spots if _STARTING_FROM.search(before := sentence[max(0, at - 30):at]) and not _BEGINS.search(before)}
+    return {year for year, _ in spots} - base
+
+
+def period_for(statement: str, figures: list[float], period: str | None, call_quarter: str | None, metric: str = "other") -> str | None:
+    """The year the words around the figure name, for the year the model wrote. Lohia Corp said "for financial year '28 ... around 10% to
+    15%" and 30-35% for "this year"; the report printed 10-15% as FY27 (Dec 2026). A year the words do not contradict stays. "This year" is
+    read from the call's own quarter, except on a fourth-quarter call, held in the next year, where it can mean either. Every sentence that gives
+    the figure for this measure must name a year: Max Healthcare's "50%" of a new tower took FY27 from a sentence on another hospital."""
+    call = _CALL.search(call_quarter or "")
+    this_year = int(call.group(2)) if call and call.group(1) != "4" else None
+    if period and _HALF.match(period.strip()):
+        return f"{period.strip().upper()} FY{this_year}" if this_year is not None else period
+    stored = re.fullmatch(r"FY\s*(?:20)?(\d{2})", period.strip(), re.I) if period else None
+    if not figures or (period and stored is None):
+        return period
+    sentences = said_with(statement, figures)
+    about = [x for x in sentences if metric in _NAME and _NAME[metric].search(x)] or sentences
+    named = [_years_named(x, this_year) for x in about]
+    years = set().union(*named)
+    if not named or not all(named) or stored and int(stored.group(1)) in years:
+        return period
+    return f"FY{years.pop():02d}" if len(years) == 1 else None
+
+
+# ── what part of the business a figure is for ─────────────────────────────────
+_CEILING = re.compile(r"\b(?:with|from|of|on|at) (?:the |our |these )*(?:current|existing|present) (?:\w+ )?capacit|\bcurrent capacities are\b|\bpeak (?:revenue|sales)|\b(?:revenue|sales) potential|\bmaximum (?:revenue|sales)", re.I)
+_OF_COMPANY = {"revenue", "order_book"}
+_SMALL = 0.25
+
+
+def scope_for(metric: str, statement: str, figures: list[float], unit: str | None, company_figure: float | None) -> str | None:
+    """What a rupee figure is for, when it is not the whole company: "30 to 35 crores" of order book was said of one machine line by a
+    company whose book is ₹1,994 crore, and printed as its order book. Known by its size against the company's own figure (₹ Cr), or by
+    words that make it a ceiling and not a target."""
+    if metric not in _OF_COMPANY or not figures:
+        return None
+    if metric == "revenue" and any(_CEILING.search(x) for x in said_with(statement, figures)):
+        return "what present capacity can support, not a target"
+    if company_figure and re.search(r"cr", unit or "", re.I) and max(abs(f) for f in figures) < _SMALL * company_figure:
+        return "one part of the business, not the company"
+    return None
+
+
 def excerpt(statement: str, figures: list[float], limit: int = 260, metric: str = "other") -> str:
     """The sentence that carries the figure (an utterance can run to a page), or the first one that looks ahead on the subject."""
     text = re.sub(r"\s+", " ", statement or "").strip()
     fits = (lambda x: _figures_at(x, figures)) if figures else (lambda x: _ahead_on(metric, x))
-    chosen = next((x for x in _sentences(text) if fits(x)), None) or text
+    options = [x for x in (said_with(text, figures) if figures else _sentences(text)) if fits(x)]
+    if figures and metric in _NAME:     # the sentence that names the measure, before one that says what is left out of it
+        options.sort(key=lambda x: (not _NAME[metric].search(x), bool(_LEFT_OUT.search(x))))
+    chosen = options[0] if options else text
     return chosen if len(chosen) <= limit else chosen[:limit].rsplit(" ", 1)[0] + " …"

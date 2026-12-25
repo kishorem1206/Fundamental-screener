@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.interpretation.guidance_sense import excerpt, label_for, unit_for
+from app.fundamental.interpretation.guidance_sense import excerpt, label_for, period_for, scope_for, unit_for
 from app.infrastructure.database.models import (
     ConcallTopicSentiment, ConcallTranscript, ManagementCredibility, ManagementGuidance, ManagementPromise,
 )
@@ -30,21 +30,35 @@ _GUIDANCE_FIELDS = ("id", "metric", "category", "period", "guidance_type", "targ
                     "certainty", "conditional", "status", "statement", "quarter", "speaker_role", "retrieved_at")
 
 
-def _as_said(rows: list[ManagementGuidance]) -> list[ManagementGuidance]:
-    """Rows whose own words support them, under the label those words support (guidance_sense.py). Nothing is written back."""
+def _company_figures(db: Session, company_id: str) -> dict[str, float | None]:
+    """₹ Cr: the year's sales and the order book, to tell a figure for one product line from one for the company."""
+    from app.fundamental.calculations.screener_statements import load
+    from app.fundamental.sectors.ledger_bridge import filed_order_book
+
+    stmts = load(db, company_id)
+    book = filed_order_book(db, company_id)
+    return {"revenue": stmts["rows"][stmts["years"][-1]].get("sales") if stmts and stmts["years"] else None, "order_book": book[1] if book else None}
+
+
+def _as_said(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None) -> list[ManagementGuidance]:
+    """Rows whose own words support them, under the label and the year those words support (guidance_sense.py). Nothing is written back."""
     out = []
     for g in rows:
         figures = [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None]
         label, unit = label_for(g.metric, g.statement or "", figures, g.unit), unit_for(g.statement or "", figures, g.unit)
         if label is None:
             continue
+        period = period_for(g.statement or "", figures, g.period, g.quarter, label)
+        scope = scope_for(label, g.statement or "", figures, unit, (company or {}).get(label))
+        # "upgraded since the last call" was found by comparing with the same year's figure: with another year, or for a part, it says nothing
+        status = "NEW" if (g.period and period != g.period and not (period or "").startswith(g.period)) or scope else g.status
         # a corrected copy for the page; the stored row stays as it was read
-        out.append(g if (label, unit) == (g.metric, g.unit) else
-                   SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {"metric": label, "unit": unit}))
+        out.append(SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {
+            "metric": label, "unit": unit, "period": period, "scope": scope, "status": status}))
     return out
 
 
-def _dedupe_guidance(rows: list[ManagementGuidance]) -> list[ManagementGuidance]:
+def _dedupe_guidance(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None) -> list[ManagementGuidance]:
     """Collapses exact-duplicate guidance rows — same metric, same target
     figures, same underlying quote — to one. Real gap found live on GNFC
     (2026-09-22, user's own report — "why so many Capex numbers... some
@@ -67,14 +81,27 @@ def _dedupe_guidance(rows: list[ManagementGuidance]) -> list[ManagementGuidance]
     was retrieved most recently (rows already arrive sorted newest-first)."""
     seen: set[tuple] = set()
     out = []
-    for g in _as_said(rows):
-        key = (g.metric, g.target_low, g.target_high, g.target_value,
-               (g.statement or "").strip()[:120])
-        if key in seen:
+    for g in _as_said(rows, company):
+        figures = (g.metric, g.target_low, g.target_high, g.target_value)
+        # the same target said twice in one call ("10% to 15%" for FY28, in two answers) is one target
+        same = (*figures, g.period, g.scope) if g.period and any(x is not None for x in figures[1:]) else None
+        key = (*figures, (g.statement or "").strip()[:120])
+        if key in seen or same in seen:
             continue
-        seen.add(key)
+        seen |= {key} | ({same} if same else set())
         out.append(g)
-    return out
+    return sorted(out, key=_weight)
+
+
+# The lists were in the order of the measures' names and the report shows the first ones only, so "revenue growth" fell off the end.
+_FIRST = ("revenue_growth", "revenue", "ebitda_margin", "pat_growth", "pat_margin", "order_book", "order_inflow", "volume_growth", "capex")
+
+
+def _weight(g: ManagementGuidance) -> tuple:
+    """The company's own targets first, then those of one part of it, then remarks without a figure; the main measures first in each."""
+    figure = any(x is not None for x in (g.target_low, g.target_high, g.target_value))
+    group = (1 if g.scope else 0) if figure and g.metric != "other" else 2
+    return (group, _FIRST.index(g.metric) if g.metric in _FIRST else len(_FIRST), g.metric or "", g.period or "~")
 
 
 def _guidance_consistency_score(credibility_rows: list[ManagementCredibility]) -> dict | None:
@@ -163,7 +190,8 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
         db.query(ManagementGuidance)
         .filter_by(company_id=company_id, transcript_id=latest_transcript.id)
         .order_by(ManagementGuidance.retrieved_at.desc())
-        .all()
+        .all(),
+        _company_figures(db, company_id),
     )
     credibility_rows = (
         db.query(ManagementCredibility)
@@ -201,7 +229,7 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
         },
         "guidance": [
             {
-                "metric": g.metric, "category": g.category, "period": g.period,
+                "metric": g.metric, "category": g.category, "period": g.period, "scope": g.scope,
                 "guidance_type": g.guidance_type,
                 "target_low": float(g.target_low) if g.target_low is not None else None,
                 "target_high": float(g.target_high) if g.target_high is not None else None,

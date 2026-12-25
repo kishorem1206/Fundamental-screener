@@ -124,7 +124,8 @@ VALUATION_SCORE_CONFIG = {
 _QUARTERLY_GROWTH_WEIGHT = 0.65
 
 
-def _annual_growth_score(m: dict) -> float:
+def _annual_growth_score(m: dict) -> float | None:
+    """None when no 3-year rate exists: growth is then not measured, not average."""
     scores = []
     w = [0.35, 0.3, 0.2, 0.15]
     keys = ["revenue_cagr_3y", "pat_cagr_3y", "eps_cagr_3y", "fcf_cagr_3y"]
@@ -134,12 +135,12 @@ def _annual_growth_score(m: dict) -> float:
             s = _score_metric(val, GROWTH_SCORE_CONFIG[key])
             scores.append((s, weight))
     if not scores:
-        return 50.0
+        return None
     total_w = sum(w for _, w in scores)
     return _clamp(sum(s * w for s, w in scores) / total_w)
 
 
-def _growth_score(m: dict) -> float:
+def _growth_score(m: dict) -> float | None:
     """Blends the annual (FY CAGR) growth score with the quarterly growth
     score `app/fundamental/calculations/quarterly_growth.py::compute_quarterly_growth()`
     computes and merges into `m` (as `quarterly_growth_score`) before this
@@ -150,15 +151,21 @@ def _growth_score(m: dict) -> float:
     to the annual score alone when no quarterly score is available (a
     recently-listed company with under 8 quarters on record, or a company
     whose quarterly ingestion hasn't run yet) — same degrade-gracefully
-    contract as everywhere else in this module."""
+    contract as everywhere else in this module.
+
+    With neither (under four years and under eight quarters on record) it is
+    None: growth is left out and the other five parts carry the score (user,
+    26 Dec 2026). A neutral 50 would mark a company down for being new."""
     annual = _annual_growth_score(m)
-    m["growth_score_annual"] = round(annual, 1)
+    m["growth_score_annual"] = None if annual is None else round(annual, 1)
 
     quarterly = m.get("quarterly_growth_score")
     if quarterly is None:
         return annual
 
     m["growth_score_quarterly"] = round(quarterly, 1)
+    if annual is None:
+        return _clamp(quarterly)
     blended = _QUARTERLY_GROWTH_WEIGHT * quarterly + (1 - _QUARTERLY_GROWTH_WEIGHT) * annual
     return _clamp(blended)
 
@@ -560,9 +567,13 @@ def recompute_overall(component_scores: dict, weights: dict) -> float:
     `overall` from REFINED component scores using the exact same formula,
     without duplicating it. `component_scores` missing a category defaults
     that category to 50.0 (neutral), matching every other N/A-handling
-    convention in this module."""
-    overall = sum(component_scores.get(cat, 50.0) * w for cat, w in weights.items())
-    return round(_clamp(overall), 1)
+    convention in this module. One given as None was not measurable: it is
+    left out and the others keep their shares of the whole."""
+    scored = {cat: component_scores.get(cat, 50.0) for cat in weights}
+    used = {cat: w for cat, w in weights.items() if scored[cat] is not None}
+    if not used or len(used) == len(weights):
+        return round(_clamp(sum(scored[cat] * w for cat, w in used.items())), 1)
+    return round(_clamp(sum(scored[cat] * w for cat, w in used.items()) / sum(used.values())), 1)
 
 
 def _weighted_avg(scored_pairs: list[tuple[float, float]]) -> float:
@@ -747,7 +758,18 @@ _INSURANCE_SECTORS = {"Insurance"}
 _FINTECH_SECTORS = {"Fintech"}
 
 
-def _component_notes(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: bool) -> dict:
+_GROWTH_NOT_MEASURED = ("Not measured: it needs four years of accounts or eight quarters. It is left out, and the other parts "
+                        "make up the whole score.")
+
+
+def _component_notes(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: bool, growth: float | None = 0.0) -> dict:
+    if growth is None:
+        return {**_component_notes(is_bank, is_nbfc, is_insurance, is_fintech),
+                "growth": {"label": "Growth", "note": _GROWTH_NOT_MEASURED, "ranked": False}}
+    return _stand_ins(is_bank, is_nbfc, is_insurance, is_fintech)
+
+
+def _stand_ins(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: bool) -> dict:
     """{component: {"label", "note", "ranked"}} for the slots filled with something else. `ranked` False: a fixed or stand-in
     number that must not be called the strongest or weakest side of the business."""
     if is_bank:
@@ -772,7 +794,8 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
     is_insurance = sector in _INSURANCE_SECTORS
     is_fintech = sector in _FINTECH_SECTORS
 
-    growth = round(_growth_score(metrics), 1)  # universal growth metrics work for all
+    growth = _growth_score(metrics)  # universal growth metrics work for all
+    growth = None if growth is None else round(growth, 1)
 
     if is_bank:
         profitability = round(_bank_profitability_score(metrics), 1)
@@ -834,7 +857,7 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
 
     # Detect universal red flags — sector-aware thresholds
     red_flags = []
-    if growth < 30:
+    if growth is not None and growth < 30:
         red_flags.append("Poor Revenue & Profit Growth")
     if profitability < 30:
         red_flags.append("Weak Profitability Metrics")
@@ -897,7 +920,7 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
         ),
         # What a component really holds where it is not what its name says (23 Dec 2026). LIC Housing's "Cash flow" was called its
         # strongest dimension on an operating outflow of ₹8,504 Cr: for a lender the slot holds the net margin.
-        "component_notes": _component_notes(is_bank, is_nbfc, is_insurance, is_fintech),
+        "component_notes": _component_notes(is_bank, is_nbfc, is_insurance, is_fintech, growth),
         "sector_matched": False,  # Will be updated by orchestrator
         # how the direction of returns and margins moved the profitability score (points, and the labels behind it)
         "profitability_direction": profitability_direction(

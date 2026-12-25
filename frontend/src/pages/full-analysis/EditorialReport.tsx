@@ -16,6 +16,7 @@
  * real source list (NSE/BSE/Screener.in/Yahoo Finance — this app's actual
  * ingestion pipeline, not an aspirational one).
  */
+import { averageLabel, cumulativeLabel, growthOnRecordText, netDebtText } from "./statedFigures";
 import { useEffect, useState } from "react";
 import type {
   FullAnalysis, SectorMetric, PeerEntry, CompanySummaryResponse,
@@ -180,6 +181,7 @@ function Tag({ kind }: { kind: Provenance }) {
 }
 
 const NA = "Not disclosed in supplied sources";
+const BULLETS = 6;   // of each highlight list; the rest are on the Concall tab
 const readable = (s: string | null | undefined): string => readableOr(s, NA);
 
 function fmtNum(v: number | null | undefined, unit = "", digits = 2): string {
@@ -242,7 +244,7 @@ function pairText(a: string, b: string, sep = " · "): string {
 // omitted the actual FY-to-FY window, showing only the derived years-to-double
 // figure with no way to see which two data points it was measured between.
 function doublingLabel(d: { doubling_years: number | null; method: string | null; start_year?: number; end_year?: number }): string {
-  if (d.doubling_years == null) return "Not doubling";
+  if (d.doubling_years == null) return d.method === "TOO_FEW_YEARS" ? "Too few years on file" : "Not doubling";
   if (d.method === "EMPIRICAL" && d.start_year && d.end_year) {
     return `${d.doubling_years.toFixed(1)}y (FY${d.start_year} → FY${d.end_year})`;
   }
@@ -459,7 +461,7 @@ export default function EditorialReport({ analysis }: Props) {
   const dimensionLabel = (key: string): string => (notes[key]?.label ?? SCORE_DIMENSION_LABEL[key] ?? key.replace(/_/g, " ")).toLowerCase();
   const weightSlices: DonutSlice[] = scores?.weights
     ? Object.entries(scores.weights)
-        .filter(([, w]) => w !== null && w !== undefined && w > 0)
+        .filter(([key, w]) => w !== null && w !== undefined && w > 0 && scores[key as keyof typeof scores] != null)
         .map(([key, w]) => ({ name: dimensionLabel(key), value: w as number, color: CATEGORY_COLORS[key] || "#a9b3c9" }))
     : [];
 
@@ -667,7 +669,7 @@ export default function EditorialReport({ analysis }: Props) {
               <MetricCard label="52-week range" value={company?.week52_low != null && company?.week52_high != null ? `₹${company.week52_low.toLocaleString("en-IN")} – ₹${company.week52_high.toLocaleString("en-IN")}` : NA}
                           foot="NSE" kind="reported" />
               <MetricCard label={`${latestYear || "Latest"} revenue`} value={latestYear ? fmtNum(toCr(metrics?.revenue_series?.[latestYear]), "cr") : NA}
-                          foot={sector?.key_metrics?.find((m) => m.name === "revenue_cagr_3y")?.value != null ? `3-year CAGR: ${sector!.key_metrics!.find((m) => m.name === "revenue_cagr_3y")!.value}%` : undefined} kind="reported" />
+                          foot={sector?.key_metrics?.find((m) => m.name === "revenue_cagr_3y")?.value != null ? `3-year CAGR: ${sector!.key_metrics!.find((m) => m.name === "revenue_cagr_3y")!.value}%${metrics?.growth_group_accounts_from ? ` · before FY${metrics.growth_group_accounts_from.slice(0, 4)}, the parent's own accounts` : ""}` : growthOnRecordText(metrics?.growth_on_record)} kind="reported" />
               <MetricCard label="Sector framework" value={sector?.sector_name || NA} foot={sector?.sector_matched ? "Sector-specific scoring applied" : "Generic framework — sector not matched"} kind="calculated" />
             </div>
           </section>
@@ -1076,7 +1078,7 @@ export default function EditorialReport({ analysis }: Props) {
                     <div className="er-chart-title"><div><h3>Margin quality</h3><p>Direction &amp; stability</p></div></div>
                     {!pli.not_applicable && <div className="er-mini-stat"><span>EBITDA margin</span><strong>{fmtNum(pli.margins.ebitda_margin, "%")} · {directionWords(pli.margins.ebitda_margin_direction, pli.margins.ebitda_margin_window)}</strong></div>}
                     <div className="er-mini-stat"><span>PAT margin</span><strong>{fmtNum(pli.margins.pat_margin, "%")} · {directionWords(pli.margins.margin_direction, pli.margins.margin_window)}</strong></div>
-                    <div className="er-mini-stat"><span>5-year avg PAT margin</span><strong>{fmtNum(pli.margins.stability.avg_5y, "%")}</strong></div>
+                    <div className="er-mini-stat"><span>{averageLabel(pli.margins.stability.avg_years)} avg PAT margin</span><strong>{fmtNum(pli.margins.stability.avg_5y, "%")}</strong></div>
                     <div className="er-mini-stat"><span>Stability</span><strong>{readable(pli.margins.stability.classification)}</strong></div>
                     {!pli.not_applicable && <div className="er-mini-stat"><span>Margin headroom to the best peers</span><strong>{pairText(fmtNum(pli.margin_headroom.headroom_pct, "%"), readable(pli.margin_headroom.classification))}</strong></div>}
                   </div>
@@ -1210,7 +1212,8 @@ export default function EditorialReport({ analysis }: Props) {
                       <div className="er-chart-title"><div><h3>Leverage &amp; capital efficiency</h3></div></div>
                       <div className="er-mini-stat"><span>Debt / equity</span><strong>{fmtNum(bsi.derived_metrics.debt_to_equity, "x")}</strong></div>
                       {bsi.derived_metrics.net_debt != null ? (<>
-                        <div className="er-mini-stat"><span>Net debt (borrowings − cash &amp; equivalents)</span><strong>{fmtNum(bsi.derived_metrics.net_debt, "cr")}{bsi.derived_metrics.net_cash_position ? " (net cash)" : ""}</strong></div>
+                        <div className="er-mini-stat"><span>{bsi.derived_metrics.net_cash_position ? "Net cash" : "Net debt"}</span><strong>{fmtNum(Math.abs(bsi.derived_metrics.net_debt), "cr")}</strong></div>
+                        {bsi.derived_metrics.net_debt_parts && <p className="er-muted" style={{ fontSize: 11, margin: "2px 0 4px" }}>{netDebtText(bsi.derived_metrics.net_debt_parts)}</p>}
                         <div className="er-mini-stat"><span>Net debt / EBITDA</span><strong>{fmtNum(bsi.derived_metrics.net_debt_to_ebitda, "x")}</strong></div>
                       </>) : (<>
                         {/* no cash figure for this period: borrowings are not net debt, so the latest annual figure is shown, with its year */}
@@ -1308,7 +1311,7 @@ export default function EditorialReport({ analysis }: Props) {
                     <div className="er-mini-stat"><span>CFO / operating profit</span><strong>{fmtNum(cfi.conversion.latest.ratio_pct, "%")} · {cfi.conversion.latest.band || "—"}</strong></div>
                     <div className="er-mini-stat"><span>Prior period</span><strong>{fmtNum(cfi.conversion.prior_ratio_pct ?? null, "%")}</strong></div>
                     <div className="er-mini-stat"><span>Trend</span><strong>{readable(cfi.conversion.trend)}</strong></div>
-                    <div className="er-mini-stat"><span>3-year cumulative</span><strong>{fmtNum(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")}</strong></div>
+                    <div className="er-mini-stat"><span>{cumulativeLabel(cfi.conversion.cumulative_3y?.periods_used)}</span><strong>{fmtNum(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")}</strong></div>
                   </div>
                 </div>
 
@@ -1685,7 +1688,8 @@ export default function EditorialReport({ analysis }: Props) {
                         <div key={s.heading} className="er-highlight-topic">
                           <p style={{ fontSize: 12.5, fontWeight: 700, color: "var(--er-deep)", marginBottom: 6 }}>{s.heading}</p>
                           <ul style={{ paddingLeft: 16, fontSize: 12, color: "var(--er-muted)" }}>
-                            {s.bullets.slice(0, 6).map((b, i) => <li key={i} style={{ marginBottom: 4 }}>{b}</li>)}
+                            {s.bullets.slice(0, BULLETS).map((b, i) => <li key={i} style={{ marginBottom: 4 }}>{b}</li>)}
+                            {s.bullets.length > BULLETS && <li style={{ color: "var(--er-faint)" }}>{s.bullets.length - BULLETS} more, on the app's Concall tab</li>}
                           </ul>
                         </div>
                       ))}
@@ -1738,7 +1742,7 @@ export default function EditorialReport({ analysis }: Props) {
                           const said = g.excerpt || (g.statement && g.statement.length > 220 ? `${g.statement.slice(0, 220).trim()}…` : g.statement);
                           return (
                             <tr key={i}>
-                              <td>{readable(g.metric)}{g.category ? ` (${g.category})` : ""}</td>
+                              <td>{readable(g.metric)}{g.category ? ` (${g.category})` : ""}{g.scope && <div style={{ fontSize: 10, color: "var(--er-faint)" }}>{g.scope}</div>}</td>
                               <td>{g.period || "—"}</td>
                               <td>{target && <strong>{target} </strong>}{said ? <span style={{ fontStyle: "italic" }}>"{said}"</span> : !target ? "no quote on file" : ""}</td>
                               <td>{g.tone || "—"}</td>
@@ -1748,6 +1752,7 @@ export default function EditorialReport({ analysis }: Props) {
                         })}
                       </tbody>
                     </table>
+                    {concall.guidance.length > 12 && <p className="er-muted" style={{ fontSize: 11 }}>{concall.guidance.length - 12} more remarks are on the app's Concall tab.</p>}
                   </div>
                 )}
               </>

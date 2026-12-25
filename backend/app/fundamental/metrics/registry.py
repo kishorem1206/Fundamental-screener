@@ -925,7 +925,7 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
         unit="x",
         category="balance_sheet_intelligence",
         applicable_sectors=_ALL_SECTORS,
-        description="Net Debt (Screener Borrowings - yfinance Cash) / EBITDA (from the pnl_* ledger cascade)",
+        description="Net debt (borrowings without leases, less cash and current investments) / EBITDA (from the pnl_* ledger cascade)",
     ),
     "bs_roce": MetricDefinition(
         id="bs_roce",

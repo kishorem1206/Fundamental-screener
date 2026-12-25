@@ -1,5 +1,8 @@
 import type { ReportBlueprint } from "./company";
 
+// Growth a year between the years on file, for a company with too few of them for a 3-year rate
+export interface GrowthOnRecord { from: string; to: string; years: number; revenue: number | null; pat: number | null }
+
 export interface Metrics {
   pe_note?: string | null;      // why there is no P/E (a loss over the last four quarters)
   pe_as_of?: string | null;
@@ -41,6 +44,8 @@ export interface Metrics {
   debt_to_equity: number | null;
   net_debt: number | null;
   net_debt_to_ebitda: number | null;
+  growth_on_record?: GrowthOnRecord | null;
+  growth_group_accounts_from?: string | null;    // growth rates reach into the parent's own accounts before this year end
   interest_coverage: number | null;
   current_ratio: number | null;
   quick_ratio: number | null;

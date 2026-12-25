@@ -19,7 +19,10 @@ and 48.5% on three pages, and 76% against Screener's 52% for FY2023. A formula
 of the app's own is never substituted: no Screener figure, no ROCE.
 
 Consolidated when Screener has at least two consolidated years and they are as
-recent as the standalone ones, otherwise standalone.
+recent as the standalone ones, otherwise standalone. One exception: a company
+with a single, current consolidated year is shown on it when its group figure is
+not the parent's (Lohia Corp, Dec 2026: 43.8% for the group, 59% and 48% for the
+parent, printed as a fall in ROCE). One year has no trend, and none is shown.
 """
 from __future__ import annotations
 
@@ -41,7 +44,7 @@ def headline(db: Session, company_id: str) -> tuple[float, str, object] | None:
     return (float(row[0]), row[1], row[2]) if row else None
 
 
-def series(db: Session, company_id: str) -> dict:
+def series(db: Session, company_id: str, accounts: str | None = None) -> dict:
     """{"basis": "CONSOLIDATED" | "STANDALONE" | None, "values": {"2026-03-31": 48.0, ...}} ascending by year. The latest
     year carries the headline's decimals. Empty for a lender or an insurer with no yearly row: see `latest`."""
     rows = (db.query(MetricDataPoint.period, MetricDataPoint.statement_type, MetricDataPoint.value, MetricDataPoint.retrieved_at)
@@ -52,9 +55,14 @@ def series(db: Session, company_id: str) -> dict:
     for period, basis, value, _ in rows:
         if basis in by_basis and period and len(period) == 10:
             by_basis[basis].setdefault(period, float(value))  # newest read wins
+    if accounts and len(by_basis.get(accounts) or {}) > 1:      # for a reader whose other figures are all on one basis
+        return {"basis": accounts, "values": dict(sorted(by_basis[accounts].items()))}
     if not any(by_basis.values()):
         return {"basis": None, "values": {}}
     basis = choose_basis({b: list(v) for b, v in by_basis.items()}, 2)
+    group, parent = by_basis["CONSOLIDATED"], by_basis["STANDALONE"]
+    if basis == "STANDALONE" and group and max(group) >= max(parent) and abs(group[max(group)] - parent[max(parent)]) > _SAME:
+        basis = "CONSOLIDATED"      # where the two agree, the parent's longer history stands for the group's
     values = dict(sorted(by_basis[basis].items()))
     top, last = headline(db, company_id), max(values)
     if top and abs(top[0] - values[last]) <= _SAME:

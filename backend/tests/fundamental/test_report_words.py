@@ -176,9 +176,10 @@ def _said(**kw):
     return ManagementGuidance(**{"metric": "other", "category": "Operating", "period": None, "statement": "", "unit": None, "status": "NEW", **kw})
 
 
-def test_the_summary_of_a_call_gives_only_figures_somebody_stated():
+def test_the_summary_of_a_call_gives_only_figures_somebody_stated(monkeypatch):
     from types import SimpleNamespace
     from app.fundamental.interpretation import concall_highlights_fallback as f
+    monkeypatch.setattr(f, "_company_figures", lambda *_: {})
 
     rows = [_said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),
             _said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),

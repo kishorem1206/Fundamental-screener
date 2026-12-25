@@ -47,6 +47,27 @@ def choose_basis(periods_by_type: dict[str, list[str]], minimum: int = 1) -> str
     return basis
 
 
+_SAME_SALES, _SAME_PROFIT = 0.05, 0.10
+
+
+def with_parent_years(group: dict[str, float], parent: dict[str, float], group_sales: dict[str, float], parent_sales: dict[str, float],
+                      tolerance: float = _SAME_PROFIT) -> tuple[dict[str, float], str | None]:
+    """(yearly figures, first group year or None): the group's, with the parent's own for the years before group accounts began, when the two
+    were practically the same company in that first year (sales within 5%, this figure within `tolerance`). For growth rates only.
+
+    118 listed companies have two or three years of group accounts after a longer history of their own, 72 of them the same size on both
+    (Nestlé India, Timken, Rushil Decor): their 3-year growth is known. Where the two differ the parent's past is not the group's, and nothing
+    is added."""
+    first = min(group, default=None)
+    if first is None or first not in parent or first not in group_sales or not parent_sales.get(first):
+        return group, None
+    earlier = {p: v for p, v in parent.items() if p < first}
+    alike = lambda a, b, by: abs(a - b) <= by * abs(b) if b else a == b
+    if not earlier or not alike(parent_sales[first], group_sales[first], _SAME_SALES) or not alike(parent[first], group[first], tolerance):
+        return group, None
+    return earlier | group, first
+
+
 def basis_of(db, company_id: str, metric_key: str = "pnl_sales", minimum: int = 1) -> str:
     """`choose_basis` for the periods the ledger holds of one Screener figure ("pnl_sales" for the annual accounts,
     "qtr_sales" for the quarterly results)."""

@@ -94,15 +94,23 @@ def calculate_cagr(values_oldest_to_newest: list[float], years: int) -> float | 
 
 
 def _cagr_from_series(series: dict, n_years: int) -> float | None:
-    """Calculate CAGR for most recent n_years from a series dict."""
+    """Yearly growth over exactly `n_years`, or None when the accounts do not go back that far. Until 26 Dec 2026 a shorter
+    history was used under the same name: Lohia Corp's one year of growth (24.7%) was its 3-, 5- and 10-year rate."""
     vals = _sorted_values(series)
-    if len(vals) < 2:
+    if len(vals) < n_years + 1:
         return None
-    # Use last n_years+1 values (need start + end)
-    if len(vals) > n_years + 1:
-        vals = vals[-(n_years + 1):]
-    actual_years = len(vals) - 1
-    return calculate_cagr(vals, actual_years)
+    return calculate_cagr(vals[-(n_years + 1):], n_years)
+
+
+def growth_on_record(revenue: dict, profit: dict) -> dict | None:
+    """What can be said of growth when there are too few years for a 3-year rate: the rate over the years there are, named by
+    them. None with four years or more, or fewer than two."""
+    years = [y for y in _sorted_years(revenue)]
+    if not 2 <= len(years) <= 3:
+        return None
+    span = len(years) - 1
+    rate = lambda s: calculate_cagr([s[y] for y in years], span) if all(s.get(y) is not None for y in years) else None
+    return {"from": years[0], "to": years[-1], "years": span, "revenue": rate(revenue), "pat": rate(profit)}
 
 
 def calculate_margin(numerator_series: dict, denominator_series: dict) -> dict[str, float | None]:
@@ -427,11 +435,16 @@ class MetricsCalculator:
         return result
 
     def net_debt_series(self) -> dict[str, float | None]:
+        """The statements' own (screener_statements.net_debt_parts: no leases, current investments counted) where they give it."""
         result = {}
         debt = self._bal_series("total_debt")
         cash = self._bal_series("cash")
+        given = self._bal_series("net_debt")
         years = set(debt.keys()) | set(cash.keys())
         for y in sorted(years):
+            if given.get(y) is not None:
+                result[y] = round(given[y], 2)
+                continue
             d = debt.get(y) or 0
             c = cash.get(y) or 0
             result[y] = round(d - c, 2)
@@ -1037,6 +1050,7 @@ class MetricsCalculator:
             "fetched_at": self._fd.get("fetched_at"),
 
             # Growth
+            "growth_on_record": growth_on_record(self._income_series("revenue"), self._income_series("net_income")),
             "revenue_cagr_3y": self.revenue_cagr(3),
             "revenue_cagr_5y": self.revenue_cagr(5),
             "revenue_cagr_10y": self.revenue_cagr(10),

@@ -69,6 +69,17 @@ ENUMS = {"rating": {"STRONG", "GOOD", "FAIR", "WEAK", "POOR"}, "conviction": {"H
          "valuation_view": {"CHEAP", "ATTRACTIVE", "FAIR", "EXPENSIVE", "VERY_EXPENSIVE"}}
 
 
+_LABEL = re.compile(r"\b[A-Z]{2,}(?:_[A-Z]+)+\b")
+
+
+def in_words(ai: dict) -> dict:
+    """The app's own labels as words, once every check has run: "a debt trend of NET_CASH" reads "net cash"."""
+    if not isinstance(ai, dict):
+        return ai
+    say = lambda s: _LABEL.sub(lambda m: m.group(0).replace("_", " ").lower(), s) if isinstance(s, str) else s
+    return {k: say(v) if k in TEXT_FIELDS else [say(x) for x in v] if k in LIST_FIELDS and isinstance(v, list) else v for k, v in ai.items()}
+
+
 def shape_problems(ai) -> list[str]:
     """What is wrong with the model's answer as it came back (before `normalise`)."""
     if not isinstance(ai, dict):
@@ -329,6 +340,9 @@ _NUM = r"(\d[\d,]*(?:\.\d+)?)"
 _ABOVE = r"(?:above|higher than|exceed(?:s|ing)?|over|more than|greater than|premium to|a premium over)"
 _BELOW = r"(?:below|lower than|under|less than|cheaper than|discount to|a discount to)"
 _PAIR = re.compile(_NUM + r"\s*(?:x|×|%|times)?[^.;0-9]{0,45}?\b(?P<side>" + _ABOVE + "|" + _BELOW + r")\b[^.;0-9]{0,60}?" + _NUM, re.I)
+_UNIT = re.compile(r"\s*(%|(?:x|×|times)(?![a-z]))", re.I)
+# "FCF 152% of PAT, but its order book remains below 1.5x": the second figure is about something else
+_NEW_SUBJECT = re.compile(r"\b(?:but|while|whereas|yet|although|though|and)\s+(?:its|the|their)\s+[a-z]", re.I)
 _FROM_TO = re.compile(r"\bfrom\s+(?:₹|rs\.?|inr)?\s*" + _NUM + r"\s*(?:x|×|%|times|cr|crore)?\s+(?:[a-z0-9 ]{0,18}\s)?to\s+(?:₹|rs\.?|inr)?\s*" + _NUM, re.I)
 _GOING_DOWN = re.compile(r"(?<![a-z])(declin\w*|fell|fall(?:s|ing|en)?|drop\w*|decreas\w*|reduc\w*|lower\w*|shr[iua]nk\w*|contract\w*|deteriorat\w*|weaken\w*)", re.I)
 _GOING_UP = re.compile(r"(?<![a-z])(rose|ris(?:e|es|ing|en)|grew|grow(?:s|ing|n|th)?|increas\w*|improv\w*|expand\w*|climb\w*|jump\w*|surg\w*|strengthen\w*)", re.I)
@@ -383,6 +397,9 @@ def check_facts(ai: dict, facts: dict) -> dict:
     def numbers(s: str) -> str | None:
         for m in _PAIR.finditer(s):
             a, b, side = _n(m.group(1)), _n(m.group(3)), m.group("side")
+            units = [u.group(1) == "%" for i in (1, 3) if (u := _UNIT.match(s, m.end(i)))]
+            if len(set(units)) == 2 or _NEW_SUBJECT.search(s[m.end(1):m.start("side")]):
+                continue
             above = re.fullmatch(_ABOVE, side, re.I) is not None
             if (above and a <= b) or (not above and a >= b):
                 return f"{m.group(1)} is not {side} {m.group(3)}"

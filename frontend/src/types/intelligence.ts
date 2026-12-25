@@ -38,7 +38,7 @@ export interface PlDoublingResult {
   doubling_years: number | null;
   start_year?: number;
   end_year?: number;
-  method: "EMPIRICAL" | "CAGR_THEORETICAL" | null;
+  method: "EMPIRICAL" | "CAGR_THEORETICAL" | "TOO_FEW_YEARS" | null;
   speed: string | null;
 }
 
@@ -67,7 +67,7 @@ export interface PlIntelligence {
     margin_window?: MarginWindow | null;
     ebitda_margin_window?: MarginWindow | null;
     stability: {
-      current: number | null; avg_5y: number | null; avg_10y: number | null;
+      current: number | null; avg_5y: number | null; avg_years?: number; avg_10y: number | null;
       stdev: number | null; max: number | null; min: number | null; classification: string;
     };
   };
@@ -271,6 +271,7 @@ export interface BalanceSheetIntelligence {
     debt_to_capital?: number | null;
     net_debt: number | null;
     net_debt_source?: string;
+    net_debt_parts?: { net_debt: number; borrowings: number; leases: number | null; cash: number; current_investments: number | null } | null;
     net_debt_to_ebitda: number | null;
     net_cash_position?: boolean;
     capital_employed?: number | null;
@@ -410,7 +411,7 @@ export interface CashFlowIntelligence {
     latest: { status: string; ratio_pct: number | null; band: string | null };
     prior_ratio_pct?: number | null;
     trend: string;
-    cumulative_3y?: { status: string; cumulative_cfo_to_operating_profit_pct?: number | null; cumulative_cfo_to_pat_pct?: number | null };
+    cumulative_3y?: { status: string; periods_used?: number; cumulative_cfo_to_operating_profit_pct?: number | null; cumulative_cfo_to_pat_pct?: number | null };
   };
   volatility: {
     classification: "STABLE_CFO" | "DECLINING_CFO" | "VOLATILE_CFO" | "NEGATIVE_CFO_PATTERN" | "INSUFFICIENT_DATA" | "NOT_APPLICABLE";

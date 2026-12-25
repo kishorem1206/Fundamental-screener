@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { netDebtText } from "../statedFigures";
 import { api } from "../../../api";
 import type { FullAnalysis, BalanceSheetIntelligence, BsRiskFlag } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
@@ -260,7 +261,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="Debt/Equity" value={fmt(dm.debt_to_equity, "x", 3)} />
             <StatBlock label="Liabilities/Equity" value={fmt(dm.liabilities_to_equity, "x", 2)} />
-            <StatBlock label="Net Debt" value={fmtCr(dm.net_debt)} sub={dm.net_cash_position ? "Net cash position" : undefined} />
+            <StatBlock label={dm.net_cash_position ? "Net cash" : "Net debt"} value={fmtCr(dm.net_debt == null ? null : Math.abs(dm.net_debt))} sub={netDebtText(dm.net_debt_parts)} />
             <StatBlock label="Net Debt/EBITDA" value={fmt(dm.net_debt_to_ebitda, "x")} />
             <StatBlock label="ROCE" value={fmt(dm.roce, "%")}
                        sub={dm.roce_source ? "as published by Screener.in" : dm.capital_employed_methodology ? "computed: Total Assets − Current Liabilities" : undefined} />

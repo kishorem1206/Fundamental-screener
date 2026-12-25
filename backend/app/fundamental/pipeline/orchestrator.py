@@ -2427,7 +2427,7 @@ def pe_benchmark(peers: list[dict], median: float | None) -> dict | None:
 
 
 def _has_net_cash(metrics: dict) -> bool:
-    """Latest annual net debt (borrowings − cash and equivalents) below zero."""
+    """Net debt of the latest balance sheet (screener_statements.net_debt_parts) below zero."""
     nd = metrics.get("net_debt")
     return isinstance(nd, (int, float)) and nd < 0
 
@@ -2447,7 +2447,7 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
     from openai import RateLimitError
 
     from app.fundamental.calculations.financial_companies import FINANCIAL
-    from app.llm.ai_schema import (check_conviction, check_directions, check_facts, check_peer_claims, check_unsupported_valuation,
+    from app.llm.ai_schema import (check_conviction, in_words, check_directions, check_facts, check_peer_claims, check_unsupported_valuation,
                                    finalise, shape_problems)
     from app.llm.client import llm_client
 
@@ -2521,6 +2521,7 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         "high_risks": [r for r in risks if r.get("severity") == "HIGH"],
         "catalysts": catalysts,
         "years_of_data": metrics.get("data_years", 0),
+        **({"growth_not_measured": _growth_said(metrics)} if _growth_unmeasured(scores) else {}),
         **(extra_context or {}),
     }
 
@@ -2582,6 +2583,8 @@ Every list field is a flat list of sentences.
 Describe the company, never the stock as something to buy, hold, sell or avoid: no recommendation, no "opportunity",
 no "attractive investment". Do not state a fair value, a fair P/E or a price target. Before writing "above" or "below",
 compare the two numbers. Do not call cash generation strong when fcf_to_pat is under 40 or the cash_flow score is under 45.
+When growth_not_measured is present, growth is neither weak nor strong: say what it says, never call the growth over
+those years a CAGR, do not count the short record as a weakness, and give null for growth_quality.
 If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
 
     user_prompt = f"""Analyze this stock based on the following pre-calculated quantitative data:
@@ -2668,6 +2671,8 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
     for k, v in defaults.items():
         if k not in result:
             result[k] = v
+    if _growth_unmeasured(scores):      # Lohia Corp: the model gave 30 to a growth nobody had measured
+        result["growth_quality"] = None
 
     result = finalise(result, problems)
     result = check_directions(result, {k: v for k, v in (margin_directions or {}).items() if v})
@@ -2676,7 +2681,21 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
     result = check_unsupported_valuation(result, has_valuation_range="valuation_range" in context)
     result = check_facts(result, _ai_facts(metrics, scores, peers, extra_context, debt, is_financial))
     result["valuation_view"] = scores.get("valuation_view") or result.get("valuation_view")    # the calculated one, everywhere
-    return check_conviction(result)
+    return in_words(check_conviction(result))
+
+
+def _growth_unmeasured(scores: dict) -> bool:
+    return "growth" in (scores.get("component_notes") or {}) and scores.get("growth") is None
+
+
+def _growth_said(metrics: dict) -> str:
+    """What the model is told where there are too few years of accounts for a growth rate."""
+    said = "Too few years of accounts for a 3-year growth rate, so growth is not scored."
+    seen = metrics.get("growth_on_record") or {}
+    moves = [f"{name} {seen[key]:+.1f}%" for name, key in (("sales", "revenue"), ("net profit", "pat")) if isinstance(seen.get(key), (int, float))]
+    if not moves:
+        return said
+    return f"{said} From {seen['from']} to {seen['to']}: {', '.join(moves)}" + (" a year." if seen["years"] > 1 else ", one year only.")
 
 
 def _borrowings_pair(db, stock_id: str) -> tuple[float, float] | None:

@@ -49,7 +49,7 @@ function HighlightsBlock({ highlights }: { highlights: ConcallIntelligenceRespon
           <div key={s.heading}>
             <p className="text-sm font-semibold mb-1.5" style={{ color: "var(--text-primary)" }}>{s.heading}</p>
             <ul className="space-y-1">
-              {s.bullets.slice(0, 6).map((b, i) => (
+              {s.bullets.map((b, i) => (
                 <li key={i} className="text-sm flex items-start gap-2" style={{ color: "var(--text-secondary)" }}>
                   <span style={{ color: "var(--accent-blue)" }}>•</span>{b}
                 </li>
@@ -98,6 +98,7 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
                 <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-primary)" }}>
                     {readable(g.metric)}
+                    {g.scope && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{g.scope}</div>}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{g.period || "—"}</td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>

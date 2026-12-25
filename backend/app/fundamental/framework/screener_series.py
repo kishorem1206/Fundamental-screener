@@ -54,7 +54,10 @@ def annual(db: Session, company_id: str, as_of=None) -> dict:
     years = sorted(table)
     # ROCE is Screener's own published yearly figure (fundamental/calculations/screener_roce.py), not a formula of ours
     from app.fundamental.calculations import screener_roce
-    published = screener_roce.series(db, company_id)["values"]
+    published = screener_roce.series(db, company_id)
+    if published["basis"] != basis and len(published["values"]) == 1:       # one group year on record, and this table is the parent's
+        published = screener_roce.series(db, company_id, basis)
+    published = published["values"]
     for prev, cur in zip(years, years[1:]):
         a, b = table[prev], table[cur]
         if any(x.get("equity_capital", 0) + x.get("reserves", 0) <= 0 for x in (a, b) if "reserves" in x):

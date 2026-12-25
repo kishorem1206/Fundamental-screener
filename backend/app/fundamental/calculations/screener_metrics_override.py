@@ -69,7 +69,7 @@ SCREENER_NOT_AVAILABLE: dict[str, str] = {
 }
 
 
-METHOD = "2026-12-23"     # P/E, ROE, ROCE and the statements from Screener; the change log says so when two runs differ in it
+METHOD = "2026-12-26"     # growth rates need their full years, net debt counts current investments and not leases; the change log says so when two runs differ in it
 
 
 def _set(metrics: dict, sources: dict, key: str, value, source: str = "SCREENER") -> None:
@@ -149,6 +149,11 @@ def _apply_pnl_overrides(metrics: dict, sources: dict, db: Session, company_id: 
                 continue
             _set(metrics, sources, key, windows.get(window))
 
+    if metrics.get("revenue_cagr_3y") is not None:
+        metrics["growth_on_record"] = None          # said only where there is no 3-year rate
+        if growth.get("group_accounts_from") and sources.get("revenue_cagr_3y") != "SCREENER_WIDGET":
+            metrics["growth_group_accounts_from"] = growth["group_accounts_from"]
+
     npm_current = (pnl.get("margins") or {}).get("npm", {}).get("current")
     _set(metrics, sources, "pat_margin", npm_current)
 
@@ -201,6 +206,8 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
     dm = bsi.get("derived_metrics") or {}
     _set(metrics, sources, "debt_to_equity", dm.get("debt_to_equity"))
     _set(metrics, sources, "net_debt_to_ebitda", dm.get("net_debt_to_ebitda"))
+    if dm.get("net_debt") is not None:      # the same balance sheet as the ratio, not last March's
+        _set(metrics, sources, "net_debt", round(dm["net_debt"] * 1e7, 2))
 
     wc_cross_check = (bsi.get("working_capital") or {}).get("latest_cross_check") or {}
     _set(metrics, sources, "inventory_days", (wc_cross_check.get("dio") or {}).get("screener_latest"))
@@ -294,7 +301,7 @@ def _apply_statement_ratios(metrics: dict, sources: dict, db: Session, company_i
     if days is not None and days.value is not None:
         _set(metrics, sources, "working_capital_days", float(days.value))
     sheet = stmts["rows"].get(stmts["balance_date"]) or {}
-    debt, worth = screener_statements.net_debt(sheet), screener_statements.net_worth(sheet)
+    debt, worth = screener_statements.net_debt(sheet, sector_name in screener_statements.LEASES_ARE_DEBT), screener_statements.net_worth(sheet)
     if debt is not None and worth and worth > 0:
         _set(metrics, sources, "net_debt_to_equity", round(debt / worth, 2))
     year = stmts["rows"][stmts["years"][-1]]

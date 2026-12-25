@@ -48,8 +48,8 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
 
     changes: list[str] = []
     if (current.metrics or {}).get("_method") != (previous.metrics or {}).get("_method"):
-        changes.append("How the figures are worked out changed between these two runs (P/E, ROE and the statement figures now all come from Screener), "
-                       "so part of the differences below is the method, not the company")
+        changes.append("How the figures are worked out changed between these two runs (growth rates need their full years, net debt counts current "
+                       "investments and leaves leases out, and P/E, ROE and the statement figures come from Screener), so part of the differences below is the method, not the company")
 
     if current.overall_score is not None and previous.overall_score is not None:
         delta = float(current.overall_score) - float(previous.overall_score)

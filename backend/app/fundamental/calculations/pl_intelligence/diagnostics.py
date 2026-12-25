@@ -127,7 +127,7 @@ def margin_stability_score(margin_series: dict[str, float]) -> dict:
     values = [v for _, v in items if v is not None]
     if len(values) < 2:
         return {
-            "current": values[-1] if values else None, "avg_5y": None, "avg_10y": None,
+            "current": values[-1] if values else None, "avg_5y": None, "avg_years": len(values), "avg_10y": None,
             "stdev": None, "max": None, "min": None, "classification": "INSUFFICIENT_DATA",
         }
 
@@ -153,6 +153,7 @@ def margin_stability_score(margin_series: dict[str, float]) -> dict:
     return {
         "current": current,
         "avg_5y": round(statistics.mean(last_5), 2),
+        "avg_years": len(last_5),      # the years really averaged: a new listing has fewer than five
         "avg_10y": round(statistics.mean(last_10), 2),
         "stdev": stdev,
         "max": round(max(last_10), 2),

@@ -590,7 +590,7 @@ def guidance(r: Reading, d: dict) -> None:
     order = {"UPGRADED": 0, "DOWNGRADED": 0, "REITERATED": 1}
     for g, figure in sorted(with_figure, key=lambda x: order.get(x[0].get("status"), 2))[:5]:
         cls = _STATUS.get(g.get("status"), "NEW") + ("" if g.get("period") else "_UNDATED")
-        topic = _SUBJECT.get(str(g["metric"]).lower(), str(g["metric"]).replace("_", " "))
+        topic = _SUBJECT.get(str(g["metric"]).lower(), str(g["metric"]).replace("_", " ")) + (f" ({g['scope']})" if g.get("scope") else "")
         rows = [Row("Said", cut(g.get("excerpt") or g.get("statement") or "", 400))] + ([Row("Condition", "management made it depend on something")] if g.get("conditional") else [])
         add(r, "GUIDANCE", cls, "high", {"topic": topic[:1].lower() + topic[1:], "figure": figure} | ({"period": str(g["period"])} if g.get("period") else {}), {}, rows, str(g.get("metric")))
     if not with_figure:

@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.interpretation.guidance_sense import period_for
 from app.infrastructure.database.models import (
     ConcallTopicSentiment, ConcallTranscript, ConcallUtterance, ManagementGuidance,
 )
@@ -387,7 +388,8 @@ def extract_guidance_for_transcript(db: Session, transcript_id: str) -> list[Man
                 metric = (item.get("metric") or "").lower()
                 if not metric:
                     continue
-                period = _normalize_period(item.get("period"))
+                figures = [float(x) for x in (item.get("target_low"), item.get("target_high"), item.get("target_value")) if isinstance(x, (int, float))]
+                period = period_for(u.text or "", figures, _normalize_period(item.get("period")), transcript.quarter, metric)
                 previous = _find_previous_guidance(db, transcript.company_id, metric, period, transcript_id)
                 status, change_midpoint = _compute_status_and_change(item, previous)
 

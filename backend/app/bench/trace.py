@@ -193,11 +193,11 @@ class TraceRecorder:
         rec = self
         chat = LLMClient.chat
 
-        def traced_chat(client, system_prompt, user_prompt, json_mode=False, max_tokens=None):
+        def traced_chat(client, system_prompt, user_prompt, json_mode=False, max_tokens=None, **options):
             started = time.monotonic()
             prompt = sha([system_prompt, user_prompt])
             try:
-                text = chat(client, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens)
+                text = chat(client, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens, **options)
             except Exception as e:
                 rec.add("llm", prompt=prompt, ok=False, info={"model": client._model, "error": str(e)[:200],
                                                             "elapsed_s": round(time.monotonic() - started, 2)})

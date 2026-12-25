@@ -205,6 +205,7 @@ export interface ConcallGuidanceItem {
   metric: string;
   category: string | null;
   period: string | null;
+  scope?: string | null;    // what the figure is for when it is not the whole company, or not a target
   guidance_type: string;
   target_low: number | null;
   target_high: number | null;

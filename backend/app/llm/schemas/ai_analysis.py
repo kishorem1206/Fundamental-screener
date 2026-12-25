@@ -19,7 +19,7 @@ class AiAnalysis(BaseModel):
     conviction: Literal["HIGH", "MEDIUM", "LOW"]
     confidence: float = Field(description="0.0 to 1.0")
     business_quality: int = Field(description="0 to 100")
-    growth_quality: int = Field(description="0 to 100")
+    growth_quality: int | None = Field(description="0 to 100; null when growth_not_measured is present")
     financial_quality: int = Field(description="0 to 100")
     valuation_view: Literal["CHEAP", "ATTRACTIVE", "FAIR", "EXPENSIVE", "VERY_EXPENSIVE"]
     executive_summary: str = Field(description=f"{_ONE_TO_TWO}: overall assessment of the investment opportunity")

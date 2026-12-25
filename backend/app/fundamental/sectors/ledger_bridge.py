@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.period_labels import quarter_before
@@ -117,18 +118,75 @@ def _orders_to_sales(db: Session, company_id: str) -> tuple[float, str] | None:
     as a filing is read, so a backlog read by hand had none (BEL and L&T, 24 Dec 2026)."""
     from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 
+    filed = filed_order_book(db, company_id)
     for key in ("qtr_capgoods_order_backlog", "qtr_util_order_backlog"):
         for statement_type in ("CONSOLIDATED", "STANDALONE"):
             row = metric_store.get_latest_period_value(db, company_id, key, statement_type=statement_type)
-            if row is None or row.confidence not in _SCORABLE_CONFIDENCE:
-                continue
+            if row is None or row.confidence not in _SCORABLE_CONFIDENCE or filed and row.period < filed[0].isoformat():
+                continue        # none, or a later quarter's stands in the company's filings
             sales = quarter_series(db, company_id, "qtr_sales", statement_type)
             last4 = [p for p in sorted(sales) if p <= row.period][-4:]
             if len(last4) < 4 or last4[-1] != row.period or (date.fromisoformat(last4[-1]) - date.fromisoformat(last4[0])).days > 290:
                 continue
             if (ttm := sum(sales[p] for p in last4)) > 0:
                 return round(float(row.value) / ttm, 2), f"{date.fromisoformat(row.period):%B %Y}, order backlog ÷ the last four quarters' sales"
+    return _filed_orders_to_sales(db, company_id)
+
+
+_WHOLE_BOOK = re.compile(r"^(?:current|total|overall|global|consolidated|closing|company|group)\b", re.I)
+
+
+def filed_order_book(db: Session, company_id: str) -> tuple[date, float, str, date] | None:
+    """(quarter end, ₹ Cr, kind of filing, day filed): the order book the company states in its own filings (`bie_facts`, each checked
+    against its page). The latest quarter's results release or presentation comes before the call, where the figure is rounded; the book
+    of one segment is not the company's."""
+    rows = db.execute(text(
+        "select value_num, period_end, attributes->>'filing_kind', attributes->>'scope' from bie_facts where company_id = :c and fact_type = 'sector_kpi' "
+        "and key = 'order_book' and value_num > 0 and unit = 'INR crore' and verification_status = 'VERIFIED' and period_end is not null"), {"c": company_id}).all()
+    of_a_part = {value for value, _, _, scope in rows if scope and not _WHOLE_BOOK.match(scope)}      # Voltas's Segment B, repeated on the call
+    stated = [(quarter_before(filed), kind != "transcript", filed, float(value), kind) for value, filed, kind, _ in rows
+              if value not in of_a_part and (filed - quarter_before(filed)).days <= 75]
+    if not stated:
+        return None
+    quarter, _, filed, book, kind = max(stated, key=lambda x: x[:4])
+    return quarter, book, kind or "company filing", filed
+
+
+def _filed_orders_to_sales(db: Session, company_id: str) -> tuple[float, str] | None:
+    """The same ratio from that filed order book. Lohia Corp's ₹1,993.6 crore stood in the store while the report said "not measured"
+    (Dec 2026)."""
+    found = filed_order_book(db, company_id)
+    if found is None:
+        return None
+    quarter, book, kind, filed = found
+    for basis in ("CONSOLIDATED", "STANDALONE"):
+        if (sales := _sales_of_year_to(db, company_id, basis, quarter)) and sales > 0:
+            return round(book / sales, 2), (f"{quarter:%B %Y}: order book of ₹{book:,.10g} crore ({kind}, {filed:%d %b %Y}) ÷ "
+                                            f"₹{sales:,.0f} crore of sales in the four quarters to then")
     return None
+
+
+def _sales_of_year_to(db: Session, company_id: str, basis: str, end: date) -> float | None:
+    """₹ Cr: sales of the four quarters to `end`. A newly listed company never published one of them; then the last full year, plus the
+    quarters since, less the same quarters of the year before, which is the same sum."""
+    from app.fundamental.calculations.period_labels import year_before
+    from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
+
+    quarters = {date.fromisoformat(p): v for p, v in quarter_series(db, company_id, "qtr_sales", basis).items()}
+    last = [end]
+    while len(last) < 4:
+        last.append(quarter_before(last[-1]))
+    if all(q in quarters for q in last):
+        return sum(quarters[q] for q in last)
+    years = {date.fromisoformat(r.period): float(r.value) for r in reversed(metric_store.get_metric_history(db, company_id, "pnl_sales", statement_type=basis))
+             if r.value is not None and len(r.period) == 10}
+    fy = max((y for y in years if y <= end), default=None)
+    if fy is None:
+        return None
+    since = [q for q in last if q > fy]
+    if fy < last[-1] or any(q not in quarters or year_before(q) not in quarters for q in since):
+        return None
+    return years[fy] + sum(quarters[q] - quarters[year_before(q)] for q in since)
 
 
 def _note(row) -> str:

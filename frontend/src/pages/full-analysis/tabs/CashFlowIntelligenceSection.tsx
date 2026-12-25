@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { cumulativeLabel } from "../statedFigures";
 import { api } from "../../../api";
 import type { FullAnalysis, CashFlowIntelligence, CfRiskFlag, CfForensicPattern } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
@@ -284,7 +285,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
             <StatBlock label="CFO / Operating Profit" value={fmt(cfi.conversion.latest.ratio_pct, "%")} sub={cfi.conversion.latest.band} />
             <StatBlock label="Prior Period" value={fmt(cfi.conversion.prior_ratio_pct, "%")} />
             <StatBlock label="Trend" value={readable(cfi.conversion.trend)} />
-            <StatBlock label="3Y Cumulative" value={fmt(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")} />
+            <StatBlock label={cumulativeLabel(cfi.conversion.cumulative_3y?.periods_used)} value={fmt(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")} />
           </div>
         </ChartCard>
       </div>

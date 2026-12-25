@@ -24,10 +24,12 @@ def compute_leverage(
     cash_value: float | None,
     ebitda: float | None,
     cash_source: str = "YFINANCE_CASH",
+    net_debt_parts: dict | None = None,
 ) -> dict:
     """All Screener-sourced; `cash_source` says when the cash is Yahoo's
     instead. `ebitda` is reused from `pl_intelligence/cascade.py`, not
-    recomputed."""
+    recomputed. `net_debt_parts` (screener_statements.net_debt_parts) replaces
+    borrowings − cash: without leases, with current investments counted."""
     total_equity = None
     if equity_capital is not None and reserves is not None:
         total_equity = equity_capital + reserves
@@ -53,7 +55,10 @@ def compute_leverage(
 
     net_debt = None
     net_debt_source = "UNAVAILABLE_FOR_PERIOD"
-    if borrowings is not None:
+    if net_debt_parts is not None:
+        net_debt = net_debt_parts["net_debt"]
+        net_debt_source = "NSE_FILING" if net_debt_parts["current_investments"] is not None else cash_source
+    elif borrowings is not None:
         if cash_value is not None:
             net_debt = round(borrowings - cash_value, 2)
             net_debt_source = cash_source
@@ -76,6 +81,7 @@ def compute_leverage(
         "debt_to_capital": debt_to_capital,
         "net_debt": net_debt,
         "net_debt_source": net_debt_source,
+        "net_debt_parts": net_debt_parts,
         "net_debt_to_ebitda": net_debt_to_ebitda,
         "net_cash_position": net_debt is not None and net_debt < 0,
     }
