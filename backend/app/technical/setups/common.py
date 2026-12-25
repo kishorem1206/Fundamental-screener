@@ -7,6 +7,7 @@ a past day's.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from functools import cached_property
 
 import numpy as np
@@ -29,10 +30,14 @@ def rolling_median(a: np.ndarray, n: int) -> np.ndarray:
 class Series:
     """One stock's bars; each average is worked out once, when first asked for."""
 
-    def __init__(self, d: Daily, rs: np.ndarray | None = None):
-        """`rs`: the stock's RS Rating at each close (rs.py), for the methods that ask for it."""
+    def __init__(self, d: Daily, rs: np.ndarray | None = None, market: np.ndarray | None = None, group: np.ndarray | None = None, results: list[dict] | None = None):
+        """What some methods read beside the bars (around.py), each at every close, NaN where unknown: `rs` the stock's RS
+        Rating, `market` the Nifty 500, `group` the share of its industry above the 50-day average. `results` holds its
+        quarters, oldest first, each with the day it was public by."""
+        none = np.full(len(d.close), np.nan)
         self.d, self.dates = d, d.dates
-        self.rs = np.full(len(d.close), np.nan) if rs is None else rs
+        self.rs, self.market, self.group = (none if a is None else a for a in (rs, market, group))
+        self.results = results or []
         self.o, self.h, self.l, self.c, self.v = d.open, d.high, d.low, d.close, d.volume
 
     def __len__(self) -> int:
@@ -43,13 +48,19 @@ class Series:
     @cached_property
     def e20(self): return ema(self.c, 20)
     @cached_property
+    def e21(self): return ema(self.c, 21)
+    @cached_property
     def s50(self): return sma(self.c, 50)
+    @cached_property
+    def s100(self): return sma(self.c, 100)
     @cached_property
     def s150(self): return sma(self.c, 150)
     @cached_property
     def s200(self): return sma(self.c, 200)
     @cached_property
     def v50(self): return sma(self.v, 50)
+    @cached_property
+    def v30(self): return sma(self.v, 30)
 
     @cached_property
     def range_pct(self) -> np.ndarray:
@@ -86,13 +97,14 @@ class Base:
     inside_day: bool       # the last session stayed inside the one before
 
 
-def base_at(x: Series, t: int, max_base: int, move_sessions: int) -> Base | None:
+def base_at(x: Series, t: int, max_base: int, move_sessions: int, since: int = 0) -> Base | None:
     """The base known at the close of `t`, or None without enough bars. Its top is the highest high of the last
     `max_base` sessions. It begins at the first session that came within one average daily range of that top: a small
-    new high inside a range must not restart the count. A base of under 2 sessions has no halves to compare."""
+    new high inside a range must not restart the count. A base of under 2 sessions has no halves to compare.
+    `since`: nothing before this session belongs to the rest."""
     if t < 40 or not np.isfinite(x.adr[t]):
         return None
-    lo = max(0, t - max_base + 1)
+    lo = min(max(since, t - max_base + 1, 0), t)
     top = float(x.h[lo:t + 1].max())
     tol = min(max(float(x.adr[t]), 2.0), 6.0) / 100
     p = lo + int(np.argmax(x.h[lo:t + 1] >= top * (1 - tol)))
@@ -101,15 +113,15 @@ def base_at(x: Series, t: int, max_base: int, move_sessions: int) -> Base | None
     origin = float(x.l[f])
     if origin <= 0:
         return None
-    n = t - p
+    n, full = t - p, p == lo and not lo == since > 0
     move = (top / origin - 1) * 100
     if n < 2:
-        return Base(p, t, top, n, p == lo, move, f, float(x.l[t]), 0.0, 1.0, False, 1.0, 1.0, False)
+        return Base(p, t, top, n, full, move, f, float(x.l[t]), 0.0, 1.0, False, 1.0, 1.0, False)
     lows, rng, vol = x.l[p + 1:t + 1], x.range_pct[p + 1:t + 1], x.v[p + 1:t + 1]
     k = n // 2                                         # the later half; an odd middle session goes to the earlier one
     low, before = float(lows.min()), float(rng[:n - k].mean())
     ref = float(x.v50[p]) if np.isfinite(x.v50[p]) else 0.0
-    return Base(p, t, top, n, p == lo, move, f, low, (top - low) / top * 100, 1 - (top - low) / max(top - origin, 1e-9),
+    return Base(p, t, top, n, full, move, f, low, (top - low) / top * 100, 1 - (top - low) / max(top - origin, 1e-9),
                 bool(lows[-k:].min() > lows[:n - k].min()), float(rng[-k:].mean()) / before if before > 0 else 1.0,
                 float(vol[-k:].mean()) / ref if ref > 0 else 1.0, bool(x.h[t] <= x.h[t - 1] and x.l[t] >= x.l[t - 1]))
 
@@ -134,14 +146,16 @@ def times_usual(x: Series, i: int) -> float | None:
     return float(x.v[i]) / usual if usual > 0 else None
 
 
-def after_breakout(x: Series, day: int, t: int, level: float, wanted_volume: float) -> dict:
-    """What the breakout of session `day` looked like and, when `t` is back at or under the level, when it fell back."""
+def after_breakout(x: Series, day: int, t: int, level: float, wanted_volume: float, floor: float | None = None) -> dict:
+    """What the breakout of session `day` looked like and, when `t` is back at or under the level, when it fell back.
+    `floor`: a method that buys next to one candle gives up at a close under that candle's low, not under the level."""
+    lost = (lambda i: x.c[i] <= level) if floor is None else (lambda i: x.c[i] < floor)
     vol = times_usual(x, day)
     out = {"date": x.dates[day], "age": t - day, "close": figure(x.c[day]), "above_pct": figure((x.c[day] / level - 1) * 100), "volume_ratio": figure(vol),
-           "strong_volume": bool(vol and vol >= wanted_volume), "fell_back": None}
-    if x.c[t] <= level:
+           "strong_volume": bool(vol and vol >= wanted_volume), "fell_back": None, **({} if floor is None else {"floor": figure(floor)})}
+    if lost(t):
         i = t
-        while i - 1 > day and x.c[i - 1] <= level:
+        while i - 1 > day and lost(i - 1):
             i -= 1
         out["fell_back"] = {"date": x.dates[i], "sessions": i - day, "close": figure(x.c[i]), "volume_ratio": figure(times_usual(x, i)), "lowest": figure(x.l[i:t + 1].min())}
     return out
@@ -150,6 +164,91 @@ def after_breakout(x: Series, day: int, t: int, level: float, wanted_volume: flo
 def breakout_checks(broke: dict | None) -> dict[str, bool | None]:
     """Whether the breakout had the volume and still holds; None, not counted, before there is one."""
     return {"breakout_volume": broke and broke["strong_volume"], "holds_level": broke and broke["fell_back"] is None}
+
+
+def change(a: np.ndarray, t: int, n: int) -> float | None:
+    """Change over `n` sessions, %; None when either end is unknown."""
+    if t < n or not (np.isfinite(a[t]) and np.isfinite(a[t - n]) and a[t - n] > 0):
+        return None
+    return float(a[t] / a[t - n] - 1) * 100
+
+
+def latest_breakout(broke_out, x: Series, t: int, s) -> tuple[object | None, int | None]:
+    """(the pattern that broke, sessions since) for the newest breakout still listed at `t`; (None, None) without one."""
+    for k in range(s.breakout_days):
+        if p := broke_out(x, t - k, s):
+            return p, k
+    return None, None
+
+
+def newest(broke_out, pattern, ready, x: Series, t: int, s) -> tuple[object | None, int | None]:
+    """For the methods that act at one candle: the newest breakout and its age, or the pattern of today and None. A breakout that
+    failed gives way to a candle printed since that is `ready`: the stock can be acted on again."""
+    p, age = latest_breakout(broke_out, x, t, s)
+    if p is not None and (x.c[t] >= p.floor or (q := pattern(x, t, s)) is None or q.day <= t - age or not ready(x, t, q, s)):
+        return p, age
+    return pattern(x, t, s), None
+
+
+def status_of(age: int | None, above: float, s, *, trend: bool, rested: bool, complete: bool) -> str:
+    """`above`: the close over the level, %. `trend`: the first part of the method holds. `rested`: a long enough rest."""
+    if age is not None:
+        return "FAILED" if above <= 0 else "EXTENDED" if above > s.extended_pct else "BREAKOUT"
+    if not trend:
+        return "NONE"
+    if not rested or above > 0:
+        return "RISING"
+    return "READY" if complete and -above <= s.near_pct else "BUILDING"
+
+
+def holds(rules: dict[str, bool | None]) -> bool:
+    """A rule that cannot be judged is not held against a stock."""
+    return all(v is not False for v in rules.values())
+
+
+def reading(x: Series, t: int, *, status: str, eligible: bool, level: float, checks: dict[str, bool | None], sessions: int, shortest: int, longest: int, broke: dict | None,
+            stop: float, entry: float, base: dict, averages: dict[str, np.ndarray], **own) -> dict:
+    """What every method's reading holds, as the page and the lists use it; `own` adds what only this one has."""
+    close, known = float(x.c[t]), [v for v in checks.values() if v is not None]
+    points = score_of(sum(known), len(known), sessions, shortest, longest)
+    return {
+        "score": round(sum(points.values()), 1), "points": points, "as_of": x.dates[t], "status": status, "eligible": eligible, "close": figure(close), "level": figure(level),
+        "to_level_pct": figure((1 - close / level) * 100), "checks": checks, "passed": sum(known), "of": len(known), "rs": int(x.rs[t]) if np.isfinite(x.rs[t]) else None, "breakout": broke,
+        "stop": figure(stop), "risk_pct": figure((entry - stop) / entry * 100), "adr_pct": figure(x.adr[t]), "value_cr": figure(x.value_cr[t]), "return_3m_pct": figure(change(x.c, t, 63)),
+        "averages": {k: figure(a[t]) for k, a in averages.items()}, "base": base, **own,
+    }
+
+
+def base_figures(x: Series, b: Base, **more) -> dict:
+    """A rest as stored: its dates, not its indexes."""
+    return {"start": x.dates[b.start], "end": x.dates[b.end], "level": figure(b.level), "sessions": b.sessions, "full": b.full, "move_pct": figure(b.move_pct), "move_from": x.dates[b.move_from],
+            "low": figure(b.low), "depth_pct": figure(b.depth_pct), "held": figure(b.held), "volume_ratio": figure(b.volume_ratio), **more}
+
+
+def told(rules, r: dict, s: dict) -> list[dict]:
+    """Every check of a reading with its own number and the limit it was held against, in reading order. `rules.tell` gives the
+    method's own ones; the two about the breakout day are the same for all."""
+    b, none = r["breakout"], "No breakout yet; not counted"
+    after = [("breakout_volume", "Enough volume on the breakout day", none if not b else f"{'Not known' if b['volume_ratio'] is None else format(b['volume_ratio'], '.1f') + ' times'} the 50-day average; {s['volume_ratio']:g} or more wanted"),
+             ("holds_level", f"Still above {getattr(rules, 'HOLD', 'the level')}", none if not b else f"Closed {'' if 'floor' in b else 'back '}under it on {day_text(b['fell_back']['date'])}" if b["fell_back"] else f"Since the breakout on {day_text(b['date'])}")]
+    return [{"key": k, "label": label, "ok": r["checks"][k], "detail": detail} for k, label, detail in (*rules.tell(r, s), *after)]
+
+
+BROKE_WORDS = {"breakout_volume": "enough volume on the breakout day", "holds_level": "a close still above the level"}
+
+
+def day_text(iso: str) -> str:
+    d = date.fromisoformat(iso)
+    return f"{d.day} {d:%b %Y}"
+
+
+def signed(v: float | None) -> str:
+    return "not known" if v is None else f"{v:+.1f}%".replace("-", "−")
+
+
+def one(v: float) -> str:
+    """One decimal, as the page rounds it: 1.65 is 1.7."""
+    return f"{v + 1e-9:.1f}"
 
 
 def figure(v, n: int = 2) -> float | None:

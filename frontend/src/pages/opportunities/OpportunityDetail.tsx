@@ -11,11 +11,11 @@ import { MtfChart } from "../technical/components/MtfChart";
 import { MtfDetail } from "../technical/components/MtfDetail";
 import { SetupDetail } from "../setups/SetupDetail";
 import { SETUPS, type SetupId } from "../setups/setupsApi";
-import { METHOD_NAME } from "../setups/setupsView";
+import { METHOD_NAME } from "../setups/methods";
 import { getBollingerChart, STATUS_COLOR, TIMEFRAMES, type ChartData, type Timeframe } from "../technical/bollingerApi";
 import { getMtfChart, type MtfChartData } from "../technical/mtfApi";
 import { MACD_CONFIG, RSI_CONFIG } from "../technical/mtfConfigs";
-import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "./opportunitiesApi";
+import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, SETUP_LISTS, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "./opportunitiesApi";
 import TrendlineChart, { type TrendlineStock } from "../trendlines/TrendlineChart";
 import { api } from "../../api";
 import { openTechnicalChart } from "../technical/chart/open";
@@ -76,8 +76,7 @@ const PART_MAX: Partial<Record<CategoryKey, Record<string, number>>> = {
 PART_MAX.entry_trigger = PART_MAX.refined;
 const EW_MAX = { count_fit: 30, fib_confluence: 25, ew_confirmation: 20, tf_agreement: 15, room: 10 };
 PART_MAX.ew_wave2 = EW_MAX; PART_MAX.ew_wave4 = EW_MAX; PART_MAX.ew_wave3 = EW_MAX; PART_MAX.ew_abc = EW_MAX; PART_MAX.ew_fib = EW_MAX;
-PART_MAX.qm_ready = PART_MAX.qm_breakout = PART_MAX.vcp_ready = PART_MAX.vcp_breakout = { setup_checks: 70, rest_length: 30 };
-const SETUP_LISTS: Record<SetupId, CategoryKey[]> = { qullamaggie: ["qm_ready", "qm_breakout"], minervini: ["vcp_ready", "vcp_breakout"] };
+for (const k of Object.values(SETUP_LISTS).flat()) PART_MAX[k] = { setup_checks: 70, rest_length: 30 };
 const STANDARD = {};   // the setup lists are made with the standard limits
 PART_MAX.ltf = PART_MAX.refined;
 const CHART_DEFAULT: Partial<Record<CategoryKey, ChartKind>> = { upper: "bb", monthly_lower: "bb", div_macd: "rsi", confluence: "bb", refined: "bb",
@@ -323,7 +322,7 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
           <p className="text-[10px] text-gray-600">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
         </>)}
       </div>
-      {(deeper === "qullamaggie" || deeper === "minervini") && <SetupDetail setup={deeper} symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
+      {deeper && deeper in SETUP_LISTS && <SetupDetail setup={deeper as SetupId} symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
       {deeper === "bb" && <BollingerDetail symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "rsi" && <MtfDetail cfg={RSI_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
       {deeper === "macd" && <MtfDetail cfg={MACD_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}

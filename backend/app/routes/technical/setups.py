@@ -6,19 +6,21 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import asdict, fields
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 from app.infrastructure.database.client import get_db
-from app.technical.setups import scan
+from app.technical.setups import around, scan
+from app.technical.setups.common import told
 
 router = APIRouter(prefix="/setups", tags=["setups"])
 DISCLAIMER = "Describes past prices and which checks pass. Not advice, and not a forecast."
 INDEXES = ["nifty-50", "nifty-100", "nifty-200", "nifty-500", "nifty-total-market"]
 _CACHE_SECONDS = 6 * 3600
 _CHART_SESSIONS = 130
+_PLACED = ("as_of", "status", "close", "level", "to_level_pct", "score", "passed", "of", "rs", "breakout", "risk_pct", "adr_pct", "value_cr", "phase", "phase_since", "kind", "from_average_pct", "week_ranges")      # what the table shows of a stock without a setup
 
 
 def _setup(name: str):
@@ -47,7 +49,7 @@ def _above_200(got: dict[str, dict]) -> float | None:
     return round(sum(known) / len(known) * 100, 1) if known else None
 
 
-def _listing(db, name: str, make, settings) -> dict:
+def _listing(db, name: str, make, settings, rules) -> dict:
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     if db.execute(text("select to_regclass('setup_scan')")).scalar() is None:
@@ -60,7 +62,7 @@ def _listing(db, name: str, make, settings) -> dict:
             return {"rows": [], "left_out": [], "counts": {}, "as_of": None, "computed_at": None}
         stamp = datetime(day.year, day.month, day.day)
     tag = "own" if own else hashlib.sha1(json.dumps(asdict(settings), sort_keys=True).encode()).hexdigest()[:16]
-    key = f"setups:{name}:v5:{'' if stored else 'live:'}{stamp.isoformat()}:{tag}"
+    key = f"setups:{name}:v10:{'' if stored else 'live:'}{stamp.isoformat()}:{tag}"
     try:
         hit = cache_get_json(key)
     except Exception:  # noqa: BLE001 — without the cache the page is only slower
@@ -78,7 +80,7 @@ def _listing(db, name: str, make, settings) -> dict:
     members: dict[str, list[str]] = {}
     for sid, idx in db.execute(text("select stock_id, index_id from index_constituents where effective_to is null and index_id = any(:x)"), {"x": INDEXES}).all():
         members.setdefault(sid, []).append(idx)
-    rows, left, counts, not_read = [], [], {}, {}
+    rows, left, counts, not_read, others, cycle = [], [], {}, {}, [], {k: [0, 0] for k in getattr(rules, "PHASES", ())}
     for sid, r in got.items():
         s = info.get(sid)
         if s is None:
@@ -92,11 +94,17 @@ def _listing(db, name: str, make, settings) -> dict:
                 left.append({**who, **{k: r[k] for k in ("reason", "break_day", "sessions_since", "sessions_needed")}})
         elif r["eligible"]:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
+            if cycle and r["phase"]:
+                cycle[r["phase"]][0] += 1
+                cycle[r["phase"]][1] += bool(r["checks"]["leader"])
             if r["status"] != "NONE":
-                rows.append({**who, **r})
+                rows.append({**who, **{k: v for k, v in r.items() if k != "events"}})      # the chart's marks: only one stock's page needs them
+            elif cycle:                                               # a method that places every stock: the rest, with what the table shows
+                others.append({**who, **{k: r[k] for k in _PLACED}, "base": {k: r["base"][k] for k in ("move_pct", "sessions", "depth_pct")}})
     rows.sort(key=lambda r: (-(r.get("score") or 0), abs(r["to_level_pct"] or 0), r["symbol"]))
-    out = {"rows": rows, "left_out": sorted(left, key=lambda r: r["break_day"], reverse=True), "counts": counts, "read": len(got) - sum(not_read.values()), "all": total, "not_read": {**not_read, "no_prices": max(total - len(got), 0)},
-           "above_200_pct": _above_200(got), "eligible": sum(counts.values()), "as_of": str(day), "computed_at": stamp.isoformat() if stored else None}
+    more = {"others": others, "cycle": [{"phase": k, "name": rules.PHASES[k], "stocks": n, "leaders": m} for k, (n, m) in cycle.items()]} if cycle else {}
+    out = {"rows": rows, **more, "left_out": sorted(left, key=lambda r: r["break_day"], reverse=True), "counts": counts, "read": len(got) - sum(not_read.values()), "all": total, "not_read": {**not_read, "no_prices": max(total - len(got), 0)},
+           "above_200_pct": _above_200(got), "eligible": sum(counts.values()), "market": around.market_now(db, day if isinstance(day, date) else date.fromisoformat(day), rules.MARKET) if hasattr(rules, "MARKET") else None, "as_of": str(day), "computed_at": stamp.isoformat() if stored else None}
     try:
         cache_set_json(key, out, _CACHE_SECONDS)
     except Exception:  # noqa: BLE001
@@ -117,9 +125,9 @@ def listing(name: str, request: Request):
 
 def listed(db, name: str, limits: Mapping) -> dict:
     """The list as the page gets it."""
-    make, _ = _setup(name)
+    make, rules = _setup(name)
     settings = _settings(make, limits)
-    out = _listing(db, name, make, settings)
+    out = _listing(db, name, make, settings, rules)
     base = make()
     return {"setup": name, **out, "limits": asdict(settings), "defaults": asdict(base), "changed": [f.name for f in fields(base) if getattr(settings, f.name) != getattr(base, f.name)],
             "bounds": make.bounds, "disclaimer": DISCLAIMER}
@@ -172,8 +180,8 @@ def stock(db, name: str, symbol: str, limits: Mapping) -> dict:
     rows = [r for r in rows if b is None or r.bar_date >= b.day]
     out = {"setup": name, "symbol": st.symbol, "name": st.company_name, "limits": asdict(settings), "disclaimer": DISCLAIMER, "break": b.as_dict() if b else None,
            "sessions": len(rows), "last_trade": rows[-1].bar_date.isoformat() if rows else None, "traded_last_day": bool(rows) and rows[-1].bar_date == day}
-    rated = scan.rating(db, day)(st.id) if rules.NEEDS_RS and rows else None
-    x = scan.to_series(pd.DataFrame(rows, columns=["bar_date", "open", "high", "low", "close", "volume"]).astype({k: float for k in ("open", "high", "low", "close", "volume")}), rated) if rows else None
+    beside = around.live(db, day, rules.NEEDS, st.id)(st.id) if rows else None
+    x = scan.to_series(pd.DataFrame(rows, columns=["bar_date", "open", "high", "low", "close", "volume"]).astype({k: float for k in ("open", "high", "low", "close", "volume")}), beside) if rows else None
     reading = rules.read(x, settings) if x is not None and len(x) > rules.MIN_BARS else None
     back = (reading or {}).get("breakout") and reading["breakout"]["fell_back"]
     why = None
@@ -181,5 +189,5 @@ def stock(db, name: str, symbol: str, limits: Mapping) -> dict:
         why = b.text if b else f"Only {len(rows)} sessions of prices; {rules.MIN_BARS + 1} are needed." if rows else "No stored prices."
     clean = lambda a, i: None if a[i] != a[i] else round(float(a[i]), 2)  # noqa: E731 — NaN is the only value unequal to itself
     bars = [{"date": x.dates[i], "open": clean(x.o, i), "high": clean(x.h, i), "low": clean(x.l, i), "close": clean(x.c, i), "volume": int(x.v[i]),
-             "ema10": clean(x.e10, i), "ema20": clean(x.e20, i), "sma50": clean(x.s50, i), "sma150": clean(x.s150, i), "sma200": clean(x.s200, i)} for i in range(max(0, len(x) - _CHART_SESSIONS), len(x))] if x is not None else []
-    return {**out, "failure": _around(db, name, back) if back else None, "reading": reading, "why_not": why, "bars": bars}
+             "ema10": clean(x.e10, i), "ema20": clean(x.e20, i), "ema21": clean(x.e21, i), "sma50": clean(x.s50, i), "sma100": clean(x.s100, i), "sma150": clean(x.s150, i), "sma200": clean(x.s200, i)} for i in range(max(0, len(x) - _CHART_SESSIONS), len(x))] if x is not None else []
+    return {**out, "failure": _around(db, name, back) if back else None, "reading": reading, "told": told(rules, reading, out["limits"]) if reading and hasattr(rules, "tell") else None, "why_not": why, "bars": bars}

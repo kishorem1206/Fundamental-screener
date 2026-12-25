@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from app.technical.setups.settings import TITLES
+
 from .. import render as say
 from ..contract import Finding, Gap, Reading, Row
 from ..registry import RULES
@@ -258,7 +260,6 @@ def _label(code: str) -> str:
 FRAMES = {"1W": "weekly", "1D": "daily"}
 SETUP_STATUS = {"READY": "ready", "BREAKOUT": "breaking out", "BUILDING": "building", "RISING": "rising", "EXTENDED": "well past the level", "FAILED": "failed"}
 SECTIONS = {"combined": "the Combined Score", "quick": "the Quick Screener", "canslim": "CANSLIM", "stages": "the Stage Screener", "trendlines": "Trendline Pressure", "technical": "the daily chart", "market": "the sector rotation", "analysis": "a full analysis"}
-SETUPS = {"qullamaggie": "Qullamaggie breakout", "minervini": "Minervini VCP"}
 
 
 def glance(r: Reading, g: dict, cfg: dict[str, float]) -> None:
@@ -300,7 +301,7 @@ def glance(r: Reading, g: dict, cfg: dict[str, float]) -> None:
             dated["Trendline Pressure"] = t["as_of"]
     for x in g.get("setups") or []:
         if x["status"] in SETUP_STATUS and x.get("eligible"):   # only a stock that is at some step of the setup; the others are not a gap
-            say_("SETUP", "chart", {}, {"setup": SETUPS.get(x["setup"], x["setup"]), "status": SETUP_STATUS[x["status"]]}, on(x["as_of"]), about=f"setup {x['setup']}")
+            say_("SETUP", "chart", {}, {"setup": TITLES.get(x["setup"], x["setup"]), "status": SETUP_STATUS[x["status"]]}, on(x["as_of"]), about=f"setup {x['setup']}")
             dated["the Setups page"] = x["as_of"]
     if t := g.get("technical"):
         rsi, macd = (t.get("rsi") or {}).get("value"), t.get("macd") or {}

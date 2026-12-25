@@ -4,7 +4,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SignalChip } from "../technical/components/BollingerDetail";
 import { OpportunityDetail } from "./OpportunityDetail";
-import { CATEGORY_INFO, FAMILY_COLOR, getOpportunities, LABEL_COLOR, TIMING_COLOR, type CategoryKey, type OppDashboard, type OppGroup, type OppItem, type OppSettings, type TopItem } from "./opportunitiesApi";
+import { CATEGORY_INFO, FAMILY_COLOR, getOpportunities, LABEL_COLOR, SETUP_LISTS, TIMING_COLOR, type CategoryKey, type OppDashboard, type OppGroup, type OppItem, type OppSettings, type TopItem } from "./opportunitiesApi";
+import { METHODS } from "../setups/methods";
+import { SETUPS, type SetupId } from "../setups/setupsApi";
 
 import { Slot } from "../../daylight/AppFrame";
 import { Button, Card, Kpis, Note, Segmented, StatusTag, Tag } from "../../daylight/components";
@@ -72,11 +74,20 @@ const EW_COLS = spec([["Count", "setup", "text"], ["Zone low", "zone_low", "num"
   ["To zone", "zone_pct", "pct1", "negative: past the zone's near edge"], ["Fails at", "invalidation", "num"], ["To fail", "inval_pct", "pct1"], ["ATR", "inval_atr", "num1", "distance to where the count fails, in ATRs"],
   ["Close call", "close_call", "bool", "an alternate count scores within 10 points"]]);
 // the named setups, from the Setups page's scan
-const setupCols = (vcp: boolean, more: [string, string, Fmt, string?][]) => spec([["Score", "score", "num0", "the Setups page's score: checks passed, and more for a longer rest"], ["Level", "level", "num", vcp ? "the high the last pullback began from" : "the highest high of the rest"], ...more, ["Rise before", "move_pct", "pct1"],
-  ["Rest", "sessions", "int", "sessions"], ["Depth %", "depth_pct", "num1", "from the high of the rest to its low"], ...(vcp ? [["Pullbacks", "pullbacks", "text", "how deep each one was, first to last"], ["RS", "rs", "int", "RS Rating, 1 to 99"]] : [["Tightness", "signs", "int", "of 3: higher lows, smaller ranges, quieter volume"]]) as [string, string, Fmt, string?][], ["Checks", "checks", "text"], ["Ref. stop %", "risk_pct", "num1", "how far the reference stop is"]]);
+const OWN_COLS: Record<SetupId, [string, string, Fmt, string?][]> = {
+  qullamaggie: [["Tightness", "signs", "int", "of 3: higher lows, smaller ranges, quieter volume"]],
+  minervini: [["Pullbacks", "pullbacks", "text", "how deep each one was, first to last"], ["RS", "rs", "int", "RS Rating, 1 to 99"]],
+  livermore: [["Shape", "shape", "text", "the shape the rest made"], ["RS", "rs", "int", "RS Rating, 1 to 99"], ["Industry", "group_pct", "num0", "% of its industry's stocks above their 50-day average"]],
+  zanger: [["Profit %", "profit_growth", "text", "profit per share, newest quarter against a year before"], ["Sales %", "sales_growth", "num0", "newest quarter against a year before"], ["RS", "rs", "int", "RS Rating, 1 to 99"]],
+  kell: [["Phase", "phase", "text", "where the stock is in its price cycle"], ["RS", "rs", "int", "RS Rating, 1 to 99"], ["From 10-day %", "from_average_pct", "num1", "from its 10-day exponential average"]],
+  harris: [["Candle", "candle", "text", "what the candle at the end of the pullback shows"], ["At", "held", "text", "the average or earlier high it came back to"], ["Room", "reward", "num1", "the way back to the old high against the way to the stop"], ["RS", "rs", "int", "RS Rating, 1 to 99"]],
+  blueprint: [["Candle", "candle", "text", "which of the three entry candles it is"], ["At", "held", "text", "the average it rests at"], ["Phase", "cycle", "text", "the part of its price cycle: 1L is late phase 1, 2E is early phase 2"], ["RS", "rs", "int", "RS Rating, 1 to 99"]] };
+const setupCols = (id: SetupId, more: [string, string, Fmt, string?][]) => spec([["Score", "score", "num0", "the Setups page's score: checks passed, and more for a longer rest"], ["Level", "level", "num", METHODS[id].level[0].toLowerCase() + METHODS[id].level.slice(1)], ...more, ["Rise before", "move_pct", "pct1"],
+  ["Rest", "sessions", "int", "sessions"], ["Depth %", "depth_pct", "num1", "from the high of the rest to its low"], ...OWN_COLS[id], ["Checks", "checks", "text"], ["Ref. stop %", "risk_pct", "num1", "how far the reference stop is"]]);
 const AT: [string, string, Fmt, string?][] = [["Below level %", "to_level_pct", "num1"]], BROKE: [string, string, Fmt, string?][] = [["Broke out", "broke_on", "text"], ["Volume ×", "break_volume", "num1", "that day against the 50-day average"]];
+const SETUP_TF = Object.fromEntries(Object.values(SETUP_LISTS).flat().map((k) => [k, "1D"]));
 const GENERIC: Partial<Record<CategoryKey, Col[]>> = {
-  qm_ready: setupCols(false, AT), qm_breakout: setupCols(false, BROKE), vcp_ready: setupCols(true, AT), vcp_breakout: setupCols(true, BROKE),
+  ...Object.fromEntries(SETUPS.flatMap((id) => [[SETUP_LISTS[id][0], setupCols(id, AT)], [SETUP_LISTS[id][1], setupCols(id, BROKE)]])),
   ew_wave2: EW_COLS, ew_wave4: EW_COLS, ew_wave3: EW_COLS, ew_abc: EW_COLS, ew_fib: EW_COLS,
   resistance: spec([["Level", "level", "num"], ["Distance", "dist_pct", "pct"], ["Touches", "touches", "int"], ["Zone age", "age", "int", "sessions"], ["Broke", "broken_ago", "ago"],
     ["Break vol", "break_volume", "num"], ["Higher lows", "higher_lows", "bool"], ["Vol signs", "evidence", "int"]]),
@@ -499,7 +510,7 @@ export function OpportunitiesPage() {
     setGroup(id); setJump(k);
     window.setTimeout(() => document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
-  const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", qm_ready: "1D", qm_breakout: "1D", vcp_ready: "1D", vcp_breakout: "1D", upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
+  const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", ...SETUP_TF, upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
   const ctx = data?.context, b = ctx?.breadth;
   const fresh = data?.freshness;
   const groups = data?.groups ?? [];

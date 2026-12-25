@@ -1,14 +1,16 @@
 // Daily candles with the rest shaded, its level and the reference stop. Hand-drawn SVG like the other detail charts.
 // `mini` is the small card version: no volume, no axis figures, no pointer reading.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Average, SetupBar, SetupReading } from "./setupsApi";
-import { AVERAGES, day, inr } from "./setupsView";
+import { METHODS } from "./methods";
+import { PHASE_INFO } from "./CycleMap";
+import type { Average, SetupBar, SetupId, SetupReading } from "./setupsApi";
+import { day, inr } from "./setupsView";
 
 const UP = "var(--chart-up)", DOWN = "var(--chart-down)", INK = "var(--muted)", GRID = "var(--grid)";
 const COLORS = ["var(--accent)", "var(--neutral)", "var(--text)"];
 
-export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBar[]; reading: SetupReading | null; mini?: boolean }) {
-  const dips = reading?.dips, lines = AVERAGES[dips ? "minervini" : "qullamaggie"].map((l, i) => ({ ...l, color: COLORS[i] }));
+export function SetupChart({ setup, bars: all, reading, mini = false }: { setup: SetupId; bars: SetupBar[]; reading: SetupReading | null; mini?: boolean }) {
+  const m = METHODS[setup], dips = reading?.dips, area = reading?.area, lines = m.averages.map((l, i) => ({ ...l, color: COLORS[i] }));
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(mini ? 300 : 800);
   const [hover, setHover] = useState<number | null>(null);
@@ -37,11 +39,26 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
   const from = reading ? at(reading.base.start) : -1, to = reading ? at(reading.base.end) : -1, broke = reading?.breakout ? at(reading.breakout.date) : -1;
   const h = bars[hover ?? bars.length - 1], edge = left + g.plot;
   const line = (key: Average) => bars.map((b, i) => (b[key] == null ? "" : `${i && bars[i - 1][key] != null ? "L" : "M"}${g.x(i).toFixed(1)} ${g.y(b[key]!).toFixed(1)}`)).join("");
-  const mark = (v: number, text: string, color: string, dash: string) => (
+  // the two names beside the chart keep clear of each other, and the axis leaves out a number that would lie under one
+  const levelY = reading ? g.y(reading.level) : null, stopY = reading ? g.y(reading.stop) : null;
+  const stopName = levelY != null && stopY != null && Math.abs(stopY - levelY) < 12 ? levelY + (stopY < levelY ? -12 : 12) : stopY;
+  const free = (y: number) => [levelY, stopName].every((n) => n == null || Math.abs(n - y) >= 11);
+  const mark = (v: number, text: string, color: string, dash: string, nameY = g.y(v)) => (
     <g>
       <line x1={from >= 0 ? g.x(from) : left} x2={edge} y1={g.y(v)} y2={g.y(v)} stroke={color} strokeWidth={1.4} strokeDasharray={dash} />
-      {!mini && <text x={edge + 4} y={g.y(v) + 3.5} fontSize={10.5} fontWeight={600} fill={color}>{text}</text>}
+      {!mini && <text x={edge + 4} y={nameY + 3.5} fontSize={10.5} fontWeight={600} fill={color}>{text}</text>}
     </g>);
+
+  // Kell: the points of the cycle, named above the high on the way up and below the low on the way down, moved off each other
+  const named: { i: number; text: string; up: boolean; y: number }[] = [], ends: Record<string, number> = {};
+  for (const e of mini ? [] : reading?.events ?? []) {
+    const { up, short } = PHASE_INFO[e.phase], i = at(e.date);
+    if (i < 0) continue;
+    const half = short.length * 3.1, lane = [0, 1, 2, 3].find((k) => (ends[`${up}${k}`] ?? -1e9) < g.x(i) - half) ?? 3;
+    ends[`${up}${lane}`] = g.x(i) + half + 4;
+    const near = bars.slice(Math.max(i - 3, 0), i + 4), edgeOf = up ? g.y(Math.max(...near.map((b) => b.high))) - 6 - lane * 12 : g.y(Math.min(...near.map((b) => b.low))) + 13 + lane * 12;
+    named.push({ i, text: short, up, y: Math.min(Math.max(edgeOf, 10), priceH - 2) });
+  }
 
   return (
     <div ref={box} style={{ width: "100%" }}>
@@ -55,7 +72,7 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
            onMouseLeave={mini ? undefined : () => setHover(null)}
            onMouseMove={mini ? undefined : (e) => { const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / g.slot); setHover(i >= 0 && i < bars.length ? i : null); }}>
         {!mini && [0, 0.25, 0.5, 0.75, 1].map((f) => { const v = g.lo + (g.hi - g.lo) * f; return <g key={f}><line x1={left} x2={edge} y1={g.y(v)} y2={g.y(v)} stroke={GRID} />
-          <text x={edge + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>; })}
+          {free(g.y(v)) && <text x={edge + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text>}</g>; })}
         {from >= 0 && to >= from && <rect x={g.x(from) - g.slot / 2} width={Math.max((to - from + 1) * g.slot, 2)} y={g.y(reading!.base.level)} height={Math.max(g.y(reading!.base.low) - g.y(reading!.base.level), 2)} fill="var(--sel-bg)" opacity={0.75} />}
         {bars.map((b, i) => { const color = b.close >= b.open ? UP : DOWN, t = g.y(Math.max(b.open, b.close)); return (
           <g key={b.date}>
@@ -63,12 +80,14 @@ export function SetupChart({ bars: all, reading, mini = false }: { bars: SetupBa
             <rect x={g.x(i) - g.body / 2} y={t} width={g.body} height={Math.max(g.y(Math.min(b.open, b.close)) - t, 1)} fill={color} />
             {!mini && <rect x={g.x(i) - g.body / 2} y={g.vy(b.volume)} width={g.body} height={Math.max(priceH + 14 + volH - g.vy(b.volume), 0)} fill={b.close >= b.open ? "var(--chart-vol-up)" : "var(--chart-vol-down)"} />}
           </g>); })}
-        {(mini ? (dips ? lines.slice(0, 1) : lines.slice(1, 2)) : lines).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {(mini ? lines.slice(m.mini, m.mini + 1) : lines).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {area && at(area.start) >= 0 && at(area.end) >= 0 && <rect x={g.x(at(area.start)) - g.slot / 2} width={Math.max((at(area.end) - at(area.start) + 1) * g.slot, 2)} y={g.y(area.top)} height={Math.max(g.y(area.low) - g.y(area.top), 2)} fill="none" stroke="var(--accent)" strokeWidth={1.4} />}
         {dips?.map((d) => { const a = at(d.high_day), z = at(d.low_day); return a >= 0 && z >= a && bars[a].date === d.high_day ? (
           <g key={d.high_day}><line x1={g.x(a)} y1={g.y(d.high)} x2={g.x(z)} y2={g.y(d.low)} stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" />
             {!mini && <text x={g.x(z)} y={g.y(d.low) + 14} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--accent)">{d.depth_pct.toFixed(0)}%</text>}</g>) : null; })}
         {reading && mark(reading.level, "Level", "var(--accent)", "")}
-        {reading && !mini && mark(reading.stop, "Ref. stop", "var(--dn-t)", "5 4")}
+        {reading && !mini && mark(reading.stop, "Ref. stop", "var(--dn-t)", "5 4", stopName!)}
+        {!mini && named.map((e) => <text key={`${e.i}${e.text}`} x={g.x(e.i)} y={e.y} textAnchor={e.i < 4 ? "start" : "middle"} fontSize={10} fontWeight={600} fill={e.up ? "var(--accent)" : INK}>{e.text}</text>)}
         {broke >= 0 && <path d={`M${g.x(broke)} ${g.y(bars[broke].low) + 5} l-4 7 h8 z`} fill="var(--up-t)" />}
         {!mini && bars.map((b, i) => (i && b.date.slice(0, 7) !== bars[i - 1].date.slice(0, 7) ? <text key={b.date} x={g.x(i)} y={priceH + volH + 30} fontSize={10} fill={INK}>{new Date(`${b.date}T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</text> : null))}
         {hover != null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={priceH + volH + 14} stroke={INK} strokeDasharray="3 3" />}

@@ -25,7 +25,7 @@ from app.technical.setups.common import MIN_BARS, Base, Series, after_breakout, 
 from app.technical.setups.common import figure as _r
 from app.technical.setups.settings import Qullamaggie
 
-NEEDS_RS = False
+NEEDS: frozenset[str] = frozenset()
 STATUSES = ("BREAKOUT", "READY", "BUILDING", "RISING", "EXTENDED", "FAILED", "NONE")
 
 

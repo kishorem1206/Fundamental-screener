@@ -1,12 +1,8 @@
-// The Setups page's wording and pure helpers (tests/ui/setups.test.ts). It describes; it never says buy or sell.
+// The Setups page's wording and pure helpers (tests/ui/setups.test.ts); what only one method has is in methods.ts. It describes; it never says buy or sell.
 import { inr } from "../technical/elliottView";
-import type { Average, Failure, Limits, SetupId, SetupList, SetupReading, SetupRow, SetupStatus } from "./setupsApi";
+import type { Check, Failure, Limits, MarketNow, SetupList, SetupReading, SetupRow, SetupStatus } from "./setupsApi";
 
 export { inr };
-export const METHOD_NAME: Record<SetupId, string> = { qullamaggie: "Qullamaggie breakout", minervini: "Minervini VCP" };
-export const METHOD_ABOUT: Record<SetupId, string> = {
-  qullamaggie: "A strong rise, a tight rest, then a close above it", minervini: "A leader in an uptrend whose pullbacks shrink, then a close above the last one" };
-
 export const STATUS_INFO: Record<SetupStatus | "NONE", { label: string; tone?: "blue" | "up" | "dn"; hint: string }> = {
   READY: { label: "Ready", tone: "blue", hint: "The rest is tight and the price is just under the level" },
   BREAKOUT: { label: "Breaking out", tone: "up", hint: "Closed above the level in the last few sessions and is still above it" },
@@ -16,14 +12,6 @@ export const STATUS_INFO: Record<SetupStatus | "NONE", { label: string; tone?: "
   FAILED: { label: "Failed", tone: "dn", hint: "Closed above the level in the last few sessions and has fallen back under it" },
   NONE: { label: "No setup", hint: "No strong rise, too much of it given back, or the averages are lost" },
 };
-const VCP_HINT: Partial<Record<SetupStatus | "NONE", string>> = {
-  READY: "Every rule of the pattern is met and the price is just under the level", BUILDING: "A leader in an uptrend with a pullback behind it, but the pattern is not complete",
-  RISING: "A leader in an uptrend with no pullback yet, or already past its level", NONE: "Not in an uptrend, not a leader, or no strong rise before",
-};
-export const hintOf = (setup: SetupId, s: SetupStatus | "NONE") => (setup === "minervini" && VCP_HINT[s]) || STATUS_INFO[s].hint;
-/** The averages a method follows, as the chart draws them. */
-export const AVERAGES: Record<SetupId, { key: Average; name: string }[]> = {
-  qullamaggie: [{ key: "ema10", name: "10-day" }, { key: "ema20", name: "20-day" }, { key: "sma50", name: "50-day" }], minervini: [{ key: "sma50", name: "50-day" }, { key: "sma150", name: "150-day" }, { key: "sma200", name: "200-day" }] };
 export const n1 = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 export const signed = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
 export const day = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -52,6 +40,9 @@ export function readText(l: Pick<SetupList, "all" | "read" | "eligible" | "not_r
   return `All ${(l.all ?? 0).toLocaleString("en-IN")} NSE stocks are considered. ${out > 0 ? `${count(out, "stock")} cannot be read${why ? `: ${why}` : ""}.` : ""}${own ? ` ${count(l.eligible ?? 0, "stock passes", "stocks pass")} your limits.` : ""}`.trim();
 }
 
+/** Where the market stands against the average the method names. */
+export const marketText = (m: MarketNow | null | undefined) => (!m ? "" : `The ${m.index} is ${m.above ? "above" : "below"} its ${m.name}${m.above ? (m.rising ? ", which is rising" : ", which is not rising") : ". The method wants the market above it"}.`);
+
 /** Rupees traded on a middle day; small amounts in lakh, so a thinly traded stock does not read as zero. */
 export const tradedText = (cr: number) => (cr >= 0.095 ? `₹${n1(cr, cr < 10 ? 1 : 0)} Cr` : cr >= 0.005 ? `₹${Math.round(cr * 100)} lakh` : "under ₹1 lakh");
 
@@ -60,20 +51,19 @@ export interface Reason { key: string; label: string; weak: boolean; detail: str
 export function failureOf(r: SetupReading, l: Limits, f: Failure | null): { lead: string; reasons: Reason[] } | null {
   const b = r.breakout, back = b?.fell_back;
   if (r.status !== "FAILED" || !b || !back) return null;
-  const small = b.above_pct < r.adr_pct / 2, held = back.lowest > r.stop;
+  const small = b.above_pct < r.adr_pct / 2, held = back.lowest > r.stop, floor = b.floor;
   return {
-    lead: `Price closed above the level of ₹${inr(r.level)} on ${day(b.date)}, and closed back under it on ${day(back.date)}, ${count(back.sessions, "session")} later. A breakout that does not hold its level counts as failed, however many other checks pass.`,
+    lead: floor != null ? `Price closed above the level of ₹${inr(r.level)} on ${day(b.date)}, and closed under ₹${inr(floor)}, the low of its candle, on ${day(back.date)}, ${count(back.sessions, "session")} later. That low is where this method gives up, however many other checks pass.` : `Price closed above the level of ₹${inr(r.level)} on ${day(b.date)}, and closed back under it on ${day(back.date)}, ${count(back.sessions, "session")} later. A breakout that does not hold its level counts as failed, however many other checks pass.`,
     reasons: [
       { key: "volume", label: "Volume on the breakout day", weak: !b.strong_volume, detail: b.volume_ratio == null ? "Not known" : `${n1(b.volume_ratio)} times the 50-day average; ${l.volume_ratio} or more wanted` },
       { key: "margin", label: "Room above the level", weak: small, detail: `Closed ₹${inr(b.close)}, ${n1(b.above_pct)}% above it. ${small ? "That is little" : "That is a clear close"}: the stock moves ${n1(r.adr_pct)}% on an average day` },
-      { key: "back", label: "The day it fell back", weak: true, detail: `Closed ₹${inr(back.close)}, ${n1((1 - back.close / r.level) * 100)}% under the level${back.volume_ratio == null ? "" : `, on ${n1(back.volume_ratio)} times the usual volume`}` },
+      { key: "back", label: "The day it fell back", weak: true, detail: `Closed ₹${inr(back.close)}, ${n1((1 - back.close / (floor ?? r.level)) * 100)}% under ${floor != null ? "the candle's low" : "the level"}${back.volume_ratio == null ? "" : `, on ${n1(back.volume_ratio)} times the usual volume`}` },
       ...(f?.nifty_pct == null ? [] : [{ key: "market", label: "The market that day", weak: f.nifty_pct < 0, detail: `Nifty 50 ${signed(f.nifty_pct)}` }]),
       { key: "stop", label: "Reference stop", weak: !held, detail: `₹${inr(r.stop)}, ${held ? "not reached" : "reached"}. Lowest price since it fell back: ₹${inr(back.lowest)}` },
-      ...(f?.past_fell_back_pct == null ? [] : [{ key: "past", label: "How common this is", weak: false, detail: `In our test, ${n1(f.past_fell_back_pct, 0)}% of past breakouts closed back under their level within ${l.breakout_days} sessions` }]),
+      ...(f?.past_fell_back_pct == null ? [] : [{ key: "past", label: "How common this is", weak: false, detail: `In our test, ${n1(f.past_fell_back_pct, 0)}% of past breakouts closed ${floor != null ? "under their candle's low" : "back under their level"} within ${l.breakout_days} sessions` }]),
     ] };
 }
 
-export interface Check { key: string; label: string; ok: boolean | null; detail: string }
 /** Every check with its own number and the limit it was held against, in reading order. */
 export function checkList(r: SetupReading, l: Limits): Check[] {
   const b = r.base, k = r.checks;
@@ -133,25 +123,8 @@ export function passes(r: SetupRow, f: SetupFilters, ignoreStatus = false): bool
   return !q || r.symbol.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
 }
 
-/** The limits a person can change on the page, as typed. The rest stay at their standard value. */
+/** A limit a person can change on the page, as typed. The rest stay at their standard value. */
 export interface Editable { key: string; label: string; unit: string; main?: boolean; whole?: boolean }
-export const EDITABLE: Record<SetupId, Editable[]> = { qullamaggie: [
-  { key: "min_move_pct", label: "Rise before the rest at least", unit: "%", main: true },
-  { key: "min_adr_pct", label: "Average daily range at least", unit: "%", main: true },
-  { key: "min_value_cr", label: "Traded a day at least", unit: "₹ Cr", main: true },
-  { key: "min_base", label: "Rest at least", unit: "sessions", whole: true },
-  { key: "min_signs", label: "Tightness signs at least", unit: "of 3", whole: true },
-  { key: "near_pct", label: "Ready within", unit: "% of the level" },
-], minervini: [
-  { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true },
-  { key: "max_last_pct", label: "Last pullback at most", unit: "%", main: true },
-  { key: "min_value_cr", label: "Traded a day at least", unit: "₹ Cr", main: true },
-  { key: "min_base", label: "Rest at least", unit: "sessions", whole: true },
-  { key: "min_dips", label: "Pullbacks at least", unit: "number", whole: true },
-  { key: "min_move_pct", label: "Rise before the rest at least", unit: "%" },
-  { key: "min_price", label: "Price at least", unit: "₹" },
-  { key: "near_pct", label: "Ready within", unit: "% of the level" },
-] };
 /** {changed limits} from the typed text, or the first thing wrong with it. Empty or unchanged text keeps the standard. */
 export function readLimits(editable: Editable[], typed: Record<string, string>, defaults: Limits, bounds: Record<string, [number, number]>): { limits: Limits; error: string | null } {
   const limits: Limits = {};
@@ -172,8 +145,9 @@ const VALUE: Record<SortKey, (r: SetupRow) => number | string> = {
   symbol: (r) => r.symbol, score: (r) => r.score ?? -1, status: (r) => ORDER[r.status], close: (r) => r.close, to_level: (r) => Math.abs(r.to_level_pct ?? 1e9), move: (r) => r.base.move_pct, rest: (r) => r.base.sessions,
   signs: (r) => r.signs ?? 0, rs: (r) => r.rs ?? 0, dips: (r) => r.dips?.[r.dips.length - 1]?.depth_pct ?? 1e9, checks: (r) => r.passed / Math.max(r.of, 1), adr: (r) => r.adr_pct, value: (r) => r.value_cr, risk: (r) => r.risk_pct,
 };
-export function sorted(rows: SetupRow[], key: SortKey, dir: 1 | -1): SetupRow[] {
-  const v = VALUE[key];
+/** `key`: one of the columns every method has, or how a method's own column sorts. */
+export function sorted(rows: SetupRow[], key: SortKey | ((r: SetupRow) => number | string), dir: 1 | -1): SetupRow[] {
+  const v = typeof key === "function" ? key : VALUE[key];
   return [...rows].sort((a, b) => {
     const p = v(a), q = v(b), d = typeof p === "string" ? p.localeCompare(String(q)) : p - (q as number);
     return d * dir || (ORDER[a.status] - ORDER[b.status]) || (b.score ?? 0) - (a.score ?? 0) || a.symbol.localeCompare(b.symbol);

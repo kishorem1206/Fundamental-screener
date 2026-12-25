@@ -6,7 +6,8 @@ import { Beside, ExplainButton } from "../../insights/Explain";
 import { read } from "../../insights/store";
 import { useExplain } from "../../insights/useExplain";
 import { getSetupStock, type Limits, type SetupId, type SetupStock } from "./setupsApi";
-import { checkList, day, dipsText, failureOf, hintOf, inr, levelText, METHOD_NAME, n1, signed, STATUS_INFO, tradedText } from "./setupsView";
+import { hintOf, METHOD_NAME, METHODS } from "./methods";
+import { checkList, day, failureOf, inr, levelText, n1, signed, STATUS_INFO, tradedText } from "./setupsView";
 import { openOnPage, StockGlance, type GlancePart } from "../../shared/components/StockGlance";
 import { SetupChart } from "./SetupChart";
 
@@ -39,7 +40,7 @@ export function SetupDetail({ setup, symbol, limits, onClose }: { setup: SetupId
   }, [onClose]);
 
   useExplain("su.stock", data ? { setup, symbol, limits } : null);
-  const r = data?.reading ?? null, info = r && STATUS_INFO[r.status], failed = r && failureOf(r, data!.limits, data!.failure);
+  const m = METHODS[setup], r = data?.reading ?? null, info = r && STATUS_INFO[r.status], failed = r && failureOf(r, data!.limits, data!.failure);
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-label={`${symbol} setup`} style={{ background: "var(--page)" }}>
       <div className="r" style={{ position: "sticky", top: 0, zIndex: 5, background: "var(--page)", padding: "14px 20px", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -65,33 +66,33 @@ export function SetupDetail({ setup, symbol, limits, onClose }: { setup: SetupId
             <div style={{ display: "grid", gap: "0 28px", marginTop: 8, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))" }}>
               {failed.reasons.map((x) => <Point key={x.key} mark={x.weak ? "✗" : "–"} said={x.weak ? "against it" : "not against it"} colour={x.weak ? "var(--dn-t)" : "var(--muted)"} label={x.label} detail={x.detail} />)}
             </div>
-            <Note style={{ marginTop: 10 }}>This is what the prices show. The app does not know who sold or why. If price closes above the level again, the status changes back.</Note>
+            <Note style={{ marginTop: 10 }}>This is what the prices show. The app does not know who sold or why. If price closes above {data?.reading?.breakout?.floor != null ? "that low" : "the level"} again, the status changes back.</Note>
           </Card>)}
         {data && (
           <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))" }}>
-            <div style={{ gridColumn: r ? "span 2" : undefined, minWidth: 0 }}><Beside><Card title="Daily prices" sub={r ? `Blue band: the rest. Blue line: its level.${r.dips?.length ? " Slanted lines: the pullbacks." : ""} Dashed: the reference stop.${r.breakout ? " Green mark: the breakout day." : ""}` : undefined}>
-              <SetupChart bars={data.bars} reading={r} /></Card></Beside></div>
+            <div style={{ gridColumn: r ? "span 2" : undefined, minWidth: 0 }}><Beside><Card title="Daily prices" sub={r ? `Blue band: ${m.fall ? "the pullback" : "the rest"}. Blue line: its level.${m.chart ? ` ${m.chart}` : ""} Dashed: the reference stop.${r.breakout ? " Green mark: the breakout day." : ""}` : undefined}>
+              <SetupChart setup={setup} bars={data.bars} reading={r} /></Card></Beside></div>
             {r && info && (
               <Card title="Where it stands" sub={hintOf(setup, r.status)}>
                 <Line k="Score" v={`${n1(r.score, 0)} of 100`} title="It orders the list and forecasts nothing" />
-                {r.points && <Line k="Checks + length of rest" v={`${n1(r.points.checks, 0)} of 70 + ${n1(r.points.length, 0)} of 30`} title="More checks passed and a longer rest both add points" />}
-                {r.dips && <><Line k="Pullbacks" v={dipsText(r)} title="How deep each one was, first to last" /><Line k="RS Rating" v={r.rs ?? "—"} title="1 to 99: price change over a year against every other stock, the last three months counting double" /></>}
+                {r.points && <Line k={`Checks + length of ${m.fall ? "pullback" : "rest"}`} v={`${n1(r.points.checks, 0)} of 70 + ${n1(r.points.length, 0)} of 30`} title="More checks passed and a longer rest both add points" />}
+                {m.lines(r, data!.limits).map(([k, v, title]) => <Line key={k} k={k} v={v} title={title} />)}
                 <Line k="Close" v={`₹${inr(r.close)}`} />
-                <Line k="Level" v={`₹${inr(r.level)}`} title={r.dips?.length ? "The high the last pullback began from" : "The highest high of the rest"} />
+                <Line k="Level" v={`₹${inr(r.level)}`} title={m.level} />
                 <Line k="Price against the level" v={levelText(r)} />
-                <Line k="Rest" v={`${r.base.sessions}${r.base.full ? " or more" : ""} sessions`} title="The longer the rest, the higher the score" />
+                <Line k={m.fall ? "Since the high" : "Rest"} v={`${r.base.sessions}${r.base.full ? " or more" : ""} sessions`} title={m.fall ? "The longer the pullback, the higher the score" : "The longer the rest, the higher the score"} />
                 {r.breakout && <Line k="Broke out" v={`${day(r.breakout.date)}, volume ${n1(r.breakout.volume_ratio)}×`} title="Volume on that day against the 50-day average" />}
-                <Line k="Reference stop" v={`₹${inr(r.stop)} · ${n1(r.risk_pct)}% away`} title={r.dips ? `The low of the last pullback, or ${n1(data!.limits.max_risk_pct, 0)}% down if that is nearer` : r.breakout ? "The breakout day's low" : "The low of the last three sessions"} />
+                <Line k="Reference stop" v={`₹${inr(r.stop)} · ${r.risk_pct < 0 ? "already reached" : `${n1(r.risk_pct)}% away`}`} title={m.stop(data!.limits)} />
                 <Line k="Change over 3 months" v={signed(r.return_3m_pct)} />
                 <Line k="Average daily range" v={`${n1(r.adr_pct)}%`} />
                 <Line k="Traded a day (middle of 20)" v={tradedText(r.value_cr)} />
-                {!r.eligible && <Note style={{ marginTop: 8 }}>Under your limits for {r.dips ? "price" : "daily range"} or traded value, so it is not in the list.</Note>}
+                {!r.eligible && <Note style={{ marginTop: 8 }}>Under your limits for {m.ownLimits}, so it is not in the list.</Note>}
               </Card>)}
           </div>)}
         {r && (
-          <Card title={`Checks: ${r.passed} of ${r.of} pass`} sub={`More checks passed and a longer rest rank a stock higher in the list. That does not make a breakout more likely to work: see How it works.`}>
+          <Card title={`Checks: ${r.passed} of ${r.of} pass`} sub={`More checks passed and a longer ${m.fall ? "pullback" : "rest"} rank a stock higher in the list. That does not make a breakout more likely to work: see How it works.`}>
             <div style={{ display: "grid", gap: "0 28px", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))" }}>
-              {checkList(r, data!.limits).map((c) => (
+              {(data!.told ?? checkList(r, data!.limits)).map((c) => (
                 <Point key={c.key} mark={c.ok == null ? "–" : c.ok ? "✓" : "✗"} said={c.ok == null ? "not counted" : c.ok ? "passes" : "does not pass"} colour={c.ok == null ? "var(--muted)" : c.ok ? "var(--up-t)" : "var(--dn-t)"} label={c.label} detail={c.detail} />))}
             </div>
           </Card>)}

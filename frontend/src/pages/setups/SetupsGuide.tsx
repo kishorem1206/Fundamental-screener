@@ -2,47 +2,15 @@
 // and which stocks are left out because of a price break.
 import { useEffect, useState } from "react";
 import { Card, Kpis, Note, Select, Tag } from "../../daylight/components";
-import { getPriceBreaks, STATUSES, type Limits, type PastGroup, type PastResults, type PriceBreak, type SetupId, type SetupList } from "./setupsApi";
-import { day, hintOf, n1, signed, STATUS_INFO } from "./setupsView";
+import { getPriceBreaks, STATUSES, type PastGroup, type PastResults, type PriceBreak, type SetupId, type SetupList } from "./setupsApi";
+import { hintOf, METHODS } from "./methods";
+import { day, n1, signed, STATUS_INFO } from "./setupsView";
 
-const everyStock = (own: (string | false)[]): [string, string] => { const o = own.filter(Boolean); return ["Every stock", o.length ? `Of all NSE stocks, those with ${o.join(" and ")}, as you set it.` : "All NSE stocks are considered, whatever they cost and however much they move or trade. A stock needs 81 sessions of prices to be read. You can narrow this under Limits."]; };
-const SCORE: [string, string] = ["The score", "Up to 70 points for the checks passed and up to 30 for the length of the rest: the longer the wait, the more points. It decides the order of the list. The past results below show how it did."];
-const QM_RULES = (l: Limits): [string, string][] => [
-  everyStock([l.min_adr_pct > 0 && `an average daily range of ${n1(l.min_adr_pct)}% or more`, l.min_value_cr > 0 && `₹${n1(l.min_value_cr, 1)} crore or more traded on a middle day`]),
-  ["A strong rise", `Up ${n1(l.min_move_pct, 0)}% or more from the lowest low of the three months before the rest.`],
-  ["In a rising trend", "Above the 10- and 20-day exponential averages and the 50-day average, and above a rising 200-day one. A recent listing is judged on the shorter ones."],
-  ["A rest of two weeks to two months", `${l.min_base} to ${l.max_base} sessions${l.short_base < l.min_base ? `, or ${l.short_base} to ${l.min_base - 1} when very tight (all three signs in rule 5)` : ""}, that keep at least ${Math.round(l.min_held * 100)}% of the rise. It begins when the price first comes within one average daily range of its top.`],
-  ["The rest gets tighter", `At least ${l.min_signs} of three signs: higher lows, daily ranges at most ${Math.round(l.tight_ratio * 100)}% of the earlier ones, and volume at most ${Math.round(l.dry_ratio * 100)}% of its 50-day average.`],
-  ["The level", `The highest high of the rest, known the evening before. Within ${n1(l.near_pct, 0)}% below it a stock is Ready. The first close above it is the breakout, shown for ${l.breakout_days} sessions.`],
-  SCORE,
-];
-const VCP_RULES = (l: Limits): [string, string][] => [
-  everyStock([l.min_value_cr > 0 && `₹${n1(l.min_value_cr, 1)} crore or more traded on a middle day`, l.min_price > 0 && `a price of ₹${n1(l.min_price, 0)} or more`]),
-  ["In a rising trend", `The price is above its 50-day average, that one above the 150-day and that one above the 200-day, all three rising. The price is within ${n1(l.below_high_pct, 0)}% of its high of a year and at least ${n1(l.above_low_pct, 0)}% above its low.`],
-  ["A leader", `An RS Rating of ${l.min_rs} or more, the same figure as on the CANSLIM page: the price change over a year against every other stock, with the last three months counting double. A stock listed for under a year has none, and that check is left out.`],
-  ["A strong rise", `Up ${n1(l.min_move_pct, 0)}% or more from the lowest low of the six months before the rest.`],
-  [l.min_base === 10 ? "A rest of two weeks or more" : "A long enough rest", `${l.min_base} to ${l.max_base} sessions. The longer, the higher the score. It begins when the price first comes within one average daily range of its top.`],
-  ["Pullbacks that shrink", `At least ${l.min_dips}, each smaller than the one before and each low higher than the last. The first is ${n1(l.max_first_pct, 0)}% or less, the last ${n1(l.max_last_pct, 0)}% or less. A fall counts from ${n1(l.dip_ranges, 2)} average daily ranges (at least ${n1(l.min_dip_pct, 0)}%), and it is over once half of it is won back.`],
-  ["The level", `The high the last pullback began from, known the evening before. Within ${n1(l.near_pct, 0)}% below it a stock is Ready. The first close above it is the breakout, shown for ${l.breakout_days} sessions.`],
-  ["Signs that are shown but not needed", `Volume since the last pullback at most ${Math.round(l.dry_ratio * 100)}% of its 50-day average, a last low within ${n1(l.max_risk_pct, 0)}% of the level, and volume on the breakout day of ${l.volume_ratio} times the average or more.`],
-  SCORE,
-];
-const WORDS: Record<SetupId, { rules: (l: Limits) => [string, string][]; idea: string; stop: string; test: string; note: string; needed: number }> = {
-  qullamaggie: {
-    rules: QM_RULES, needed: 81,
-    idea: "A stock rises fast, then rests in a narrow range while the averages catch up. The screen finds that rest, marks the top of it, and shows when the price closes above.",
-    stop: "The reference stop is the breakout day's low, or the low of the last three sessions before one.",
-    test: "out at that day's low or at the first close under the 20-day average.", note: "The tightness table also counts breakouts with too few signs, which the screen leaves out." },
-  minervini: {
-    rules: VCP_RULES, needed: 81,
-    idea: "VCP stands for volatility contraction pattern. A leading stock rests, and each pullback is smaller than the one before; the method reads that as sellers running out. The screen measures the pullbacks, marks the top of the last one, and shows when the price closes above.",
-    stop: "The reference stop is the low of the last pullback, or 8% down if that is nearer.",
-    test: "out at the last pullback's low (8% down at most) or at the first close under the 50-day average. That last rule is ours: the sources name none.", note: "The split by whether each pullback was smaller also counts breakouts where they were not, which the screen leaves out." },
-};
 const TITLES: Record<string, string> = {
   year: "By year", "score the evening before": "By score the evening before", "tightness signs": "By tightness signs", "volume on the day": "By volume on the breakout day", "traded a day": "By traded value a day", "stocks above their 200-day average": "By how many stocks were above their 200-day average",
   "average daily range": "By average daily range", "length of the rest": "By length of the rest", stop: "By distance to the stop", "the evening before": "By distance the evening before",
   "each pullback smaller": "By whether each pullback was smaller", "number of pullbacks": "By number of pullbacks", "size of the last pullback": "By size of the last pullback", "RS Rating the evening before": "By RS Rating the evening before", "volume before the breakout": "By volume before the breakout",
+  "warning candle in the last five sessions": "By warning candle in the last five sessions", "resting shape": "By shape of the rest", "where the level lies": "By where the level lies", "quiet signs": "By quiet signs", "entry point": "By point of the cycle", "candle at the low": "By candle at the low", "entry candle": "By entry candle", "part of the cycle": "By part of the cycle, all leaders", "opening of the breakout day": "By opening of the breakout day", "average it came back to": "By average it came back to", "line against the market": "By line against the market", "a big gap up that held": "By big gap up that held", "depth of the rest": "By depth of the rest", "level it came back to": "By level it came back to", "depth of the pullback": "By depth of the pullback", "room back to the high": "By room back to the high", "volume of the candle": "By volume of the candle", "sessions since the high": "By sessions since the high", "leading the market": "By RS Rating the evening before, all stocks", "a tight week before": "By whether the week before was tight", "longer trend": "By longer trend", "profit and sales growth": "By profit and sales growth", "volume and growth together": "By volume and growth together", "its industry": "By how many stocks of its industry were rising",
 };
 
 function Results({ past, setup }: { past: PastResults; setup: SetupId }) {
@@ -63,7 +31,7 @@ function Results({ past, setup }: { past: PastResults; setup: SetupId }) {
     <section className="dl-tbl" aria-label="Past breakouts">
       <div className="head">
         <div style={{ minWidth: 0, flex: "1 1 300px" }}><div className="ttl">How past breakouts went, failures included</div>
-          <div className="dl-note">{day(past.from)} to {day(past.to)}. Bought at the breakout day&apos;s close, {WORDS[setup].test} No rule was set from these figures.</div></div>
+          <div className="dl-note">{day(past.from)} to {day(past.to)}. Bought at the breakout day&apos;s close, {METHODS[setup].test} No rule was set from these figures.</div></div>
         <Select label="Split by" value={by} onChange={setBy} options={ids.map((k) => ({ id: k, label: TITLES[k] }))} style={{ width: 300 }} />
       </div>
       <div style={{ overflowX: "auto" }}><table>
@@ -74,17 +42,17 @@ function Results({ past, setup }: { past: PastResults; setup: SetupId }) {
             {[x.average, x.middle, x.average_win, x.average_loss, x.without_best_5pct].map((v, i) => <td key={i} className="dl-r" style={{ color: i === 0 && v != null ? (v > 0 ? "var(--up-t)" : "var(--dn-t)") : undefined, fontWeight: i === 0 ? 600 : undefined }}>{signed(v)}</td>)}
             <td className="dl-r">{x.against_20 == null ? "—" : `${signed(x.against_20).replace("%", "")} pts`}</td></tr>))}</tbody>
       </table></div>
-      <div className="foot"><span>Delisted stocks are missing, so results look somewhat better than they were. A stop is taken to fill at its price unless the day opens below it. Days locked at the lower limit are not modelled. {WORDS[setup].note}</span></div>
+      <div className="foot"><span>Delisted stocks are missing, so results look somewhat better than they were. A stop is taken to fill at its price unless the day opens below it. Days locked at the lower limit are not modelled. {METHODS[setup].note}</span></div>
     </section>
   </>);
 }
 
 export function SetupsGuide({ setup, list, past }: { setup: SetupId; list: SetupList; past: PastResults | null }) {
-  const w = WORDS[setup];
+  const w = METHODS[setup];
   const [breaks, setBreaks] = useState<PriceBreak[] | null>(null);
   useEffect(() => { getPriceBreaks().then((b) => setBreaks(b.breaks)).catch(() => setBreaks([])); }, []);
   return (<>
-    <Card title="The idea" sub="Named after the trader who made it known. The rules are ours, from published descriptions of the method.">
+    <Card title="The idea" sub={`Named after the ${w.course ? "course that teaches it" : "trader who made it known"}. The rules are ours, from published descriptions of the method.`}>
       <p style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{w.idea} Most breakouts lose money and a few win a lot, so a list like this is a place to start reading, not a list of what to buy.</p>
     </Card>
     <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))" }}>
@@ -96,7 +64,7 @@ export function SetupsGuide({ setup, list, past }: { setup: SetupId; list: Setup
       <Card title="What each status means">
         {STATUSES.map((s, i) => <div key={s} className="r" style={{ gap: 12, padding: "10px 0", borderTop: i ? "1px solid var(--line)" : undefined }}>
           <span style={{ width: 104, flex: "none" }}><Tag tone={STATUS_INFO[s].tone}>{STATUS_INFO[s].label}</Tag></span><span className="dl-note">{hintOf(setup, s)}.</span></div>)}
-        <Note style={{ marginTop: 10 }}>{w.stop} It marks a point on the chart; it is not a suggestion.</Note>
+        <Note style={{ marginTop: 10 }}>The reference stop: {w.stop(list.limits).replace(/^The/, "the")}. It marks a point on the chart; it is not a suggestion.</Note>
       </Card>
     </div>
     {past && <Results past={past} setup={setup} />}

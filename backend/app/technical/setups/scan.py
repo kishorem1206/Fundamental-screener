@@ -22,27 +22,22 @@ from app.logger import logger
 from app.prices import breaks
 from app.prices.store import LIVE
 from app.technical.opportunities.structure import Daily
-from app.technical.setups import minervini, qullamaggie, rs
+from app.technical.setups import around, blueprint, harris, kell, livermore, minervini, qullamaggie, zanger
 from app.technical.setups.common import Series
-from app.technical.setups.settings import Minervini, Qullamaggie
+from app.technical.setups.settings import Blueprint, Harris, Kell, Livermore, Minervini, Qullamaggie, Zanger
 
 LEFT_OUT = "LEFT_OUT"
 QUIET_SESSIONS = 5             # a last close older than this many market sessions is no longer today's price
 WINDOW_DAYS = 420              # the 200-day average and its value 20 sessions ago, with room for holidays
-SETUPS = {"qullamaggie": (Qullamaggie, qullamaggie), "minervini": (Minervini, minervini)}         # name: (its settings, its rules)
+SETUPS = {"qullamaggie": (Qullamaggie, qullamaggie), "minervini": (Minervini, minervini), "livermore": (Livermore, livermore),
+          "zanger": (Zanger, zanger), "kell": (Kell, kell), "harris": (Harris, harris), "blueprint": (Blueprint, blueprint)}         # name: (its settings, its rules)
 
 
-def to_series(g: pd.DataFrame, rated: tuple | None = None) -> Series:
-    """One stock's rows as bars, with its RS Rating when `rated` = (days, ratings) is given. Stored prices and volumes are both split-adjusted already (app/prices/nse_stocks.py)."""
+def to_series(g: pd.DataFrame, beside: dict | None = None) -> Series:
+    """One stock's rows as bars, with what the method reads beside them (around.py). Stored prices and volumes are both split-adjusted already (app/prices/nse_stocks.py)."""
     a = {k: g[k].fillna(0).to_numpy(float) for k in ("open", "high", "low", "close", "volume")}
     dates = [str(d) for d in g["bar_date"]]
-    return Series(Daily(dates, *a.values()), rs.along(*rated, dates) if rated else None)
-
-
-def rating(db: Session, day: date):
-    """{stock_id: what to_series needs to rate it} for the last sessions."""
-    got = rs.recent(db, day)
-    return lambda sid: (got["days"], got["ratings"].get(sid, []))
+    return Series(Daily(dates, *a.values()), **{k: v if k == "results" else around.along(*v, dates) for k, v in (beside or {}).items()})
 
 
 def load(db: Session, since: date | str) -> dict[str, pd.DataFrame]:
@@ -67,7 +62,7 @@ def readings(db: Session, setup: str, settings=None, bars: dict[str, pd.DataFram
     if day is None:
         return {}, counts
     bars = load(db, day - timedelta(days=WINDOW_DAYS)) if bars is None else bars
-    rated = rating(db, day) if rules.NEEDS_RS else lambda sid: None
+    beside = around.live(db, day, rules.NEEDS)
     broken = {sid: b for sid, b in breaks.latest(db).items() if b.day > day - timedelta(days=WINDOW_DAYS)}
     sessions = sorted({d for g in bars.values() for d in g["bar_date"].iloc[-QUIET_SESSIONS - 1:]})
     oldest = sessions[-min(QUIET_SESSIONS, len(sessions))] if sessions else day
@@ -84,7 +79,7 @@ def readings(db: Session, setup: str, settings=None, bars: dict[str, pd.DataFram
             out[sid] = left("quiet", f"Last traded on {last.day} {last:%b %Y}.")
             continue
         try:
-            r = rules.read(to_series(g, rated(sid)), s) if len(g) > rules.MIN_BARS else None
+            r = rules.read(to_series(g, beside(sid)), s) if len(g) > rules.MIN_BARS else None
         except Exception as exc:  # noqa: BLE001 — one stock never stops the scan
             counts["failed"] += 1
             logger.warning("setups scan: stock failed", setup=setup, stock_id=sid, error=str(exc))
@@ -103,7 +98,7 @@ def scan(db: Session, log=print) -> dict:
     day = last_day(db)
     bars = load(db, day - timedelta(days=WINDOW_DAYS)) if day else {}
     if day:
-        rs.recent(db, day, refresh=True)                            # prices may have been corrected since it was last kept
+        around.live(db, day, frozenset({"rs", "group"}), refresh=True)      # prices may have been corrected since they were last kept
     for setup in SETUPS:
         got, counts = readings(db, setup, bars=bars)
         if not got:                                                 # nothing readable: keep what is stored

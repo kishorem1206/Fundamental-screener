@@ -1,12 +1,16 @@
 // The Opportunities page (backend app/technical/opportunities, /api/technical/opportunities).
+import type { SetupId } from "../setups/setupsApi";
+
 export type CategoryKey = "upper" | "monthly_lower" | "div_macd" | "confluence" | "refined" | "trendline" | "volume" | "squeeze" | "retest" | "rs"
   | "resistance" | "consolidation" | "breakouts" | "high52" | "expansion" | "pullback" | "reclaim" | "middle" | "stage2" | "golden" | "trend"
   | "rsi_div" | "macd_rev" | "oversold" | "rr" | "entry_trigger" | "ltf"
   | "ew_wave2" | "ew_wave4" | "ew_wave3" | "ew_abc" | "ew_fib"
-  | "qm_ready" | "qm_breakout" | "vcp_ready" | "vcp_breakout";
+  | "qm_ready" | "qm_breakout" | "vcp_ready" | "vcp_breakout" | "lv_ready" | "lv_breakout" | "zg_ready" | "zg_breakout" | "kl_ready" | "kl_breakout" | "hr_ready" | "hr_breakout" | "bp_ready" | "bp_breakout";
 export const CATEGORY_KEYS: CategoryKey[] = ["trendline", "resistance", "volume", "squeeze", "consolidation", "breakouts", "rs", "high52", "upper", "expansion",
   "pullback", "retest", "reclaim", "middle", "stage2", "golden", "confluence", "trend", "rsi_div", "macd_rev", "div_macd", "monthly_lower", "oversold",
-  "refined", "ltf", "rr", "entry_trigger", "ew_wave2", "ew_wave4", "ew_wave3", "ew_abc", "ew_fib", "qm_ready", "qm_breakout", "vcp_ready", "vcp_breakout"];
+  "refined", "ltf", "rr", "entry_trigger", "ew_wave2", "ew_wave4", "ew_wave3", "ew_abc", "ew_fib", "qm_ready", "qm_breakout", "vcp_ready", "vcp_breakout", "lv_ready", "lv_breakout", "zg_ready", "zg_breakout", "kl_ready", "kl_breakout", "hr_ready", "hr_breakout", "bp_ready", "bp_breakout"];
+/** The lists of each method of the Setups page: at the level, and past it. */
+export const SETUP_LISTS: Record<SetupId, [CategoryKey, CategoryKey]> = { qullamaggie: ["qm_ready", "qm_breakout"], minervini: ["vcp_ready", "vcp_breakout"], livermore: ["lv_ready", "lv_breakout"], zanger: ["zg_ready", "zg_breakout"], kell: ["kl_ready", "kl_breakout"], harris: ["hr_ready", "hr_breakout"], blueprint: ["bp_ready", "bp_breakout"] };
 
 type Cols = Record<string, unknown>;
 export interface OppItem {
@@ -111,6 +115,16 @@ export const CATEGORY_INFO: Record<CategoryKey, { short: string; explain: string
   qm_ready: { short: "Qullamaggie, ready", explain: "A strong rise, then a tight rest of two weeks to two months, with the price just under the top of the rest. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
   qm_breakout: { short: "Qullamaggie, breaking out", explain: "Closed above the top of such a rest in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
   vcp_ready: { short: "Minervini, ready", explain: "A leader in an uptrend, resting for two weeks or more in pullbacks that shrink each time, with the price just under the top of the last one. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  lv_ready: { short: "Livermore, ready", explain: "A stock in a longer rise and ahead of the Nifty 500, resting for two weeks or more and now quiet in a narrow area, with the price just under the top of that area. Standard limits of the Setups page. In the app's test about two in three such breakouts lost money." },
+  lv_breakout: { short: "Livermore, breaking out", explain: "Closed above the top of such a narrow area in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about two in three such breakouts lost money." },
+  zg_ready: { short: "Zanger, ready", explain: "Profit per share and sales up by half or more on a year before, an RS Rating of 90 or more, and a tight rest with rising lows, with the price just under the top of it. Standard limits of the Setups page. In the app's test, on few cases, about four in five such breakouts lost money." },
+  zg_breakout: { short: "Zanger, breaking out", explain: "Closed above the top of such a rest, or of its handle, in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test, on few cases, about four in five such breakouts lost money." },
+  kl_ready: { short: "Kell, ready", explain: "A leader at one of three points of its price cycle: about to come back above its 10- and 20-day averages, at its first pullback to them, or near the top of a rest of two weeks or more. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  hr_ready: { short: "Harris, ready", explain: "A leader that fell back to an average or an earlier high, where a candle of the last three sessions shows the selling pausing or being taken up. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  hr_breakout: { short: "Harris, breaking out", explain: "Closed above the high of that candle in the last five sessions, and not under its low since. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
+  bp_ready: { short: "Blueprint, ready", explain: "A leader in an uptrend, or at the end of a base, that has rested for two weeks or more, is at a key average, and whose last day is one of the three entry candles. Standard limits of the Setups page. In the app's test about three in four such breakouts lost money." },
+  bp_breakout: { short: "Blueprint, breaking out", explain: "Closed above the high of that candle in the last five sessions, and not under its low since. Standard limits of the Setups page. In the app's test about three in four such breakouts lost money." },
+  kl_breakout: { short: "Kell, breaking out", explain: "Closed above the level of one of those three points in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
   vcp_breakout: { short: "Minervini, breaking out", explain: "Closed above the top of the last such pullback in the last five sessions and still close above it. Standard limits of the Setups page. In the app's test about seven in ten such breakouts lost money." },
 };
 export const FAMILY_COLOR: Record<string, string> = {

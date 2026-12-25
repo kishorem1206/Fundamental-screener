@@ -1,5 +1,6 @@
 """The Setups page: one stock against a named setup, the list of them, and how past breakouts went. `r` is a reading of
-technical/setups/qullamaggie.py or minervini.py (the one with `dips`), `s` the limits it was made with, `past` the tables of technical/setups/history.py."""
+technical/setups/qullamaggie.py or minervini.py (the one with `dips`), `s` the limits it was made with, `past` the tables of technical/setups/history.py.
+The later methods bring their own words: `m` is the method's module (MISSING, TREND, LEVEL, STOP, lacking), and what only one of them has to say is in setups_own.py."""
 from __future__ import annotations
 
 from .. import render as say
@@ -33,18 +34,25 @@ def _sessions(b: dict) -> str:
     return f"{b['sessions']} session{'' if b['sessions'] == 1 else 's'}" + (" or more" if b["full"] else "")
 
 
-def status(r: dict, s: dict) -> Finding:
+def status(r: dict, s: dict, m=None) -> Finding:
     cls, b, below = r["status"], r["base"], r["to_level_pct"]
     values = {"level": say.grouped(r["level"], 2)}
-    rows = [Row("Close", say.grouped(r["close"], 2)), Row("Level", values["level"], "the high the last pullback began from" if is_vcp(r) and r["dips"] else "the highest high of the rest"), Row("Close from the level", say.signed_pct(-below / 100))]
+    rows = [Row("Close", say.grouped(r["close"], 2)), Row("Level", values["level"], m.LEVEL if m else "the high the last pullback began from" if is_vcp(r) and r["dips"] else "the highest high of the rest"), Row("Close from the level", say.signed_pct(-below / 100))]
     words = {}
     if r["breakout"]:
         values |= {"day": say.day(r["breakout"]["date"])} | ({} if cls == "FAILED" else {"distance": _of(below)}) | ({"limit": _of(s["extended_pct"], 0)} if cls == "EXTENDED" else {})
+        if hasattr(m, "HOLD") and (cls == "FAILED" or below > 0):          # it holds until a close under one candle's low
+            cls, values = {"FAILED": "FAILED_LOW", "BREAKOUT": "BREAKOUT_UNDER"}[cls], values | {"low": say.grouped(r["breakout"]["floor"], 2)}
         if r["breakout"]["volume_ratio"] is not None:
             rows.append(Row("Volume that day", f"{r['breakout']['volume_ratio']:.1f} times", "its 50-day average"))
     elif cls == "READY":
         values |= {"close": say.grouped(r["close"], 2)} | ({"distance": _of(below)} if below else {})
-        cls = "READY" if below else "READY_AT"
+        cls = ("READY" if below else "READY_AT") + ("_RULES" if m else "")
+    elif m:
+        lacks = [m.MISSING[k] for k in m.lacking(r["checks"])] if cls == "BUILDING" else [m.MISSING[k] for k in m.TREND if r["checks"][k] is False]
+        words = {"missing": say.listed(lacks[:MOST_NAMED])} if lacks and cls != "RISING" else {}
+        rows += [Row("Also not met", x) for x in lacks[MOST_NAMED:]]
+        cls, values = ("RISING_PAST", values) if cls == "RISING" and below < 0 and not hasattr(m, "OWN_REST") else ("RISING_PULL" if cls == "RISING" and hasattr(m, "OWN_REST") else f"{cls}_RULES", {})
     elif cls == "BUILDING":
         lacks = [VCP_CHECKS[k] for k in (*VCP_SHAPE, "near_level") if not r["checks"][k]] if is_vcp(r) else [name for name, ok in (("a long enough rest", r["checks"]["base_length"]), ("enough signs that it is getting tighter", r["signs"] >= s["min_signs"]), ("a close near enough to the level", below <= s["near_pct"])) if not ok]
         values, words = {}, {"missing": say.listed(lacks[:MOST_NAMED])}
@@ -65,25 +73,25 @@ def failure(r: dict, s: dict, around: dict | None) -> list[Finding]:
     b = r["breakout"]
     if r["status"] != "FAILED" or not b or not b["fell_back"]:
         return []
-    back, n = b["fell_back"], b["fell_back"]["sessions"]
-    rows = [Row("Breakout close", say.grouped(b["close"], 2), f"{_of(b['above_pct'])} above the level; an average day moves {_of(r['adr_pct'])}"), Row("Close when it fell back", say.grouped(back["close"], 2), f"{_of((1 - back['close'] / r['level']) * 100)} below the level")]
+    back, n, floor = b["fell_back"], b["fell_back"]["sessions"], b.get("floor")
+    rows = [Row("Breakout close", say.grouped(b["close"], 2), f"{_of(b['above_pct'])} above the level; an average day moves {_of(r['adr_pct'])}"), Row("Close when it fell back", say.grouped(back["close"], 2), f"{_of((1 - back['close'] / (floor or r['level'])) * 100)} below {'the low of the candle' if floor else 'the level'}")]
     if back["volume_ratio"] is not None:
         rows.append(Row("Volume when it fell back", f"{back['volume_ratio']:.1f} times", "its 50-day average"))
     if around and around["nifty_pct"] is not None:
         rows.append(Row("Nifty 50 that day", say.signed_pct(around["nifty_pct"] / 100)))
     rows.append(Row("Reference stop", "reached" if back["lowest"] <= r["stop"] else "not reached", f"lowest since {say.grouped(back['lowest'], 2)}, stop {say.grouped(r['stop'], 2)}"))
-    out = [Finding("SU_FAIL_001", "BACK", "failure", "high", "A", {"day": say.day(back["date"]), "sessions": f"{n} session{'' if n == 1 else 's'}", "level": say.grouped(r["level"], 2)}, {}, rows)]
+    out = [Finding("SU_FAIL_001", "LOW" if floor else "BACK", "failure", "high", "A", {"day": say.day(back["date"]), "sessions": f"{n} session{'' if n == 1 else 's'}", "level": say.grouped(floor or r["level"], 2)}, {}, rows)]
     weak, small = b["volume_ratio"] is not None and not b["strong_volume"], b["above_pct"] < r["adr_pct"] / 2
     values = ({"volume": f"{b['volume_ratio']:.1f}", "wanted": f"{s['volume_ratio']:g}", "average": "50-day"} if weak else {}) | ({"above": _of(b["above_pct"]), "range": _of(r["adr_pct"])} if small else {})
     out.append(Finding("SU_FAIL_002", "BOTH" if weak and small else "VOLUME" if weak else "MARGIN" if small else "SOUND", "failure", "high", "B", values))
     if around and around["past_fell_back_pct"] is not None:
-        out.append(Finding("SU_FAIL_003", "COMMON", "failure", "medium", "C", {"share": _of(around["past_fell_back_pct"], 0), "days": f"{s['breakout_days']:g}"}))
+        out.append(Finding("SU_FAIL_003", "COMMON_LOW" if floor else "COMMON", "failure", "medium", "C", {"share": _of(around["past_fell_back_pct"], 0), "days": f"{s['breakout_days']:g}"}))
     return out
 
 
-def rest(r: dict, s: dict) -> Finding | None:
+def rest(r: dict, s: dict, m=None) -> Finding | None:
     b = r["base"]
-    if not r["dips"] if is_vcp(r) else b["sessions"] < min(s["short_base"], s["min_base"]):
+    if b["sessions"] < 3 if m else not r["dips"] if is_vcp(r) else b["sessions"] < min(s["short_base"], s["min_base"]):
         return None
     rows = [Row("Low before the rise", say.day(b["move_from"])), Row("The rest began", say.day(b["start"])), Row("How deep it went", _of(b["depth_pct"]), "from its high to its low")]
     return Finding("SU_REST_001", "BEFORE" if r["breakout"] else "NOW", "rest", "medium", "A", {"move": _of(b["move_pct"], 0), "sessions": _sessions(b), "held": say.pct(max(b["held"], 0), 0)}, {}, rows)
@@ -122,8 +130,8 @@ def leader(r: dict, s: dict) -> Finding | None:
     return Finding("SU_LEAD_001", "LEADER" if r["checks"]["leader"] else "BEHIND", "state", "medium", "A", {"rs": str(r["rs"]), "limit": f"{s['min_rs']:g}"}, {}, rows)
 
 
-def checks(r: dict) -> Finding:
-    known = VCP_CHECKS if is_vcp(r) else CHECKS
+def checks(r: dict, m=None) -> Finding:
+    known = m.MISSING if m else VCP_CHECKS if is_vcp(r) else CHECKS
     lacks = [v for k, v in known.items() if r["checks"].get(k) is False]
     rows = [Row(v[0].upper() + v[1:], "not counted" if r["checks"].get(k) is None else "yes" if r["checks"][k] else "no") for k, v in known.items()]
     many = len(lacks) > MOST_NAMED
@@ -138,7 +146,13 @@ def score(r: dict, points: tuple[float, float]) -> Finding:
     return Finding("SU_SCORE_001", "PARTS", "checks", "low", "B", values, {}, [Row("Checks", f"{p['checks']:.1f} of {points[0]:.0f}"), Row("Length of the rest", f"{p['length']:.1f} of {points[1]:.0f}")])
 
 
-def stop(r: dict, s: dict) -> Finding | None:
+def stop(r: dict, s: dict, m=None) -> Finding | None:
+    if m:
+        if r["status"] in ("NONE", "RISING", "FAILED"):
+            return None
+        held = r["low"] >= r["stop"] - 0.01
+        values = {"stop": say.grouped(r["stop"], 2), "risk": _of(r["risk_pct"])} | ({} if held else {"low": say.grouped(r["low"], 2)})
+        return Finding("SU_STOP_001", "AT_LOW" if held else "HELD", "stop", "medium", "B", values, {"where": m.STOP}, [Row("Average daily range", _of(r["adr_pct"]), "over 20 sessions")])
     if is_vcp(r):
         if r["status"] in ("NONE", "RISING", "FAILED"):
             return None
@@ -166,7 +180,7 @@ def _line(name: str, g: dict) -> Row:
     return Row(name, f"{say.grouped(g['n'])} breakouts", f"{_of(g['won_pct'], 0)} made money, average {say.signed_pct(g['average'] / 100)}")
 
 
-def history(past: dict | None, r: dict | None = None) -> Finding | None:
+def history(past: dict | None, r: dict | None = None, m=None) -> Finding | None:
     """With `r`, the evidence also holds the past breakouts most like this stock: as long a rest, and as high a score."""
     g = whole(past)
     if g is None:
@@ -176,7 +190,7 @@ def history(past: dict | None, r: dict | None = None) -> Finding | None:
         rows.append(Row("Average without the best 5%", say.signed_pct(g["without_best_5pct"] / 100)))
     if r:
         n, points, tables = r["base"]["sessions"], r["score"], _groups(past)
-        if is_vcp(r):
+        if m or is_vcp(r):
             alike = [("Rests about this long", "length of the rest", "10 to 19 sessions" if n < 20 else "20 to 30" if n <= 30 else "31 to 45" if n <= 45 else "over 45"), ("Scores about this high", "score the evening before", "80 or more" if points >= 80 else "70 to 80" if points >= 70 else "under 70")]
         else:
             alike = [("Rests about this long", "length of the rest", "5 to 9 sessions, very tight" if n < 10 else "10 to 20" if n <= 20 else "over 20"), ("Scores about this high", "score the evening before", "80 or more" if points >= 80 else "70 to 80" if points >= 70 else "under 70")]
@@ -205,7 +219,15 @@ def market(above: float | None, past: dict | None) -> Finding | None:
     name, average = "60% or more" if above >= 60 else "40 to 60%" if above >= 40 else "under 40%", "200-day"
     tables, g = _groups(past).get("stocks above their 200-day average") or {}, whole(past)
     like = tables.get(name)
-    values = {"share": _of(above, 0), "average": average}
+    values = {"share": _of(above + 1e-9, 0), "average": average}          # 32.5 reads 33, as on the page
     if not g or not like or not like.get("n"):
         return Finding("SU_MARKET_001", "SHARE", "market", "medium", "A", values)
     return Finding("SU_MARKET_001", "WITH_PAST", "market", "medium", "C", values | {"group": name, "like": say.signed_pct(like["average"] / 100), "all": say.signed_pct(g["average"] / 100)}, {}, [_line(k[0].upper() + k[1:], v) for k, v in tables.items() if v.get("n")])
+
+
+def index(m: dict | None) -> Finding | None:
+    """The Nifty 500 against the average the method wants the market to be above."""
+    if not m:
+        return None
+    cls = "RISING" if m["above"] and m["rising"] else "ABOVE" if m["above"] else "BELOW"
+    return Finding("SU_INDEX_001", cls, "market", "medium", "A", {"index": m["index"], "average": m["name"]}, {}, [Row(m["index"], say.grouped(m["close"], 2), say.day(m["as_of"])), Row("Its average", say.grouped(m["average"], 2), "higher than 20 sessions ago" if m["rising"] else "not higher than 20 sessions ago")])

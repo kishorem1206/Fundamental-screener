@@ -29,7 +29,7 @@ from app.technical.setups.common import figure as _r
 from app.technical.setups.settings import Minervini
 
 YEAR = 252
-NEEDS_RS = True
+NEEDS = frozenset({"rs"})
 RISING = {"s50": 5, "s150": 10, "s200": 20}        # TV: each average is above its value this many sessions ago
 STATUSES = ("BREAKOUT", "READY", "BUILDING", "RISING", "EXTENDED", "FAILED", "NONE")
 TREND = ("averages_in_order", "averages_rising", "near_year_high", "above_year_low", "leader", "prior_move")
