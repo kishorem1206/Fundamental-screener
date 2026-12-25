@@ -14,6 +14,7 @@ export interface OptionView {
 export interface Row { strike: number; call: OptionView | null; put: OptionView | null; iv: number | null; iv_change: number | null }
 export interface Chain {
   symbol: string; kind: 'index' | 'stock'; source: string; live: boolean; captured_at: string; notes: string[]
+  streaming?: boolean // pushed by Kite as prices change
   expiry: string; expiries: string[]; spot: number; prev_close: number | null; today: [open: number, high: number, low: number] | null
   vix_prev: number | null; atm_iv_change: number | null
   future: { symbol: string; ltp: number; expiry: string } | null; vix: number | null
@@ -73,7 +74,7 @@ export interface TimeCharts {
 }
 export interface Status {
   /** `account`: logged in. `connected`: the key also gives prices, which needs Zerodha’s paid plan. */
-  kite: { configured: boolean; account: boolean; connected: boolean }; dhan: { configured: boolean; connected: boolean; problem: string | null }; nse: { connected: boolean; problem: string | null }; study: boolean
+  kite: { configured: boolean; account: boolean; connected: boolean; /** Zerodha’s live feed is bringing prices now. */ streaming?: boolean; feed_problem?: string | null }; dhan: { configured: boolean; connected: boolean; problem: string | null }; nse: { connected: boolean; problem: string | null }; study: boolean
   closes: { first: string | null; last: string | null; sessions: number }
   /** NSE's prices saved every minute by a job of its own. */
   minutes: { symbols: string[]; since: string | null; last: string | null; days: number; bytes: number; large: boolean }
@@ -127,7 +128,7 @@ export interface WatchPrice {
   price: number | null; before: number | null; note: string | null; open?: number; high?: number; low?: number; day?: string
   per_share?: boolean; legs?: { price: number | null; before: number | null; iv: number | null; delta: number | null; oi: number | null }[]
 }
-export interface WatchPrices { items: Record<string, WatchPrice>; live: boolean; errors: string[] }
+export interface WatchPrices { items: Record<string, WatchPrice>; live: boolean; streaming?: boolean; errors: string[] }
 export interface WatchAbout { expiry: string; atm_iv: number | null; ivp: number | null; pcr: number | null; max_pain: number | null; oi: { strike: number; ce: number; pe: number }[] }
 export type DayCandle = [day: string, open: number, high: number, low: number, close: number]
 export interface DeskDoc { revision: number; lists: WatchList[]; last: number; notes: Note[]; groups: Group[]; manual: Record<string, number>; verdicts: Verdict[] }
@@ -208,8 +209,11 @@ export interface KiteAlert {
   legs: (BookInstrument & { side: Side; quantity: number; price: number | null; product: string; kind: string })[]
 }
 export interface HeldShare { symbol: string; quantity: number; average: number; last: number | null; booked: number }
-export interface HeldBook { rows: HeldRow[]; others: number; shares: HeldShare[]; underlyings: Record<string, Underlier>; errors: string[] }
+export interface HeldBook { rows: HeldRow[]; others: number; shares: HeldShare[]; underlyings: Record<string, Underlier>; errors: string[]; streaming?: boolean }
 export interface FutureQuote { symbol: string; ltp: number; expiry: string; lot_size: number | null; prev_close: number | null; oi: number | null }
+
+/** How soon to ask again: every second while Kite pushes its prices, else as often as the page usually does. */
+export const again = (x: { streaming?: boolean } | null | undefined, usual: number) => (x?.streaming ? 1000 : usual)
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let r: Response

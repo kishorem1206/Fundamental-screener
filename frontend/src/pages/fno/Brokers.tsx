@@ -9,11 +9,11 @@ import { Card } from './ui'
 
 type Row = { name: string; state: string; on: boolean; gives: string }
 function sources(s: Status): Row[] {
-  const kite = s.kite.connected ? 'Live prices' : s.kite.account ? 'Logged in, but the key has no market-data plan' : s.kite.configured ? 'Not logged in today' : 'No keys saved'
+  const kite = s.kite.streaming ? 'Live prices, every second' : s.kite.connected ? 'Live prices' : s.kite.account ? 'Logged in, but the key has no market-data plan' : s.kite.configured ? 'Not logged in today' : 'No keys saved'
   const dhan = s.dhan.connected ? 'Live prices' : s.dhan.problem ?? 'No token saved'
   const nse = s.nse.connected ? 'Live prices' : s.nse.problem ?? 'Starts at 9:15 am on a trading day'
   return [
-    { name: 'Zerodha Kite', state: kite, on: s.kite.connected, gives: 'Everything, to the second, with Zerodha’s paid plan. Positions, orders, funds and margin need only the login.' },
+    { name: 'Zerodha Kite', state: kite, on: s.kite.connected, gives: `Everything, to the second, with Zerodha’s paid plan. Positions, orders, funds and margin need only the login.${s.kite.connected && s.kite.feed_problem ? ` ${s.kite.feed_problem} Prices are asked for every few seconds instead.` : ''}` },
     { name: 'Dhan', state: dhan, on: s.dhan.connected, gives: 'The option chain, to the second. Needs Dhan’s Data API subscription.' },
     { name: 'NSE’s website', state: nse, on: s.nse.connected, gives: 'The option chain and futures of NIFTY, BANKNIFTY and every stock, as often as NSE updates its page. Free. Not SENSEX, which is on BSE.' },
     { name: 'Closing prices', state: s.closes.last ? `Stored up to ${day(s.closes.last)}` : 'Still being downloaded', on: !!s.closes.last, gives: 'From the exchanges’ daily files, whenever nothing above is live.' },

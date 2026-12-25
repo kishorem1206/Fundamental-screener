@@ -1,6 +1,6 @@
 /** Working out a set of trades: its payoff at a chosen price and day, as a chart, tables, Greeks and past prices. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, type Chain, type Leg, type Margin, type OptionView, type PastPrices, type Payoff } from './api'
+import { again, api, type Chain, type Leg, type Margin, type OptionView, type PastPrices, type Payoff } from './api'
 import { pastFrom } from './broker'
 import { Legend, LineChart, PROFIT_LOSS, TwoPanels } from './charts'
 import { clock, compact, DASH, day, num, pct, rupees, shortDay, signed, signedPct, signedRupees, strike, tone, weekday } from './format'
@@ -56,14 +56,15 @@ function useChains(chain: Chain | null, symbol: string, legs: Leg[], once: boole
     const abort = new AbortController()
     let timer = 0
     const load = async () => {
-      let live = true
+      let live = true, wait = REFRESH_MS
       if (!document.hidden) {
         const got = await Promise.all(others.split(',').map(e => api.chain(symbol, e, abort.signal).catch(() => null)))
         if (abort.signal.aborted) return
         got.forEach(c => c && keep(c))
         live = got.some(c => c?.live)
+        wait = again(got.find(c => c?.streaming), REFRESH_MS)
       }
-      if (live && !once) timer = window.setTimeout(load, REFRESH_MS)
+      if (live && !once) timer = window.setTimeout(load, wait)
     }
     load()
     return () => { abort.abort(); clearTimeout(timer) }

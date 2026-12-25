@@ -17,6 +17,7 @@ from .marketdata.flows import FlowStore
 from .marketdata.kite import KiteData
 from .marketdata.nse import NseData
 from .marketdata.service import MarketService
+from .marketdata.ticker import Ticker
 from .web.app import create_app
 
 CATCH_UP_SESSIONS = 15
@@ -49,7 +50,8 @@ def fno_app() -> OwnerOnly:
     DATA.mkdir(parents=True, exist_ok=True)
     cache = DATA / "cache"
     store = EodStore(DATA / "eod.sqlite")
-    service = MarketService(KiteData(accounts.saved("KITE"), cache), DhanData(accounts.saved("DHAN"), cache), store, nse=NseData(store))
+    login = accounts.saved("KITE")
+    service = MarketService(KiteData(login, cache, ticker=Ticker(login)), DhanData(accounts.saved("DHAN"), cache), store, nse=NseData(store))
     return OwnerOnly(create_app(DATA, service))
 
 

@@ -19,6 +19,7 @@ from pathlib import Path
 from ..analysis.pricing import IST
 from .http import Response, Throttle, fetch
 from .models import INDICES, ChainSnapshot, DataUnavailable, Future, Login, OptionQuote, Underlying
+from .ticker import Ticker
 
 API = "https://api.kite.trade"
 # The only paths this client will ever call. Holdings, and everything that places, changes or cancels, are absent on purpose.
@@ -42,9 +43,9 @@ def _exchange(symbol: str) -> str:
     return "BFO" if symbol == "SENSEX" else "NFO"
 
 
-def _when(text: str | None) -> datetime | None:
-    if not text:
-        return None
+def _when(text: str | datetime | None) -> datetime | None:
+    if not text or isinstance(text, datetime):  # the live feed gives times, /quote gives text
+        return text or None
     try:
         ts = datetime.fromisoformat(text)
     except ValueError:
@@ -59,8 +60,8 @@ class KiteData:
 
     def __init__(self, login: Callable[[], Login], cache_dir: Path,
                  http: Callable[..., Response] = fetch, clock: Callable[[], datetime] | None = None,
-                 throttle: Throttle | None = None) -> None:
-        self._login, self.cache_dir = login, cache_dir
+                 throttle: Throttle | None = None, ticker: Ticker | None = None) -> None:
+        self._login, self.cache_dir, self.ticker = login, cache_dir, ticker
         self._http, self._now = http, clock or (lambda: datetime.now(IST))
         self._throttle = throttle or Throttle(1.0)
         self._past = throttle or Throttle(0.35)  # past candles have their own limit, 3 a second
@@ -186,12 +187,24 @@ class KiteData:
     def expiries(self, symbol: str) -> list[date]:
         return sorted(self._entry(symbol)["options"])
 
-    def _quotes(self, keys: list[str]) -> dict:
-        out: dict = {}
+    def _quotes(self, keys: list[str], follow: dict[str, int] | None = None) -> dict:
+        """`follow` keeps them up to date from Zerodha's live feed afterwards, for what a page asks again and again. It holds
+        Kite's numbers where they are known; the first answer gives the others."""
+        live = self.ticker if follow is not None else None
+        held = live.read(keys) if live else {}
+        out: dict = {k: q for k, q in held.items() if q}
+        keys = [k for k in keys if k not in held]
         for i in range(0, len(keys), BATCH):
             query = urllib.parse.urlencode([("i", k) for k in keys[i:i + BATCH]])
             out.update(self._call("GET", "/quote", query).get("data") or {})
+        if live and keys:
+            live.follow({k: (int(token), out.get(k)) for k in keys if (token := (out.get(k) or {}).get("instrument_token") or follow.get(k))})
         return out
+
+    @property
+    def streaming(self) -> bool:
+        """The live feed is bringing prices as they change, so a page may ask every second."""
+        return bool(self.ticker and self.ticker.streaming)
 
     def spots(self, symbols: list[str]) -> dict[str, tuple[float, float | None]]:
         """symbol -> (last price, previous close) of the index or share itself."""
@@ -199,11 +212,11 @@ class KiteData:
         return {keys[k]: (q["last_price"], (q.get("ohlc") or {}).get("close") or None)
                 for k, q in self._quotes(list(keys)).items() if k in keys and q.get("last_price")}
 
-    def days(self, symbols: list[str]) -> dict[str, dict]:
+    def days(self, symbols: list[str], follow: bool = False) -> dict[str, dict]:
         """symbol -> today's candle of the index or share so far, with the close before, the shares traded and Kite's number for it."""
         keys = {SPOT_KEYS.get(s, f"NSE:{s}"): s for s in symbols}
         out = {}
-        for k, q in self._quotes(list(keys)).items():
+        for k, q in self._quotes(list(keys), {} if follow else None).items():
             day, at = q.get("ohlc") or {}, _when(q.get("timestamp"))
             if k in keys and at and q.get("last_price") and all(day.get(x) for x in ("open", "high", "low")):
                 out[keys[k]] = {"day": at.date().isoformat(), "bar": (day["open"], max(day["high"], q["last_price"]), min(day["low"], q["last_price"]), q["last_price"]),
@@ -255,7 +268,8 @@ class KiteData:
     def futures(self, symbol: str) -> list[Future]:
         exchange = _exchange(symbol)
         rows = sorted(self._entry(symbol)["futures"], key=lambda r: r["expiry"])
-        data = self._quotes([f"{exchange}:{r['tradingsymbol']}" for r in rows]) if rows else {}
+        numbers = {f"{exchange}:{r['tradingsymbol']}": int(r["instrument_token"]) for r in rows}
+        data = self._quotes(list(numbers), numbers) if rows else {}
         return [Future(r["tradingsymbol"], q["last_price"], date.fromisoformat(r["expiry"]), int(r["lot_size"]),
                        (q.get("ohlc") or {}).get("close") or None, int(q.get("oi") or 0))
                 for r in rows if (q := data.get(f"{exchange}:{r['tradingsymbol']}") or {}).get("last_price")]
@@ -318,6 +332,25 @@ class KiteData:
                   for p in data["net"] if closed and p.get("exchange") in ("NSE", "BSE") and p.get("product") == "MIS"]
         return {"shares": sorted(shares, key=lambda x: x["symbol"]), "rows": sorted(out, key=lambda x: (x["symbol"], x["expiry"], x["strike"], x["right"])),
                 "others": sum(bool(p.get("quantity")) for p in held) - sum(bool(x["quantity"]) for x in out)}
+
+    def priced(self, positions: dict) -> dict:
+        """`positions(closed=True)` with the open contracts at their price of this second, where the live feed has it."""
+        numbers = {}
+        for i, p in enumerate(positions["rows"]):
+            if p["quantity"]:
+                r = self._contract(p["symbol"], p["right"], p["strike"], p["expiry"])
+                numbers[f"{_exchange(p['symbol'])}:{r['tradingsymbol']}"] = i, int(r["instrument_token"])
+        if not (self.ticker and numbers and self.gives_prices):
+            return positions
+        try:
+            got = self._quotes(list(numbers), {k: token for k, (_, token) in numbers.items()})
+        except DataUnavailable:
+            return positions  # with the prices Kite gave beside them
+        rows = list(positions["rows"])
+        for k, (i, _) in numbers.items():
+            if last := (got.get(k) or {}).get("last_price"):
+                rows[i] = {**rows[i], "last": last}
+        return {**positions, "rows": rows}
 
     def _named(self, keys: set[tuple[str, str]]) -> dict[tuple[str, str], dict]:
         """(exchange, Kite's code) -> which contract that is, for futures and options of any name."""
@@ -425,12 +458,11 @@ class KiteData:
         futures = sorted(entry["futures"], key=lambda r: r["expiry"])
         # The future that expires with this chain if there is one, otherwise the nearest after it.
         future = next((f for f in futures if date.fromisoformat(f["expiry"]) >= expiry), None)
-        keys = [spot_key] + [f"{exchange}:{c['tradingsymbol']}" for c in contracts]
-        if future:
-            keys.append(f"{exchange}:{future['tradingsymbol']}")
+        numbers = {f"{exchange}:{c['tradingsymbol']}": int(c["instrument_token"]) for c in (*contracts, *([future] if future else []))}
+        keys = [spot_key, *numbers]
         if symbol in INDICES:
             keys.append(VIX_KEY)
-        data = self._quotes(keys)
+        data = self._quotes(keys, numbers)
         spot = data.get(spot_key)
         if not spot or not spot.get("last_price"):
             raise DataUnavailable(f"Kite has no price for {symbol} right now.")
@@ -455,7 +487,7 @@ class KiteData:
             raise DataUnavailable(f"Kite has no quotes for {symbol} expiring {expiry}.")
         fut = data.get(f"{exchange}:{future['tradingsymbol']}") if future else None
         return ChainSnapshot(
-            underlying=symbol, source=self.name, live=True,
+            underlying=symbol, source=self.name, live=True, streaming=self.streaming,
             # Exchange time, not wall-clock time: after hours this stays at the close.
             captured_at=max(stamps) if stamps else self._now(),
             expiry=expiry, expiries=tuple(self.expiries(symbol)), spot=spot["last_price"],

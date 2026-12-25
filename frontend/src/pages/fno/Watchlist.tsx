@@ -2,7 +2,7 @@
 import { useExplain } from '../../insights/useExplain'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
 import AddOrders from './AddOrders'
-import { api, type DeskDoc, type DraftOrder, type Leg, type PastPrices, type Portfolio, type Underlying, type WatchAbout, type WatchItem, type WatchLeg, type WatchPrices } from './api'
+import { again, api, type DeskDoc, type DraftOrder, type Leg, type PastPrices, type Portfolio, type Underlying, type WatchAbout, type WatchItem, type WatchLeg, type WatchPrices } from './api'
 import { pastFrom } from './broker'
 import { useLoad } from './ChainInfo'
 import { LineChart } from './charts'
@@ -33,7 +33,7 @@ function usePrices(desk: Desk, list: number) {
     let timer = 0
     const load = () => {
       if (document.hidden) { timer = window.setTimeout(load, 1000); return }
-      api.watch(list + 1, abort.signal).then(w => { setGot({ list, w, at: new Date().toISOString() }); setError(''); if (w.live) timer = window.setTimeout(load, REFRESH_MS) })
+      api.watch(list + 1, abort.signal).then(w => { setGot({ list, w, at: new Date().toISOString() }); setError(''); if (w.live) timer = window.setTimeout(load, again(w, REFRESH_MS)) })
         .catch(e => { if (!abort.signal.aborted) { setError((e as Error).message); timer = window.setTimeout(load, REFRESH_MS) } })
     }
     timer = window.setTimeout(load, 60) // a change is saved first, and prices are for what the server holds
@@ -120,7 +120,7 @@ export default function WatchlistPage({ desk, names, symbol, builder, portfolios
             <Menu label={`Options for ${label}`} items={[...(movable ? [{ label: 'Move up', go: () => step(i.id, -1) }, { label: 'Move down', go: () => step(i.id, 1) }] : []), ...(i.name ? [{ label: 'Rename', go: () => setAsk({ rename: i }) }] : []),
               ...(n < 9 ? [{ label: `Move to list ${n + 2}`, go: () => desk.change(d => ({ ...d, lists: d.lists.map((l, k) => k === n ? { ...l, items: l.items.filter(x => x.id !== i.id) } : k === n + 1 ? { ...l, items: [...l.items, i] } : l) })) }] : []), { label: 'Remove', bad: true, go: () => change(all => all.filter(x => x.id !== i.id)) }]} /></div>
           {on && <div className="watch-more">{i.legs.length ? <Contracts i={i} p={p} onGo={onGo} onBuilder={rows => onBuilder(i.symbol, rows)} /> : <About i={i} p={p} onGo={onGo} />}</div>}</li> })}</ul>}
-      <p className="note foot">{w ? w.live ? `Live from Kite at ${clock(at!)}.` : 'Closing prices. Log in to Kite for live ones.' : error ? '' : 'Reading prices…'} B and S add a contract to the builder and place nothing.</p></section>
+      <p className="note foot">{w ? w.live ? `Live from Kite at ${clock(at!)}, read every ${w.streaming ? 'second' : '5 seconds'}.` : 'Closing prices. Log in to Kite for live ones.' : error ? '' : 'Reading prices…'} B and S add a contract to the builder and place nothing.</p></section>
       <Card title={show ? itemName(show) : 'Chart'}>{!show ? <p className="empty">Pick something from the list to see its chart.</p> : show.legs.length ? new Set(show.legs.map(l => l.symbol)).size === 1 ? <SetChart key={show.id} item={show} /> : <p className="empty">Its contracts belong to different names, so there is no shared chart.</p> : <SymbolChart key={show.symbol} symbol={show.symbol} />}</Card></div>
     <p className="note foot">Analysis only. This app can’t place orders. Not investment advice.</p>
     {ask === 'name' && <AddName names={names} has={s => list.items.some(i => !i.legs.length && i.symbol === s)} onAdd={s => add([{ symbol: s, name: '', legs: [] }])} onContracts={s => setAsk({ contracts: s })} onClose={close} />}

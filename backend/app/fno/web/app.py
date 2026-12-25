@@ -85,7 +85,7 @@ def chain_json(result: Result, a: ChainAnalysis) -> dict:
     timed = any(q.last_trade_time for q in c.quotes)
     return {
         "symbol": c.underlying, "kind": "index" if c.underlying in INDICES else "stock",
-        "source": c.source, "live": c.live, "captured_at": c.captured_at, "notes": result.notes,
+        "source": c.source, "live": c.live, "streaming": c.streaming, "captured_at": c.captured_at, "notes": result.notes,
         "expiry": c.expiry, "expiries": c.expiries, "spot": c.spot, "prev_close": c.prev_close, "today": c.today, "vix_prev": c.vix_prev, "atm_iv_change": a.atm_iv_change,
         "future": asdict(c.future) if c.future else None, "vix": c.vix,
         "forward": a.forward, "forward_basis": a.forward_basis, "days": a.years * 365,
@@ -126,7 +126,8 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
     def status() -> dict:
         return {
             # `account`: logged in, for positions, orders, funds and margin. `connected`: it also gives prices (a paid plan of Zerodha's).
-            "kite": {"configured": bool(service.kite and service.kite.configured), "account": bool(service.kite and service.kite.connected), "connected": bool(kite())},
+            "kite": {"configured": bool(service.kite and service.kite.configured), "account": bool(service.kite and service.kite.connected), "connected": bool(kite()),
+                     "streaming": bool(service.kite and service.kite.streaming), "feed_problem": service.kite.ticker.problem if service.kite and service.kite.ticker else None},
             "dhan": {"configured": bool(service.dhan and service.dhan.configured), "connected": bool(service.dhan and service.dhan.gives_prices),
                      "problem": service.dhan.problem if service.dhan else None},
             "nse": {"connected": bool(service.nse and service.nse.gives_prices), "problem": service.nse.problem if service.nse else None},
@@ -408,7 +409,8 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
     def open_legs_worth() -> dict:
         """The same with those closed today, booked and unbooked P&L, and Greeks, for the Positions page."""
         source = account("your positions")
-        return at_most_every(4, "held", lambda: drafts.held(source.positions(closed=True), service, datetime.now(IST), config.costs))
+        positions = at_most_every(4, "held positions", lambda: source.positions(closed=True))  # the prices among them can be newer
+        return at_most_every(0.8 if source.streaming else 4, "held", lambda: {**drafts.held(source.priced(positions), service, datetime.now(IST), config.costs), "streaming": source.streaming})
 
     # Read only, for the Orders page. Nothing of it is kept on disk.
     @app.get("/day-book")
@@ -703,12 +705,12 @@ def create_app(data: Path, service: MarketService) -> FastAPI:
         names = tuple(sorted({i.symbol for i in items if not i.legs}))
         if names and (source := kite()):
             try:
-                days = at_most_every(4, ("watch", names), lambda: source.days(list(names)))
+                days = at_most_every(0.8 if source.streaming else 4, ("watch", names), lambda: source.days(list(names), follow=True))
             except DataUnavailable as e:
                 note = f"{e} Names show their last stored close."
         out = {i.id: watch.combined([((x.symbol, x.expiry, x.right, x.strike), x.lots, x.lot_size) for x in i.legs], prices) if i.legs
                else watch.name(bars.get(i.symbol, []), days.get(i.symbol)) for i in items}
-        return {"items": out, "live": bool(kite()), "errors": [*([note] if note else []), *prices.errors]}
+        return {"items": out, "live": bool(kite()), "streaming": bool(kite() and service.kite.streaming), "errors": [*([note] if note else []), *prices.errors]}
 
     @app.get("/watch/about")
     def watched_name(symbol: str) -> dict:

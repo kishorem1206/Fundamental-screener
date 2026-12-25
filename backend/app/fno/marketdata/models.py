@@ -66,6 +66,7 @@ class ChainSnapshot:
     today: tuple[float, float, float] | None = None  # open, high and low of the underlying
     # The trading day before, and (strike, right) -> its close where the option traded that day.
     before: tuple[date, dict[tuple[float, str], float]] | None = None
+    streaming: bool = False  # pushed by the broker as prices change, so it can be read every second
 
 
 @dataclass(frozen=True)

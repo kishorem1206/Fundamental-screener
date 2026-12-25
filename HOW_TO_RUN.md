@@ -389,6 +389,10 @@ Only the first admin account can open it, because it shows that person's positio
   - NSE gives the option chain and futures of NIFTY, BANKNIFTY and every stock, from 9:15 until the day's closing file is stored. SENSEX trades on BSE, so
     it needs Dhan or Kite. NSE's official MCP servers have no futures or options (checked 23 Dec 2026). Code: `app/fno/marketdata/nse.py`.
   - If NSE stops answering, the page says so; after three minutes closing prices stand in, and NSE is tried again every minute.
+  - **Every second** (25 Dec 2026): with Kite's paid plan (Connect, Rs 500 a month, switched on at developers.kite.trade) and the day's login, the option chain,
+    Strategy, Positions and Watchlist follow Zerodha's live feed and are read every second. It connects by itself for the contracts on screen (2,900 at
+    most), lets go of them a minute after the page is closed, and falls back to ordinary quotes every few seconds if it drops; Broker settings says so.
+    Exchanges renew open interest only about every three minutes. Code: `app/fno/marketdata/ticker.py`. Tests: `backend/tests/fno/test_ticker.py`.
 - **Prices within the day** (Live charts, Straddles, Open interest and the Strategy chart), in this order: Kite's paid plan, then the minutes saved from
   NSE since 24 Dec 2026, then one closing price a day. A job of its own saves NIFTY (nearest 6 expiries and the next 2 monthly ones) and BANKNIFTY
   (nearest 3) every minute, also with the app closed; see Scheduled runs. NSE keeps no past minutes, so a minute that was not saved stays empty.

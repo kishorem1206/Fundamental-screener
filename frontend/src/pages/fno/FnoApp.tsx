@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type Chain, type ChartLeg, type History, type Leg, type Right, type Row, type Side, type Status, type Underlier, type Underlying } from './api'
+import { again, api, type Chain, type ChartLeg, type History, type Leg, type Right, type Row, type Side, type Status, type Underlier, type Underlying } from './api'
 import Backtest from './Backtest'
 import Calendar, { CALENDAR_TABS, type CalendarTab } from './Calendar'
 import { usePayoff } from './Analysis'
@@ -132,7 +132,7 @@ export default function FnoApp({ onStock, onAdmin }: { onStock: (symbol: string,
           const c = await api.chain(symbol, expiry, abort.signal)
           setChain(c); setError('')
           setForwards(f => ({ ...f, [symbol]: { ...f[symbol], [c.expiry]: c.forward } }))
-          if (!c.live) wait = CLOSED_MS // so a page left open goes live by itself in the morning
+          wait = c.live ? again(c, REFRESH_MS) : CLOSED_MS // so a page left open goes live by itself in the morning
         } catch (e) {
           if (abort.signal.aborted) return
           fail(e as Error)

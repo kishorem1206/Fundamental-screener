@@ -151,7 +151,7 @@ export default function Strategy({ c, w, kite, names, drafts, save, info, onExpi
           : from === 'saved' ? <Kept portfolios={saved} symbol={c.symbol} onLoad={onLoad} empty="Nothing saved yet. Build a strategy and press Save strategy." />
             : <Kept portfolios={all.filter(p => p.name !== SAVED)} symbol={c.symbol} onLoad={onLoad} empty="There are no draft portfolios with trades yet. Make one on the Drafts page." />}
       </Card>
-      <p className="note foot">{c.live ? `Prices from ${clock(c.captured_at)}, refreshed every 5 seconds.` : `Closing prices of ${day(c.captured_at)}.`} Entry prices stay as they were when you added the trade until you press Reset prices. All figures are estimates from today’s volatility, before slippage.</p>
+      <p className="note foot">{c.live ? `Prices from ${clock(c.captured_at)}, read every ${c.streaming ? 'second' : '5 seconds'}.` : `Closing prices of ${day(c.captured_at)}.`} Entry prices stay as they were when you added the trade until you press Reset prices. All figures are estimates from today’s volatility, before slippage.</p>
     </div>
     <div className="stack">
       {!r ? <>{shut('Summary', w.legs.length ? 'Working it out…' : any ? 'Tick a trade to work it out.' : 'What you can make or lose, the margin and the chance of profit.')}{shut('Charts and graphs', 'Payoff at expiry and before it, a table by price and the strategy’s past prices.')}{shut('Greeks and IVs', 'How time, volatility and the price move each trade.')}</> : <>

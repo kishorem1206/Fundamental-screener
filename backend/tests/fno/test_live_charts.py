@@ -103,6 +103,7 @@ TODAY = date(2026, 12, 23)
 
 
 class FakeKite:
+    streaming = False
     """Quotes and five-minute candles. An option's close rises by one each candle, and its OI by 1,000."""
     name, connected, gives_prices = "Zerodha Kite", True, True
 

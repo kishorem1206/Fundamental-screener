@@ -19,6 +19,8 @@ from .kite import KiteData
 from .nse import NseData
 from .models import ChainSnapshot, DataUnavailable, Future, MarketData, Underlying
 
+STREAMED = 0.8  # seconds one answer serves while the broker pushes its prices; pages then ask every second
+
 
 @dataclass(frozen=True)
 class Result:
@@ -65,7 +67,7 @@ class MarketService:
         # One lock for all chains: brokers limit requests per account, not per symbol.
         with self._lock:
             held = self._cache.get((symbol, expiry))
-            if held and self._mono() - held[0] < self._ttl:
+            if held and self._mono() - held[0] < (min(self._ttl, STREAMED) if held[1].chain.streaming else self._ttl):
                 return held[1]
             chain, notes = self._first(lambda p: p.chain(symbol, expiry), symbol)
             assert isinstance(chain, ChainSnapshot)
@@ -77,7 +79,7 @@ class MarketService:
     def futures(self, symbol: str) -> list[Future]:
         with self._lock:
             held = self._futures.get(symbol)
-            if not held or self._mono() - held[0] >= self._ttl:
+            if not held or self._mono() - held[0] >= (min(self._ttl, STREAMED) if self.kite and self.kite.streaming else self._ttl):
                 found = self._first(lambda p: p.futures(symbol), symbol, futures=True)[0]
                 if not (self.kite and self.kite.gives_prices) and self.dhan and self.dhan.gives_prices and not (self.nse and self.nse.covers(symbol) and self.nse.gives_prices):
                     found = [replace(f, note="Last close: Dhan gives no live futures prices.") for f in found]  # beside its live options

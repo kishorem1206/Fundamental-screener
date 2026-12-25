@@ -2,7 +2,7 @@
 import { useExplain } from '../../insights/useExplain'
 import { NeedsLogin } from './broker'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api, CHARGE_PARTS, type Chain, type HeldShare, type HeldBook, type HeldRow, type Leg, type Margin, type Underlier } from './api'
+import { again, api, CHARGE_PARTS, type Chain, type HeldShare, type HeldBook, type HeldRow, type Leg, type Margin, type Underlier } from './api'
 import { LegTables, StrikeIvs, Tabs, useMargin, usePayoff } from './Analysis'
 import { type Desk } from './desk'
 import { Info, Money, OrderList, Tick, Trio, useFacts, useStored, useTicks, type Ticks } from './Drafts'
@@ -48,11 +48,11 @@ function useHeld(kite: boolean) {
   useEffect(() => {
     if (!kite) return
     const abort = new AbortController()
-    let timer = 0
+    let timer = 0, wait = REFRESH_MS
     const load = () => {
       if (document.hidden) { timer = window.setTimeout(load, 2000); return }
-      api.held(abort.signal).then(b => { setGot({ b, at: new Date().toISOString() }); setError('') }).catch(e => { if (!abort.signal.aborted) setError((e as Error).message) })
-        .finally(() => { if (!abort.signal.aborted) timer = window.setTimeout(load, REFRESH_MS) })
+      api.held(abort.signal).then(b => { wait = again(b, REFRESH_MS); setGot({ b, at: new Date().toISOString() }); setError('') }).catch(e => { if (!abort.signal.aborted) setError((e as Error).message) })
+        .finally(() => { if (!abort.signal.aborted) timer = window.setTimeout(load, wait) })
     }
     load()
     return () => { abort.abort(); clearTimeout(timer) }
@@ -66,7 +66,7 @@ function useChain(symbol: string, expiry: string) {
   useEffect(() => {
     const abort = new AbortController()
     let timer = 0
-    const load = () => api.chain(symbol, expiry, abort.signal).then(x => { setC(x); setError(''); if (x.live) timer = window.setTimeout(load, REFRESH_MS) }).catch(e => { if (!abort.signal.aborted) { setError((e as Error).message); timer = window.setTimeout(load, REFRESH_MS) } })
+    const load = () => api.chain(symbol, expiry, abort.signal).then(x => { setC(x); setError(''); if (x.live) timer = window.setTimeout(load, again(x, REFRESH_MS)) }).catch(e => { if (!abort.signal.aborted) { setError((e as Error).message); timer = window.setTimeout(load, REFRESH_MS) } })
     load()
     return () => { abort.abort(); clearTimeout(timer) }
   }, [symbol, expiry])
