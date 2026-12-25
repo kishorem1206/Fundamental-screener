@@ -28,6 +28,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.logger import logger
+from app.jobs import progress
 from app.prices import breaks
 from app.technical.bollinger import candles as cd
 from app.technical.bollinger.sessions import IST
@@ -279,7 +280,7 @@ def scan(db: Session, due: set[str] | None = None, stocks: list[str] | None = No
     rows: list[dict] = []
     sums: list[dict] = []
     breaks.latest(db)                    # read once here; candles.all_timeframes asks for each stock
-    for sid in ids:
+    for sid in progress.each(ids):
         with_intraday = bool(intra_tfs) and sid in universe
         tfs = daily_tfs + (intra_tfs if with_intraday else [])
         if not tfs:

@@ -1,5 +1,5 @@
 """Phase 8: the cross-process price-jobs lock and the nightly/weekly chains on the task runner. No job is run:
-subprocess.run is faked, except where a real second process holds the lock."""
+steps.run is faked, except where a real second process holds the lock."""
 from __future__ import annotations
 
 import re
@@ -31,12 +31,12 @@ def ran(monkeypatch):
     calls: list[str] = []
     lock = threading.Lock()
 
-    def fake(argv, cwd=None, timeout=None, **kw):
+    def fake(run_id, module, timeout=None, **kw):
         with lock:
-            calls.append(" ".join(argv[2:]))
-        return SimpleNamespace(returncode=0)
+            calls.append(module)
+        return "ok", ""
 
-    monkeypatch.setattr(nightly.subprocess, "run", fake)
+    monkeypatch.setattr(nightly.steps, "run", fake)
     return calls
 
 
@@ -65,24 +65,19 @@ def test_one_worker_runs_the_scripts_order_under_the_lock(ran, tmp_path, which):
 def test_a_failed_or_stuck_step_is_reported_and_the_chain_goes_on(monkeypatch, tmp_path):
     seen = []
 
-    def fake(argv, cwd=None, timeout=None, **kw):
-        seen.append(argv[2])
-        if argv[2] == "app.canslim.runner":
-            return SimpleNamespace(returncode=2)
-        if argv[2] == "app.markets.macro.runner":
-            raise subprocess.TimeoutExpired(argv, timeout or 1)
-        return SimpleNamespace(returncode=0)
+    def fake(run_id, module, timeout=None, **kw):
+        seen.append(module)
+        return {"app.canslim.runner": "failed", "app.markets.macro.runner": "stopped"}.get(module, "ok"), ""
 
-    monkeypatch.setattr(nightly.subprocess, "run", fake)
+    monkeypatch.setattr(nightly.steps, "run", fake)
     out = nightly.run("daily", workers=1, lock_dir=tmp_path)
     assert len(seen) == len(nightly.DAILY) and seen[-1] == "app.fundamental.results.full_analysis"
-    assert {f["step"]: f["outcome"][:4] for f in out["failed"]} == {"app.canslim.runner": "exit", "app.markets.macro.runner": "stop"}
+    assert {f["step"]: f["outcome"][:4] for f in out["failed"]} == {"app.canslim.runner": "fail", "app.markets.macro.runner": "stop"}
 
 
 def test_one_worker_has_no_time_limit_and_more_workers_do(monkeypatch, tmp_path):
     limits = {}
-    monkeypatch.setattr(nightly.subprocess, "run", lambda argv, cwd=None, timeout=None, **kw: limits.setdefault(argv[2], timeout) and None
-                        or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(nightly.steps, "run", lambda run_id, module, timeout=None, **kw: limits.setdefault(module, timeout) and None or ("ok", ""))
     nightly.run("weekly", workers=1, lock_dir=tmp_path)
     assert set(limits.values()) == {None}
     limits.clear()
@@ -93,13 +88,13 @@ def test_one_worker_has_no_time_limit_and_more_workers_do(monkeypatch, tmp_path)
 def test_with_more_workers_the_independent_steps_run_beside_the_price_chain(monkeypatch, tmp_path):
     spans: dict[str, tuple[float, float]] = {}
 
-    def fake(argv, cwd=None, timeout=None, **kw):
+    def fake(run_id, module, timeout=None, **kw):
         start = time.monotonic()
-        time.sleep(0.05 if argv[2] != "app.markets.macro.runner" else 0.3)
-        spans[" ".join(argv[2:])] = (start, time.monotonic())
-        return SimpleNamespace(returncode=0)
+        time.sleep(0.05 if module != "app.markets.macro.runner" else 0.3)
+        spans[module] = (start, time.monotonic())
+        return "ok", ""
 
-    monkeypatch.setattr(nightly.subprocess, "run", fake)
+    monkeypatch.setattr(nightly.steps, "run", fake)
     nightly.run("daily", workers=3, lock_dir=tmp_path)
     macro, prices = spans["app.markets.macro.runner"], spans["app.prices.runner"]
     assert macro[0] < prices[1]                                          # started before the price chain's first step ended
@@ -155,7 +150,7 @@ def test_the_chain_waits_then_runs_without_the_lock_if_it_never_comes(ran, other
 
 # ── the backend's catch-up and recalculation ───────────────────────────────────────────────────────────
 def _feed(monkeypatch, tmp_path, mode):
-    monkeypatch.setattr(live.subprocess, "run", lambda *a, **k: _backend_ran.append(a[0][2]) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(live.job_steps, "run", lambda run, module, *a, **k: _backend_ran.append(module) or ("ok", ""))
     monkeypatch.setattr("app.config.config.nightly_runner", mode)
     monkeypatch.setattr(joblock, "LOCK_DIR", tmp_path)
     monkeypatch.setattr("app.prices.catch_up_steps.PATH", tmp_path / "steps.json")
@@ -184,4 +179,4 @@ def test_in_script_mode_nothing_changes_even_with_the_lock_held(other_process, t
     feed = _feed(monkeypatch, tmp_path, "script")
     feed._catch_up(None, DAY)
     feed._recalculate()
-    assert _backend_ran == [m.split()[0] for m in (*live.CATCH_UP, *live.RECALCULATE)]
+    assert _backend_ran == [*live.CATCH_UP, *live.RECALCULATE]

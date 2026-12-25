@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import CreditRating, Stock
+from app.jobs import progress
 from app.logger import logger
 from app.fundamental.risk.rating_text import parse
 
@@ -77,7 +78,7 @@ def ingest(db: Session, start: date, end: date | None = None, log=print) -> dict
             log(f"  {lo:%b %Y}: NSE did not answer ({str(exc)[:80]})")
             rows = []
         todo = [r for r in rows if _is_rating(r) and r.get("symbol") in ids and r["attchmntFile"] not in known]
-        for r in todo:
+        for r in progress.each(todo, "letters"):
             parsed += _store(db, nse, ids[r["symbol"]], r)
             known.add(r["attchmntFile"])
             stored += 1

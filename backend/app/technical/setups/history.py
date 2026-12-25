@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from app.jobs import progress
 from app.technical.setups import around
 from app.technical.setups.common import MIN_BARS, Series
 from app.technical.setups.history_methods import CHECKS
@@ -183,7 +184,7 @@ def main() -> None:
     finally:
         db.close()
     end, every = str(max(d["bar_date"].iloc[-1] for d in bars.values())), {}
-    for setup in chosen:
+    for setup in progress.each(chosen, "methods"):
         need = CHECKS[setup].rules.NEEDS
         ev = run([(setup, sid, g, {k: v for k, v in beside(sid).items() if k in need}) for sid, g in bars.items() if len(g) >= MIN_BARS + 2])
         tables = groups(ev, setup)

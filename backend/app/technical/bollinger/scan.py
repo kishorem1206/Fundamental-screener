@@ -31,6 +31,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.jobs import progress
 from app.prices import breaks
 from app.technical.bollinger import candles as cd
 from app.technical.bollinger.classify import classify
@@ -93,7 +94,7 @@ def scan(db: Session, daily: bool = True, intraday: bool = True, log=print, tfs:
     partial_scan = tfs is not None or not (daily and intraday)
     stored = _stored_cells(db) if partial_scan else {}   # a partial scan scores with the other timeframes as stored
     breaks.latest(db)                    # read once here; candles.all_timeframes asks for each stock
-    for sid in stocks:
+    for sid in progress.each(stocks):
         with_intraday = intraday and sid in universe
         if not daily and not with_intraday:
             continue

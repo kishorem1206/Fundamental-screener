@@ -22,6 +22,8 @@ import AssumptionsPage from "./pages/assumptions/AssumptionsPage";
 import CombinedScore from "./pages/combined-score/CombinedScore";
 import PortfolioApp from "./pages/portfolio/PortfolioApp";
 import AdminPage from "./pages/admin/AdminPage";
+import { JobsPage } from "./pages/jobs/JobsPage";
+import { JobPopups } from "./pages/jobs/JobPopups";
 import { setUsageSection, startUsage } from "./app/usage";
 import { readParam, writeParams } from "./app/urlState";
 import { OpportunitiesPage } from "./pages/opportunities/OpportunitiesPage";
@@ -35,7 +37,7 @@ const FnoApp = lazy(() => import("./pages/fno/FnoApp"));
 
 type Phase = "explore" | "progress" | "result";
 
-const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "opportunities", "technical", "setups", "assistant", "portfolio", "market", "macro", "daily", "fno", "assumptions", "admin"];
+const SECTIONS: Section[] = ["combined", "explore", "quick", "canslim", "stages", "trendlines", "opportunities", "technical", "setups", "assistant", "portfolio", "market", "macro", "daily", "fno", "assumptions", "admin", "jobs"];
 // the page in the address bar (a reload opens it again); Zerodha's login sends people back to /?section=portfolio
 const MOVED: Record<string, Section> = { setups: "setups", dashboard: "opportunities" };      // Technical Screener tabs that became pages: their old addresses
 const initialSection = (): Section => {
@@ -68,7 +70,7 @@ export default function App() {
   const sides = isAdmin ? SIDES.map((x) => x.id) : SIDES.map((x) => x.id).filter((x) => x !== "fno");
   const [side, setSide] = useState<Side>(() => sideOf(initialSection(), readSides().side ?? "investing"));
   const shown = phase === "explore" ? section : "explore";      // an open analysis is an Investing page
-  useEffect(() => { if (section === "fno" && !isAdmin) setSection("explore"); }, [section, isAdmin]);
+  useEffect(() => { if ((section === "fno" || section === "jobs") && !isAdmin) setSection("explore"); }, [section, isAdmin]);
   useEffect(() => {
     const now = sideOf(shown, side), kept = readSides();
     if (now !== side) setSide(now);
@@ -188,6 +190,7 @@ export default function App() {
       <GlanceDrawer onAnalyse={startFullAnalysis} />
       <AlertNotifier />
       <ExplainPanel />
+      {isAdmin && <JobPopups hidden={phase === "explore" && section === "jobs"} onOpen={() => openSection("jobs")} />}
       <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
       {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
           ("bare") without unmounting the page. */}
@@ -220,6 +223,7 @@ export default function App() {
         {phase === "explore" && section === "combined" && <CombinedScore onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "canslim" && <CanslimPage onAnalyse={startFullAnalysis} />}
         {phase === "explore" && section === "admin" && <AdminPage />}
+        {phase === "explore" && section === "jobs" && isAdmin && <JobsPage />}
         {phase === "explore" && section === "macro" && <MacroPage />}
         {phase === "explore" && section === "explore" && (
           <ExploreView onAnalysisStarted={handleAnalysisStarted} recentAnalyses={recentAnalyses} onViewAnalysis={handleViewAnalysis} />

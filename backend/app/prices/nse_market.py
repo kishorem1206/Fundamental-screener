@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import Stock
+from app.jobs import progress
 from app.logger import logger
 
 
@@ -117,7 +118,7 @@ def refresh_shares(db: Session, stocks: list[Stock] | None = None) -> dict:
 
     stocks = stocks or db.query(Stock).filter(Stock.is_active.is_(True)).all()
     n, done, missing = NseFilings(pace=0.3), 0, []
-    for s in stocks:
+    for s in progress.each(stocks):
         q = quote(s.symbol, client=n)
         if not q or not q.get("issued_shares"):
             missing.append(s.symbol)

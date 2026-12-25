@@ -1,4 +1,4 @@
-"""The evening update runs again the steps it missed (user, 25 Dec 2026). No step is run: subprocess.run is faked, except
+"""The evening update runs again the steps it missed (user, 25 Dec 2026). No step is run: steps.run is faked, except
 where a real process has to keep the lock."""
 from __future__ import annotations
 
@@ -23,19 +23,16 @@ def world(monkeypatch, tmp_path):
     """`stored`: NSE's newest stored session; `fails`: steps that fail; `cut`: the step at which the app is stopped."""
     w = SimpleNamespace(stored=THU, publishes=None, fails=set(), cut=None, ran=[], path=tmp_path / "steps.json")
 
-    def run(argv, **k):
-        step = " ".join(argv[2:])
-        assert k["pass_fds"], "a step keeps the lock while it runs"
+    def run(run_id, step, timeout, held=()):
+        assert held, "a step keeps the lock while it runs"
         if step == w.cut:
             raise KeyboardInterrupt
         w.ran.append(step)
         if step == FETCH and w.publishes:
             w.stored = w.publishes
-        if step in w.fails:
-            return SimpleNamespace(returncode=1, stderr="no")
-        return SimpleNamespace(returncode=0, stderr="")
+        return ("failed" if step in w.fails else "ok"), ""
 
-    monkeypatch.setattr(live.subprocess, "run", run)
+    monkeypatch.setattr(live.job_steps, "run", run)
     monkeypatch.setattr("app.config.config.nightly_runner", "script")
     monkeypatch.setattr(joblock, "LOCK_DIR", tmp_path)
     monkeypatch.setattr(cs, "PATH", w.path)

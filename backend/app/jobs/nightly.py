@@ -23,21 +23,17 @@ from them. The full-analysis step comes last and waits for everything.
 from __future__ import annotations
 
 import argparse
-import subprocess
-import sys
 import time
 from datetime import datetime
 from functools import partial
-from pathlib import Path
 
 from app.config import config
 from app.jobs.lock import held
 from app.logger import logger
 from app.orchestration import runner
 from app.orchestration.tasks import PipelineContext, TaskSpec
-from app.jobs import free_models  # every step on the free models only (user, 2026-12-06)
+from app.jobs import ledger, steps  # steps.run starts every step on the free models only (user, 2026-12-06)
 
-BACKEND = Path(__file__).resolve().parents[2]
 LOCK_WAIT_S = 3 * 3600          # a catch-up runs the price steps with up to an hour each
 HOUR = 3600
 
@@ -79,16 +75,14 @@ def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _step(module: str, timeout: float | None, results: list, ctx: PipelineContext) -> None:
+def _step(module: str, timeout: float | None, results: list, run_id: int | None, ctx: PipelineContext) -> None:
     """One step as its own process, output to this process's stdout/stderr (the launchd log). Never raises: a
     failed step is recorded and the chain goes on, as the shell script did."""
     print(f"--- {_now()} {module}", flush=True)
     started = time.monotonic()
     try:
-        code = subprocess.run([sys.executable, "-m", *module.split()], cwd=BACKEND, env=free_models.env(), timeout=timeout).returncode
-        outcome = "ok" if code == 0 else f"exit {code}"
-    except subprocess.TimeoutExpired as e:
-        outcome = f"stopped at its {float(e.timeout or 0):.0f} s limit"
+        outcome, _ = steps.run(run_id, module, timeout, echo=True)
+        outcome = f"stopped at its {timeout or 0:.0f} s limit" if outcome == "stopped" else outcome
     except Exception as e:  # noqa: BLE001
         outcome = f"could not start: {e}"
     elapsed = round(time.monotonic() - started, 1)
@@ -97,8 +91,8 @@ def _step(module: str, timeout: float | None, results: list, ctx: PipelineContex
         logger.warning("nightly chain: step failed", step=module, outcome=outcome)
 
 
-def specs(chain: list, results: list, workers: int) -> list[TaskSpec]:
-    return [TaskSpec(name, partial(_step, name, deadline if workers > 1 else None, results), deps=deps,
+def specs(chain: list, results: list, workers: int, run_id: int | None = None) -> list[TaskSpec]:
+    return [TaskSpec(name, partial(_step, name, deadline if workers > 1 else None, results, run_id), deps=deps,
                      deadline_s=deadline if workers > 1 else 24 * HOUR, parallel_safe=True)
             for name, deps, deadline in chain]
 
@@ -116,7 +110,9 @@ def run(which: str = "daily", workers: int | None = None, lock_wait_s: float = L
         if not got:   # something has held it for hours: run anyway, as the script always did, and say so
             print(f"=== {_now()} price-jobs lock still held after {lock_wait_s / 3600:.1f} h; running without it", flush=True)
             logger.warning("nightly chain: ran without the price-jobs lock", chain=which, waited_s=lock_wait_s)
-        runner.run_dag(specs(chain, results, workers), PipelineContext(), max_workers=workers)
+        run_id = ledger.begin(which, [name for name, _, _ in chain])
+        runner.run_dag(specs(chain, results, workers, run_id), PipelineContext(), max_workers=workers)
+        ledger.end(run_id)
     failed = [r for r in results if r["outcome"] != "ok"]
     summary = {"chain": which, "workers": workers, "locked": got, "steps": len(results), "failed": failed,
                "seconds": round(time.monotonic() - started, 1)}

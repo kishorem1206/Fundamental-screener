@@ -18,6 +18,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.jobs import progress
 from app.logger import logger
 from app.prices import breaks
 from app.prices.store import LIVE
@@ -99,7 +100,7 @@ def scan(db: Session, log=print) -> dict:
     bars = load(db, day - timedelta(days=WINDOW_DAYS)) if day else {}
     if day:
         around.live(db, day, frozenset({"rs", "group"}), refresh=True)      # prices may have been corrected since they were last kept
-    for setup in SETUPS:
+    for setup in progress.each(SETUPS, "methods"):
         got, counts = readings(db, setup, bars=bars)
         if not got:                                                 # nothing readable: keep what is stored
             result[setup] = counts

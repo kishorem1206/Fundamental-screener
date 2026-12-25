@@ -21,10 +21,10 @@ def test_launchd_scripts_export_the_free_models_before_any_step():
 
 
 def test_every_step_the_backend_or_the_chain_starts_gets_the_free_env():
-    for rel in ("app/prices/live.py", "app/jobs/nightly.py"):
+    assert "env = {**free_models.env()," in (BACKEND / "app/jobs/steps.py").read_text()
+    for rel in ("app/prices/live.py", "app/jobs/nightly.py"):       # both start their steps only there
         src = (BACKEND / rel).read_text()
-        runs = re.findall(r"subprocess\.run\(\[sys\.executable[^\n]*", src)
-        assert runs and all("env=free_models.env()" in r for r in runs), rel
+        assert "steps.run(" in src and "subprocess" not in src, rel
 
 
 def test_a_step_started_with_the_free_env_reads_groq_and_gemini_whatever_the_env_file_says():

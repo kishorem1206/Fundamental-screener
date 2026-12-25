@@ -1,0 +1,26 @@
+/* The Background jobs page and its pop-ups; colours come from the theme variables only. */
+.jb-bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.jb-bar > span { display: block; height: 100%; border-radius: 99px; background: var(--blue); transition: width .6s ease; }
+.jb-pops { position: fixed; right: 18px; bottom: 18px; z-index: 85; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.jb-pop, .jb-mini { border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--card)); }
+.jb-pop { width: 330px; max-width: calc(100vw - 36px); background: var(--card); color: var(--text); border-radius: 18px; box-shadow: var(--pop); padding: 13px 15px; font-size: 12.5px; line-height: 1.45; }
+.jb-pop .hd { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.jb-pop .hd b { font-size: 13.5px; font-weight: 600; flex: 1; min-width: 0; }
+.jb-pop .x { width: 26px; height: 26px; border-radius: 99px; color: var(--soft); flex: none; }
+.jb-pop .x:hover { background: var(--row-hover); }
+.jb-pop .go { color: var(--accent); font-weight: 500; }
+.jb-mini { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 99px; background: var(--card); color: var(--text); box-shadow: var(--pop); font-size: 12.5px; font-weight: 500; }
+.jb-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--blue); flex: none; }
+.jb-tbl td { white-space: normal; vertical-align: top; padding-top: 11px !important; padding-bottom: 11px !important; height: auto !important; font-size: 12.5px; line-height: 1.45; }
+.jb-tbl td.nw, .jb-tbl .nw { white-space: nowrap; }
+.jb-tbl .nm { font-weight: 600; font-size: 13px; text-align: left; }
+.jb-tbl .does { color: var(--muted); max-width: 460px; }
+.jb-tbl tr.pick { cursor: pointer; }
+.dl-tbl .jb-tbl tbody tr.more:hover > td, .dl-tbl .jb-tbl tbody tr.more:hover td { background: var(--card); }
+@media (max-width: 760px) {
+  .jb-pops { right: 10px; bottom: 84px; }
+  .jb-tbl { min-width: 760px; }
+  .dl-app[data-page="jobs"] .dl-kpis { flex-wrap: wrap; }
+  .dl-app[data-page="jobs"] .dl-kpi { flex: 1 1 40%; }
+}
+@media (prefers-reduced-motion: reduce) { .jb-bar > span { transition: none; } }

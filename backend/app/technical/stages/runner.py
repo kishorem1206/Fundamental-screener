@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.fundamental.framework import price_stats
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import StageHistory, StageScore
+from app.jobs import progress
 from app.prices import breaks
 from app.prices.benchmarks import BROAD_MARKET
 from app.technical.stages import classify as cl
@@ -99,7 +100,7 @@ def run(db, log=print) -> dict:
     bench, daily = _benchmark(db), _daily(db, ids)
     now = datetime.now(timezone.utc)
     latest, history = [], []
-    for sid in ids:
+    for sid in progress.each(ids):
         weeks = indicators.to_weeks(daily.get(sid, []))
         if not weeks:
             continue

@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 from datetime import datetime
 
+from app.jobs import ledger
 from app.logger import logger
 
 from . import DATA, accounts
@@ -66,19 +67,24 @@ class Updates:
 
     def _run(self) -> None:
         store, flows, calendar = EodStore(DATA / "eod.sqlite"), FlowStore(DATA / "flows.sqlite"), CalendarStore(DATA / "calendar.json")
-        steps = (("calendars", lambda: calendar.fill(datetime.now(IST))),
-                 ("closing prices", lambda: store.fill(datetime.now(IST), CATCH_UP_SESSIONS)),
-                 ("daily candles", lambda: ohlc.update(store)),
-                 ("FII and DII figures", lambda: flows.fill(datetime.now(IST), FLOW_DAYS)),
-                 ("details of earlier days", lambda: store.refill(datetime.now(IST))))  # last: the first run reads about 500 files again
+        steps = (("fno.calendars", lambda: calendar.fill(datetime.now(IST))),
+                 ("fno.closing", lambda: store.fill(datetime.now(IST), CATCH_UP_SESSIONS)),
+                 ("fno.candles", lambda: ohlc.update(store)),
+                 ("fno.flows", lambda: flows.fill(datetime.now(IST), FLOW_DAYS)),
+                 ("fno.details", lambda: store.refill(datetime.now(IST))))  # last: the first run reads about 500 files again
         while not self._stop.is_set():
+            run = ledger.begin("fno-files", [name for name, _ in steps])
             for name, step in steps:
                 if self._stop.is_set():
                     return
+                kept = ledger.step_begin(run, name)
                 try:
-                    step()
+                    new = step()
+                    ledger.step_end(kept, work=(f"{new} new files" if new else "Nothing new") if isinstance(new, int) else "Up to date")
                 except Exception as exc:  # noqa: BLE001 — the pages keep working on what is stored
                     logger.warning("fno: could not update", what=name, error=str(exc)[:200])
+                    ledger.step_end(kept, "failed", error=str(exc)[:200])
+            ledger.end(run)
             self._stop.wait(EVERY)
 
 

@@ -4,6 +4,7 @@
 import "./daylight.css";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu, LiveBadge, type Section } from "../app/TopBar";
+import { useAuth } from "../app/auth";
 import { useTheme } from "../app/theme";
 import { useGlance } from "../shared/components/StockGlance";
 import { getScreenX } from "../pages/technical/chart/chartApi";
@@ -51,6 +52,7 @@ const BOTH: Item[] = [
   { key: "assistant", label: "AI", icon: NavIcon.ai, title: "AI Assistant" },
   { key: "assumptions", label: "Assumptions", icon: NavIcon.assumptions, title: "Assumptions" },
 ];
+const JOBS: Item = { key: "jobs", label: "Jobs", icon: NavIcon.jobs, title: "Background jobs: what the app does by itself, and how far it is" };      // the admin only
 // F&O draws its own menu (pages/fno/FnoApp.tsx)
 const NAV: Record<"investing" | "trading", Item[]> = {
   investing: [
@@ -74,6 +76,7 @@ const NAV: Record<"investing" | "trading", Item[]> = {
 export function DlNav({ onSection, active = "technical" }: { onSection: (s: Section) => void; active?: Section }) {
   const [theme, toggleTheme] = useTheme();
   const { side } = useSide();
+  const admin = useAuth().user.role === "admin";
   const item = (n: Item) => (
     <button key={n.key} className={`it${n.key === active ? " on" : ""}`} title={n.title} aria-current={n.key === active ? "page" : undefined}
             onClick={() => onSection(n.key)}><n.icon />{n.label}</button>
@@ -84,6 +87,7 @@ export function DlNav({ onSection, active = "technical" }: { onSection: (s: Sect
       {NAV[sideOf(active, side) === "trading" ? "trading" : "investing"].map(item)}
       <hr aria-hidden />
       {BOTH.map(item)}
+      {admin && item(JOBS)}
       <button className="it theme" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} title={theme === "dark" ? "Light theme" : "Dark theme"}>
         {theme === "dark" ? <NavIcon.sun /> : <NavIcon.moon />}
       </button>

@@ -17,6 +17,8 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock
 from pathlib import Path
 
+from app.jobs import ledger
+
 from .. import DATA
 from ..analysis.pricing import IST, MARKET_CLOSE, MARKET_OPEN
 from .eod import EodStore
@@ -82,8 +84,9 @@ def tidy(store: MinuteStore, until: date, today: date, log: Callable[[str], None
 
 
 def record(store: MinuteStore, nse: NseData, holidays: dict[str, str], now: Callable[[], datetime] | None = None,
-           sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = print, until: datetime | None = None) -> int:
-    """Saves until the close, then packs the day. Returns the number of minutes saved."""
+           sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = print, until: datetime | None = None,
+           tell: Callable[[int, int], None] = lambda done, total: None) -> int:
+    """Saves until the close, then packs the day. Returns the number of minutes saved. `tell`: the minutes saved, and those the day can have."""
     now = now or (lambda: datetime.now(IST))
     today = now().date()
     tidy(store, today - timedelta(days=1), today, log)  # a day that was cut short
@@ -109,6 +112,7 @@ def record(store: MinuteStore, nse: NseData, holidays: dict[str, str], now: Call
                 if nse.silent:
                     break  # the next question would fail the same way
         minutes += new > 0
+        tell(minutes, minutes + max(0, int((end - now()).total_seconds() // EVERY)))
         if problem:
             log(f"{began:%H:%M:%S} {problem}")
         failed = failed + 1 if problem and not new and nse.silent else 0  # early prices that are not there yet are asked for every minute
@@ -139,8 +143,19 @@ def main() -> None:
             log("another copy is already saving, so this one stops")
             return
         holidays = CalendarStore(args.data / "calendar.json").read().get("holidays", {}).get("data", {})
-        record(MinuteStore(path), NseData(EodStore(args.data / "eod.sqlite")), holidays, log=log,
-               until=datetime.now(IST) + timedelta(minutes=args.minutes) if args.minutes else None)
+        said: list[str] = []
+        kept = ledger.step_begin(run := None if args.into else ledger.begin("fno-minutes", ["fno.minutes"]), "fno.minutes")  # for the Background jobs page
+        try:
+            record(MinuteStore(path), NseData(EodStore(args.data / "eod.sqlite")), holidays, log=lambda text: (log(text), said.append(text)),
+                   until=datetime.now(IST) + timedelta(minutes=args.minutes) if args.minutes else None,
+                   tell=lambda done, total: ledger.step_progress(kept, done, total, "minutes"))
+        except Exception as e:
+            ledger.step_end(kept, "failed", error=str(e)[:200])
+            raise
+        else:
+            ledger.step_end(kept, work=(w := said[-1].split(": ", 1)[-1])[:1].upper() + w[1:] if said else None)
+        finally:
+            ledger.end(run)
 
 
 if __name__ == "__main__":

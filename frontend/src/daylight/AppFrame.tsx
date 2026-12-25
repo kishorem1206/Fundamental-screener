@@ -42,6 +42,7 @@ export const PAGES: Record<string, { title: string; sub: string; icon: () => JSX
   macro: { title: "Markets · Macro", sub: "The market, rates, flows and the economy", icon: NavIcon.markets },
   fno: { title: "F&O", sub: "Futures and options · analysis only", icon: NavIcon.technical },      // draws its own frame
   assumptions: { title: "Assumptions", sub: "The settings behind every score", icon: NavIcon.assumptions },
+  jobs: { title: "Background jobs", sub: "What the app does by itself, and how far it is", icon: NavIcon.jobs },
   admin: { title: "Accounts and access", sub: "Who can sign in, and what they can use", icon: NavIcon.assumptions },
 };
 

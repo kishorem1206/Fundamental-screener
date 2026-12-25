@@ -9,6 +9,8 @@ F&O is the user's options app, copied in on 23 Dec 2026: `backend/app/fno/` (at 
 `backend/data/fno/` (not in git). Change it here only; the old folder is a backup. Its bot (`app/fno/paper`) is never started.
 A job of its own saves NSE's NIFTY and BANKNIFTY option prices every minute into `backend/data/fno/minutes.sqlite` (`app/fno/marketdata/record.py`,
 user 24 Dec 2026); it is separate from the nightly job.
+Background jobs start their steps through `app/jobs/steps.py` (low priority, free models, kept in `cache/jobs.sqlite`) and are shown on the Jobs page;
+describe a new step in `app/jobs/catalogue.py`.
 
 ## Claude migration (in progress)
 The app's model calls are moving from Groq GPT-OSS to Claude (Haiku for extraction, Opus for reasoning),

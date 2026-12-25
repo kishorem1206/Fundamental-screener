@@ -42,6 +42,14 @@ from app.ingestion import screener_pages  # noqa: E402
 screener_pages.KEEP_SECONDS = 0
 
 
+# The record of background jobs (app/jobs/ledger.py) is the user's own; tests write to one of their own.
+@pytest.fixture(autouse=True)
+def _own_jobs_record(tmp_path, monkeypatch):
+    from app.jobs import ledger
+
+    monkeypatch.setattr(ledger, "PATH", tmp_path / "jobs.sqlite")
+
+
 @pytest.fixture()
 def db() -> Session:
     engine = get_engine()

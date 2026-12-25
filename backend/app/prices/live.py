@@ -20,12 +20,9 @@ After each update the price-based screens are recalculated in the background, at
 """
 from __future__ import annotations
 
-import subprocess
-import sys
 import threading
 import time
 from datetime import date, datetime, time as clock, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
@@ -35,7 +32,7 @@ from app.logger import logger
 
 from app.prices import catch_up_steps
 from app.prices.store import LIVE
-from app.jobs import free_models  # background steps run on the free models only (user, 2026-12-06)
+from app.jobs import catalogue, ledger, missed, steps as job_steps  # background steps run on the free models only (user, 2026-12-06) and at low priority
 
 
 def _price_jobs_lock(job: str):
@@ -68,9 +65,12 @@ RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.techni
 # When NSE's evening file is missing (published, or missed while the app was off): fetch it, update the price store,
 # then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running. Steps that
 # failed or were cut off are run again at a later check (catch_up_steps.py).
-CATCH_UP = ("app.markets.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
+# Yahoo's 5-minute prices replace the approximate candles of the day (user, 25 Dec 2026), so the scans that read them go
+# through every stock again here instead of only through new candles (--live).
+_ON_5_MINUTES = ("app.technical.bollinger.scan", "app.technical.mtf.scan", "app.technical.elliott.scan")
+CATCH_UP = ("app.markets.daily.runner --sessions 15", "app.prices.runner", "app.technical.bollinger.yahoo_bars",
+            *(m.removesuffix(" --live") if m.startswith(_ON_5_MINUTES) else m for m in RECALCULATE))
 CATCH_UP_SECONDS = 900
-_BACKEND = Path(__file__).resolve().parents[2]
 
 
 def _num(v) -> float | None:
@@ -290,6 +290,7 @@ class LiveFeed:
         self._sig: tuple | None = None         # the last prices stored, to skip a reading NSE has not refreshed yet
         self._opened_on: date | None = None   # the day the feed saw the market open (a holiday or pre-open never sets it)
         self._catch_up_at = 0.0
+        self._weekly_at = 0.0
         self._catch_up_lock = threading.Lock()
         self._recalc_at = 0.0
         self._recalc_lock = threading.Lock()
@@ -324,8 +325,9 @@ class LiveFeed:
         if is_open and day:
             self._opened_on = day
         self.state.update(market_open=is_open, day=day.isoformat() if day else None)
-        if not is_open:
-            self.catch_up()
+        if not is_open and not self.catch_up() and time.monotonic() - self._weekly_at > CATCH_UP_SECONDS and not self._catch_up_lock.locked():
+            self._weekly_at = time.monotonic()
+            missed.weekly()
         if day is None or (not is_open and self._final_for == day):
             return IDLE_SECONDS
         # NSE refreshes this reading about once a minute: look every few seconds so a new minute is stored soon after
@@ -438,9 +440,12 @@ class LiveFeed:
                 if not got or held is None:   # a job chain, or a step from before a restart, is still running; checked again in 15 minutes
                     logger.info("live prices: catch-up skipped, a job chain or an earlier step is still running")
                     return
+                file = None
                 if stored is None or stored < due:
-                    self._catch_up_step(CATCH_UP[0], held)
+                    before, began = stored, time.time()
+                    _, said = job_steps.run(None, CATCH_UP[0], 3600, (held.fileno(),))
                     stored = self._stored_session()
+                    file = (began, said) if stored != before else None
                 if stored is None:
                     return
                 steps = catch_up_steps.Steps(stored, CATCH_UP[1:])
@@ -449,8 +454,12 @@ class LiveFeed:
                     return
                 self.state["catching_up"] = f"{len(todo)} steps for {stored}"
                 steps.start(todo)
+                run = ledger.begin("evening", [*CATCH_UP[:1 if file else 0], *todo], "new prices" if file else "missed steps", stored.isoformat())
+                if file:      # asked for before the run began: a holiday, or a file not out yet, is no run
+                    ledger.step_end(ledger.step_begin(run, CATCH_UP[0], file[0]), "ok", *catalogue.result(CATCH_UP[0], file[1]))
                 for module in todo:
-                    steps.record(module, self._catch_up_step(module, held))
+                    steps.record(module, self._step(run, module, 3600, (held.fileno(),)))
+                ledger.end(run)
             self.state["caught_up_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001
             logger.warning("live prices: catch-up failed", error=str(exc))
@@ -459,17 +468,12 @@ class LiveFeed:
             self._catch_up_lock.release()
 
     @staticmethod
-    def _catch_up_step(module: str, held) -> bool:
-        """Runs one step; whether it finished. `held` is the lock the step keeps while it runs."""
-        try:
-            done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True,
-                                  timeout=3600, pass_fds=(held.fileno(),))
-        except subprocess.TimeoutExpired:
-            logger.warning("live prices: catch-up step stopped after an hour", module=module)
-            return False
-        if done.returncode:
-            logger.warning("live prices: catch-up step failed", module=module, error=done.stderr[-300:])
-        return done.returncode == 0
+    def _step(run: int | None, module: str, timeout: float, held: tuple[int, ...] = ()) -> bool:
+        """Runs one step; whether it finished. `held`: the lock it keeps while it runs."""
+        outcome, said = job_steps.run(run, module, timeout, held)
+        if outcome != "ok":
+            logger.warning("live prices: step did not finish", module=module, outcome=outcome, error=said[-300:])
+        return outcome == "ok"
 
     def recalculate(self, force: bool = False) -> bool:
         """Re-run the price-based screens in the background unless a run is going or one started lately."""
@@ -489,10 +493,10 @@ class LiveFeed:
                     logger.info("live prices: recalculation skipped, the price-jobs lock is held")
                     self._recalc_at = 0.0
                     return
+                run = ledger.begin("live", list(RECALCULATE), "new prices")
                 for module in RECALCULATE:
-                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True, timeout=1800)
-                    if done.returncode:
-                        logger.warning("live prices: recalculation step failed", module=module, error=done.stderr[-300:])
+                    self._step(run, module, 1800)
+                ledger.end(run)
             self.state["recalculated_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001
             logger.warning("live prices: recalculation failed", error=str(exc))

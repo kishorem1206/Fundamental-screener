@@ -22,6 +22,7 @@ from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.jobs import progress
 from app.logger import logger
 from app.technical.bollinger.sessions import IST
 
@@ -39,7 +40,7 @@ def replace(db: Session, stock_ids: list[str], period: str = "5d") -> dict:
     from app.technical.bollinger.backfill import frames, rows_from_frame
     symbols = [s.split(":", 1)[1] for s in stock_ids if s.startswith("NSE:")]
     written, stocks = 0, 0
-    for sym, df in frames(symbols, "5m", period):
+    for sym, df in progress.each(frames(symbols, "5m", period), total=len(symbols)):
         rows = rows_from_frame(f"NSE:{sym}", "5m", df)
         if not rows:
             continue

@@ -911,7 +911,17 @@ Three `launchd` jobs keep the data current (`backend/scripts/scheduled/`):
   Log: `backend/cache/scheduled_fno_minutes.log`
 
 The first two start Docker if it is off. A Mac that is asleep runs the job when it wakes; one
-that is shut down misses it, and the next run catches up.
+that is shut down misses it. A missed weekly job starts by itself when the app is open and the market is closed
+(`app/jobs/missed.py`); a missed nightly job does not, but the evening update covers its price steps.
+
+**Evening update (in the app, no schedule):** once NSE's daily file is out (about 18:00), the backend stores the final prices, fetches Yahoo's
+5-minute prices and runs every price-based screen. A step that fails or is cut off runs again at a later check, at most three times a session
+(`app/prices/catch_up_steps.py`).
+
+**Background jobs page (Jobs in the left menu, admin only):** what each job does, how far a running one is, when it should be finished, and
+what earlier runs did. Small windows at the bottom right show the evening, weekly and nightly jobs on every page. The record is
+`backend/cache/jobs.sqlite` (`app/jobs/ledger.py`); the wording and the usual times are in `app/jobs/catalogue.py`, so a new step is described there.
+Every step runs at low priority and on the free AI models (`app/jobs/steps.py`).
 
 macOS protects `~/Downloads`, so each job runs through an app in `~/Applications`
 (Screener Daily, Screener Weekly, Screener FnO Minutes) that asks once for access to Downloads: click Allow.

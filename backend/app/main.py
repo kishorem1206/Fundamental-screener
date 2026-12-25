@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import config
 from app.logger import logger
-from app.routes.platform import admin, auth, health, stocks, sources, voice
+from app.routes.platform import admin, auth, health, jobs, stocks, sources, voice
 from app.routes.analysis import fundamental, banking_data, governance, valuation, analyst_consensus, documents, company_summary, yfinance_extended, segments, broker_reports, brands, concall, premium, history_charts, pl_intelligence, balance_sheet_intelligence, cash_flow_intelligence, quarterly_intelligence, bank_roe, bie, company_kpis
 from app.routes.screens import screening, sectors, company_scores, quick_scores, framework, canslim, ratio_context
 from app.routes.markets import market_movers, ipo_issues, prices, nse, macro, market, daily
@@ -97,6 +97,7 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
 app.include_router(health.router)
 app.include_router(daily.router)
 app.include_router(auth.router)
+app.include_router(jobs.router)
 app.include_router(admin.router)
 app.include_router(stocks.router)
 app.include_router(fundamental.router)
