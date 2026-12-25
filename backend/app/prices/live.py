@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from app.logger import logger
 
+from app.prices import catch_up_steps
 from app.prices.store import LIVE
 from app.jobs import free_models  # background steps run on the free models only (user, 2026-12-06)
 
@@ -65,7 +66,8 @@ RECALCULATE = ("scripts.refresh_price_scores", "app.canslim.runner", "app.techni
                "app.markets.structure.runner", "app.convergence.runner", "app.technical.bollinger.scan --live", "app.technical.mtf.scan --live", "app.technical.elliott.scan --live", "app.technical.setups.scan --live",
                "app.technical.opportunities.structure_job", "app.technical.opportunities.build --snapshot")   # the Bollinger scan spaces itself 10 min apart
 # When NSE's evening file is missing (published, or missed while the app was off): fetch it, update the price store,
-# then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running.
+# then the price-based pages. The nightly job does the same at 20:30; this runs whenever the app is running. Steps that
+# failed or were cut off are run again at a later check (catch_up_steps.py).
 CATCH_UP = ("app.markets.daily.runner --sessions 15", "app.prices.runner", *RECALCULATE)
 CATCH_UP_SECONDS = 900
 _BACKEND = Path(__file__).resolve().parents[2]
@@ -395,24 +397,20 @@ class LiveFeed:
 
     def catch_up(self) -> bool:
         """Outside market hours: if NSE's file for the latest due session is not stored (published after 18:00 IST,
-        or missed while the Mac or the app was off), fetch every missing session, update the price store and re-run
-        the price-based pages, in the background. Checked at most every 15 minutes; no fixed schedule needed."""
+        or missed while the Mac or the app was off), fetch every missing session; then run the steps not finished for
+        the newest stored session (all of them for a new one), in the background. Checked at most every 15 minutes; no
+        fixed schedule needed. On a holiday there is no file, so only the fetch is tried again."""
         if time.monotonic() - self._catch_up_at < CATCH_UP_SECONDS or not self._catch_up_lock.acquire(blocking=False):
             return False
         self._catch_up_at = time.monotonic()
         try:
             from app.markets.daily.bhavcopy import latest_due
-            from app.infrastructure.database.client import get_db
 
-            db = get_db()
-            try:
-                stored = db.execute(text("select max(bar_date) from nse_bhavcopy_daily")).scalar()
-            finally:
-                db.close()
+            stored = self._stored_session()
             due = latest_due()
             while due.weekday() >= 5:   # a weekend has no session (special sessions are picked up on the next fetch)
                 due -= timedelta(days=1)
-            if stored is not None and stored >= due:
+            if stored is not None and stored >= due and not catch_up_steps.Steps(stored, CATCH_UP[1:]).missing():
                 self._catch_up_lock.release()
                 return False
         except Exception as exc:  # noqa: BLE001
@@ -422,23 +420,56 @@ class LiveFeed:
         threading.Thread(target=self._catch_up, args=(stored, due), name="catch-up", daemon=True).start()
         return True
 
-    def _catch_up(self, stored, due) -> None:
+    @staticmethod
+    def _stored_session() -> date | None:
+        """The newest session whose NSE file is stored."""
+        from app.infrastructure.database.client import get_db
+
+        db = get_db()
+        try:
+            return db.execute(text("select max(bar_date) from nse_bhavcopy_daily")).scalar()
+        finally:
+            db.close()
+
+    def _catch_up(self, stored: date | None, due: date) -> None:
         self.state["catching_up"] = f"NSE files after {stored} (due {due})"
         try:
-            with _price_jobs_lock("live catch-up") as got:
-                if not got:   # the nightly or weekly chain is running these steps; checked again in 15 minutes
-                    logger.info("live prices: catch-up skipped, a job chain holds the price-jobs lock")
+            with _price_jobs_lock("live catch-up") as got, catch_up_steps.alone() as held:
+                if not got or held is None:   # a job chain, or a step from before a restart, is still running; checked again in 15 minutes
+                    logger.info("live prices: catch-up skipped, a job chain or an earlier step is still running")
                     return
-                for module in CATCH_UP:
-                    done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True, timeout=3600)
-                    if done.returncode:
-                        logger.warning("live prices: catch-up step failed", module=module, error=done.stderr[-300:])
+                if stored is None or stored < due:
+                    self._catch_up_step(CATCH_UP[0], held)
+                    stored = self._stored_session()
+                if stored is None:
+                    return
+                steps = catch_up_steps.Steps(stored, CATCH_UP[1:])
+                todo = steps.missing()
+                if not todo:
+                    return
+                self.state["catching_up"] = f"{len(todo)} steps for {stored}"
+                steps.start(todo)
+                for module in todo:
+                    steps.record(module, self._catch_up_step(module, held))
             self.state["caught_up_at"] = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001
             logger.warning("live prices: catch-up failed", error=str(exc))
         finally:
             self.state["catching_up"] = None
             self._catch_up_lock.release()
+
+    @staticmethod
+    def _catch_up_step(module: str, held) -> bool:
+        """Runs one step; whether it finished. `held` is the lock the step keeps while it runs."""
+        try:
+            done = subprocess.run([sys.executable, "-m", *module.split()], cwd=_BACKEND, env=free_models.env(), capture_output=True, text=True,
+                                  timeout=3600, pass_fds=(held.fileno(),))
+        except subprocess.TimeoutExpired:
+            logger.warning("live prices: catch-up step stopped after an hour", module=module)
+            return False
+        if done.returncode:
+            logger.warning("live prices: catch-up step failed", module=module, error=done.stderr[-300:])
+        return done.returncode == 0
 
     def recalculate(self, force: bool = False) -> bool:
         """Re-run the price-based screens in the background unless a run is going or one started lately."""

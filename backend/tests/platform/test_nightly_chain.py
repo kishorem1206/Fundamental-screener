@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -157,6 +158,8 @@ def _feed(monkeypatch, tmp_path, mode):
     monkeypatch.setattr(live.subprocess, "run", lambda *a, **k: _backend_ran.append(a[0][2]) or SimpleNamespace(returncode=0))
     monkeypatch.setattr("app.config.config.nightly_runner", mode)
     monkeypatch.setattr(joblock, "LOCK_DIR", tmp_path)
+    monkeypatch.setattr("app.prices.catch_up_steps.PATH", tmp_path / "steps.json")
+    monkeypatch.setattr(live.LiveFeed, "_stored_session", staticmethod(lambda: DAY))
     feed = live.LiveFeed()
     feed._catch_up_lock.acquire()
     feed._recalc_lock.acquire()
@@ -164,12 +167,13 @@ def _feed(monkeypatch, tmp_path, mode):
 
 
 _backend_ran: list = []
+DAY = date(2026, 12, 24)
 
 
 def test_in_chain_mode_the_backend_skips_while_a_chain_holds_the_lock(other_process, tmp_path, monkeypatch):
     _backend_ran.clear()
     feed = _feed(monkeypatch, tmp_path, "chain")
-    feed._catch_up(None, None)
+    feed._catch_up(None, DAY)
     feed._recalculate()
     assert _backend_ran == [] and feed.state["catching_up"] is None and feed.state["recalculating"] is False
     assert not feed._catch_up_lock.locked() and not feed._recalc_lock.locked()
@@ -178,6 +182,6 @@ def test_in_chain_mode_the_backend_skips_while_a_chain_holds_the_lock(other_proc
 def test_in_script_mode_nothing_changes_even_with_the_lock_held(other_process, tmp_path, monkeypatch):
     _backend_ran.clear()
     feed = _feed(monkeypatch, tmp_path, "script")
-    feed._catch_up(None, None)
+    feed._catch_up(None, DAY)
     feed._recalculate()
     assert _backend_ran == [m.split()[0] for m in (*live.CATCH_UP, *live.RECALCULATE)]
