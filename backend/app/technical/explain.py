@@ -25,6 +25,7 @@ from .bollinger import confluence as bands_score
 from .bollinger.candles import Candle
 from .bollinger.sessions import INTRADAY, IST, MINUTES, TIMEFRAMES, bucket
 from .elliott import scan as elliott_scan
+from .elliott_profile import CURRENT, why_none
 from .elliott.settings import CLOSE_CALL
 from .mtf import confluence as mtf_score
 from .mtf import macd, rsi
@@ -159,7 +160,7 @@ def read_elliott(symbol: str, ask: ElliottIn, row: dict | None, past: dict | Non
         if since:
             limits.append(f"The count was made before the last {since} completed {'candle' if since == 1 else 'candles'}.")
     else:
-        why = "this timeframe has not been scanned for this stock" if not row else "no count passes the rules" if row["status"] == "NO_COUNT" else "there is too little price history"
+        why = "this timeframe has not been scanned for this stock" if not row else why_none(row["status"])
         reading.gaps.append(Gap("EW_COUNT_001", "Elliott count", why, missing=False))
         if row and row["state"] == "INVALIDATED":
             limits.append("The app’s earlier count failed, and nothing has replaced it.")
@@ -181,7 +182,7 @@ def indicator(db: Session, page: str, ask: StockIn, now: datetime | None = None)
 
 def elliott(db: Session, ask: ElliottIn, now: datetime | None = None) -> dict:
     now, stock = now or datetime.now(IST), _stock(db, ask.symbol)
-    found = db.execute(text("select * from elliott_scan where stock_id = :s and timeframe = :tf"), {"s": stock.id, "tf": ask.tf}).first()
+    found = db.execute(text(f"select * from elliott_scan where stock_id = :s and timeframe = :tf and {CURRENT}"), {"s": stock.id, "tf": ask.tf}).first()
     row, past = dict(found._mapping) if found else None, None
     if row and row["status"] == "OK":
         first = row["reading"]["primary"]

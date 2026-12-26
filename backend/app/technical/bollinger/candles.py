@@ -38,6 +38,7 @@ class Candle:
     partial: bool = False
     parts: int = 1
     sources: set = field(default_factory=set)
+    missing_ohlc: bool = False  # the fallback close is unsuitable as evidence of a wick
 
 
 def _period(day: date, tf: str) -> date:
@@ -68,7 +69,8 @@ def daily(db: Session, stock_id: str, tf: str, today: date | None = None, rows=N
         last_period = start == max(groups)
         done = not live and not (last_period and tf != "1D" and _still_open(start, tf, today))
         out.append(Candle(start, float(rs[0].open or c), max(float(r.high or r.close) for r in rs), min(float(r.low or r.close) for r in rs),
-                          c, float(sum(int(r.volume or 0) for r in rs)), complete=done, source="NSE (live)" if live else "NSE", parts=len(rs)))
+                          c, float(sum(int(r.volume or 0) for r in rs)), complete=done, source="NSE (live)" if live else "NSE", parts=len(rs),
+                          missing_ohlc=any(not r.high or not r.low or not r.open for r in rs)))
     return out
 
 

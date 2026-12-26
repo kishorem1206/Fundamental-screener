@@ -1,13 +1,4 @@
-"""One series in, one reading out: swings on two degrees, every candidate count that ends at the latest point, and for
-each surviving count its Fibonacci zone, first projection, invalidation and status. The primary is the best guideline
-fit among the common patterns (ties go to the count that agrees with the higher timeframe); up to two alternates that
-really differ (another setup or direction, or an invalidation more than 1 ATR away) and scoring at least half the
-primary; up to three near misses with the rule each broke.
-
-analyse(candles, tf)            Bollinger-store candles (completed ones are counted; an open candle gives the live price)
-analyse_arrays(dates, o, h, l, c, v, tf)   plain arrays of completed candles (the chart's pattern detector)
-Both are pure: no database, nothing stored.
-"""
+"""Strict structural screening by default. Exploratory mode retains the legacy templates for research."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -15,7 +6,7 @@ from datetime import date, datetime
 import numpy as np
 
 from app.technical.elliott import counts as cn
-from app.technical.elliott import fib
+from app.technical.elliott import fib, strict
 from app.technical.elliott import settings as S
 from app.technical.elliott import status as stt
 from app.technical.elliott.momentum import ewo
@@ -55,8 +46,15 @@ def _zone_for(setup: str, c: cn.Count, pts: list[Pivot], minor, dates, a, htf_le
     prior4 = _prior4(c, minor) if setup in ("W4",) else None
     rel = fib.relationships(setup, c.pattern, p, c.s, prior=prior, prior4=prior4, ix=[x.i for x in pts])
     extra = _swing_levels(minor, dates, pts[-2].i) + list(htf_levels or [])
+    # An earlier swing or higher timeframe repeating a level is not an independent observation.
+    seen = {x["price"] for x in rel}
+    unique = []
+    for x in extra:
+        if x["price"] not in seen:
+            unique.append(x)
+            seen.add(x["price"])
     at = float(a[pts[-1].i])
-    return rel, fib.zone(rel, extra, p[-1], at, setup, p, c.s)
+    return rel, fib.zone(rel, unique, p[-1], at, setup, p, c.s)
 
 
 def _view(c: cn.Count, prior: float | None, arr: dict, minor, dates, htf_levels, last: dict) -> dict:
@@ -153,19 +151,48 @@ def _swings_out(piv: list[Pivot], dates: list[str]) -> list[dict]:
             for x in piv[-S.KEEP_SWINGS:]]
 
 
+def _verified(ev, sw, dates, arr, out, htf_levels):
+    # The existing fit and projection functions take a running leg after the
+    # completed pattern. Never publish that provisional endpoint as a label.
+    cycle = len(ev.points) == 9
+    pts = ev.points[5:] if cycle else ev.points
+    sign = 1 if pts[0].kind == "L" else -1
+    count = cn.Count("correction" if cycle else "impulse", "ABC_DONE" if cycle else "W5_DONE",
+                     ev.pattern, sign, ev.degree, pts + [sw[ev.degree][-1]], ev.rules, True, False)
+    count.ratios = cn._measure(count)
+    count.fit = cn._score(count, arr, sw["minor"])
+    count.validity = round(sum(count.fit.values()), 2)
+    last = {k: float(arr[key][-1]) for k, key in (("close", "c"), ("high", "h"), ("low", "l"), ("atr", "atr"))}
+    pv = _view(count, None, arr, sw["minor"], dates, htf_levels, last)
+    pv.update(points=[strict.point(x, dates, label) for x, label in zip(ev.points, strict.LABELS)],
+              segments=ev.segments, depth=1, close_call=False, close_call_against=False,
+              age=len(dates) - 1 - pts[-1].i, kept=False)
+    tf = out["tf"]
+    pv["count_id"] = ":".join([strict.VERSION, tf, ev.degree, ev.pattern] +
+                              [f"{q['date']}@{q['price']}" for q in pv["points"]])
+    levels = [{"price": x["price"], "label": f"{tf} {x['label']}", "base": f"htf:{tf}:{x['base']}", "kind": "htf"}
+              for x in pv["levels"]]
+    return {**out, "status": "OK", "primary": pv, "alternates": [], "rejected": [], "levels": levels}
+
+
 def analyse_arrays(dates: list, o, h, l, c, v, tf: str, *, htf_levels: list[dict] | None = None,
-                   htf_context: str | None = None, min_history: int | None = None, prev: dict | None = None) -> dict:
+                   htf_context: str | None = None, min_history: int | None = None, prev: dict | None = None, exploratory: bool = False) -> dict:
     """Arrays of COMPLETED candles, oldest first. `htf_levels`: the higher timeframe's levels (base "htf:…") joining
     this timeframe's zones; `htf_context`: its larger direction ("up"/"down"), used only to break ties;
-    `min_history`: overrides the timeframe's minimum (the chart's pattern detector works from 60 candles);
-    `prev`: the primary shown last time ({"anchor": date, "family", "direction"}), kept while it holds and fits."""
+    `min_history`: overrides the timeframe's minimum (for exploratory tests);
+    Only exploratory mode considers a previous primary or uses higher timeframe context to resolve ties."""
     dates = [_iso(x) for x in dates]
     o, h, l, c = (np.asarray(x, dtype=float) for x in (o, h, l, c))
     v = np.asarray(v, dtype=float) if v is not None else np.full(len(c), np.nan)
     n = len(c)
     cfg = S.swing(tf)
-    base = {"tf": tf, "as_of": dates[-1] if n else None, "candles": n, "disclaimer": S.DISCLAIMER}
+    base = {"profile": "exploratory" if exploratory else strict.VERSION, "tf": tf, "as_of": dates[-1] if dates else None, "candles": n, "disclaimer": S.DISCLAIMER}
     need = cfg.min_history if min_history is None else min_history
+    if not exploratory and (any(len(x) != n for x in (dates, o, h, l, v))
+                            or any(x >= y for x, y in zip(dates, dates[1:]))
+                            or not np.isfinite([o, h, l, c]).all() or np.any(l <= 0)
+                            or np.any(l > np.minimum(o, c)) or np.any(h < np.maximum(o, c))):
+        return {**base, "status": "INSUFFICIENT_DATA", "limited": True, "reason": "Invalid OHLC or candle order"}
     if n < need:
         return {**base, "status": "INSUFFICIENT_DATA", "limited": True,
                 "reason": f"{n} completed candles; a count needs at least {need}"}
@@ -178,8 +205,14 @@ def analyse_arrays(dates: list, o, h, l, c, v, tf: str, *, htf_levels: list[dict
            "leg": DIR[1 if minor and minor[-1].kind == "H" else -1] if minor else None,     # the running minor leg
            "ewo": {"now": None if np.isnan(arr["ewo"][-1]) else round(float(arr["ewo"][-1]), 4),
                    "rising": None if n < 2 or np.isnan(arr["ewo"][-2]) else bool(arr["ewo"][-1] > arr["ewo"][-2])}}
-    if sum(x.confirmed for x in minor) < S.MIN_SWINGS:
-        return {**out, "status": "INSUFFICIENT_DATA", "limited": True, "reason": f"fewer than {S.MIN_SWINGS} confirmed swings"}
+    minimum = S.MIN_SWINGS if exploratory else 3
+    if sum(x.confirmed for x in minor) < minimum:
+        return {**out, "status": "INSUFFICIENT_DATA", "limited": True, "reason": f"fewer than {minimum} confirmed swings"}
+    if not exploratory:
+        ev, status, reason = strict.select(sw, cfg, o, arr, dates)
+        if ev is None:
+            return {**out, "status": status, "reason": reason, "primary": None, "alternates": [], "rejected": []}
+        return _verified(ev, sw, dates, arr, out, htf_levels)
     cands: dict[tuple, cn.Count] = {}
     priors: dict[int, float | None] = {}
     for degree, piv in (("minor", minor), ("intermediate", inter)):
@@ -213,14 +246,19 @@ def analyse_arrays(dates: list, o, h, l, c, v, tf: str, *, htf_levels: list[dict
 
 
 def analyse(cands: list, tf: str, *, htf_levels: list[dict] | None = None, htf_context: str | None = None,
-            prev: dict | None = None) -> dict:
+            prev: dict | None = None, exploratory: bool = False) -> dict:
     """Bollinger-store candles (bollinger/candles.py::Candle), oldest first. Only completed candles are counted; an
     open last candle's close is reported as the live price."""
     done = [x for x in cands if x.complete]
+    if not exploratory and (len(done) != len(cands) - int(bool(cands and not cands[-1].complete))
+                            or any(getattr(x, "partial", False) or getattr(x, "missing_ohlc", False) for x in done)):
+        return {"profile": strict.VERSION, "tf": tf, "status": "INSUFFICIENT_DATA", "limited": True,
+                "reason": "Incomplete candle inside the observation window", "candles": len(done),
+                "as_of": _iso(done[-1].start) if done else None}
     live = cands[-1] if cands and not cands[-1].complete else None
     out = analyse_arrays([x.start for x in done], [x.open for x in done], [x.high for x in done], [x.low for x in done],
                          [x.close for x in done], [np.nan if x.volume is None else x.volume for x in done], tf,
-                         htf_levels=htf_levels, htf_context=htf_context, prev=prev)
+                         htf_levels=htf_levels, htf_context=htf_context, prev=prev, exploratory=exploratory)
     out["live_price"] = round(float(live.close), 4) if live else None
     out["intraday_partial"] = sum(1 for x in done[-50:] if getattr(x, "partial", False))
     return out

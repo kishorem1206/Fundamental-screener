@@ -28,10 +28,10 @@ export function ElliottHistory({ data }: { data: EwBaseline | null }) {
   const rows = data.rows.filter((r) => r.grp === grp && r.timeframe === tf);
   const order = (r: EwBaselineRow) => ["W2", "W3", "W4", "C"].indexOf(r.setup) * 2 + (r.direction === "up" ? 0 : 1);
   return (
-    <section className="dl-tbl" aria-label="How past readings went">
+    <section className="dl-tbl" aria-label="Exploratory history · earlier wave setups">
       <div className="head">
         <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-          <div className="ttl">How past readings went</div>
+          <div className="ttl">Exploratory history · earlier wave setups</div>
           <div className="dl-note">{data.available ? `Replayed weekly${data.computed_at ? `, last on ${data.computed_at.slice(0, 10)}` : ""}; horizon ${data.horizon?.["1D"] ?? 60} daily or ${data.horizon?.["1W"] ?? 13} weekly candles. Not used to set any rule.`
             : "Not run yet: the weekly job fills this once the table exists."}</div>
         </div>

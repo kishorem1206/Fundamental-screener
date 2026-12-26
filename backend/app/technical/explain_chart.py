@@ -31,6 +31,7 @@ from .chart.mtf_matrix import matrix
 from .chart.patterns.shown import shown
 from .chart.studies import STUDIES, Bars, compute
 from .elliott.settings import CLOSE_CALL
+from .elliott_profile import CURRENT, why_none
 from .explain import NotFound
 from .mtf import macd, rsi
 
@@ -176,10 +177,10 @@ def _panel(db: Session, stock, ask: ChartIn, now: datetime, reading: Reading, cf
         if not found:
             reading.gaps.append(Gap("CH_PATTERN_STATUS_001", "pattern reading", "none of the kinds switched on is in view", missing=False))
     else:
-        r = db.execute(text("select * from elliott_scan where stock_id = :s and timeframe = :tf"), {"s": stock.id, "tf": ask.tf}).first()
+        r = db.execute(text(f"select * from elliott_scan where stock_id = :s and timeframe = :tf and {CURRENT}"), {"s": stock.id, "tf": ask.tf}).first()
         row = dict(r._mapping) if r else None
         if not row or row["status"] != "OK":
-            reading.gaps.append(Gap("EW_COUNT_001", "Elliott count", "no count passes the rules" if row else "the app’s scan does not cover this timeframe of this stock", missing=False))
+            reading.gaps.append(Gap("EW_COUNT_001", "Elliott count", why_none(row["status"]) if row else "the app’s scan does not cover this timeframe of this stock", missing=False))
             return
         first, past = row["reading"]["primary"], None
         if key := count_rules.tested(first["setup"], first["state"]):

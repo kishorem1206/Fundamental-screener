@@ -129,14 +129,16 @@ def _analysis(db: Session, stock: Stock) -> dict | None:
 
 
 def _elliott(db: Session, stock: Stock) -> dict | None:
-    """The Elliott Wave screener's stored counts (1M … 1H) and its best timeframe; display only."""
+    from app.technical.elliott_profile import CURRENT
     if not db.execute(text("select to_regclass('elliott_summary') is not null")).scalar():
         return None
     s = db.execute(text("select best_tf, setup, direction, state, total, timeframes, computed_at from elliott_summary where stock_id = :s"), {"s": stock.id}).first()
     if s is None:
         return None
     rows = db.execute(text("select timeframe, setup, direction, state, zone_low, zone_high, zone_n, invalidation, invalidation_side, inval_pct, total "
-                           "from elliott_scan where stock_id = :s and status = 'OK'"), {"s": stock.id}).mappings().all()
+                           f"from elliott_scan where stock_id = :s and status = 'OK' and {CURRENT}"), {"s": stock.id}).mappings().all()
+    if not any(r["timeframe"] == s.best_tf for r in rows):
+        return None
     order = {"1M": 0, "1W": 1, "1D": 2, "4H": 3, "1H": 4}
     return {"best_tf": s.best_tf, "setup": s.setup, "direction": s.direction, "state": s.state, "total": _f(s.total),
             "as_of": s.computed_at.isoformat() if s.computed_at else None,

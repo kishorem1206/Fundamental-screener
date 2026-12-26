@@ -32,7 +32,7 @@ REFERENCE = [
 def test_reference_count(db, sym, tf, setup, pattern, direction, dates, ratios, inv_at):
     if not db.execute(text("select 1 from stocks where id = :s"), {"s": f"NSE:{sym}"}).first():
         pytest.skip(f"{sym} not in this database")
-    readings = read_stock(db, f"NSE:{sym}", ORDER[:ORDER.index(tf) + 1], as_of=AS_OF)
+    readings = read_stock(db, f"NSE:{sym}", ORDER[:ORDER.index(tf) + 1], as_of=AS_OF, exploratory=True)
     if tf not in readings:
         pytest.skip(f"no {tf} candles for {sym} in this database")
     r = readings[tf]

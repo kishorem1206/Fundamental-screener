@@ -227,4 +227,4 @@ def test_inverted_cup_and_elliott():
     cup = kinds(chp.detect(*path([(0, 120), (20, 100), (50, 112), (65, 125), (80, 112), (110, 101), (118, 106), (122, 104)]), "1D"))
     assert "inverted_cup_handle" in cup and cup["inverted_cup_handle"]["direction"] == "bearish"
     wave = kinds(chp.detect(*path([(0, 100), (10, 100), (25, 120), (35, 110), (60, 150), (70, 138), (85, 160), (100, 140)]), "1D"))
-    assert "elliott_impulse" in wave and len(wave["elliott_impulse"]["points"]) == 6
+    assert "elliott_impulse" not in wave  # no smaller degree evidence

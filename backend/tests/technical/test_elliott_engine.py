@@ -173,7 +173,7 @@ def test_ratio_fit():
 
 # ── whole readings ─────────────────────────────────────────────────────────────────────────────────────────────────
 def test_textbook_impulse_is_the_primary_reading():
-    r = analyse_arrays(*path(IMPULSE), "1D", min_history=60)
+    r = analyse_arrays(*path(IMPULSE), "1D", min_history=60, exploratory=True)
     p = r["primary"]
     assert r["status"] == "OK" and p["setup"] == "W5_DONE" and p["family"] == "impulse" and p["direction"] == "up"
     assert [x["label"] for x in p["points"]] == ["0", "1", "2", "3", "4", "5", "A"]
@@ -186,7 +186,7 @@ def test_textbook_impulse_is_the_primary_reading():
 
 
 def test_falling_impulse_mirrors_the_rising_one():
-    r = analyse_arrays(*mirror(path(IMPULSE)), "1D", min_history=60)
+    r = analyse_arrays(*mirror(path(IMPULSE)), "1D", min_history=60, exploratory=True)
     p = r["primary"]
     assert p["setup"] == "W5_DONE" and p["direction"] == "down" and p["implication"] == "up"
     assert [x["i"] for x in p["points"]] == [11, 25, 35, 60, 70, 85, 100]
@@ -194,7 +194,7 @@ def test_falling_impulse_mirrors_the_rising_one():
 
 def test_wave_three_after_a_wave_two_in_its_zone():
     # a fall into the start, W1 100→120, W2 to 107.6 (61.8 %), W3 running to 131
-    r = analyse_arrays(*path([(0, 115), (20, 100), (40, 120), (55, 107.64), (80, 131)]), "1D", min_history=60)
+    r = analyse_arrays(*path([(0, 115), (20, 100), (40, 120), (55, 107.64), (80, 131)]), "1D", min_history=60, exploratory=True)
     w3 = r["primary"]
     assert w3["setup"] == "W3" and w3["direction"] == "up" and w3["completed_in_zone"] is True
     assert w3["invalidation"]["price"] == pytest.approx(107.34) and w3["invalidation"]["hard"]["price"] == pytest.approx(99.7)
@@ -210,12 +210,12 @@ def test_a_running_leg_short_of_the_first_legs_end_gives_no_momentum_evidence():
     piv = swings(o, h, l, c, "1D")
     arr = {"h": h, "l": l, "c": c, "v": v, "atr": piv["atr"], "ewo": ewo(h, l)}
     got = {x.setup: x.fit["momentum"] for x in cn.candidates(piv["minor"], "minor", arr, piv["minor"]) if len(x.pts) == 4}
-    assert got == {"W3": S.WEIGHTS["momentum"] / 2, "C": S.WEIGHTS["momentum"] / 2}
+    assert got == {"W3": 0, "C": 0}
 
 
 def test_reading_is_deterministic_with_at_most_two_differing_alternates():
     d = path(IMPULSE + [(115, 152), (130, 128), (150, 170)])
-    a, b = analyse_arrays(*d, "1D", min_history=60), analyse_arrays(*d, "1D", min_history=60)
+    a, b = analyse_arrays(*d, "1D", min_history=60, exploratory=True), analyse_arrays(*d, "1D", min_history=60, exploratory=True)
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
     alts = a["alternates"]
     assert len(alts) <= 2
@@ -242,7 +242,7 @@ def _strings(x):
 
 def test_wording_never_says_buy_sell_entry_or_stop_loss():
     for d in (path(IMPULSE), mirror(path(IMPULSE)), path(IMPULSE + [(115, 152), (130, 128), (150, 170)])):
-        r = analyse_arrays(*d, "1D", min_history=60)
+        r = analyse_arrays(*d, "1D", min_history=60, exploratory=True)
         assert "not targets or stops" in r["disclaimer"]
         text = " ".join(_strings({k: v for k, v in r.items() if k != "disclaimer"})).lower()
         assert not re.search(r"\b(buy|sell|entry|stop[- ]loss|target price)\b", text)

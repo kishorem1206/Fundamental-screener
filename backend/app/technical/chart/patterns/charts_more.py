@@ -101,32 +101,22 @@ def inverted_cup(d: st.Daily, lo, a) -> list[dict]:
 
 
 def elliott(d: st.Daily, hi, lo, a, tf: str = "1D") -> list[dict]:
-    """A five-wave impulse from the Elliott engine (app/technical/elliott), the one source of wave counts in the app:
-    the primary reading when it is an impulse with waves 0–5 (wave 5 running or done), else the first such alternate.
-    The engine checks the hard rules (wave 2 inside the start, wave 3 not the shortest, wave 4 clear of wave 1 except
-    in a contracting diagonal) and measures the Fibonacci fit. Wave counts are subjective; this is one reading, marked
-    for manual confirmation, with the price beyond which it fails."""
+    """Use exactly the confirmed strict chain on this chart's completed window."""
     from app.technical.elliott.engine import analyse_arrays
-    r = analyse_arrays(d.dates, d.open, d.high, d.low, d.close, d.volume, tf, min_history=60)
-    counts = [x for x in [r.get("primary"), *(r.get("alternates") or [])] if x]
-    n = len(d)
-    for k, x in enumerate(counts):
-        if x["family"] != "impulse" or x["setup"] not in ("W5", "W5_DONE"):
-            continue
-        pts = [[q["i"], q["price"]] for q in x["points"][:6]]
-        if pts[-1][0] < n - SEARCH:
-            continue
-        inv = x["invalidation"]
-        others = ", ".join(f"{y['name'].lower()} ({y['pattern_name']})" for y in counts if y is not x)
-        ratios = "; ".join(f"{q['name']} {q['value']:.2f}" for q in x["ratios"] if q.get("best", True))
-        return [_pat("elliott_impulse", "Elliott impulse (one reading)" if k == 0 else "Elliott impulse (alternate reading)",
-                     "bullish" if x["direction"] == "up" else "bearish", pts, [pts], "forming", None, "lower",
-                     [f"{x['pattern_name'].capitalize()}, {x['degree']} degree: {sum(c['ok'] for c in x['rules'])} of {len(x['rules'])} rules hold"
-                      + (f"; {ratios}" if ratios else "") + ".",
-                      f"The count fails {inv['side']} {inv['price']:,.2f} ({inv['rule']}).",
-                      "Elliott counts are subjective: other counts fit the same candles" + (f" (also read: {others})." if others else ".")],
-                     manual=True, levels=[{"price": inv["price"], "label": "count fails beyond", "from": pts[-1][0]}])]
-    return []
+    reading = analyse_arrays(d.dates, d.open, d.high, d.low, d.close, d.volume, tf)
+    count = reading.get("primary")
+    if not count:
+        return []
+    pts = [[p["i"], p["price"]] for p in count["points"]]
+    if pts[-1][0] < len(d) - SEARCH:
+        return []
+    inv = count["invalidation"]
+    name = "Elliott impulse + ABC" if count["setup"] == "ABC_DONE" else "Elliott impulse"
+    return [_pat("elliott_impulse", name, "bullish" if pts[1][1] > pts[0][1] else "bearish",
+                 pts, [pts], "confirmed", max(p["known"] for p in count["points"]), "lower",
+                 [f"{count['degree']} degree with verified child swings on every leg.",
+                  f"The count fails {inv['side']} {inv['price']:,.2f} ({inv['rule']})."],
+                 manual=True, levels=[{"price": inv["price"], "label": "count fails beyond", "from": pts[-1][0]}])]
 
 
 def detect_more(d: st.Daily, hi, lo, a, tf: str = "1D") -> list[dict]:

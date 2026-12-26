@@ -22,6 +22,7 @@ from app.insights.rules.shared import list_mix, list_sectors
 
 from .bollinger import classify
 from .bollinger.sessions import IST, MINUTES, bucket
+from .elliott_profile import CURRENT
 from .mtf import macd, rsi
 from .opportunities import top
 
@@ -183,7 +184,7 @@ def _index(db: Session, universe: str) -> tuple[str, list[str | None]] | None:
 
 
 SCANS = {"rsi": ("list.rsi", "RSI", rsi.LABELS), "macd": ("list.macd", "MACD", macd.LABELS), "bollinger": ("list.bollinger", "Bollinger Bands", classify.LABELS), "elliott": ("list.elliott", "Elliott Wave", counts.SETUPS)}
-_FROM = {"rsi": "mtf_scan t where indicator = 'RSI' and", "macd": "mtf_scan t where indicator = 'MACD' and", "bollinger": "bb_scan t where", "elliott": "elliott_scan t where stock_id in (select stock_id from elliott_summary) and"}
+_FROM = {"rsi": "mtf_scan t where indicator = 'RSI' and", "macd": "mtf_scan t where indicator = 'MACD' and", "bollinger": "bb_scan t where", "elliott": f"elliott_scan t where {CURRENT} and stock_id in (select stock_id from elliott_summary) and"}
 
 
 def scan_list(db: Session, kind: str, ask: ShownIn, now: datetime | None = None) -> dict:
@@ -200,7 +201,7 @@ def scan_list(db: Session, kind: str, ask: ShownIn, now: datetime | None = None)
     if not as_of:
         raise LookupError("No completed candle is stored, so there is nothing to describe")
     shown = [known[s] for s in dict.fromkeys(ask.shown) if s in known]
-    limits = ["The list shows the app’s first count of each stock. A second count may differ."] if kind == "elliott" else []
+    limits = ["Only a count that passes every rule of the strict check is named. A stock on the watchlist or under review has none yet."] if kind == "elliott" else []
     return _listing(page, title, [f"{names.NAMES[ask.timeframe].capitalize()} candles"], {"timeframe": ask.timeframe, "universe": ask.universe, "shown": len(shown)}, [(labels.get(r.cls, r.cls and r.cls.lower()), r.sector) for r in shown],
                     [r.sector for r in got], ask.by_sector, as_of[:16], False, limits, closed_days(), now, _index(db, ask.universe))
 

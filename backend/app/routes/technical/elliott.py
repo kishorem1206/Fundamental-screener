@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import text
 
 from app.infrastructure.database.client import get_db
+from app.technical.elliott.strict import CURRENT, VERSION
 
 router = APIRouter(tags=["elliott"])
 
@@ -50,13 +51,13 @@ def _disclaimer() -> str:
     return DISCLAIMER
 
 
-def matrix() -> dict:
+def matrix(include_pending: bool = False) -> dict:
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     db = get_db()
     try:
-        stamp = db.execute(text("select max(computed_at) from elliott_scan")).scalar()
-        key = f"elliott:matrix:v2:{stamp.isoformat() if stamp else 'none'}"
+        stamp = db.execute(text(f"select max(computed_at) from elliott_scan where {CURRENT}")).scalar()
+        key = f"elliott:matrix:{VERSION}:{include_pending}:{stamp.isoformat() if stamp else 'none'}"
         try:
             hit = cache_get_json(key)
             if hit:
@@ -83,13 +84,15 @@ def matrix() -> dict:
                                 "traded": round(price * vol) if price and vol else None,
                                 "best": r.best_tf, "total": r.total, "intraday": r.intraday, "limited": r.limited, "tf": {}}
         cols = ", ".join(CELL)          # (stock, timeframe) rows
-        for r in db.execute(text(f"select stock_id, timeframe, {cols}, parts from elliott_scan")).all():
+        statuses = ["OK", "REVIEW", "DEVELOPING"] if include_pending else ["OK"]
+        query = f"select stock_id, timeframe, {cols}, parts from elliott_scan where {CURRENT} and status = any(:statuses)"
+        for r in db.execute(text(query), {"statuses": statuses}).all():
             row = rows.get(r.stock_id)
             if row is None:
                 continue
             row["tf"][r.timeframe] = _cell(r._mapping)
         out = {"timeframes": list(TIMEFRAMES), "cell": [*CELL, "parts"], "parts": list(PARTS), "scanned_at": stamp.isoformat() if stamp else None,
-               "disclaimer": _disclaimer(), "rows": list(rows.values())}
+               "disclaimer": _disclaimer(), "rows": [row for row in rows.values() if row["tf"]]}
         try:
             cache_set_json(key, out, ttl_seconds=3600)
         except Exception:  # noqa: BLE001
@@ -100,9 +103,9 @@ def matrix() -> dict:
 
 
 @router.get("/elliott/matrix")
-def matrix_route(request: Request):
-    """Every scanned stock with its five timeframes, gzipped when the browser accepts it."""
-    body = json.dumps(matrix(), separators=(",", ":"), default=str).encode()
+def matrix_route(request: Request, include_pending: bool = False):
+    """Strict results by default. The UI requests unranked watch/review cells for separate tabs."""
+    body = json.dumps(matrix(include_pending), separators=(",", ":"), default=str).encode()
     if "gzip" in request.headers.get("accept-encoding", ""):
         return Response(gzip.compress(body, compresslevel=5), media_type="application/json", headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
     return Response(body, media_type="application/json")
@@ -124,14 +127,14 @@ def stock(symbol: str):
     try:
         st = _resolve(db, symbol)
         tfs = {}
-        for r in db.execute(text("select * from elliott_scan where stock_id = :s"), {"s": st.id}).all():
+        for r in db.execute(text(f"select * from elliott_scan where stock_id = :s and {CURRENT}"), {"s": st.id}).all():
             m = dict(r._mapping)
             m["computed_at"] = m["computed_at"].isoformat() if m.get("computed_at") else None
             tfs[m.pop("timeframe")] = m
         s = db.execute(text("select best_tf, setup, direction, state, total, timeframes, intraday, limited, computed_at "
                             "from elliott_summary where stock_id = :s"), {"s": st.id}).first()
         return {"stock_id": st.id, "symbol": st.symbol, "company_name": st.company_name, "disclaimer": _disclaimer(),
-                "summary": dict(s._mapping) if s else None,
+                "summary": dict(s._mapping) if s and s.best_tf in tfs else None,
                 "timeframes": {tf: tfs[tf] for tf in TIMEFRAMES if tf in tfs}}
     finally:
         db.close()
@@ -149,10 +152,11 @@ def _points(points: list[dict]) -> list[dict]:
 
 def chart_count(reading: dict) -> dict:
     """A stored reading with every point in chart time."""
-    out = {k: reading.get(k) for k in ("tf", "as_of", "status", "reason", "price", "atr", "live_price", "ewo")}
+    out = {k: reading.get(k) for k in ("profile", "tf", "as_of", "status", "reason", "price", "atr", "live_price", "ewo")}
     if reading.get("primary"):
         p = reading["primary"]
-        out["primary"] = {**p, "points": _points(p["points"])}
+        out["primary"] = {**p, "points": _points(p["points"]),
+                          "segments": [{**x, "children": _points(x["children"])} for x in p.get("segments", [])]}
         out["alternates"] = [{**a, "points": _points(a["points"])} for a in reading.get("alternates") or []]
         out["rejected"] = [{**x, "points": _points(x["points"])} for x in reading.get("rejected") or []]
     out["as_of_t"] = epoch_of(reading["as_of"]) if reading.get("as_of") else None
@@ -168,7 +172,7 @@ def chart(symbol: str, tf: str = "1D"):
     try:
         st = _resolve(db, symbol)
         r = db.execute(text("select reading, state, invalidated, history, parts, computed_at from elliott_scan "
-                            "where stock_id = :s and timeframe = :tf"), {"s": st.id, "tf": t}).first()
+                            f"where stock_id = :s and timeframe = :tf and {CURRENT}"), {"s": st.id, "tf": t}).first()
         if r is None or not r.reading:
             return {"symbol": st.symbol, "timeframe": t, "available": False, "disclaimer": _disclaimer()}
         return {"symbol": st.symbol, "timeframe": t, "available": True, "disclaimer": _disclaimer(), "state": r.state,
@@ -213,11 +217,9 @@ def chart_elliott(symbol: str, tf: str = "1D"):
     universe) serves the stored reading, so the chart and the screener show the same count; any other chart timeframe
     (5m … 2H, 2D, 3M …) is counted now by the same engine on its completed candles and nothing is stored. Times are
     chart time (IST wall clock as UTC seconds)."""
-    import numpy as np
-
     from app.technical.bollinger.sessions import IST
     from app.technical.chart import candles as ch
-    from app.technical.elliott.engine import analyse_arrays
+    from app.technical.elliott.engine import analyse
 
     canon = ch.canonical(tf)
     if canon is None:
@@ -228,18 +230,17 @@ def chart_elliott(symbol: str, tf: str = "1D"):
         base = {"symbol": st.symbol, "timeframe": canon, "disclaimer": _disclaimer()}
         if canon in TIMEFRAMES:
             r = db.execute(text("select reading, state, invalidated, history, parts, computed_at from elliott_scan "
-                                "where stock_id = :s and timeframe = :tf"), {"s": st.id, "tf": canon}).first()
+                                f"where stock_id = :s and timeframe = :tf and {CURRENT}"), {"s": st.id, "tf": canon}).first()
             if r is not None and r.reading:
                 return {**base, "available": True, "source": "stored", "state": r.state, "invalidated": r.invalidated,
                         "history": r.history, "parts": r.parts, "computed_at": r.computed_at.isoformat() if r.computed_at else None,
                         **chart_count(r.reading)}
+            return {**base, "available": False, "source": "stored", "reason": "No current strict scan for this timeframe"}
         full = ch.series(db, st.id, canon, datetime.now(IST))
         done = [c for c in full if c.complete]
         if not done:
             return {**base, "available": False, "source": "computed", "reason": "no completed candles on this timeframe"}
-        reading = analyse_arrays([c.start for c in done], [c.open for c in done], [c.high for c in done], [c.low for c in done],
-                                 [c.close for c in done], [np.nan if c.volume is None else c.volume for c in done], canon)
-        reading["live_price"] = round(float(full[-1].close), 4) if not full[-1].complete else None
+        reading = analyse(full, canon)
         return {**base, "available": True, "source": "computed", "state": (reading.get("primary") or {}).get("state"),
                 "invalidated": None, "history": None, "parts": None, "computed_at": datetime.now(IST).isoformat(),
                 **chart_count(reading)}

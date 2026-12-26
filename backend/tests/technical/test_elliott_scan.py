@@ -61,17 +61,17 @@ def test_confluence_by_independent_bases_with_bonus_and_width_penalty(n, htf, wi
     assert mtf.rank(_reading(n=n, htf=htf, width=width), None, None, None, None)["parts"]["confluence"] == pts
 
 
-@pytest.mark.parametrize("atr,pts", [(-0.1, 0), (0.25, 5), (0.5, 10), (3, 10), (5.5, 5), (8, 0), (20, 0), (None, 5)])
+@pytest.mark.parametrize("atr,pts", [(-0.1, 0), (0.25, 5), (0.5, 10), (3, 10), (5.5, 5), (8, 0), (20, 0), (None, 0)])
 def test_room_is_full_between_half_and_three_atr(atr, pts):
     assert mtf.rank(_reading(inval_atr=atr), None, None, None, None)["parts"]["room"] == pts
 
 
-def test_a_close_call_pointing_the_other_way_costs_five_and_missing_evidence_earns_half():
+def test_a_close_call_pointing_the_other_way_costs_five_and_missing_evidence_earns_zero():
     assert mtf.rank(_reading(against=True), None, None, None, None)["parts"]["structure"] == 19.0
     r = mtf.rank(_reading(volume=2.5), None, None, None, None)
-    # EWO rising (with), RSI and MACD missing (half each), volume half, no lower timeframe (half)
-    assert r["parts"]["confirmation"] == pytest.approx((1 + 0.5 + 0.5) / 3 * 10 + 2.5 + 2.5, abs=0.05)
-    assert r["parts"]["agreement"] == 7.5
+    # EWO rising (with), volume half, no other evidence
+    assert r["parts"]["confirmation"] == pytest.approx(10 / 3 + 2.5, abs=0.05)
+    assert r["parts"]["agreement"] == 0
 
 
 # ── invalidation of a stored count and the change log ─────────────────────────────────────────────────────────────────
@@ -123,13 +123,14 @@ def test_change_log():
     assert "fits clearly better" in sc._change(STORED, other, None, "x")["why"]
 
 
-def test_an_invalidated_count_shows_for_five_candles_then_clears():
+def test_invalidated_count_only_appears_in_history():
     r = {"status": "NO_COUNT", "as_of": "2026-01-13", "price": 104.0, "atr": 1.0, "leg": "down"}
     row = sc._row("NSE:X", "1D", r, STORED, _series([(106, 110), (104.5, 108)]), None, None)
-    assert row["state"] == "INVALIDATED" and row["invalidated"]["at"] == "2026-01-13" and row["history"][0]["why"].startswith("invalidated")
+    assert row["state"] is None and row["invalidated"] is None
+    assert row["history"][0]["breach"]["at"] == "2026-01-13" and row["history"][0]["why"].startswith("invalidated")
     later = dict(STORED, status="NO_COUNT", invalidated=row["invalidated"], history=row["history"], last_completed="2026-01-13")
     after4 = _series([(106, 110), (104.5, 108)] + [(101, 103)] * 4)
-    assert sc._row("NSE:X", "1D", r, later, after4, None, None)["state"] == "INVALIDATED"
+    assert sc._row("NSE:X", "1D", r, later, after4, None, None)["state"] is None
     after5 = _series([(106, 110), (104.5, 108)] + [(101, 103)] * 5)
     row5 = sc._row("NSE:X", "1D", r, later, after5, None, None)
     assert row5["invalidated"] is None and row5["state"] is None and len(row5["history"]) == 1
@@ -143,14 +144,8 @@ def test_live_recomputes_the_due_timeframes_and_the_one_above_each():
 
 # ── one stock end to end ─────────────────────────────────────────────────────────────────────────────────────────────
 def _frames():
-    """A daily impulse path (as in the engine tests) for 1D, coarser copies for 1W and 1M."""
-    knots = [(0, 100), (10, 100), (25, 120), (35, 110), (60, 150), (70, 138), (85, 160), (100, 140)]
-    xs, ys = zip(*knots)
-    n = 160
-    closes = np.interp(np.arange(n), [x * 1.6 for x in xs], ys)
-    day0 = date(2025, 6, 2)
-    d = [Candle(day0 + timedelta(days=i), closes[i - 1] if i else closes[0], max(closes[i], closes[i - 1] if i else closes[0]) + 0.3,
-                min(closes[i], closes[i - 1] if i else closes[0]) - 0.3, closes[i], 1000.0) for i in range(n)]
+    from tests.technical.test_elliott_strict import FIVE, series
+    d = series(FIVE + [150])
     return {"1D": d, "1W": d[::5], "1M": d[::20]}
 
 
@@ -161,7 +156,7 @@ def test_one_stock_reads_each_timeframe_and_ranks_the_counts():
     d = by["1D"]
     assert d["status"] == "OK" and d["setup"] == "W5_DONE" and d["direction"] == "up" and d["implication"] == "down"
     assert d["total"] == pytest.approx(sum(d["parts"]["parts"].values()), abs=0.2)
-    assert d["parts"]["confirmation"]["rsi"] == 1.0 and d["reading"]["primary"]["points"][0]["date"] == "2025-06-19"
+    assert d["parts"]["confirmation"]["rsi"] == 1.0 and d["reading"]["primary"]["points"][0]["date"] == "2024-01-01"
     assert "disclaimer" not in d["reading"]
     s = sc.summary("NSE:X", by)
     assert s["best_tf"] in by and s["limited"] is False and s["intraday"] is False
@@ -175,16 +170,12 @@ def test_stored_higher_timeframes_lend_their_direction_on_a_live_run():
     assert d["parts"]["agreement"]["share"] == 1.0 and d["parts"]["agreement"]["with"] == ["1W", "1M"]
 
 
-def test_a_count_that_still_holds_stays_primary():
+def test_previous_winner_cannot_override_strict_selection():
     frames = _frames()
-    first = sc.analyse_stock("NSE:X", frames, ["1D"], {}, {})[0]
-    alt = first["reading"]["alternates"][0]
-    stored = {"1D": {"status": "OK", "family": alt["family"], "direction": alt["direction"], "pts": alt["points"],
-                     "setup": alt["setup"]}}
+    stored = {"1D": {"status": "OK", "family": "correction", "direction": "up", "pts": [{"date":"2024-01-01"}],
+                     "setup": "C"}}
     again = sc.analyse_stock("NSE:X", frames, ["1D"], stored, {})[0]
-    held = first["reading"]["primary"]["validity"] - alt["validity"] <= 10
-    assert (again["setup"] == alt["setup"]) == held
-    assert again["reading"]["primary"]["kept"] is held
+    assert again["setup"] == "W5_DONE" and not again["reading"]["primary"]["kept"]
 
 
 # ── the database (rolled back) and the routes ────────────────────────────────────────────────────────────────────────
@@ -195,6 +186,10 @@ def _has_tables(db) -> bool:
 def test_two_stocks_scanned_and_rolled_back(db):
     if not _has_tables(db):
         pytest.skip("migration 0086 not applied to this database")
+    for symbol in ("SBIN", "ITC"):
+        db.execute(text("insert into stocks (id,symbol,exchange,company_name,is_active,created_at,updated_at) "
+                        "values (:id,:sym,'NSE',:sym,true,now(),now()) on conflict do nothing"),
+                   {"id": f"NSE:{symbol}", "sym": symbol})
     before = db.execute(text("select count(*) from elliott_scan where stock_id in ('NSE:SBIN', 'NSE:ITC')")).scalar()
     got = sc.scan(db, stocks=["NSE:SBIN", "NSE:ITC"], log=lambda *_: None)
     assert got["stocks"] == 2 and got["failed"] == 0
@@ -276,6 +271,8 @@ def test_unscanned_timeframe_is_not_available():
             pytest.skip("migration 0086 not applied to this database")
         sid = db.execute(text("select id from stocks s where is_active and id like 'NSE:%' and not exists "
                               "(select 1 from elliott_scan e where e.stock_id = s.id and e.timeframe = '1H') limit 1")).scalar()
+        if sid is None:
+            pytest.skip("No unscanned stock in this database")
         sym = db.execute(text("select symbol from stocks where id = :s"), {"s": sid}).scalar()
     finally:
         db.close()

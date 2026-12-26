@@ -29,7 +29,7 @@ export function pointIndex(candles: { date: string }[], points: { date: string }
   return points.map((p) => at.get(p.date) ?? -1);
 }
 
-export function ElliottChart({ candles, count, alternates = [], showAlternates = true, showZone = true, showProjection = true }: ElliottChartProps) {
+export function ElliottChart({ candles, count, alternates = [], showAlternates = true, showZone = true, showProjection = false }: ElliottChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const [hover, setHover] = useState<number | null>(null);
@@ -77,7 +77,7 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
   const wave = (c: EwCount, main: boolean, key: string, n = 0) => {
     const idx = pointIndex(candles, c.points);
     const pts = c.points.map((p, k) => ({ p, i: idx[k] })).filter((x) => x.i >= 0);
-    if (pts.length < 2) return null;
+    if (pts.length < 2 || pts.some(({p}, i) => i > 0 && c.points.indexOf(p) !== c.points.indexOf(pts[i-1].p) + 1)) return null;
     const d = pts.map((x, k) => `${k ? "L" : "M"}${g.x(x.i).toFixed(1)} ${g.y(x.p.price).toFixed(1)}`).join("");
     return (
       <g key={key} opacity={main ? 1 : 0.55}>
@@ -162,7 +162,7 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
         {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={10} fill={INK} textAnchor="middle">{label(c.date)}</text> : null))}
       </svg>
       <p className="text-[10px] text-gray-600 mt-1">
-        Solid line: the primary count ("?" the running point, not yet a confirmed swing). Dashed faint lines: alternates. Grey band: the Fibonacci zone;
+        The solid line connects verified pivots. Grey band: the Fibonacci zone;
         dotted line: the first projection; dashed red line: where the count fails. Reference levels, not targets or stops.</p>
     </div>
   );

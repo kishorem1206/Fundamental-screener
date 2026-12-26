@@ -66,7 +66,7 @@ class Renderer implements IPrimitivePaneRenderer {
       for (const { c, main, n } of counts) {
         const xy = c.points.map((q) => ({ q, x: q.t != null ? m.toX(q.t) : null, y: m.toY(q.price) }))
           .filter((v): v is { q: typeof v.q; x: number; y: number } => v.x !== null && v.y !== null);
-        if (xy.length < 2) continue;
+        if (xy.length < 2 || xy.length !== c.points.length) continue;
         ctx.globalAlpha = main ? 1 : 0.5;
         ctx.strokeStyle = main ? col.wave : col.alt; ctx.lineWidth = main ? 1.8 : 1.1; ctx.setLineDash(main ? [] : [5, 4]);
         ctx.beginPath(); xy.forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y))); ctx.stroke();
