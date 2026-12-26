@@ -295,3 +295,11 @@ def test_the_pages_are_told_that_prices_stream(feed, kite, tmp_path, monkeypatch
     assert c.put("/desk", json=d).status_code == 200
     got = c.get("/watch").json()
     assert got["streaming"] and got["live"] and "n" in got["items"]
+
+
+def test_an_error_told_by_the_feed_is_noted_and_harmless(monkeypatch):
+    told = []
+    monkeypatch.setattr(module.logger, "warning", lambda text, **k: told.append(k["reason"]))
+    for text in ('{"type": "error", "data": "Too many instruments"}', '{"type": "order", "data": {"order_id": "1"}}', "not json", "[]"):
+        Ticker._told(text)
+    assert told == ["Too many instruments"]

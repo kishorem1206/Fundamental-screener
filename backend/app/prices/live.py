@@ -182,34 +182,33 @@ def yahoo_day(symbols: list[str], day: date) -> dict[str, dict]:
     return out
 
 
-_kite_refused_on: date | None = None
+_kite_refused: str | None = None   # the login (as sealed) that Kite gives no quotes: not asked again until the next one
 
 
 def kite_quotes(symbols: list[str]) -> dict[str, dict] | None:
     """{symbol: last, previous, volume, open, high, low} through an admin's Kite session for the day,
-    or None when no admin is logged in to Kite (or their Kite plan has no quotes: then not asked again today)."""
-    global _kite_refused_on
+    or None when no admin is logged in to Kite (or this login gets no quotes)."""
+    global _kite_refused
     from app.infrastructure.database.client import get_db
     from app.infrastructure.database.models import AuthUser, PortfolioConnection
     from app.portfolio import connections, kite_connect
 
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-    if _kite_refused_on == today:
-        return None
     db = get_db()
     try:
         row = db.query(PortfolioConnection).join(AuthUser, AuthUser.id == PortfolioConnection.user_id).filter(
             PortfolioConnection.kind == "KITE", AuthUser.role == "admin", AuthUser.status == "active",
             PortfolioConnection.token_expires_at > datetime.now(ZoneInfo("UTC"))).first()
-        client = connections.kite_client(db, row.user_id) if row else None
+        login = row.token if row else None
+        client = connections.kite_client(db, row.user_id) if row and login != _kite_refused else None
     finally:
         db.close()
     if client is None:
         return None
     try:
         got = client.quotes([f"NSE:{s}" for s in symbols])
-    except kite_connect.KiteError:
-        _kite_refused_on = today
+    except kite_connect.KiteError as exc:
+        if exc.refused or exc.expired:   # anything else (busy, unreachable) says nothing about the next minute
+            _kite_refused = login
         raise
     out: dict[str, dict] = {}
     for key, q in got.items():

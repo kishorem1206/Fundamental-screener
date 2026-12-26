@@ -23,6 +23,21 @@ from app.routes.technical.router import register_agents as register_technical_ag
 from app.technical.shared.errors import AppError
 
 
+def _kite_keys_from_env() -> None:
+    """The backend starts without them too: every page then says that Kite is not connected."""
+    from app.infrastructure.database.client import get_db
+    from app.portfolio import connections
+
+    db = get_db()
+    try:
+        logger.info("Kite keys", from_env=connections.use_env_keys(db))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        logger.warning("The Kite keys in backend/.env were not taken over", error=type(exc).__name__)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     register_technical_agents()
@@ -30,6 +45,7 @@ async def lifespan(app: FastAPI):
 
     interrupted = fail_interrupted()
     logger.info("Kishore Stock Screener API started", port=config.api_port, env=config.node_env, interrupted_analyses=interrupted)
+    _kite_keys_from_env()
     from app.prices.live import feed
 
     if config.live_prices:

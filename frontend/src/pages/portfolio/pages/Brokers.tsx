@@ -114,15 +114,15 @@ export function KiteCard({ row, redirect, busy, run, login = "/api/portfolio/bro
           </div>
           <p className="text-xs mt-2" style={{ color: "var(--pf-muted)" }}>A Kite app has a single redirect URL. If your existing app already uses another one (for example a local tool), create a separate app for this site.</p>
         </li>
-        <li>Paste the app's <b>API key</b> and <b>API secret</b> below and save.</li>
-        <li>Press <b>Login with Kite &amp; import holdings</b>. You sign in on Zerodha's own page; this site never sees your Zerodha password or PIN.</li>
+        <li>{row.from_env ? <>Your <b>API key</b> and <b>API secret</b> are read from <code>backend/.env</code>. To change them, edit them there and restart the backend.</> : <>Paste the app's <b>API key</b> and <b>API secret</b> below and save.</>}</li>
+        <li>Press <b>Login with Kite &amp; import holdings</b>, once a day: Zerodha ends every login at 6 am. You sign in on Zerodha's own page; this site never sees your Zerodha password or PIN.</li>
       </ol>
 
       <div className="mt-6 flex flex-wrap items-center gap-2 text-sm" style={{ color: "var(--pf-text-2)" }}>
         {saved ? (
           <>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: "rgb(var(--pf-green-rgb) / 0.14)", color: "var(--pf-green)" }}>Saved</span>
-            <span style={{ color: "var(--pf-text)" }}>API key {row.api_key} · secret stored (not shown) · saved {when(row.saved_at)}</span>
+            <span style={{ color: "var(--pf-text)" }}>API key {row.api_key} · secret stored (not shown) · {row.from_env ? "from backend/.env" : `saved ${when(row.saved_at)}`}</span>
             {row.last_import_at && <span>· last import {when(row.last_import_at)}{imported?.holdings !== undefined ? ` (${imported.holdings} holdings)` : ""}</span>}
           </>
         ) : <span>No key saved yet.</span>}
@@ -133,18 +133,18 @@ export function KiteCard({ row, redirect, busy, run, login = "/api/portfolio/bro
         </p>
       ) : saved && row.last_error ? <p className="text-sm mt-2" style={{ color: "var(--pf-amber)" }}>{row.last_error}</p> : null}
 
-      <div className="mt-5 grid gap-4 md:grid-cols-2 max-w-3xl">
+      {!row.from_env && <div className="mt-5 grid gap-4 md:grid-cols-2 max-w-3xl">
         <Labelled label="API key"><input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false}
           placeholder={saved ? "Enter a new key to replace the saved one" : "Your Kite app's API key"} className="w-full rounded-xl px-4 py-3 text-sm" style={input} /></Labelled>
         <Labelled label="API secret"><input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="new-password"
           placeholder={saved ? "Enter a new secret to replace the saved one" : "Your Kite app's API secret"} className="w-full rounded-xl px-4 py-3 text-sm" style={input} /></Labelled>
-      </div>
+      </div>}
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button disabled={busy || (!key && !secret) || (!saved && (!key || !secret))}
+        {!row.from_env && <button disabled={busy || (!key && !secret) || (!saved && (!key || !secret))}
                 onClick={() => run(async () => { await api.saveKiteKeys({ api_key: key || undefined, api_secret: secret || undefined }); setKey(""); setSecret(""); return "Saved. Your key and secret are encrypted on the server."; })}
                 className="px-5 py-2.5 rounded-full text-sm font-semibold disabled:opacity-50" style={{ background: "var(--pf-green)", color: "#ffffff" }}>
           {saved ? "Replace key & secret" : "Save key & secret"}
-        </button>
+        </button>}
         {row.session_live ? (
           <>
             <button disabled={busy} onClick={() => run(async () => { const r = await api.kiteImport(); return `Imported ${r.holdings} holdings, ${r.funds} funds, ${r.positions} positions and ${r.trades_today} of today's trades.`; })}
@@ -158,7 +158,7 @@ export function KiteCard({ row, redirect, busy, run, login = "/api/portfolio/bro
             Login with Kite &amp; import holdings
           </a>
         )}
-        {row.saved && (
+        {row.saved && !row.from_env && (
           <button disabled={busy} onClick={() => window.confirm("Remove your Kite key and secret? This also logs you out of Kite.") && run(async () => { await api.removeConnection("KITE"); return "Your Kite key and secret are removed."; })}
                   className="text-sm underline" style={{ color: "var(--pf-text-2)" }}>Remove my key &amp; secret</button>
         )}
@@ -170,7 +170,7 @@ export function KiteCard({ row, redirect, busy, run, login = "/api/portfolio/bro
           <li>Your API key and secret are encrypted on the server, tied to your account, and never sent back to your browser or shown to other users or admins.</li>
           <li>The Kite session is kept, encrypted, only until Kite ends it at 6 am the next morning, so you can import again during the day without logging in. "Log out of Kite" ends it at once.</li>
           <li>This site only reads holdings, positions, funds and today's trades. It never places, changes or cancels an order.</li>
-          <li>You can remove the saved key and secret at any time here.</li>
+          <li>{row.from_env ? "The key and secret come from backend/.env on this computer; remove them there." : "You can remove the saved key and secret at any time here."}</li>
           <li>Treat the secret like a password: if you ever think it leaked, regenerate it in your Kite developer console.</li>
         </ul>
       </div>

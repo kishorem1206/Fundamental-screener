@@ -17,17 +17,19 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-API = "https://api.kite.trade"
-LOGIN = "https://kite.zerodha.com/connect/login"
+from app.portfolio import kite_rules
+from app.portfolio.kite_rules import API, LOGIN
+
 IST = ZoneInfo("Asia/Kolkata")
-_HEADERS = {"X-Kite-Version": "3"}
+_HEADERS = kite_rules.HEADERS
 READS = ("/user/profile", "/portfolio/holdings", "/portfolio/positions", "/user/margins", "/mf/holdings", "/trades", "/quote")
 
 
 class KiteError(Exception):
-    def __init__(self, message: str, expired: bool = False):
+    def __init__(self, message: str, expired: bool = False, refused: bool = False):
         super().__init__(message)
-        self.expired = expired
+        self.expired = expired    # the session is over: log in again
+        self.refused = refused    # still logged in, but this key may not have that data (Zerodha's plan)
 
 
 def login_url(api_key: str, state: str) -> str:
@@ -46,10 +48,15 @@ def _answer(r: httpx.Response) -> object:
         body = r.json()
     except ValueError:
         raise KiteError(f"Kite answered HTTP {r.status_code} without JSON") from None
-    if r.status_code == 403 or body.get("error_type") == "TokenException":
+    if not isinstance(body, dict):
+        raise KiteError(f"Kite answered HTTP {r.status_code} in an unknown form")
+    kind = body.get("error_type")
+    if kite_rules.ended(kind):
         raise KiteError(body.get("message") or "Kite session expired; log in with Kite again", expired=True)
+    if r.status_code == 429:
+        raise KiteError("Kite is limiting requests; try again in a few seconds")
     if r.status_code >= 400 or body.get("status") != "success":
-        raise KiteError(body.get("message") or f"Kite answered HTTP {r.status_code}")
+        raise KiteError(body.get("message") or f"Kite answered HTTP {r.status_code}", refused=kind == "PermissionException")
     return body.get("data")
 
 
@@ -76,15 +83,19 @@ def end_session(api_key: str, access_token: str) -> None:
 
 class Kite:
     def __init__(self, api_key: str, access_token: str):
+        self._key = api_key
         self._headers = {**_HEADERS, "Authorization": f"token {api_key}:{access_token}"}
 
     def get(self, path: str, params: list[tuple[str, str]] | None = None) -> object:
         if path not in READS:
             raise KiteError(f"{path} is not a read this app makes")
+        kite_rules.wait(self._key, path)
         try:
             r = httpx.get(f"{API}{path}", params=params, headers=self._headers, timeout=30)
         except httpx.HTTPError as exc:
             raise KiteError(f"could not reach Kite: {exc}") from exc
+        if r.status_code == 429:
+            kite_rules.busy(self._key, path)
         return _answer(r)
 
     def profile(self) -> dict:
@@ -108,6 +119,6 @@ class Kite:
 
     def quotes(self, instruments: list[str]) -> dict:
         out: dict = {}
-        for i in range(0, len(instruments), 500):
-            out.update(self.get("/quote", [("i", s) for s in instruments[i:i + 500]]) or {})
+        for i in range(0, len(instruments), kite_rules.QUOTE_MOST):
+            out.update(self.get("/quote", [("i", s) for s in instruments[i:i + kite_rules.QUOTE_MOST]]) or {})
         return out

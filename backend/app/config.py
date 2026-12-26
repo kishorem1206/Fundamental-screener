@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     live_prices: bool = True   # today's candle every minute while NSE is open (app/prices/live.py)
     fno_updates: bool = True   # the exchanges' files for the F&O pages, every half hour while the backend runs (app/fno/mount.py)
 
+    # The owner's Kite Connect app (developers.kite.trade), read when the backend starts and used by the whole app: Portfolio,
+    # F&O and live prices (app/portfolio/connections.py::use_env_keys). Blank: the pair saved in Broker settings. Zerodha
+    # still asks for a login every day.
+    kite_api_key: str = ""
+    kite_api_secret: str = ""
+
     # Chart alert emails (W7, user 2026-12-07): a Gmail account with an app password, added to backend/.env by the
     # user. Sent to smtp_to, or to smtp_user when blank. Blank = alerts are shown in the app only.
     smtp_user: str = ""

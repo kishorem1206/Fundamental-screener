@@ -7,21 +7,21 @@ from __future__ import annotations
 import csv
 import io
 import json
-import os
-import re
 import threading
 import urllib.parse
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from pathlib import Path
+
+from app.portfolio import kite_rules
+from app.portfolio.kite_rules import API, HISTORY_PATH
 
 from ..analysis.pricing import IST
 from .http import Response, Throttle, fetch
 from .models import INDICES, ChainSnapshot, DataUnavailable, Future, Login, OptionQuote, Underlying
 from .ticker import Ticker
 
-API = "https://api.kite.trade"
 # The only paths this client will ever call. Holdings, and everything that places, changes or cancels, are absent on purpose.
 # /orders, /gtt/triggers and /alerts are read with GET only: the user allowed it on 23 Dec 2026, for the Orders page.
 # Kite places or changes through other paths (/orders/regular, /gtt/triggers/123) or methods, and none of those pass.
@@ -34,8 +34,6 @@ READ_PATHS = ("/quote", "/instruments/NFO", "/instruments/BFO", "/user/margins/e
 SEND_PATHS = ("/margins/basket",)
 SPOT_KEYS = {"NIFTY": "NSE:NIFTY 50", "BANKNIFTY": "NSE:NIFTY BANK", "SENSEX": "BSE:SENSEX"}
 VIX_KEY = "NSE:INDIA VIX"
-HISTORY_PATH = re.compile(r"/instruments/historical/\d+/(5|15|30|60)?minute")  # past candles, read only
-HISTORY_DAYS = 60  # the most one-minute history Kite returns per request
 BATCH = 450  # Kite allows 500 instruments per quote call
 
 
@@ -63,9 +61,8 @@ class KiteData:
                  throttle: Throttle | None = None, ticker: Ticker | None = None) -> None:
         self._login, self.cache_dir, self.ticker = login, cache_dir, ticker
         self._http, self._now = http, clock or (lambda: datetime.now(IST))
-        self._throttle = throttle or Throttle(1.0)
-        self._past = throttle or Throttle(0.35)  # past candles have their own limit, 3 a second
-        self._instruments: dict[str, tuple[date, dict]] = {}
+        self._throttle = throttle  # instead of Zerodha's own limits, which the whole app shares (kite_rules)
+        self._instruments: dict[str, tuple[tuple[date, date], dict]] = {}
         self._lock = threading.Lock()
         self._ended: str | None = None  # the session Kite said is over
         self._no_prices: str | None = None  # the session whose key is not allowed quotes
@@ -114,13 +111,17 @@ class KiteData:
         past = method == "GET" and HISTORY_PATH.fullmatch(path)
         if not past and path not in {"GET": READ_PATHS, "POST": SEND_PATHS}.get(method, ()):
             raise ValueError(f"{path} is not a market-data endpoint")
-        headers = {"X-Kite-Version": "3", **({"Content-Type": "application/json"} if body and body[:1] == b"[" else {})}
+        headers = {**kite_rules.HEADERS, **({"Content-Type": "application/json"} if body and body[:1] == b"[" else {})}
+        login = self._login()
         if auth:
-            login, token = self._login(), self._token()
+            token = self._token()
             if not token:
                 raise DataUnavailable("Kite is not logged in for today.")
             headers["Authorization"] = f"token {login.key}:{token}"
-        (self._past if past else self._throttle).wait()
+        if self._throttle:
+            self._throttle.wait()
+        else:
+            kite_rules.wait(login.key, path)
         try:
             r = self._http(method, f"{API}{path}{'?' + query if query else ''}", headers, body)
         except OSError as e:
@@ -128,7 +129,7 @@ class KiteData:
         if r.status == 200:
             return r
         error = r.json()
-        if error.get("error_type") == "TokenException":
+        if kite_rules.ended(error.get("error_type")):
             if auth:
                 self._ended = token
             raise DataUnavailable("The Kite login has expired. Log in again.")
@@ -136,6 +137,8 @@ class KiteData:
             self._no_prices = token
             raise DataUnavailable("This Kite key has no market-data plan, so Kite gives it no prices.")
         if r.status == 429:
+            if not self._throttle:
+                kite_rules.busy(login.key, path)
             raise DataUnavailable("Kite is limiting requests. It will retry shortly.")
         raise DataUnavailable(f"Kite returned an error: {error.get('message') or r.status}")
 
@@ -143,12 +146,13 @@ class KiteData:
 
     def _book(self, exchange: str) -> dict:
         """Contracts for one exchange: {underlying: {"options": {expiry: [row]}, "futures": [row]}}."""
-        today = self._now().date()
+        now = self._now().astimezone(IST)
+        today, made = now.date(), kite_rules.list_day(now)
         with self._lock:
             held = self._instruments.get(exchange)
-            if held and held[0] == today:
+            if held and held[0] == (today, made):
                 return held[1]
-            path = self.cache_dir / f"kite_{exchange}_{today}.csv"
+            path = self.cache_dir / f"kite_{exchange}_{made}.csv"
             if path.exists():
                 text = path.read_text()
             else:
@@ -167,7 +171,7 @@ class KiteData:
                     book[row["name"]]["options"][date.fromisoformat(row["expiry"])].append(row)
                 elif row["instrument_type"] == "FUT":
                     book[row["name"]]["futures"].append(row)
-            self._instruments[exchange] = (today, dict(book))
+            self._instruments[exchange] = (today, made), dict(book)
             return self._instruments[exchange][1]
 
     def _entry(self, symbol: str) -> dict:
@@ -259,11 +263,18 @@ class KiteData:
                 out[s][side] = (bid + ask) / 2 if bid and ask and bid <= ask else q.get("last_price") or None
         return out
 
+    def _history(self, token: int, minutes: int, since: date, until: date, oi: bool = False) -> list[list]:
+        """Kite's candles of this length, oldest first, in as many requests as its limit on days needs."""
+        out: list[list] = []
+        for first, last in kite_rules.spans(minutes, since, until):
+            query = urllib.parse.urlencode({"from": f"{first} 00:00:00", "to": f"{last} 23:59:59", **({"oi": 1} if oi else {})})
+            data = self._call("GET", f"/instruments/historical/{int(token)}/{'' if minutes == 1 else minutes}minute", query).get("data") or {}
+            out += data.get("candles") or []
+        return out
+
     def hours(self, token: int, since: date, until: date) -> list[tuple[datetime, float, float, float, float]]:
         """(start, open, high, low, close) of each hour, oldest first."""
-        query = urllib.parse.urlencode({"from": f"{since} 00:00:00", "to": f"{until} 23:59:59"})
-        data = self._call("GET", f"/instruments/historical/{token}/60minute", query).get("data") or {}
-        return [(datetime.fromisoformat(c[0]), *c[1:5]) for c in data.get("candles") or []]
+        return [(datetime.fromisoformat(c[0]), *c[1:5]) for c in self._history(token, 60, since, until)]
 
     def futures(self, symbol: str) -> list[Future]:
         exchange = _exchange(symbol)
@@ -422,16 +433,12 @@ class KiteData:
 
     def past(self, token: int, minutes: int, since: date, until: date) -> list[tuple[datetime, float, int, int]]:
         """(start, close, volume, open interest) of each candle in which it traded, oldest first."""
-        query = urllib.parse.urlencode({"from": f"{since} 00:00:00", "to": f"{until} 23:59:59", "oi": 1})
-        data = self._call("GET", f"/instruments/historical/{token}/{'' if minutes == 1 else minutes}minute", query).get("data") or {}
-        return [(datetime.fromisoformat(c[0]), c[4], int(c[5] or 0), int(c[6] or 0) if len(c) > 6 else 0) for c in data.get("candles") or []]
+        return [(datetime.fromisoformat(c[0]), c[4], int(c[5] or 0), int(c[6] or 0) if len(c) > 6 else 0) for c in self._history(token, minutes, since, until, oi=True)]
 
     def contract_closes(self, symbol: str, right: str, strike: float, expiry: date, since: date, until: date) -> list[tuple[datetime, float]]:
         """15-minute closes of one contract, oldest first."""
         token = int(self._contract(symbol, right, strike, expiry)["instrument_token"])
-        query = urllib.parse.urlencode({"from": f"{since} 00:00:00", "to": f"{until} 23:59:59"})
-        data = self._call("GET", f"/instruments/historical/{token}/15minute", query).get("data") or {}
-        return [(datetime.fromisoformat(t), close) for t, _, _, _, close, *_ in data.get("candles") or []]
+        return [(datetime.fromisoformat(t), close) for t, _, _, _, close, *_ in self._history(token, 15, since, until)]
 
     def candles(self, symbol: str, since: date, until: date) -> list[tuple]:
         """One-minute candles of the index or share: (time, open, high, low, close, volume), oldest first."""
@@ -439,14 +446,7 @@ class KiteData:
         token = (self._quotes([key]).get(key) or {}).get("instrument_token")
         if not token:
             raise DataUnavailable(f"Kite does not know {symbol}.")
-        out: list[tuple] = []
-        while since <= until:
-            end = min(since + timedelta(days=HISTORY_DAYS - 1), until)
-            query = urllib.parse.urlencode({"from": f"{since} 00:00:00", "to": f"{end} 23:59:59"})
-            data = self._call("GET", f"/instruments/historical/{int(token)}/minute", query).get("data") or {}
-            out += [(datetime.fromisoformat(t), *rest[:5]) for t, *rest in data.get("candles") or []]
-            since = end + timedelta(days=1)
-        return out
+        return [(datetime.fromisoformat(t), *rest[:5]) for t, *rest in self._history(token, 1, since, until)]
 
     def chain(self, symbol: str, expiry: date) -> ChainSnapshot:
         entry = self._entry(symbol)

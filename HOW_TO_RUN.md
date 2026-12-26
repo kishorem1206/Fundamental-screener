@@ -539,8 +539,10 @@ compare whole sectors. A full analysis writes its own framework row when it fini
 
 - **Kite:** each person uses their own Kite Connect app (developers.kite.trade). Its
   redirect URL must be exactly `{PUBLIC_URL}/api/portfolio/broker/kite/callback`
-  (locally `http://localhost:5174/api/portfolio/broker/kite/callback`). Save the app's
-  API key and secret (sealed with `APP_ENCRYPTION_KEY`, never sent back to the browser),
+  (locally `http://localhost:5174/api/portfolio/broker/kite/callback`). Put the app's
+  API key and secret in `backend/.env` as `KITE_API_KEY` and `KITE_API_SECRET` and restart the backend: they become the owner's
+  for the whole app (`connections.use_env_keys`). Without them, or for another account, save the pair in Broker settings
+  (sealed with `APP_ENCRYPTION_KEY`, never sent back to the browser),
   then "Login with Kite & import holdings". That imports holdings, mutual funds, cash,
   open positions and the day's trades. The Kite session is kept, sealed, until Kite ends
   it at 6 am, so "Import again" needs no new login that day. Read only: the client

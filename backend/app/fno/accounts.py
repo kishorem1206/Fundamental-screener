@@ -14,7 +14,6 @@ from datetime import datetime, timezone
 
 from app.auth import vault
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import AuthUser
 from app.portfolio import connections
 
 from .marketdata.models import Login
@@ -26,8 +25,7 @@ def owner() -> int | None:
     """The account the F&O pages belong to: they show one person's positions, so nobody else may open them."""
     db = get_db()
     try:
-        u = db.query(AuthUser.id).filter(AuthUser.role == "admin", AuthUser.status == "active").order_by(AuthUser.id).first()
-        return u[0] if u else None
+        return connections.owner_id(db)
     finally:
         db.close()
 

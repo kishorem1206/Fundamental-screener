@@ -22,12 +22,13 @@ from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect as _websocket
 
 from app.logger import logger
+from app.portfolio import kite_rules
 
 from ..analysis.pricing import IST
 from .models import Login
 
-URL = "wss://ws.kite.trade"
-MOST = 2900  # Zerodha allows 3,000 contracts on one connection
+URL = kite_rules.FEED
+MOST = kite_rules.FEED_MOST - 100
 UNSEEN = 60.0  # seconds without a look before a contract is let go
 FRESH = 3.0  # seconds an ordinary quote stands in until the feed's first price for the contract
 SILENT = 10.0  # Zerodha sends a beat every second or two even when nothing trades; without one the line is dead
@@ -42,7 +43,7 @@ _quiet.propagate, _quiet.disabled = False, True
 
 
 def _open(url: str):
-    return _websocket(url, additional_headers={"X-Kite-Version": "3"}, compression=None, open_timeout=10, close_timeout=2,
+    return _websocket(url, additional_headers=kite_rules.HEADERS, compression=None, open_timeout=10, close_timeout=2,
                       ping_interval=None, logger=_quiet)
 
 
@@ -207,8 +208,21 @@ class Ticker:
                     if self._mono() - max(started, self._heard) > SILENT:
                         raise OSError("quiet") from None
                     continue
-                if isinstance(message, bytes):  # text is news of the account's orders, which this app does not read here
+                if isinstance(message, bytes):
                     self._take(message)
+                else:
+                    self._told(message)
+
+    @staticmethod
+    def _told(message: str) -> None:
+        """Text is an error about what was asked for, a notice, or news of the account's orders. Only that there was an error is
+        kept: the contracts it was about get no price here, so they are asked for the ordinary way."""
+        try:
+            told = json.loads(message)
+        except ValueError:
+            return
+        if isinstance(told, dict) and told.get("type") == "error":
+            logger.warning("fno: the live feed refused a request", reason=str(told.get("data"))[:200])
 
     def _take(self, message: bytes) -> None:
         self._heard, self._up, self.problem = self._mono(), True, None

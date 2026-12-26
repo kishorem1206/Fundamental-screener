@@ -1,6 +1,7 @@
 """A person's broker connections and the imports they drive.
 
-Kite: the person's own Kite Connect app key and secret, sealed; after they log in on
+Kite: the person's own Kite Connect app key and secret, sealed (the owner's come from
+KITE_API_KEY and KITE_API_SECRET in backend/.env when they are set there); after they log in on
 Zerodha's page, the day's session is kept sealed until Kite ends it at 6 am, so imports
 during the day need no new login. Dhan / Upstox / Groww: the person's own access token,
 sealed. Google Sheet: a tradebook shared by link. Only what may be shown leaves here:
@@ -13,7 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.auth import vault
-from app.infrastructure.database.models import PortfolioConnection, PortfolioPosition, Stock
+from app.config import config
+from app.infrastructure.database.models import AuthUser, PortfolioConnection, PortfolioPosition, Stock
 from app.portfolio import brokers, importers, kite_connect, tradebook
 
 KINDS = ("KITE", "DHAN", "UPSTOX", "GROWW", "GSHEET", "INDMONEY")
@@ -51,7 +53,7 @@ def describe(row: PortfolioConnection | None, kind: str) -> dict:
            "last_import_at": row.last_import_at.isoformat() if row.last_import_at else None,
            "last_import": row.last_import, "last_error": row.last_error}
     if kind == "KITE":
-        out.update(api_key=vault.tail(vault.unseal(row.api_key)), secret_saved=bool(row.api_secret), session_live=session_live(row),
+        out.update(api_key=vault.tail(vault.unseal(row.api_key)), from_env=from_env(row), secret_saved=bool(row.api_secret), session_live=session_live(row),
                    session_ends_at=row.token_expires_at.isoformat() if session_live(row) else None,
                    account_id=row.account_id, account_name=row.account_name,
                    connected_at=row.connected_at.isoformat() if row.connected_at else None)
@@ -69,10 +71,52 @@ def overview(db: Session, user_id: int) -> list[dict]:
     return [describe(rows.get(k), k) for k in KINDS]
 
 
+# ── The owner's Kite keys from backend/.env ───────────────────────────────────
+
+def env_keys() -> tuple[str, str] | None:
+    key, secret = config.kite_api_key.strip(), config.kite_api_secret.strip()
+    return (key, secret) if key and secret else None
+
+
+def owner_id(db: Session) -> int | None:
+    """The first active admin: the account the F&O pages and the app's own prices belong to."""
+    u = db.query(AuthUser.id).filter(AuthUser.role == "admin", AuthUser.status == "active").order_by(AuthUser.id).first()
+    return u[0] if u else None
+
+
+def from_env(row: PortfolioConnection | None) -> bool:
+    """Whether this Kite connection runs on the pair in backend/.env, so the page has nothing to save or remove."""
+    keys = env_keys()
+    return bool(keys and row and row.api_key and vault.unseal(row.api_key) == keys[0])
+
+
+def use_env_keys(db: Session) -> bool:
+    """At start-up: the pair in backend/.env becomes the owner's, for everything that uses Kite. A session made with another key
+    is ended, as it cannot be used with this one. Does nothing when either is blank."""
+    keys, me = env_keys(), owner_id(db)
+    if keys is None or me is None:
+        return False
+    row = _ensure(db, me, "KITE")
+    try:
+        saved = (vault.unseal(row.api_key), vault.unseal(row.api_secret))
+    except vault.VaultError:        # sealed under an older APP_ENCRYPTION_KEY: replaced
+        saved, row.token, row.token_expires_at = (None, None), None, None
+    if saved == keys:
+        return True
+    if saved[0] != keys[0]:
+        end_kite_session(db, me, commit=False)
+    row.api_key, row.api_secret, row.saved_at, row.last_error = vault.seal(keys[0]), vault.seal(keys[1]), _now(), None
+    db.commit()
+    return True
+
+
 # ── Saving and removing ───────────────────────────────────────────────────────
 
 def save_kite_keys(db: Session, user_id: int, api_key: str | None, api_secret: str | None) -> None:
     row = _ensure(db, user_id, "KITE")
+    if from_env(row):
+        db.rollback()
+        raise ConnectError("Your Kite key comes from backend/.env. Change KITE_API_KEY and KITE_API_SECRET there and restart the backend")
     old_key = vault.unseal(row.api_key)
     if api_key and api_key != old_key:
         end_kite_session(db, user_id, commit=False)   # a session belongs to the key that made it

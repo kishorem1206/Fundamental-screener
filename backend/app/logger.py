@@ -6,6 +6,9 @@ from app.config import config
 def _configure_logging() -> None:
     level = getattr(logging, config.log_level.upper(), logging.INFO)
     logging.basicConfig(level=level)
+    # these write every address they call at INFO, and an address can hold a key or a login (Kite ends a session by one)
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(max(level, logging.WARNING))
     processors = [
         structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),

@@ -92,6 +92,30 @@ def test_keys_are_sealed_and_never_shown(db):
         connections.kite_client(db, me)
 
 
+def test_the_owners_keys_come_from_env(db, monkeypatch):
+    me, ended = person(db), []
+    monkeypatch.setattr(db, "commit", db.flush)
+    monkeypatch.setattr(connections, "owner_id", lambda _: me)
+    monkeypatch.setattr(connections.kite_connect, "end_session", lambda key, token: ended.append(key))
+    monkeypatch.setattr(connections.config, "kite_api_key", "")
+    monkeypatch.setattr(connections.config, "kite_api_secret", "")
+    connections.save_kite_keys(db, me, "old-key", "old-secret")
+    row = connections.get(db, me, "KITE")
+    row.token, row.token_expires_at = vault.seal("day-session"), datetime(2099, 1, 1, tzinfo=timezone.utc)
+    assert not connections.use_env_keys(db) and not connections.describe(row, "KITE")["from_env"]     # nothing in .env: the saved pair stays
+
+    monkeypatch.setattr(connections.config, "kite_api_key", " new-key ")
+    monkeypatch.setattr(connections.config, "kite_api_secret", "new-secret")
+    assert connections.use_env_keys(db)
+    assert (vault.unseal(row.api_key), vault.unseal(row.api_secret), row.token, ended) == ("new-key", "new-secret", None, ["old-key"])
+    assert connections.describe(row, "KITE")["from_env"]
+
+    row.token, row.token_expires_at = vault.seal("day-session"), datetime(2099, 1, 1, tzinfo=timezone.utc)
+    assert connections.use_env_keys(db) and row.token and ended == ["old-key"]                       # a restart keeps the day's login
+    with pytest.raises(connections.ConnectError, match="backend/.env"):
+        connections.save_kite_keys(db, me, "typed", "typed")
+
+
 def test_google_sheet_links():
     assert tradebook.sheet_csv_url("https://docs.google.com/spreadsheets/d/AbC_1-x/edit#gid=42") == \
         "https://docs.google.com/spreadsheets/d/AbC_1-x/export?format=csv&gid=42"

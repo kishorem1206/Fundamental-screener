@@ -115,6 +115,35 @@ def test_kite_instruments_downloaded_once_a_day(kite):
     assert sum("/instruments/" in c[1] for c in kite.fake.calls) == 1
 
 
+def test_kites_list_of_contracts_is_the_day_befores_until_half_past_eight(kite, monkeypatch):
+    kite.log_in()
+    lists = lambda: sum("/instruments/" in c[1] for c in kite.fake.calls)  # noqa: E731
+    for hour, minute, files, asked in ((1, 0, "2026-12-22", 1), (8, 29, "2026-12-22", 1), (8, 30, "2026-12-23", 2), (13, 0, "2026-12-23", 2)):
+        monkeypatch.setattr(kite, "_now", lambda h=hour, m=minute: datetime(2026, 12, 23, h, m, tzinfo=IST))
+        assert kite.expiries("NIFTY") == [EXP]
+        assert [p.name for p in kite.cache_dir.glob("kite_NFO_*")] == [f"kite_NFO_{files}.csv"] and lists() == asked
+
+
+def test_kite_candles_of_every_length_stay_within_the_days_of_one_request(kite, monkeypatch):
+    kite.log_in()
+    asked = []
+    monkeypatch.setattr(kite, "_http", lambda m, url, *a, **k: asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))) or Response(200, b'{"data":{"candles":[]}}'))
+    for minutes, most in ((1, 60), (5, 100), (15, 200), (30, 200), (60, 400)):
+        asked.clear()
+        kite.past(7, minutes, date(2025, 1, 1), date(2026, 12, 23))
+        days = [(date.fromisoformat(q["from"][:10]), date.fromisoformat(q["to"][:10])) for q in asked]
+        assert all((b - a).days < most for a, b in days) and days[0][0] == date(2025, 1, 1) and days[-1][1] == date(2026, 12, 23)
+        assert all((b[0] - a[1]).days == 1 for a, b in zip(days, days[1:]))
+
+
+def test_a_firewall_page_does_not_end_the_kite_login(kite):
+    kite.log_in()
+    kite.fake.fail = (403, b"<html>Just a moment</html>")
+    with pytest.raises(DataUnavailable):
+        kite.chain("NIFTY", EXP)
+    assert kite.connected
+
+
 def test_kite_expired_login_is_forgotten(kite):
     kite.log_in()
     kite.fake.fail = (403, b'{"status":"error","error_type":"TokenException","message":"bad"}')

@@ -48,3 +48,8 @@ class Throttle:
             if pause > 0:
                 time.sleep(pause)
             self._next = time.monotonic() + self.gap
+
+    def hold(self, seconds: float) -> None:
+        """Nothing more for this long: the other side said it was too much."""
+        with self._lock:
+            self._next = max(self._next, time.monotonic() + seconds)

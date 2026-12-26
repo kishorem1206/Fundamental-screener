@@ -3,7 +3,7 @@ import { req } from "./client";
 /** One source of a person's holdings, as the backend may show it: never a secret, only its last characters. */
 export type BrokerConnection = {
   kind: string; saved: boolean; saved_at?: string; last_import_at?: string | null; last_import?: Record<string, unknown> | null; last_error?: string | null;
-  api_key?: string | null; secret_saved?: boolean; session_live?: boolean; session_ends_at?: string | null; account_id?: string | null;
+  api_key?: string | null; from_env?: boolean; secret_saved?: boolean; session_live?: boolean; session_ends_at?: string | null; account_id?: string | null;
   account_name?: string | null; connected_at?: string | null; url?: string | null; tab?: string | null; token?: string | null; connected?: boolean;
 };
 export type Connections = { connections: BrokerConnection[]; kite_redirect_url: string; brokers: Record<string, { label: string; help: string }> };
