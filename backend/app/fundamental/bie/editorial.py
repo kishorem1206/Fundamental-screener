@@ -37,6 +37,14 @@ def _pct(v, d: int = 0) -> str:
     return f"{v * 100:.{d}f}%"
 
 
+def methods_apart(values: list[float]) -> tuple[str, str] | None:
+    """How serious it is that the valuation methods disagree, and in words; None when they do not by much."""
+    if len(values) < 2 or max(values) / min(values) < 1.5:
+        return None
+    return ("High" if max(values) / min(values) >= 2 else "Medium",
+            f"The valuation methods span ₹{min(values):,.0f} to ₹{max(values):,.0f} a share: the answer depends on the method chosen.")
+
+
 def build_risks(r: dict) -> list[dict]:
     """Each risk is a threshold crossed by a figure already in the report."""
     risks: list[dict] = []
@@ -108,10 +116,8 @@ def build_risks(r: dict) -> list[dict]:
     v = r["valuation"]
     if "skipped" not in v:
         base = v["scenarios"]["Base"]
-        lenses = [base[k] for k in ("dcf", "sotp", "relative") if k in base]
-        if len(lenses) > 1 and max(lenses) / min(lenses) >= 1.5:
-            add("Valuation uncertainty", "High" if max(lenses) / min(lenses) >= 2 else "Medium",
-                f"The valuation methods span ₹{min(lenses):,.0f} to ₹{max(lenses):,.0f} a share: the answer depends on the method chosen.")
+        if apart := methods_apart([base[k] for k in ("dcf", "sotp", "relative") if k in base]):
+            add("Valuation uncertainty", *apart)
         if base.get("dcf_terminal_share", 0) >= 0.7:
             add("Value rests on the distant future", "Medium", f"{_pct(base['dcf_terminal_share'])} of the cash-flow value comes from beyond year five.")
         if not v["overrides"] and r["normalisation"]:

@@ -134,3 +134,20 @@ def test_a_paid_tier_stops_the_batch(monkeypatch):
 @pytest.mark.parametrize("said, seconds", [("7.66s", 7.66), ("2m59.56s", 179.56), ("1h2m3s", 3723), ("120ms", 0.12), ("20", 20), (None, 0)])
 def test_the_waits_groq_names(said, seconds):
     assert R._seconds(said) == pytest.approx(seconds)
+
+
+def test_the_risk_line_follows_the_values_of_the_methods():
+    from app.reporting import revise
+
+    line = "The valuation methods span ₹240 to ₹1,144 a share: the answer depends on the method chosen."
+    deep = lambda **base: {"valuation": {"base": base}, "risks": [{"kind": "Valuation uncertainty", "severity": "High", "text": line}, {"kind": "Thin disclosure", "severity": "Low", "text": "x"}]}
+    log: list = []
+    same = deep(dcf=240.1, sotp=None, relative=1144.2)
+    revise._methods_apart(same, log)
+    assert same["risks"][0]["text"] == line and not log
+    moved = deep(dcf=240.1, sotp=None, relative=1103.2)
+    revise._methods_apart(moved, log)
+    assert "₹240 to ₹1,103" in moved["risks"][0]["text"] and moved["risks"][0]["severity"] == "High" and len(log) == 1
+    near = deep(dcf=1000.0, sotp=None, relative=1100.0)
+    revise._methods_apart(near, log)
+    assert [r["kind"] for r in near["risks"]] == ["Thin disclosure"]

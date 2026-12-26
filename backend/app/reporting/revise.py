@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.fundamental.calculations.display import half_up
 from app.reporting import against_close
 
-VERSION = "2026-12-27.2"
+VERSION = "2026-12-27.3"
 
 
 def part(bundle: dict, name: str) -> dict | None:
@@ -104,6 +104,7 @@ def peers(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict,
     deep = ((ctx or {}).get("deep") or {}).get("valuation")
     if deep and deep.get("peer_multiple"):
         _peer_multiple(db, full, deep, log)
+        _methods_apart(ctx["deep"], log)
     return full, bundle
 
 
@@ -145,6 +146,21 @@ def _peer_multiple(db: Session, full: dict, deep: dict, log: list[dict]) -> None
     _gap(deep)
     log.append({"what": "peer P/E of the deep report", "why": "a full year's earnings stood beside the last four quarters'", "from": before,
                 "to": {"multiple": multiple, "used": {p["symbol"]: p["pe"] for p in used}, "peer value": base["relative"], "blend": base["average"], "range": deep["range"]}})
+
+
+def _methods_apart(deep: dict, log: list[dict]) -> None:
+    """The risk line that names the lowest and the highest method, from the values as they now stand."""
+    from app.fundamental.bie.editorial import methods_apart
+
+    base, risks = deep["valuation"].get("base") or {}, deep.get("risks") or []
+    at = next((i for i, r in enumerate(risks) if r.get("kind") == "Valuation uncertainty"), None)
+    if at is None:
+        return
+    now = methods_apart([base[k] for k in ("dcf", "sotp", "relative") if base.get(k) is not None])
+    if now and now[1] == risks[at]["text"]:
+        return
+    log.append({"what": "risk line on the valuation methods", "why": "it named the values from before", "from": risks[at]["text"], "to": now[1] if now else "left out: the methods no longer lie far apart"})
+    deep["risks"] = [*risks[:at], *([{**risks[at], "severity": now[0], "text": now[1]}] if now else []), *risks[at + 1:]]
 
 
 # ── the earnings call ────────────────────────────────────────────────────────
