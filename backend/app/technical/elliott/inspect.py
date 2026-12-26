@@ -43,7 +43,7 @@ def frames_as_of(db: Session, stock_id: str, want: list[str], as_of: date, with_
 
 
 def read_stock(db: Session, stock_id: str, tfs=ORDER, now: datetime | None = None, with_intraday: bool = True,
-               as_of: date | None = None) -> dict[str, dict]:
+               as_of: date | None = None, *, exploratory=False) -> dict[str, dict]:
     """Readings for the asked timeframes, highest first, each fed the next higher reading's levels and direction."""
     from app.technical.bollinger import candles as cd
     from app.technical.bollinger.sessions import IST
@@ -60,7 +60,7 @@ def read_stock(db: Session, stock_id: str, tfs=ORDER, now: datetime | None = Non
         series = frames.get(tf) or []
         if tf in INTRADAY and not series:
             continue
-        r = engine.analyse(series, tf, htf_levels=(htf or {}).get("levels"),
+        r = engine.analyse(series, tf, exploratory=exploratory, htf_levels=(htf or {}).get("levels"),
                            htf_context=((htf or {}).get("primary") or {}).get("context"))
         out[tf] = r
         if r.get("status") == "OK":

@@ -14,7 +14,7 @@ export interface EwRow {
 }
 export interface EwMatrix { timeframes: EwTf[]; cell: string[]; parts: string[]; scanned_at: string | null; disclaimer: string; rows: EwRow[] }
 
-export interface EwPoint { i: number; date: string; price: number; label: string; confirmed?: boolean; t?: number }
+export interface EwPoint { i: number; date: string; price: number; label: string; confirmed?: boolean; confirmed_at?: string; kind?: "H" | "L"; t?: number }
 export interface EwCheck { rule: string; ok: boolean; detail: string }
 export interface EwRatio { name: string; value: number; nearest: number; band: number[]; fit: number; best?: boolean }
 export interface EwLevel { price: number; label: string; base: string; kind: string; ratio?: number | null }
@@ -22,6 +22,7 @@ export interface EwZone { low: number; high: number; n: number; strength: number
 export interface EwLine { price: number; side: "above" | "below"; rule: string }
 export interface EwInvalidation extends EwLine { hard?: EwLine; cap?: EwLine }
 export interface EwCount {
+  segments?: { label: string; children: EwPoint[]; rules: EwCheck[] }[]; age?: number;
   setup: string; name: string; family: "impulse" | "correction"; pattern: string; pattern_name: string; direction: "up" | "down";
   degree: string; rare: boolean; early: boolean; points: EwPoint[]; rules: EwCheck[]; ratios: EwRatio[]; fit: Record<string, number>;
   validity: number; zone: EwZone | Record<string, never>; levels: EwLevel[]; projection: { price: number; label: string } | null;
@@ -32,7 +33,7 @@ export interface EwCount {
 }
 export interface EwRejected { setup: string; name: string; pattern: string; direction: string; degree: string; points: EwPoint[]; broken: EwCheck[]; validity: number }
 export interface EwReading {
-  tf: EwTf; as_of: string | null; candles: number; status: "OK" | "INSUFFICIENT_DATA" | "NO_COUNT"; reason?: string; limited?: boolean;
+  tf: EwTf; as_of: string | null; candles: number; status: "OK" | "INSUFFICIENT_DATA" | "NO_COUNT" | "DEVELOPING" | "REVIEW"; reason?: string; limited?: boolean;
   price?: number; atr?: number; leg?: "up" | "down" | null; ewo?: { now: number | null; rising: boolean | null };
   primary?: EwCount | null; alternates?: EwCount[]; rejected?: EwRejected[]; live_price?: number | null; intraday_partial?: number;
 }
@@ -63,7 +64,7 @@ async function get<T>(path: string): Promise<T> {
   }
   return r.json() as Promise<T>;
 }
-export const getElliottMatrix = () => get<EwMatrix>("/matrix");
+export const getElliottMatrix = () => get<EwMatrix>("/matrix?include_pending=true");
 export const getElliottStock = (symbol: string) => get<EwStock>(`/stock/${encodeURIComponent(symbol)}`);
 export const getElliottCandles = (symbol: string, tf: EwTf, bars = 300) =>
   get<{ symbol: string; timeframe: EwTf; candles: EwCandle[] }>(`/candles/${encodeURIComponent(symbol)}?tf=${tf}&bars=${bars}`);

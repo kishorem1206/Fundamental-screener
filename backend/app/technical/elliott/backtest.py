@@ -1,4 +1,4 @@
-"""How past Elliott readings went (E6). Every stock is replayed: daily candles every 5 bars, weekly candles every bar,
+"""Historical exploratory templates only (not a strict accuracy measure). How past Elliott readings went (E6). Every stock is replayed: daily candles every 5 bars, weekly candles every bar,
 each reading made by the same engine on the candles up to that point only (the engine's causality test guarantees a
 later candle never changes it), with the previous reading's count carried forward as the scan does. A setup is
 recorded the first time it is seen, per count (setup, anchor, direction); only then does the code look forward.
@@ -98,7 +98,7 @@ def replay(dates, o, h, l, c, v, tf: str) -> list[dict]:
     n = len(c)
     start = S.swing(tf).min_history
     for e in range(start - 1, n - 1, STEP[tf]):          # the last candle has nothing after it to judge
-        r = analyse_arrays(dates[:e + 1], o[:e + 1], h[:e + 1], l[:e + 1], c[:e + 1], v[:e + 1], tf, prev=prev)
+        r = analyse_arrays(dates[:e + 1], o[:e + 1], h[:e + 1], l[:e + 1], c[:e + 1], v[:e + 1], tf, prev=prev, exploratory=True)
         p = r.get("primary")
         if r.get("status") != "OK" or not p:
             prev = None

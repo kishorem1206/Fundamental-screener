@@ -99,7 +99,7 @@ CLOSE_CALL = 10              # an alternate within 10 points makes the primary a
 MAX_ALTERNATES = 2
 MAX_REJECTED = 3
 
-DISCLAIMER = ("One reading of the swings, not a fact: alternates are shown. Zones and projections are reference levels, "
+DISCLAIMER = ("Strict counts require one verified child degree. Zones and projections are reference levels, "
               "not targets or stops.")
 
 

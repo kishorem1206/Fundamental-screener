@@ -10,7 +10,7 @@ import { getChartElliott, type EwChartCount } from "./ewChart";
 
 export interface EwPrefs extends EwShow { pinned: boolean }
 const KEY = "chart_elliott_v1";
-const DEFAULT: EwPrefs = { pinned: false, alternates: true, zone: true, projection: true };
+const DEFAULT: EwPrefs = { pinned: false, alternates: true, zone: true, projection: false };
 export const loadEwPrefs = (): EwPrefs => { try { return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return DEFAULT; } };
 export const saveEwPrefs = (p: EwPrefs) => localStorage.setItem(KEY, JSON.stringify(p));
 
@@ -19,12 +19,13 @@ export function useElliott(handle: ChartHandle | null, symbol: string, tf: strin
   const prim = useRef(new ElliottPrimitive());
   const [data, setData] = useState<EwChartCount | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hidden = block.replay ? "Replay: the Elliott count is hidden (it is read on candles after the replay date)."
+  const lastDone = [...(handle?.candles ?? [])].reverse().find(c => c.done)?.t ?? 0;
+  const stale = data?.primary && data.as_of_t !== lastDone;
+  const hidden = stale ? "The chart and scan have different last completed candles. Refresh the scan."
+    : block.replay ? "Replay: the Elliott count is hidden (it is read on candles after the replay date)."
     : block.adj ? "Adjusted view: the Elliott count is hidden (it is read on prices adjusted for splits and bonuses only)."
     : block.built ? "This chart type is built from price alone; the Elliott count needs candles." : null;
   const on = want && !hidden;
-  const cands = handle?.candles ?? [];
-  const lastDone = [...cands].reverse().find((c) => c.done)?.t ?? 0;
   const theme = useChartColors();
   const colors = useMemo<EwColors>(() => ({
     wave: resolve("var(--text)"), alt: resolve("var(--muted)"), invalid: resolve("var(--dn-t)"), proj: resolve("var(--text-muted)"),

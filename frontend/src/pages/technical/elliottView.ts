@@ -2,7 +2,7 @@
 // the stat cards, the filters and number formats. No React here, so tests/ui/elliott.test.ts can run them directly.
 import type { EwMatrix, EwRawCell, EwRow, EwTf } from "./elliottApi";
 
-export const DISCLAIMER = "One reading of the swings, not a fact: alternates are shown. Zones and projections are reference levels, not targets or stops.";
+export const DISCLAIMER = "Strict counts require confirmed pivots and one observed child degree on every leg. Scores measure guideline fit, not probability.";
 
 /** each setup: its name, a short chip code, and whether the wave is forming (a correction), developing or complete */
 export const SETUP_INFO: Record<string, { label: string; short: string; phase: "forming" | "developing" | "complete" }> = {
@@ -10,10 +10,10 @@ export const SETUP_INFO: Record<string, { label: string; short: string; phase: "
   W3: { label: "Wave 3 developing", short: "W3", phase: "developing" },
   W4: { label: "Wave 4 forming", short: "W4", phase: "forming" },
   W5: { label: "Wave 5 developing", short: "W5", phase: "developing" },
-  W5_DONE: { label: "Impulse complete", short: "5✓", phase: "complete" },
+  W5_DONE: { label: "1–2–3–4–5", short: "5✓", phase: "complete" },
   B: { label: "Wave B forming", short: "B", phase: "forming" },
   C: { label: "Wave C developing", short: "C", phase: "developing" },
-  ABC_DONE: { label: "ABC complete", short: "ABC✓", phase: "complete" },
+  ABC_DONE: { label: "1–2–3–4–5 + ABC", short: "ABC✓", phase: "complete" },
   X: { label: "Wave X forming", short: "X", phase: "forming" },
   Y: { label: "Wave Y developing", short: "Y", phase: "developing" },
   WXY_DONE: { label: "Double three complete", short: "WXY✓", phase: "complete" },
@@ -21,7 +21,7 @@ export const SETUP_INFO: Record<string, { label: string; short: string; phase: "
   TRI_E: { label: "Triangle wave E forming", short: "△E", phase: "forming" },
   TRI_DONE: { label: "Triangle complete", short: "△✓", phase: "complete" },
 };
-export const SETUPS = Object.keys(SETUP_INFO);
+export const SETUPS = ["W5_DONE", "ABC_DONE"];
 
 /** statuses: greys do the work; only a broken count is red (the Daylight colour rule) */
 export const STATE_INFO: Record<string, { label: string; hint: string; tone?: "dn" }> = {
@@ -33,8 +33,8 @@ export const STATE_INFO: Record<string, { label: string; hint: string; tone?: "d
   PAST_ZONE: { label: "Past zone", hint: "price went through the zone; the count holds until its invalidation level" },
   INVALIDATED: { label: "Invalidated", hint: "price crossed the stored count's invalidation; shown for 5 candles beside the new count", tone: "dn" },
 };
-export const STATES = Object.keys(STATE_INFO);
-export const STATUS_LABEL: Record<string, string> = { OK: "Counted", INSUFFICIENT_DATA: "Too little history", NO_COUNT: "No count passes the rules" };
+export const STATES = Object.keys(STATE_INFO).filter((x) => x !== "INVALIDATED");
+export const STATUS_LABEL: Record<string, string> = { DEVELOPING: "Watchlist", REVIEW: "Review", OK: "Verified", INSUFFICIENT_DATA: "Too little history", NO_COUNT: "No count passes the rules" };
 
 export const PART_INFO: { key: "structure" | "confluence" | "confirmation" | "agreement" | "room"; label: string; max: number; hint: string }[] = [
   { key: "structure", label: "Structure", max: 30, hint: "the count's guideline fit; −5 when a close alternate points the other way" },
@@ -85,21 +85,14 @@ export const zoneText = (c?: EwCell) => (c?.zone_low == null || c.zone_high == n
 
 /** the views behind the stat cards and presets, on one timeframe */
 export interface EwView { id: string; label: string; hint: string; test: (c: EwCell | undefined) => boolean }
-const ok = (c?: EwCell): c is EwCell => !!c && c.status === "OK";
-const at = (c: EwCell, ...s: string[]) => s.includes(c.state ?? "");
+const verified = (c?: EwCell) => c?.status === "OK" && SETUPS.includes(c.setup ?? "") && c.state !== "INVALIDATED" && !c.close_call;
 export const VIEWS: EwView[] = [
-  { id: "all", label: "All counts", hint: "Every stock with a count on this timeframe", test: (c) => ok(c) },
-  { id: "w2", label: "Wave 2 completion", hint: "Wave 2 testing or turning from its Fibonacci zone", test: (c) => ok(c) && c.setup === "W2" && at(c, "TESTING", "TURNING") },
-  { id: "w3", label: "Wave 3 setups", hint: "Wave 3 developing", test: (c) => ok(c) && c.setup === "W3" },
-  { id: "w4", label: "Wave 4 in zone", hint: "Wave 4 testing or turning from its Fibonacci zone", test: (c) => ok(c) && c.setup === "W4" && at(c, "TESTING", "TURNING") },
-  { id: "w5", label: "Wave 5 completion", hint: "Wave 5 near its projection or turning, or an impulse just complete", test: (c) => ok(c) && ((c.setup === "W5" && at(c, "NEAR_PROJECTION", "TURNING")) || c.setup === "W5_DONE") },
-  { id: "abc", label: "Correction completion", hint: "Wave C or Y near its projection or turning, a triangle's E testing or turning, or an ABC, double three or triangle just complete",
-    test: (c) => ok(c) && ((["C", "Y"].includes(c.setup ?? "") && at(c, "NEAR_PROJECTION", "TURNING")) || (c.setup === "TRI_E" && at(c, "TESTING", "TURNING"))
-      || ["ABC_DONE", "WXY_DONE", "TRI_DONE"].includes(c.setup ?? "")) },
-  { id: "fib3", label: "Confluence 3+", hint: "Three or more independent Fibonacci relationships in a zone price is near or in", test: (c) => ok(c) && (c.zone_n ?? 0) >= 3 && at(c, "APPROACHING", "TESTING", "NEAR_PROJECTION") },
-  { id: "inv", label: "Invalidated", hint: "A stored count that price broke, shown for 5 candles", test: (c) => !!c && c.state === "INVALIDATED" },
+  { id: "all", label: "Strict", hint: "Verified impulses and complete cycles", test: verified },
+  { id: "w5", label: "1–2–3–4–5", hint: "Confirmed standard impulses with 5–3–5–3–5 subdivisions", test: (c) => verified(c) && c?.setup === "W5_DONE" },
+  { id: "abc", label: "1–5 + ABC", hint: "Complete cycles with a zigzag or flat starting at Wave 5. Arrows show correction direction", test: (c) => verified(c) && c?.setup === "ABC_DONE" },
+  { id: "watch", label: "Watchlist", hint: "Developing impulses with a verified prefix, unranked", test: (c) => c?.status === "DEVELOPING" },
+  { id: "review", label: "Review", hint: "Conflicting counts or ambiguous Wave 3 comparisons, unranked", test: (c) => c?.status === "REVIEW" },
 ];
-
 export interface EwFilters {
   universe: string; search: string; sector: string; mcaps: string[]; minValueCr: number | null; hideLimited: boolean;
   setups: string[]; includeAlternates: boolean; direction: "" | "up" | "down"; state: string;

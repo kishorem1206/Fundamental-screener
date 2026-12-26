@@ -15,7 +15,7 @@ Ranking, shown as separate parts with the total labelled "sum of parts" (it rank
                      timeframe's turn (5)
   agreement     15   the agreement share above
   room          10   distance to the invalidation: full from 0.5 to 3 ATR, less when tighter or wider, 0 once beyond
-A part with no evidence (no higher or lower timeframe, no RSI row) earns half its points.
+A part with no evidence (no higher or lower timeframe, no RSI row) earns zero.
 """
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def _confluence(zone: dict, atr: float) -> float:
 
 def _room(inval_atr: float | None) -> float:
     if inval_atr is None:
-        return PARTS["room"] / 2
+        return 0.0
     if inval_atr <= 0:
         return 0.0
     if inval_atr < 0.5:
@@ -86,6 +86,8 @@ def _moves(direction: str | None, implication: str) -> float | None:
     """An indicator's direction word ("Rising"/"Falling", or a bool for rising) against the implied move."""
     if direction is None:
         return None
+    if not isinstance(direction, bool) and not str(direction).lower().startswith(("ris", "fall")):
+        return None
     rising = direction if isinstance(direction, bool) else str(direction).lower().startswith("ris")
     return 1.0 if rising == (implication == "up") else 0.0
 
@@ -98,11 +100,11 @@ def rank(reading: dict, share: float | None, turn: bool | None, rsi_dir: str | N
     parts["structure"] = max(0.0, PARTS["structure"] * p["validity"] / 100 - (5 if p.get("close_call_against") else 0))
     parts["confluence"] = _confluence(p.get("zone") or {}, reading.get("atr") or 0)
     ind = [_moves((reading.get("ewo") or {}).get("rising"), imp), _moves(rsi_dir, imp), _moves(macd_dir, imp)]
-    ind_pts = sum(0.5 if x is None else x for x in ind) / 3 * 10
-    vol = p["fit"].get("volume", S.WEIGHTS["volume"] / 2) / S.WEIGHTS["volume"] * 5
-    turn_pts = 2.5 if turn is None else 5.0 if turn else 0.0
+    ind_pts = sum(0.0 if x is None else x for x in ind) / 3 * 10
+    vol = p["fit"].get("volume", 0.0) / S.WEIGHTS["volume"] * 5
+    turn_pts = 5.0 if turn else 0.0
     parts["confirmation"] = ind_pts + vol + turn_pts
-    parts["agreement"] = PARTS["agreement"] / 2 if share is None else PARTS["agreement"] * share
+    parts["agreement"] = 0.0 if share is None else PARTS["agreement"] * share
     parts["room"] = _room(p["distance"].get("inval_atr"))
     parts = {k: round(v, 1) for k, v in parts.items()}
     return {"parts": parts, "total": round(sum(parts.values()), 1),

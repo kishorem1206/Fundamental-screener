@@ -41,13 +41,17 @@ test("cells decode by the matrix's own field list; a timeframe without a count i
   assert.equal(scenario(c), "W2 ↑");
 });
 
-test("views behind the stat cards", () => {
-  const [a, b] = decodeMatrix(MATRIX);
+test("strict views exclude legacy setups, conflicts and invalidations even with high scores", () => {
   const pick = (id: string) => VIEWS.find((v) => v.id === id)!;
-  assert.ok(pick("w2").test(a.cells["1D"]) && !pick("w2").test(b.cells["1D"]));
-  assert.ok(pick("abc").test(b.cells["1D"]));                 // C near its projection
-  assert.ok(pick("fib3").test(a.cells["1D"]) && !pick("fib3").test(b.cells["1D"]));
-  assert.ok(pick("inv").test(b.cells["1M"]) && !pick("all").test(b.cells["1M"]));
+  const c = { status: "OK", setup: "W5_DONE", total: 100 };
+  assert.ok(pick("all").test(c) && pick("w5").test(c) && !pick("abc").test(c));
+  assert.ok(pick("abc").test({ ...c, setup: "ABC_DONE" }));
+  assert.ok(!pick("all").test({ ...c, setup: "W3" }));
+  assert.ok(!pick("all").test({ ...c, state: "INVALIDATED" }));
+  assert.ok(!pick("all").test({ ...c, close_call: true }));
+  assert.ok(pick("watch").test({ status: "DEVELOPING" }));
+  assert.ok(pick("review").test({ status: "REVIEW" }));
+  assert.equal(decodeMatrix(MATRIX).filter(x => pick("all").test(x.cells["1D"])).length, 0);
 });
 
 test("filters: universe, value, short history, count with or without alternates, direction, relationships, room, agreement", () => {
@@ -101,7 +105,7 @@ test("points map to candles by date; one outside the candles is left out", () =>
 });
 
 test("the chart draws the wave labels, the zone, the projection and the invalidation line", () => {
-  const html = renderToStaticMarkup(h(ElliottChart, { candles: CANDLES, count: COUNT, alternates: [] }));
+  const html = renderToStaticMarkup(h(ElliottChart, { candles: CANDLES, count: COUNT, alternates: [], showProjection: true }));
   const t = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
   for (const s of [" 0 ", " 1 ", " 2 ", " 3? ", "zone ₹112.00–115.00 · 2 independent relationships", "161.8% of W1 from W2's end · ₹113.50", "count invalid below ₹99.00"])
     assert.ok(t.includes(s), s);

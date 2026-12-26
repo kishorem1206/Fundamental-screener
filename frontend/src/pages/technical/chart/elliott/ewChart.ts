@@ -6,7 +6,7 @@ import type { EwCount, EwParts, EwPoint, EwRejected, EwChange, EwBroken } from "
 
 export interface EwChartCount {
   symbol: string; timeframe: string; available: boolean; source?: "stored" | "computed"; disclaimer: string; reason?: string;
-  status?: "OK" | "INSUFFICIENT_DATA" | "NO_COUNT"; as_of?: string | null; as_of_t?: number | null; price?: number; atr?: number;
+  status?: "OK" | "INSUFFICIENT_DATA" | "NO_COUNT" | "DEVELOPING" | "REVIEW"; as_of?: string | null; as_of_t?: number | null; price?: number; atr?: number;
   live_price?: number | null; ewo?: { now: number | null; rising: boolean | null } | null; state?: string | null;
   primary?: EwCount | null; alternates?: EwCount[]; rejected?: EwRejected[];
   parts?: EwParts | null; history?: EwChange[] | null; invalidated?: EwBroken | null; computed_at?: string | null;
@@ -64,6 +64,15 @@ export interface NewDrawing { kind: string; points: { t: number; p: number }[]; 
  *  go) and its Fibonacci tool. Both are ordinary, editable drawings once placed. */
 export function countDrawings(c: Pick<EwCount, "setup" | "family" | "points"> & { pattern?: string }): NewDrawing[] {
   const pts = c.points.filter((p): p is EwPoint & { t: number } => p.t != null);
+  if (pts.length !== c.points.length) return [];
+  if (c.setup === "ABC_DONE" && pts.length === 9) {
+    const anchors = pts.map(p => ({ t: p.t, p: p.price }));
+    return [
+      { kind: "elliott_impulse", points: anchors.slice(0, 6), text: null },
+      { kind: "elliott_correction", points: anchors.slice(5), text: null },
+      { kind: "fib_retracement", points: [anchors[5], anchors[8]], text: null },
+    ];
+  }
   const out: NewDrawing[] = [];
   const tool = waveTool({ family: c.family, pattern: c.pattern ?? "" });
   const wave = pts.slice(0, tool.n);

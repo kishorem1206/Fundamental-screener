@@ -4,10 +4,8 @@ and larger direction to the next. Results go to elliott_scan (stock × timeframe
 Research display only: no score, gate or decision reads these tables.
 
 Before a stored count is replaced, the candles completed since it was stored are checked against its invalidation
-(wicks, as the rules use). A count that broke is shown as INVALIDATED for 5 candles, beside the new count, and the change
-is logged in `history` with the rule. The check is skipped when the stored count's points no longer match the candles
-(a split or bonus re-adjusted the history). A count that still holds stays primary while it fits within 10 points of the
-best (engine `prev`).
+using wicks. A breach is recorded in history, separately from a verified replacement.
+Split-adjusted prices are checked before interpreting any breach.
 
 `--live` recomputes only the timeframes whose last completed candle moved (bollinger.scan.last_completed_starts, own
 state file), plus the timeframe above each (its lower-timeframe part depends on them); the rest are read as stored.
@@ -30,15 +28,14 @@ from sqlalchemy.orm import Session
 from app.logger import logger
 from app.technical.bollinger import candles as cd
 from app.technical.bollinger.sessions import IST
-from app.technical.elliott import engine, mtf
+from app.technical.elliott import engine, mtf, strict
 from app.technical.elliott.mtf import ORDER
 
 DAYS = {"1D": 1500}                  # about six years of daily candles (1W and 1M keep the chart's windows)
 INTRADAY = ("4H", "1H")
-SHOW_INVALIDATED = 5                 # candles an invalidated count stays on show
 HISTORY = 10
 FLUSH = 3000
-_STATE = Path(__file__).resolve().parents[3] / "cache" / "elliott_scan_state.json"
+_STATE = Path(__file__).resolve().parents[3] / "cache" / "elliott_strict_state.json"
 
 _COLS = ("stock_id", "timeframe", "status", "setup", "pattern", "direction", "state", "implication", "context", "leg", "price",
          "atr", "zone_low", "zone_high", "zone_n", "projection", "invalidation", "invalidation_side", "structure_invalidation",
@@ -54,8 +51,8 @@ def _stored(db: Session, stocks: list[str] | None, tfs: set[str], with_levels: b
     levels = "reading->'levels'" if with_levels else "null"
     q = (f"select stock_id, timeframe, status, setup, pattern, direction, state, total, implication, context, leg, "
          f"last_completed, invalidated, history, reading->'primary'->'invalidation' as inv, reading->'primary'->'points' as pts, "
-         f"reading->'primary'->>'family' as family, reading->'primary'->>'name' as name, {levels} as levels "
-         f"from elliott_scan where timeframe = any(:tfs)")
+         f"reading->'primary'->>'count_id' as count_id, reading->'primary'->>'family' as family, reading->'primary'->>'name' as name, {levels} as levels "
+         f"from elliott_scan where timeframe = any(:tfs) and {strict.CURRENT}")
     args: dict = {"tfs": sorted(tfs)}
     if stocks is not None:
         q += " and stock_id = any(:s)"
@@ -120,7 +117,10 @@ def _change(stored: dict | None, primary: dict | None, broken: dict | None, at: 
         return None
     old = (stored["pts"][0]["date"], stored.get("family"), stored.get("direction"))
     new = (primary["points"][0]["date"], primary["family"], primary["direction"]) if primary else None
-    if old == new and not broken:
+    if stored.get("count_id") and primary:
+        if stored["count_id"] == primary.get("count_id") and not broken:
+            return None
+    elif old == new and not broken:
         return None
     if broken:
         why = f"invalidated: {broken['rule']} ({broken['side']} {broken['price']:,.2f} on {broken['at'][:16]})"
@@ -130,8 +130,8 @@ def _change(stored: dict | None, primary: dict | None, broken: dict | None, at: 
         why = "no count passes the rules now"
     else:
         why = "a count that fits clearly better (by more than 10 points) replaced it"
-    return {"at": at, "from": {"setup": stored.get("setup"), "direction": stored.get("direction"), "anchor": old[0]},
-            "to": None if primary is None else {"setup": primary["setup"], "direction": primary["direction"], "anchor": new[0]},
+    return {"at": at, "breach": broken, "from": {"count_id": stored.get("count_id"), "setup": stored.get("setup"), "direction": stored.get("direction"), "anchor": old[0]},
+            "to": None if primary is None else {"count_id": primary.get("count_id"), "setup": primary["setup"], "direction": primary["direction"], "anchor": new[0]},
             "why": why}
 
 
@@ -143,11 +143,6 @@ def _compact(r: dict) -> dict:
 
 def _row(sid: str, tf: str, r: dict, stored: dict | None, done: list, rank: dict | None, agree: dict | None) -> dict:
     broken = broke(stored, done)
-    invalidated = broken or (stored or {}).get("invalidated")
-    if invalidated:
-        shown_for = sum(1 for c in done if _iso(c.start) > invalidated["at"])
-        if shown_for >= SHOW_INVALIDATED:
-            invalidated = None
     primary = r.get("primary") if r.get("status") == "OK" else None
     history = list((stored or {}).get("history") or [])
     entry = _change(stored, primary, broken, r.get("as_of"))
@@ -155,7 +150,7 @@ def _row(sid: str, tf: str, r: dict, stored: dict | None, done: list, rank: dict
         history = [entry, *history][:HISTORY]
     row = {k: None for k in _COLS}
     row.update(stock_id=sid, timeframe=tf, status=r["status"], limited=bool(r.get("limited")), last_completed=r.get("as_of"),
-               price=r.get("price"), atr=r.get("atr"), leg=r.get("leg"), close_call=False, invalidated=invalidated,
+               price=r.get("price"), atr=r.get("atr"), leg=r.get("leg"), close_call=False,
                history=history or None, reading=_compact(r))
     if primary:
         z, inv, d = primary.get("zone") or {}, primary["invalidation"], primary["distance"]
@@ -170,8 +165,6 @@ def _row(sid: str, tf: str, r: dict, stored: dict | None, done: list, rank: dict
         if rank:
             row.update(total=rank["total"], agreement=(agree or {}).get("share"),
                        parts={**rank, "agreement": agree})
-    if invalidated:
-        row["state"] = "INVALIDATED"
     return row
 
 
@@ -183,13 +176,9 @@ def analyse_stock(sid: str, frames: dict, compute: list[str], stored: dict[str, 
     for tf in ORDER:
         if tf in compute:
             series = frames.get(tf) or []
-            if tf in INTRADAY and not series:
+            if tf in INTRADAY and not series and tf not in stored:
                 continue
-            st = stored.get(tf)
-            prev = None
-            if st and st.get("status") == "OK" and st.get("pts"):
-                prev = {"anchor": st["pts"][0]["date"], "family": st.get("family"), "direction": st.get("direction")}
-            r = engine.analyse(series, tf, htf_levels=levels, htf_context=ctx, prev=prev)
+            r = engine.analyse(series, tf, htf_levels=levels, htf_context=ctx)
             readings[tf] = r
             if r.get("status") == "OK":
                 levels, ctx = r.get("levels"), r["primary"]["context"]
@@ -229,7 +218,7 @@ def summary(sid: str, rows: dict[str, dict]) -> dict:
             "timeframes": json.dumps({tf: [x.get("setup"), x.get("direction"), x.get("state"), x.get("total")]
                                       for tf, x in rows.items()}),
             "intraday": any(tf in rows for tf in INTRADAY),
-            "limited": (rows.get("1D") or {}).get("status", "INSUFFICIENT_DATA") != "OK"}
+            "limited": (rows.get("1D") or {}).get("status", "INSUFFICIENT_DATA") == "INSUFFICIENT_DATA"}
 
 
 # ── writing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -273,6 +262,13 @@ def scan(db: Session, due: set[str] | None = None, stocks: list[str] | None = No
     daily_tfs = [tf for tf in compute if tf not in INTRADAY]
     intra_tfs = [tf for tf in compute if tf in INTRADAY]
     stored_all = _stored(db, stocks, set(ORDER), with_levels=live)
+    # Retain prior audit logs across upgrades without lending any legacy
+    # points, levels or rank to the new profile.
+    legacy = "select stock_id, timeframe, history from elliott_scan where history is not null and (reading->>'profile') is distinct from :version"
+    if stocks is not None:
+        legacy += " and stock_id = any(:stocks)"
+    old_history = {(x.stock_id, x.timeframe): x.history for x in
+                   db.execute(text(legacy), {"version": strict.VERSION, "stocks": stocks})}
     ind_all = _indicators(db, stocks, set(compute))
     counts = {"stocks": 0, "intraday_stocks": 0, "failed": 0, "rows": 0}
     rows: list[dict] = []
@@ -286,17 +282,29 @@ def scan(db: Session, due: set[str] | None = None, stocks: list[str] | None = No
             frames = cd.all_timeframes(db, sid, now, with_intraday=with_intraday, tfs=set(tfs), lean=True, days=DAYS)
             stored = {tf: stored_all[(sid, tf)] for tf in ORDER if (sid, tf) in stored_all}
             got = analyse_stock(sid, frames, tfs, stored, {tf: ind_all.get((sid, tf), {}) for tf in tfs})
-            rows += got
+            for row in got:
+                if (sid, row["timeframe"]) in old_history:
+                    row["history"] = old_history[sid, row["timeframe"]]
             every = {tf: {"status": x["status"], "setup": x["setup"], "direction": x["direction"], "state": x["state"],
                           "total": x["total"]} for tf, x in stored.items()}
             every.update({x["timeframe"]: x for x in got})
             if not with_intraday and not live:
                 every = {tf: x for tf, x in every.items() if tf not in INTRADAY}
             sums.append(summary(sid, every))
+            rows += got
             counts["stocks"] += 1
             counts["intraday_stocks"] += with_intraday
         except Exception as exc:  # noqa: BLE001 — one stock never stops the scan
             db.rollback()
+            # Fail closed. Do not leave yesterday's eligibility in the active list.
+            failure = {"profile": strict.VERSION, "status": "INSUFFICIENT_DATA", "limited": True,
+                       "reason": "Could not refresh the scan"}
+            for tf in tfs:
+                previous = stored_all.get((sid, tf))
+                if previous:
+                    rows.append(_row(sid, tf, {**failure, "tf": tf}, previous, [], None, None))
+            kept = {tf: stored_all[sid, tf] for tf in ORDER if tf not in tfs and (sid, tf) in stored_all}
+            sums.append(summary(sid, kept))
             counts["failed"] += 1
             logger.warning("elliott scan: stock failed", stock_id=sid, error=str(exc))
         if len(rows) >= FLUSH:

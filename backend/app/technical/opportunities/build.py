@@ -19,6 +19,7 @@ from app.logger import logger
 from app.technical.opportunities import categories as cat
 from app.technical.opportunities import screens as scr
 from app.technical.opportunities import screens_elliott as sew
+from app.technical.elliott_profile import CURRENT, VERSION
 from app.technical.opportunities import screens_more as sm
 from app.technical.opportunities import top as top_list
 from app.technical.opportunities.rules import DEFAULT, Settings
@@ -126,7 +127,7 @@ def load(db: Session, stock_id: str | None = None) -> dict[str, dict]:
         if r["stock_id"] in stocks:
             stocks[r["stock_id"]]["stage"] = dict(r)
     if _has_elliott(db):
-        for r in db.execute(text(f"select stock_id, {', '.join(EW_COLS)} from elliott_scan where timeframe in ('1D', '1W')" + one), p).mappings().all():
+        for r in db.execute(text(f"select stock_id, {', '.join(EW_COLS)} from elliott_scan where {CURRENT} and status = 'OK' and timeframe in ('1D', '1W')" + one), p).mappings().all():
             if r["stock_id"] in stocks:
                 stocks[r["stock_id"]].setdefault("ew", {})[r["timeframe"]] = dict(r)
     return stocks
@@ -283,7 +284,7 @@ def cached(db: Session, cfg: Settings = DEFAULT) -> dict:
     from app.infrastructure.redis.client import cache_get_json, cache_set_json
 
     s = stamps(db)
-    key = "opportunities:v3:" + hashlib.sha1(json.dumps([str(v) for v in s.values()] + [cfg.as_dict()], sort_keys=True, default=str).encode()).hexdigest()
+    key = "opportunities:" + VERSION + ":" + hashlib.sha1(json.dumps([str(v) for v in s.values()] + [cfg.as_dict()], sort_keys=True, default=str).encode()).hexdigest()
     try:
         hit = cache_get_json(key)
         if hit:

@@ -35,7 +35,7 @@ Guideline fit, 0–100 (weights in settings.WEIGHTS), measured on completed wave
   context      the anchor is the extreme of the span before it; on the intermediate degree each impulsive leg holds
                an impulsive number of lower-degree legs (three looks corrective), and each leg of a triangle and the
                W and Y of a double three a corrective number (EWF: "each subdivided into three waves")
-A part with nothing to measure yet scores half, so an early count is neither rewarded nor punished for it.
+Missing evidence scores zero.
 """
 from __future__ import annotations
 
@@ -168,7 +168,7 @@ def _measure(c: Count) -> list[dict]:
 
 
 def _part(earned: float, avail: float, weight: float) -> float:
-    return weight * (earned / avail) if avail > 0 else weight / 2
+    return weight * (earned / avail) if avail > 0 else 0.0
 
 
 def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
@@ -187,7 +187,7 @@ def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
 
     # fib: plain ratios plus the best of W5's (C's) relationships
     rs = [x for x in c.ratios if "best" not in x] + [x for x in c.ratios if x.get("best")]
-    fit["fib"] = _part(sum(x["fit"] for x in rs), len(rs), W["fib"]) if rs else W["fib"] / 2
+    fit["fib"] = _part(sum(x["fit"] for x in rs), len(rs), W["fib"]) if rs else 0.0
 
     # proportion: finished corrections against the wave before them
     corr = [k for k in ((2, 4) if imp else (2, 3, 4, 5) if tri else (2,)) if k <= done]
@@ -202,7 +202,7 @@ def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
         pts += 5 if t >= 1.5 else 2 if t >= 1.2 else 0
         fit["alternation"] = W["alternation"] * pts / 10
     else:
-        fit["alternation"] = W["alternation"] / 2
+        fit["alternation"] = 0.0
 
     # extension
     if imp and done >= 5:
@@ -215,7 +215,7 @@ def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
         r = L[3] / L[1]
         fit["extension"] = W["extension"] * (1.0 if r >= 1.382 else 0.6 if r >= 1.0 else 0.3)
     else:
-        fit["extension"] = W["extension"] / 2
+        fit["extension"] = 0.0
 
     # momentum (EWO). A running leg is only compared once it has passed the end of the leg it is measured against: a
     # leg still short of it has not had its strongest stretch yet, so it would always look weaker (C over W3, W5 over W3)
@@ -292,7 +292,7 @@ def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
     span = ix[-1] - ix[0]
     w0 = max(0, ix[0] - span)
     before = (l[w0:ix[0]] if c.s > 0 else h[w0:ix[0]])
-    anchor_ok = (not len(before)) or (before.min() >= p[0] if c.s > 0 else before.max() <= p[0])
+    anchor_ok = len(before) and (before.min() >= p[0] if c.s > 0 else before.max() <= p[0])
     ctx = 2.5 if anchor_ok else 0.0
     if c.degree == "intermediate":
         legs = lambda k: _legs(minor, ix[k - 1], ix[k])
@@ -301,10 +301,6 @@ def _score(c: Count, arr: dict, minor: list[Pivot]) -> dict:
         judged = [legs(k) != 3 for k in impulsive] + [legs(k) in S.CORRECTIVE_LEGS for k in corrective]
         if judged:
             ctx += 2.5 * sum(judged) / len(judged)
-        else:
-            ctx += 1.25
-    else:
-        ctx += 1.25
     fit["context"] = W["context"] * ctx / 5
     return {k: round(float(x), 2) for k, x in fit.items()}
 

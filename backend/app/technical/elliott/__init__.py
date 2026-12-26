@@ -1,9 +1,10 @@
 """Elliott Wave + Fibonacci engine (plan E1–E6, approved 11 Dec 2026; design in docs/specs/elliott_wave_design.md).
 
-A count is one reading of the swings, never a fact. Each series yields a primary count, up to two alternates that
-really differ, and the near misses with the rule each broke. Fibonacci sits inside the count: every count carries the
-relationships of its next wave, the zone where independent relationships meet, and the price beyond which it fails.
+Strict screening accepts a single complete five or continuous 5+3 cycle with one
+observed child degree. Only eligible counts receive guideline scores. The older
+exploratory templates remain available for historical comparisons.
 
+  strict.py    wick and child evidence, impulse and correction rules, eligibility
   settings.py  every ratio, tolerance and threshold, with its source
   swings.py    ATR-relative zigzag on completed candles; confirmed pivots never move, the open leg is provisional
   momentum.py  Elliott Wave Oscillator (SMA5 − SMA35 of the median price), EWO and volume per wave

@@ -102,3 +102,10 @@ test("overlay wording: reference levels only", () => {
   const src = [ElliottPrimitive.toString(), countDrawings.toString()].join(" ").toLowerCase();
   for (const w of ["buy", "sell", "target", "stop loss", "entry"]) assert.ok(!src.includes(w), w);
 });
+
+test("a strict cycle shares wave 5 and uses only 5 to C for the retracement", () => {
+  const points = [100, 120, 110, 150, 130, 160, 140, 150, 125].map((v,i) => pt(10*i, v, "012345ABC"[i]));
+  const ds = countDrawings(count({ setup: "ABC_DONE", family: "correction", points }));
+  assert.deepEqual(ds.map(d => d.points.map(x => x.p)), [[100,120,110,150,130,160],[160,140,150,125],[160,125]]);
+  assert.deepEqual(ds[0].points[5], ds[1].points[0]);
+});

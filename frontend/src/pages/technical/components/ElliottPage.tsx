@@ -8,10 +8,10 @@ import { EW_TFS, getElliottBaseline, getElliottMatrix, type EwBaseline, type EwM
 import { ElliottHistory } from "./ElliottHistory";
 import {
   arrow, atrs, cellTitle, chipClass, decodeMatrix, DISCLAIMER, inr, NO_FILTERS, PART_INFO, passes, patternLabel, pct, scenario, SETUP_INFO, SETUPS,
-  setupLabel, setupShort, STATE_INFO, stateLabel, STATES, VIEWS, zoneText, type EwCell, type EwFilters, type EwItem,
+  setupLabel, setupShort, STATE_INFO, stateLabel, STATES, STATUS_LABEL, VIEWS, zoneText, type EwCell, type EwFilters, type EwItem,
 } from "../elliottView";
 import { Slot } from "../../../daylight/AppFrame";
-import { Button, Card, Note, Pager, StatStrip, MoreMenu } from "../../../daylight/components";
+import { Button, Card, Note, Pager, StatStrip } from "../../../daylight/components";
 import { NavIcon } from "../../../daylight/icons";
 
 const UNIVERSES = [
@@ -97,7 +97,7 @@ export function ElliottPage() {
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const clear = () => { setF({ ...NO_FILTERS, universe: f.universe }); setMinValue(""); setMaxInval(""); setView("all"); };
-  const mainViews = VIEWS.slice(0, 6), moreViews = VIEWS.slice(6);
+
 
   return (
     <>
@@ -113,8 +113,6 @@ export function ElliottPage() {
           <div className="dl-label">Count on {tf}</div>
           <div className="dl-chips-wrap">{SETUPS.map((s) => (
             <button key={s} className="dl-toggle" aria-pressed={f.setups.includes(s)} title={SETUP_INFO[s].label} onClick={() => set("setups", toggle(f.setups, s))}>{SETUP_INFO[s].label}</button>))}</div>
-          <label className="r" style={{ gap: 6, fontSize: 12, cursor: "pointer", marginTop: 4 }} title="Also match a stock whose first alternate is one of these counts">
-            <input type="checkbox" checked={f.includeAlternates} onChange={(e) => set("includeAlternates", e.target.checked)} style={{ accentColor: "var(--blue)" }} /> Include alternates</label>
           <div className="row2">
             <div><div className="dl-label">Direction</div>
               <select className="dl-field" aria-label="Direction" value={f.direction} onChange={(e) => set("direction", e.target.value as EwFilters["direction"])}>
@@ -158,14 +156,13 @@ export function ElliottPage() {
         <StatStrip label="Counters" selected={cards.find((c) => c.id === view)?.label ?? null} onPick={(label) => { const c = cards.find((x) => x.label === label); if (c) setView(c.id); }}
                    stats={cards.map((c) => ({ id: c.label, label: c.label, value: c.value.toLocaleString("en-IN"), sub: c.note }))} />
         <div className="dl-presets" role="group" aria-label="Presets">
-          {mainViews.map((v) => <button key={v.id} title={v.hint} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>)}
-          <MoreMenu options={moreViews.map((v) => ({ id: v.id, label: v.label, title: v.hint }))} value={view} onChange={setView} />
+          {VIEWS.map((v) => <button key={v.id} title={v.hint} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>)}
         </div>
 
         <section className="dl-tbl" aria-label="Elliott Wave counts">
           <div className="head">
             <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-              <div className="ttl">Elliott Wave position, every timeframe</div>
+              <div className="ttl">Strict Elliott Wave · {tf}</div>
               <div className="dl-note">{activeView.hint}. Counts on <b>{tf}</b>, from completed candles.</div>
               <div className="dl-note" style={{ marginTop: 2 }}>{DISCLAIMER}</div>
             </div>
@@ -202,7 +199,7 @@ export function ElliottPage() {
                         {counted ? <>
                           <span style={{ fontWeight: 600 }}>{setupLabel(c!.setup)} </span><span style={{ color: c!.direction === "up" ? "var(--up-t)" : "var(--dn-t)" }}>{arrow(c!.direction)}</span>
                           <span className="dl-nm" style={{ display: "block" }}>{patternLabel(c!.pattern)}{c!.alt_setup ? ` · alt ${setupShort(c!.alt_setup)} ${arrow(c!.alt_direction)}` : ""}{c!.close_call ? " · close call" : ""}</span>
-                        </> : <span className="mut">{c ? (c.state === "INVALIDATED" ? "Invalidated" : "No count") : "—"}</span>}</td>
+                        </> : <span className="mut">{c ? STATUS_LABEL[c.status] : "—"}</span>}</td>
                       <td style={{ whiteSpace: "nowrap" }} title={counted ? `${c!.zone_n === 1 ? "A single relationship" : `${c!.zone_n ?? 0} independent relationships`} · ${STATE_INFO[c!.state ?? ""]?.hint ?? ""}` : STATE_INFO[c?.state ?? ""]?.hint}>
                         {counted ? <>{zoneText(c)}<span className="mut"> · {c!.zone_n ?? 0}</span></> : c?.state === "INVALIDATED" ? null : "—"}
                         {counted || c?.state === "INVALIDATED" ? <span className="dl-nm" style={{ display: "block", maxWidth: "none", color: c?.state === "INVALIDATED" ? "var(--dn-t)" : undefined }}>{stateLabel(c!.state)}{c!.zone_pct != null && c!.state !== "TESTING" && c!.state !== "NEAR_PROJECTION" ? ` · ${pct(Math.abs(c!.zone_pct))} ${c!.zone_pct > 0 ? "away" : "past"}` : ""}</span> : null}</td>
@@ -210,14 +207,14 @@ export function ElliottPage() {
                       <td style={{ whiteSpace: "nowrap" }}>{EW_TFS.map((t) => {
                         const x = cells[t];
                         return <span key={t} style={{ display: "inline-block", width: 46, textAlign: "center", whiteSpace: "nowrap" }}>
-                          {x ? <span className={`dl-hc ${chipClass(x)}`} style={{ padding: "2px 4px", fontSize: 11, outline: t === tf ? "1px solid var(--sel-fg)" : undefined }} title={cellTitle(t, x)}>{x.status === "OK" ? scenario(x) : x.state === "INVALIDATED" ? "✗" : "n/a"}</span>
+                          {x ? <span className={`dl-hc ${chipClass(x)}`} style={{ padding: "2px 4px", fontSize: 11, outline: t === tf ? "1px solid var(--sel-fg)" : undefined }} title={cellTitle(t, x)}>{x.status === "OK" ? scenario(x) : x.status === "DEVELOPING" ? "Watch" : "Review"}</span>
                             : <span className="mut" title={cellTitle(t)}>—</span>}
                         </span>;
                       })}</td>
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match these filters.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", height: 80 }}>{matrix.scanned_at ? "No stocks match these filters." : "No strict scan yet. Run the Elliott scan to check this universe."}</td></tr>}
               </tbody>
             </table>
           </div>

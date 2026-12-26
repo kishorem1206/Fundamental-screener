@@ -39,7 +39,7 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
     const ds = countDrawings(p);
     const ids = ds.map((d) => addDrawing(d)).filter(Boolean);
     const f = FIB_FOR[p.setup];
-    setMsg(ids.length ? `Drawn: the ${waveTool(p).name} wave${ids.length > 1 && f ? ` and a Fibonacci ${f.kind === "fib_extension" ? "extension" : "retracement"} (${f.what})` : ""}. They are ordinary drawings now: edit, move or delete them like any other.`
+    setMsg(ids.length ? `Drawn: the ${p.setup === "ABC_DONE" ? "impulse and ABC" : waveTool(p).name} wave${ids.length > 1 && f ? ` and a Fibonacci ${f.kind === "fib_extension" ? "extension" : "retracement"} (${f.what})` : ""}. They are ordinary drawings now: edit, move or delete them like any other.`
       : "The chart is still loading; try again.");
   };
 
@@ -54,7 +54,6 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
       {error && <p className="mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
 
       <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2" role="group" aria-label="What the chart shows">
-        <label className="flex items-center gap-1"><input type="checkbox" checked={prefs.alternates} onChange={() => toggle("alternates")} />Alternates</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={prefs.zone} onChange={() => toggle("zone")} />Zone</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={prefs.projection} onChange={() => toggle("projection")} />Projection</label>
         <label className="flex items-center gap-1" title="Keep the count on the chart after this panel is closed"><input type="checkbox" checked={prefs.pinned} onChange={() => toggle("pinned")} />Keep on chart</label>
@@ -121,16 +120,11 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
         <p style={{ color: SEC }}>{data.ewo?.now == null ? "Not enough candles." : `${data.ewo.now.toFixed(2)}, ${data.ewo.rising ? "rising" : "falling"}`}</p>
         {p.why.length > 0 && <p className="mt-1" style={{ color: DIM }}>{p.why.join(" · ")}</p>}
 
-        <H>Alternates</H>
-        {(data.alternates ?? []).length === 0 && <p style={{ color: DIM }}>None that differs enough.</p>}
-        {(data.alternates ?? []).map((a, i) => (
-          <p key={i}>{a.name} <span style={{ color: dirColor(a.direction) }}>{arrow(a.direction)}</span><span style={{ color: SEC }}> · {patternLabel(a.pattern)} · fit {a.validity.toFixed(0)} · fails {a.invalidation.side} ₹{inr(a.invalidation.price)}</span></p>
-        ))}
-        <H>Rejected</H>
-        {(data.rejected ?? []).length === 0 && <p style={{ color: DIM }}>None near enough to list.</p>}
-        {(data.rejected ?? []).map((r, i) => (
-          <p key={i}>{r.name} {arrow(r.direction)}<span style={{ color: SEC }}> · {r.broken.map((b) => b.rule).join("; ")}</span></p>
-        ))}
+        {p.segments?.map(s => <details key={s.label} className="py-1">
+          <summary className="cursor-pointer">Wave {s.label} · {s.children.length - 1} child swings</summary>
+          {s.children.map(q => <p key={q.i} style={{ color: SEC }}>{q.label} · ₹{q.price} · {q.date} · confirmed {q.confirmed_at}</p>)}
+          {s.rules.map(r => <p key={r.rule}>{r.rule} · {r.detail}</p>)}
+        </details>)}
         {data.history && data.history.length > 0 && (<>
           <H>Count changes</H>
           {data.history.slice().reverse().map((h, i) => <p key={i} style={{ color: SEC }}>{h.at?.slice(0, 10)}: {setupLabel(h.from.setup)} {arrow(h.from.direction)} → {h.to ? `${setupLabel(h.to.setup)} ${arrow(h.to.direction)}` : "none"} · {h.why}</p>)}

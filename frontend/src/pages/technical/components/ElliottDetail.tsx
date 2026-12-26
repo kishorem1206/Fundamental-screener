@@ -12,7 +12,7 @@ import type { ChartTf } from "../chart/chartApi";
 
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(0, 16).replace("T", " ") : t);
 const H = ({ children }: { children: React.ReactNode }) => <div className="text-[10px] uppercase tracking-widest text-gray-500 mb-1">{children}</div>;
-const mark = (v: boolean | number | null | undefined) => (v == null ? <span className="text-gray-500" title="no evidence (half the points)">–</span>
+const mark = (v: boolean | number | null | undefined) => (v == null ? <span className="text-gray-500" title="no evidence (zero points)">–</span>
   : v === true || v === 1 ? <span style={{ color: "var(--up-t)" }}>✓</span> : <span className="text-gray-500">✗</span>);
 
 function Bar({ value, max }: { value: number; max: number }) {
@@ -88,7 +88,7 @@ function CountSummary({ p, x }: { p: EwCount; x: EwStoredTf }) {
         {p.invalidation.cap && <div className="text-gray-400">Cap: {p.invalidation.cap.side} ₹{inr(p.invalidation.cap.price)} ({p.invalidation.cap.rule})</div>}
       </div>
       <div>
-        <H>Points</H>
+        <H>Verified pivots · {p.age} bars since the last pivot</H>
         <div className="text-gray-400 tabular-nums">{p.points.map((q) => `${q.label} ₹${inr(q.price)} (${when(q.date).slice(0, 10)})${q.confirmed === false ? " ?" : ""}`).join(" → ")}</div>
       </div>
     </div>
@@ -117,7 +117,7 @@ function Why({ p }: { p: EwCount }) {
         {Object.entries(p.fit).map(([k, v]) => (
           <div key={k} className="flex items-center justify-between gap-2 py-0.5"><span className="text-gray-400">{FIT_LABEL[k] ?? k}</span>
             <span className="tabular-nums text-gray-200 whitespace-nowrap">{v.toFixed(1)} / {FIT_MAX[k] ?? "?"} <Bar value={v} max={FIT_MAX[k] ?? 1} /></span></div>))}
-        <p className="text-gray-600 mt-1">A part with no evidence yet earns half its points. Rare patterns (diagonals, running flats, truncated C) score × 0.85.</p>
+        <p className="text-gray-600 mt-1">Missing evidence earns zero points. Only structurally verified counts receive a score.</p>
       </div>
     </div>
   );
@@ -138,30 +138,6 @@ function FibTable({ p }: { p: EwCount }) {
           <td className="py-1 text-right">{inZone.has(`${l.base}|${l.price}`) ? <span className="dl-tag" title="part of the zone">in zone</span> : ""}</td>
         </tr>))}</tbody></table>
       <p className="text-gray-600 mt-1 text-xs">A zone needs two independent bases: two ratios of the same wave are one, all earlier swings together are one, each higher timeframe is one.</p>
-    </div>
-  );
-}
-
-function Others({ x }: { x: EwStoredTf }) {
-  const alts = x.reading.alternates ?? [], rej = x.reading.rejected ?? [];
-  return (
-    <div className="grid gap-4 lg:grid-cols-2 text-xs">
-      <div>
-        <H>Alternates (other readings of the same swings)</H>
-        {alts.length === 0 ? <div className="text-gray-500">None scoring at least half the primary.</div> : (
-          <table className="w-full tabular-nums"><tbody>{alts.map((a, i) => (
-            <tr key={i} className="border-b border-gray-900">
-              <td className="py-1 text-gray-200">{setupLabel(a.setup)} {arrow(a.direction)}<div className="text-gray-500">{a.pattern_name} · {a.degree}</div></td>
-              <td className="py-1">fit {a.validity.toFixed(0)}</td><td className="py-1">{stateLabel(a.state)}</td>
-              <td className="py-1 text-right">fails {a.invalidation.side} ₹{inr(a.invalidation.price)}</td></tr>))}</tbody></table>)}
-      </div>
-      <div>
-        <H>Rejected (each broke one rule)</H>
-        {rej.length === 0 ? <div className="text-gray-500">No near miss.</div> : (
-          <ul className="space-y-1">{rej.map((r, i) => (
-            <li key={i}><span className="text-gray-300">{setupLabel(r.setup)} {arrow(r.direction)}</span> <span className="text-gray-500">({patternLabel(r.pattern)})</span>
-              {r.broken.map((b, k) => <div key={k} className="text-gray-500 pl-3">✗ {b.rule}: {b.detail}</div>)}</li>))}</ul>)}
-      </div>
     </div>
   );
 }
@@ -206,7 +182,7 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
   const [tf, setTf] = useState<EwTf>(initialTf);
   const [candles, setCandles] = useState<EwCandle[] | null>(null);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [showAlt, setShowAlt] = useState(true), [showZone, setShowZone] = useState(true), [showProj, setShowProj] = useState(true);
+  const [showZone, setShowZone] = useState(true), [showProj, setShowProj] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -230,7 +206,18 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
     if (!x) return;
     let off = false;
     setCandles(null); setChartError(null);
-    getElliottCandles(symbol, tf, bars).then((d) => { if (!off) setCandles(d.candles); }).catch((e: Error) => { if (!off) setChartError(e.message); });
+    getElliottCandles(symbol, tf, bars).then((d) => {
+      if (off) return;
+      const byDate = new Map(d.candles.filter(c => c.done).map(c => [c.date, c]));
+      const points = [...(p?.points ?? []), ...(p?.segments ?? []).flatMap(s => s.children)];
+      if (p && (Array.from(byDate.keys()).at(-1) !== x.reading.as_of || points.some(q => {
+        const bar = byDate.get(q.date);
+        return !bar || q.price !== (q.kind === "H" ? bar.h : bar.l);
+      }))) {
+        setChartError("Candle dates or wicks differ from the stored count. Refresh the scan.");
+        return;
+      }
+      setCandles(d.candles); }).catch((e: Error) => { if (!off) setChartError(e.message); });
     return () => { off = true; };
   }, [symbol, tf, bars, x]);
   useEffect(() => {
@@ -260,12 +247,11 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
                 <div className="flex gap-1">{EW_TFS.map((t) => (
                   <button key={t} disabled={!data?.timeframes[t]} aria-pressed={t === tf} onClick={() => setTf(t)} className={`px-2 py-1 rounded text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-500 hover:text-gray-200 border border-transparent disabled:opacity-40"}`}>{t}</button>))}</div>
                 <div className="flex gap-3 text-gray-400">
-                  <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showAlt} onChange={(e) => setShowAlt(e.target.checked)} /> Alternates</label>
                   <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showZone} onChange={(e) => setShowZone(e.target.checked)} /> Zone</label>
                   <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showProj} onChange={(e) => setShowProj(e.target.checked)} /> Projection</label>
                 </div>
               </div>
-              {candles ? <ElliottChart candles={candles} count={p} alternates={x.reading.alternates ?? []} showAlternates={showAlt} showZone={showZone} showProjection={showProj} />
+              {candles ? <ElliottChart candles={candles} count={p} alternates={x.reading.alternates ?? []} showAlternates={false} showZone={showZone} showProjection={showProj} />
                 : chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
             </div>
             <div className="tech-panel p-4 text-xs">
@@ -273,10 +259,20 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
             </div>
           </div>
         )}
+        {p?.segments && <section className="tech-panel p-4 text-xs">
+          <H>Subdivision evidence · one degree below</H>
+          {p.segments.map(({ label, children, rules }, i) => (
+            <details key={label} className="py-2 border-b border-gray-800">
+              <summary className="cursor-pointer">{p.points[i].label} → {label} · {children.length - 1} swings · ₹{p.points[i].price} → ₹{p.points[i+1].price} · confirmed {p.points[i+1].confirmed_at}</summary>
+              <ol className="my-2 tabular-nums">{children.map(q => <li key={q.i}>{q.label} · {q.date} · {q.kind === "H" ? "high" : "low"} ₹{q.price} · confirmed {q.confirmed_at}</li>)}</ol>
+              {rules.map(r => <p key={r.rule}>{mark(r.ok)} {r.rule} · {r.detail}</p>)}
+            </details>
+          ))}
+        </section>}
         {x && p && <div className="tech-panel p-4"><Why p={p} /></div>}
         {x && p && <div className="tech-panel p-4 grid gap-4 lg:grid-cols-2"><FibTable p={p} /><div className="space-y-3"><Parts x={x} />
           {pastLine(past, tf, p.setup, p.state, p.direction) && <div className="text-xs"><H>How past readings went</H><p className="text-gray-400">{pastLine(past, tf, p.setup, p.state, p.direction)}</p></div>}</div></div>}
-        {x && <div className="tech-panel p-4 space-y-4"><Others x={x} /><History x={x} /></div>}
+        {x && <div className="tech-panel p-4 space-y-4"><History x={x} /></div>}
         <p className="text-xs text-gray-600">{data?.disclaimer ?? DISCLAIMER} A research reading from completed candles, not a buy or sell call.</p>
       </div>
     </div>

@@ -94,7 +94,7 @@ def test_y_cap_joins_the_invalidation_with_its_own_rule():
 
 # ── whole readings ─────────────────────────────────────────────────────────────────────────────────────────────────
 def test_triangle_wave_e_is_an_alternate_never_the_primary():
-    r = analyse_arrays(*path(TRIANGLE), "1D", min_history=60)
+    r = analyse_arrays(*path(TRIANGLE), "1D", min_history=60, exploratory=True)
     assert r["status"] == "OK" and r["primary"]["pattern"] != "triangle"
     tri = [x for x in r["alternates"] if x["pattern"] == "triangle"]
     assert tri, "the triangle should be listed as an alternate"
@@ -107,7 +107,7 @@ def test_triangle_wave_e_is_an_alternate_never_the_primary():
 
 
 def test_triangle_done_projects_the_thrust_from_e():
-    r = analyse_arrays(*path(TRIANGLE + [(125, 200)]), "1D", min_history=60)
+    r = analyse_arrays(*path(TRIANGLE + [(125, 200)]), "1D", min_history=60, exploratory=True)
     t = [x for x in _shown(r) if x["setup"] == "TRI_DONE"][0]
     assert t["points"][-1]["label"] == "thrust" and t["implication"] == "up"
     assert t["invalidation"]["price"] == pytest.approx(167.7)
@@ -115,7 +115,7 @@ def test_triangle_done_projects_the_thrust_from_e():
 
 
 def test_falling_triangle_mirrors_the_rising_one():
-    r = analyse_arrays(*mirror(path(TRIANGLE)), "1D", min_history=60)
+    r = analyse_arrays(*mirror(path(TRIANGLE)), "1D", min_history=60, exploratory=True)
     t = [x for x in _shown(r) if x["pattern"] == "triangle"][0]
     assert t["setup"] == "TRI_E" and t["direction"] == "up" and t["implication"] == "down"
 
@@ -132,7 +132,7 @@ def test_double_three_needs_w_to_subdivide_into_three():
 
 
 def test_double_three_y_is_an_alternate_with_its_cap():
-    r = analyse_arrays(*path(DOUBLE_THREE), "1D", min_history=60)
+    r = analyse_arrays(*path(DOUBLE_THREE), "1D", min_history=60, exploratory=True)
     assert r["primary"]["pattern"] != "double_three"
     y = [x for x in r["alternates"] if x["pattern"] == "double_three"][0]
     assert y["setup"] == "Y" and y["name"] == "Wave Y developing" and y["implication"] == "up"
