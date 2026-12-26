@@ -97,11 +97,9 @@ def test_latest_period_value_explicit_type_still_respected(db):
     assert float(row.value) == 12.0
 
 
-def test_get_metric_history_none_still_returns_both_types_unchanged():
-    """get_metric_history()'s own "statement_type=None means both types"
-    contract predates this fix and must be completely unaffected by it —
-    only get_authoritative_value()/get_latest_period_value() gained the
-    new smart-fallback default."""
+def test_get_metric_history_has_no_side_of_its_own():
+    """None still means both types, but the caller has to say so: until
+    26 Dec 2026 a caller that said nothing was given standalone rows."""
     import inspect
     sig = inspect.signature(metric_store.get_metric_history)
-    assert sig.parameters["statement_type"].default == metric_store.DEFAULT_STATEMENT_TYPE
+    assert sig.parameters["statement_type"].default is inspect.Parameter.empty

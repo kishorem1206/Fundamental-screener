@@ -1,8 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
-import { Layers, X, ChevronRight, Loader2 } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../../api";
 import type { SectorCount, SectorMemberStock } from "../../types";
 import { MAIN_SECTORS, mainSectorFor } from "./sectorTaxonomy";
+import { Slot } from "../../daylight/AppFrame";
+import { Card } from "../../daylight/components";
 
 const CATEGORY_LABEL: Record<string, string> = {
   LARGE_CAP: "Large Cap",
@@ -90,24 +92,17 @@ function buildMainGroups(sectors: SectorCount[]): MainGroup[] {
   return groups.sort((a, b) => b.count - a.count);
 }
 
-function MainSectorCard({ group, active, onClick }: { group: MainGroup; active: boolean; onClick: () => void }) {
+function SectorRow({ group, onClick }: { group: MainGroup; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      className="card-rich interactive p-3.5 text-left"
-      style={active ? { borderColor: "rgba(var(--accent-gold-rgb),0.5)", background: "rgba(var(--accent-gold-rgb),0.06)" } : undefined}
-    >
-      <span className="text-[10px] uppercase tracking-wide block truncate" style={{ color: "var(--text-dim)" }}>
-        {group.macroSector}
+    <button onClick={onClick} title={`Show the ${group.count.toLocaleString("en-IN")} stocks of ${group.name}`}
+            className="interactive w-full flex items-center gap-3 py-2 text-left" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate" style={{ fontSize: 13, color: "var(--text-primary)" }} title={group.name}>{group.name}</span>
+        {group.macroSector.toLowerCase() !== group.name.toLowerCase() &&
+          <span className="block truncate" style={{ fontSize: 11, color: "var(--text-dim)" }}>{group.macroSector}</span>}
       </span>
-      <span className="eyebrow block truncate">{group.name}</span>
-      <p className="text-2xl font-bold tracking-tight tabular-nums mt-1"
-         style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>
-        {group.count}
-      </p>
-      <span className="text-[11px]" style={{ color: "var(--text-dim)" }}>
-        {group.count === 1 ? "stock tracked" : "stocks tracked"}
-      </span>
+      <span className="tabular-nums flex-shrink-0" style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>{group.count.toLocaleString("en-IN")}</span>
+      <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--text-dim)" }} />
     </button>
   );
 }
@@ -117,6 +112,7 @@ function StockRow({ stock, onAnalyze, starting }: { stock: SectorMemberStock; on
   return (
     <div
       onClick={clickable ? () => onAnalyze(stock) : undefined}
+      title={clickable ? "Run its full analysis" : undefined}
       className={`flex items-center gap-3 py-1.5 ${clickable ? "interactive cursor-pointer" : ""}`}
       style={{ borderBottom: "1px solid var(--border-subtle)" }}
     >
@@ -141,6 +137,7 @@ interface Props {
   onAnalysisStarted?: (analysisId: string) => void;
 }
 
+/** The sectors one to a line in the right column, scrolling on their own; picking one shows its stocks in the same place. */
 export default function SectorCounts({ onAnalysisStarted }: Props) {
   const [sectors, setSectors] = useState<SectorCount[]>([]);
   const [total, setTotal] = useState(0);
@@ -149,6 +146,7 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
   const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.getSectorCounts().then((data) => {
@@ -165,18 +163,14 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
   const activeGroup = groups.find((g) => g.name === selectedMain) || null;
   const activeDivision = activeGroup?.divisions.find((d) => d.name === selectedDivision) || null;
   const showDivisionChips = !!activeGroup && activeGroup.divisions.length > 1;
-  const visibleStocks = activeGroup
-    ? (showDivisionChips ? activeDivision?.stocks : activeGroup.divisions[0]?.stocks) || null
-    : null;
+  const visibleStocks = activeDivision?.stocks
+    ?? (activeGroup?.divisions.flatMap((d) => d.stocks) ?? []).sort((a, b) => (b.market_cap_cr ?? -1) - (a.market_cap_cr ?? -1));
 
-  const handleSelectMain = (name: string) => {
-    if (name === selectedMain) {
-      setSelectedMain(null);
-      setSelectedDivision(null);
-      return;
-    }
+  const openSector = (name: string | null) => {
     setSelectedMain(name);
     setSelectedDivision(null);
+    setError("");
+    list.current?.scrollTo({ top: 0 });
   };
 
   const handleAnalyze = async (stock: SectorMemberStock) => {
@@ -194,72 +188,28 @@ export default function SectorCounts({ onAnalysisStarted }: Props) {
   };
 
   return (
-    <div className="space-y-3 fade-in">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <Layers className="h-3.5 w-3.5" style={{ color: "var(--accent-gold)" }} />
-          <span className="eyebrow">Stocks by Sector</span>
+    <Slot name="right">
+      <Card style={{ flex: "1 1 0", minHeight: 240, display: "flex", flexDirection: "column" }}
+            title={activeGroup ? (
+              <button className="flex items-center gap-1 text-left" onClick={() => openSector(null)} aria-label="Back to all sectors" title="Back to all sectors">
+                <ChevronLeft className="h-4 w-4 flex-shrink-0" />{activeGroup.name}
+              </button>) : "Stocks by sector"}
+            right={<span className="dl-note tabular-nums">{(activeGroup?.count ?? total).toLocaleString("en-IN")} stocks</span>}>
+        {activeGroup && showDivisionChips && (
+          <select className="dl-field w-full" style={{ marginBottom: 8, flex: "none" }} aria-label={`Part of ${activeGroup.name}`}
+                  value={selectedDivision ?? ""} onChange={(e) => { setSelectedDivision(e.target.value || null); list.current?.scrollTo({ top: 0 }); }}>
+            <option value="">All parts</option>
+            {activeGroup.divisions.map((d) => <option key={d.name} value={d.name}>{d.name} ({d.stocks.length})</option>)}
+          </select>
+        )}
+        {error && <p className="text-xs mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
+        <div ref={list} tabIndex={0} aria-label={activeGroup ? `Stocks of ${activeGroup.name}` : "Sectors"}
+             style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto", scrollbarWidth: "thin", marginRight: -10, paddingRight: 10 }}>
+          {activeGroup
+            ? visibleStocks.map((stock) => <StockRow key={stock.symbol} stock={stock} onAnalyze={handleAnalyze} starting={starting === stock.stock_id} />)
+            : groups.map((g) => <SectorRow key={g.name} group={g} onClick={() => openSector(g.name)} />)}
         </div>
-        <span className="tabular-nums" style={{ fontSize: 13, color: "var(--text-dim)", whiteSpace: "nowrap", padding: "6px 14px", marginRight: 2,
-                                                borderRadius: 99, background: "var(--bg-card, var(--card))" }}>
-          <b style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>{total.toLocaleString("en-IN")}</b> stocks tracked
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
-        {groups.map((g) => (
-          <MainSectorCard
-            key={g.name}
-            group={g}
-            active={g.name === selectedMain}
-            onClick={() => handleSelectMain(g.name)}
-          />
-        ))}
-      </div>
-
-      {activeGroup && (
-        <div className="card-rich p-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-              {activeGroup.name} <span style={{ color: "var(--text-dim)", fontWeight: 400 }}>({activeGroup.count})</span>
-            </span>
-            <button onClick={() => handleSelectMain(activeGroup.name)} aria-label="Close">
-              <X className="h-4 w-4" style={{ color: "var(--text-dim)" }} />
-            </button>
-          </div>
-
-          {showDivisionChips && (
-            <div className="flex flex-wrap gap-1.5 mb-3">
-              {activeGroup.divisions.map((d) => (
-                <button
-                  key={d.name}
-                  onClick={() => setSelectedDivision(d.name === selectedDivision ? null : d.name)}
-                  className="text-[11px] px-2.5 py-1 rounded-full"
-                  style={
-                    d.name === selectedDivision
-                      ? { background: "rgba(var(--accent-gold-rgb),0.14)", border: "1px solid rgba(var(--accent-gold-rgb),0.5)", color: "var(--text-primary)" }
-                      : { background: "var(--surface-2)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }
-                  }
-                >
-                  {d.name} <span style={{ color: "var(--text-dim)" }}>({d.stocks.length})</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {error && <p className="text-xs mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
-
-          {visibleStocks ? (
-            <div className="max-h-96 overflow-y-auto space-y-0.5 pr-1">
-              {visibleStocks.map((stock) => (
-                <StockRow key={stock.symbol} stock={stock} onAnalyze={handleAnalyze} starting={starting === stock.stock_id} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs" style={{ color: "var(--text-dim)" }}>Select a division above to see its stocks.</p>
-          )}
-        </div>
-      )}
-    </div>
+      </Card>
+    </Slot>
   );
 }

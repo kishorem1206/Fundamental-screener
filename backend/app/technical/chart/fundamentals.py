@@ -1,8 +1,8 @@
 """W13: fundamentals beside the chart, last as the user asked: statements and statistics as chart indicators, the
 Financials and Forecast pages, the details panel, and a price-target indicator.
 
-Values come from the app's metric ledger (Screener statements, consolidated first, then standalone, as everywhere in
-the app: metric_store.get_authoritative_value), estimates (forward_estimates, estimate_snapshots, results_calendar) and
+Values come from the app's metric ledger (Screener statements, consolidated unless there are no current group
+accounts, as everywhere in the app: app/fundamental/consolidated.py), estimates (forward_estimates, estimate_snapshots, results_calendar) and
 analyst consensus (third-party, always shown with its source). On the chart a period's value starts after it could
 have been known: the day after its results were published (NSE results filing or board-meeting date) where the app
 has that date, otherwise the day after the legal deadline (45 days after a quarter, 60 after the March quarter and the
@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.fundamental.consolidated import basis_of
 
 GROUPS: dict[str, list[tuple[str, str, str]]] = {        # group → [(metric_key, label, unit)]
     "Income statement": [("pnl_sales", "Revenue", "₹ Cr"), ("pnl_expenses", "Expenses", "₹ Cr"), ("pnl_operating_profit", "Operating profit", "₹ Cr"),
@@ -50,7 +52,7 @@ def _p(period: str) -> date | None:
 
 
 def history(db: Session, stock_id: str, key: str) -> list[tuple[date, float, str]]:
-    """Each period's authoritative value (consolidated first), oldest first: (period end, value, statement type)."""
+    """Each period's authoritative value, oldest first: (period end, value, statement type). One basis throughout (app/fundamental/consolidated.py)."""
     rows = db.execute(text("select period, value, statement_type, source_tier, confidence, retrieved_at from fa_metric_data_points "
                            "where company_id = :c and metric_key = :k and value is not null"), {"c": stock_id, "k": key}).all()
     rank = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
@@ -63,11 +65,8 @@ def history(db: Session, stock_id: str, key: str) -> list[tuple[date, float, str
         k = (tier or 9, rank.get(conf, 9), -(at.timestamp() if at else 0))
         if cur is None or k < cur[0]:
             best[period][st] = (k, float(value))
-    out = []
-    for period, by in best.items():
-        st = "CONSOLIDATED" if "CONSOLIDATED" in by else "STANDALONE" if "STANDALONE" in by else next(iter(by))
-        out.append((_p(period), by[st][1], st))
-    return sorted(out)
+    basis = basis_of(db, stock_id, key)
+    return sorted((_p(period), by[basis][1], basis) for period, by in best.items() if basis in by)
 
 
 def deadline(period_end: date) -> date:

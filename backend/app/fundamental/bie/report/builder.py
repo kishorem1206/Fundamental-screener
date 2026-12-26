@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.bie.facts import EXCEPTIONAL_KEYS, PBT_KEYS, PROFIT_KEYS, REVENUE_KEYS, LINE_PREMIUM, LINE_RESULTS, SEGMENT_ASSETS, SEGMENT_LIABILITIES, SEGMENT_RESULT, SEGMENT_REVENUE, FactBook
 from app.infrastructure.database.models import BieFact, Document, Stock
+from app.fundamental.consolidated import choose, read
 from app.fundamental.bie.peers import segment_peer_plan, select_peers
 from app.fundamental.bie.sector import benchmark_industry, benchmarks_for, driver_for
 
@@ -89,8 +90,8 @@ def _fy(end: date) -> str:
 
 
 def _primary_basis(book: FactBook) -> str | None:
-    bases = book.bases()
-    return bases[0] if bases else None
+    ends = {b: [e.isoformat() for e in book.period_ends("FY", b)] for b in book.bases()}
+    return choose(ends) if any(ends.values()) else next(iter(ends), None)
 
 
 def _headline(book: FactBook, basis: str, period_type: str, end: date, src: Sources) -> dict:
@@ -169,34 +170,26 @@ def _latest_identity(book: FactBook, key: str) -> BieFact | None:
 
 def _peer_from_store(db: Session, stock: Stock, for_segment: str | None) -> dict | None:
     """A peer with no exchange filings on file, from the Screener quarterly figures the app already keeps for every
-    company (consolidated where held, else standalone): the four quarters to the latest March, or failing that the
+    company (consolidated, app/fundamental/consolidated.py): the four quarters to the latest March, or failing that the
     latest four. Marked as such in the table; it does not feed the valuation, which uses filed figures only."""
-    from app.infrastructure.database.models import MetricDataPoint
-
-    rows = db.query(MetricDataPoint).filter(MetricDataPoint.company_id == stock.id, MetricDataPoint.source == "SCREENER",
-                                            MetricDataPoint.metric_key.in_(("qtr_sales", "qtr_net_profit"))).all()
-    for basis in ("CONSOLIDATED", "STANDALONE"):
-        series: dict[str, dict[str, float]] = {}
-        for row in rows:
-            if row.statement_type == basis and re.fullmatch(r"\d{4}-\d{2}-\d{2}", row.period or ""):
-                series.setdefault(row.period, {})[row.metric_key] = float(row.value)
-        periods = sorted(p for p, v in series.items() if len(v) == 2)
-        if len(periods) < 4:
-            continue
-        marches = [i for i, p in enumerate(periods) if p[5:7] == "03" and i >= 3]
-        last = marches[-1] if marches else len(periods) - 1
-        year = periods[last - 3:last + 1]
-        revenue, profit = sum(series[p]["qtr_sales"] for p in year), sum(series[p]["qtr_net_profit"] for p in year)
-        before = sum(series[p]["qtr_sales"] for p in periods[last - 7:last - 3]) if last >= 7 else None
-        end = date.fromisoformat(year[-1])
-        return {
-            "name": stock.company_name, "symbol": stock.symbol, "for_segment": for_segment, "basic_industry": stock.basic_industry, "is_subject": False,
-            "year": _fy(end) if marches else f"12m to {end:%b %y}", "basis": basis.title(),
-            "market_cap": float(stock.market_cap) / CRORE if stock.market_cap else None, "revenue": revenue, "profit": profit,
-            "growth": _growth(revenue, before), "margin": (profit / revenue) if revenue else None, "segments": None, "cites": [],
-            "from_screener": True, "screener_url": f"https://www.screener.in/company/{stock.symbol}/" + ("consolidated/" if basis == "CONSOLIDATED" else ""),
-        }
-    return None
+    got = read(db, stock.id, "qtr_sales", "qtr_net_profit")
+    basis, sales, profits = got.basis, got.values.get("qtr_sales", {}), got.values.get("qtr_net_profit", {})
+    periods = sorted(p for p in sales if p in profits and p != "TTM")
+    if len(periods) < 4:
+        return None
+    marches = [i for i, p in enumerate(periods) if p[5:7] == "03" and i >= 3]
+    last = marches[-1] if marches else len(periods) - 1
+    year = periods[last - 3:last + 1]
+    revenue, profit = sum(sales[p] for p in year), sum(profits[p] for p in year)
+    before = sum(sales[p] for p in periods[last - 7:last - 3]) if last >= 7 else None
+    end = date.fromisoformat(year[-1])
+    return {
+        "name": stock.company_name, "symbol": stock.symbol, "for_segment": for_segment, "basic_industry": stock.basic_industry, "is_subject": False,
+        "year": _fy(end) if marches else f"12m to {end:%b %y}", "basis": basis.title(),
+        "market_cap": float(stock.market_cap) / CRORE if stock.market_cap else None, "revenue": revenue, "profit": profit,
+        "growth": _growth(revenue, before), "margin": (profit / revenue) if revenue else None, "segments": None, "cites": [],
+        "from_screener": True, "screener_url": f"https://www.screener.in/company/{stock.symbol}/" + ("consolidated/" if basis == "CONSOLIDATED" else ""),
+    }
 
 
 def _peer_row(db: Session, stock: Stock, src: Sources, is_subject: bool, for_segment: str | None = None) -> dict | None:

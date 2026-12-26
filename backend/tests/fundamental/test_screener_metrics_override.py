@@ -164,6 +164,7 @@ _FAKE_BSI_RESULT = {
     "statement_type": "CONSOLIDATED",
     "derived_metrics": {"roce": 21.5, "debt_to_equity": 0.42, "net_debt_to_ebitda": 0.8},
     "working_capital": {
+        "latest_period": "2026-03-31", "dio_series": {"2026-03-31": 12.0}, "dso_series": {"2026-03-31": 79.0},
         "latest_cross_check": {
             "dio": {"yfinance": None, "screener_latest": 12.0, "divergence_pct": None},
             "dso": {"yfinance": 61.2, "screener_latest": 79.0, "divergence_pct": 29.08},
@@ -231,7 +232,7 @@ def test_roce_is_screeners_own_published_figure_everywhere(db):
         for key, v in (("pnl_sales", sales), ("reserves", 50.0), ("equity_capital", 10.0)):
             metric_store.insert_metric_value(db, company_id="TEST:ROCE", metric_key=key, period=period, value=v, unit="cr",
                                              source="SCREENER", source_tier=2, confidence="MEDIUM",
-                                             statement_type="STANDALONE", reported_or_calculated="REPORTED")
+                                             statement_type="CONSOLIDATED", reported_or_calculated="REPORTED")
     rows = annual(db, "TEST:ROCE")["rows"]
     assert rows["2026-03-31"]["roce"] == 48.0 and rows["2024-03-31"]["roce"] == 52.0
     # a company Screener publishes no ROCE for is left alone

@@ -1,7 +1,7 @@
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
-import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
+import { axisTick, axisWidth, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
 
 type SeriesInput = Record<string, number | null>;
 
@@ -47,7 +47,7 @@ export default function ComboTrendChart({
       <ComposedChart data={points} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
         <XAxis dataKey="year" tick={axisTick} axisLine={false} tickLine={false} />
-        <YAxis yAxisId="bar" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={bf} width={56} />
+        <YAxis yAxisId="bar" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={bf} width={axisWidth(points.map((p) => p.bar), bf)} />
         <YAxis yAxisId="line" orientation="right" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={lf} width={56} />
         <Tooltip
           {...chartTooltipStyle}

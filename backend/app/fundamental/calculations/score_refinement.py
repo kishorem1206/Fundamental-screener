@@ -28,7 +28,7 @@ toward an arbitrary 50.
 """
 from __future__ import annotations
 
-from app.fundamental.calculations.scoring import classify_overall_rating, recompute_overall
+from app.fundamental.calculations.scoring import SCORE_DIGITS, classify_overall_rating, exact_overall
 
 _MAX_ADJUSTMENT = 10.0  # points a single category score may move from this refinement
 _BLEND_FACTOR = 0.5     # how far the base score moves toward the proxy, before capping
@@ -70,93 +70,77 @@ def _bounded_blend(base: float, proxy: float | None) -> tuple[float, float]:
         return base, 0.0
     raw_adjustment = (proxy - base) * _BLEND_FACTOR
     adjustment = max(-_MAX_ADJUSTMENT, min(_MAX_ADJUSTMENT, raw_adjustment))
-    return _clamp(base + adjustment), round(adjustment, 2)
+    return _clamp(base + adjustment), adjustment
 
 
-def _derive_cashflow_proxy_score(cfi_result: dict) -> float | None:
-    """0-100 proxy from conversion band + archetype + volatility (weighted
-    0.35/0.40/0.25), minus a red-flag penalty (5 pts/triggered flag, capped
-    at 15). `None` when none of these three signals are available at all."""
-    if not cfi_result:
+def _triggered(result: dict) -> list[str]:
+    return [f.get("flag_id") or "" for f in (result.get("risk_flags") or []) if f.get("status") == "TRIGGERED"]
+
+
+def _second_look(parts: list[dict], flags: list[str], per_flag: float, cap: float) -> dict | None:
+    """The average of the parts by their shares, less the flags: {"parts", "flags", "flag_points", "score"}. None with no part."""
+    if not parts:
         return None
-    components: list[tuple[float, float]] = []
-    band = ((cfi_result.get("conversion") or {}).get("latest") or {}).get("band")
-    if band in _CF_CONVERSION_BAND_PROXY:
-        components.append((_CF_CONVERSION_BAND_PROXY[band], 0.35))
-    archetype = (cfi_result.get("archetype") or {}).get("classification")
-    if archetype in _CF_ARCHETYPE_PROXY:
-        components.append((_CF_ARCHETYPE_PROXY[archetype], 0.40))
-    volatility = (cfi_result.get("volatility") or {}).get("classification")
-    if volatility in _CF_VOLATILITY_PROXY:
-        components.append((_CF_VOLATILITY_PROXY[volatility], 0.25))
-    if not components:
+    total_w = sum(p["weight"] for p in parts)
+    taken = min(cap, len(flags) * per_flag)
+    score = sum(p["score"] * p["weight"] for p in parts) / total_w - taken
+    return {"parts": parts, "flags": flags, "flag_points": taken, "score": max(0.0, min(100.0, score))}
+
+
+def cash_flow_look(cfi_result: dict | None) -> dict | None:
+    """Conversion band + archetype + volatility (0.35/0.40/0.25), minus 5 points a triggered flag, 15 at most. None when none of the
+    three is known."""
+    r = cfi_result or {}
+    found = (("conversion", ((r.get("conversion") or {}).get("latest") or {}).get("band"), _CF_CONVERSION_BAND_PROXY, 0.35),
+             ("archetype", (r.get("archetype") or {}).get("classification"), _CF_ARCHETYPE_PROXY, 0.40),
+             ("volatility", (r.get("volatility") or {}).get("classification"), _CF_VOLATILITY_PROXY, 0.25))
+    parts = [{"key": k, "value": v, "score": table[v], "weight": w} for k, v, table, w in found if v in table]
+    return _second_look(parts, _triggered(r), _CF_RED_FLAG_PENALTY_PER_FLAG, _CF_RED_FLAG_PENALTY_CAP)
+
+
+def balance_sheet_look(bsi_result: dict | None) -> dict | None:
+    """The archetype's points, minus the flags'. `NOT_APPLICABLE` (banks) gives None: `compute_scores()` has their own thresholds."""
+    r = bsi_result or {}
+    kind = (r.get("archetype") or {}).get("classification")
+    parts = [{"key": "archetype", "value": kind, "score": _BS_ARCHETYPE_PROXY[kind], "weight": 1.0}] if kind in _BS_ARCHETYPE_PROXY else []
+    return _second_look(parts, _triggered(r), _BS_RED_FLAG_PENALTY_PER_FLAG, _BS_RED_FLAG_PENALTY_CAP)
+
+
+def profitability_look(pli_result: dict | None) -> dict | None:
+    """The P&L score M1-M5 (pl_intelligence/scoring.py), with its parts. Flags are not part of it."""
+    score = (pli_result or {}).get("score") or {}
+    if score.get("master_pl_score") is None:
         return None
-    total_w = sum(w for _, w in components)
-    proxy = sum(s * w for s, w in components) / total_w
-    triggered = sum(1 for f in (cfi_result.get("risk_flags") or []) if f.get("status") == "TRIGGERED")
-    proxy -= min(_CF_RED_FLAG_PENALTY_CAP, triggered * _CF_RED_FLAG_PENALTY_PER_FLAG)
-    return max(0.0, min(100.0, proxy))
+    parts = [{"key": k, "value": None, "score": v, "weight": (score.get("weights") or {}).get(k)} for k, v in (score.get("components") or {}).items() if v is not None]
+    return {"parts": parts, "flags": [], "flag_points": 0.0, "score": score["master_pl_score"]}
+
+
+def _refine(base_score: float | None, look: dict | None, source: str) -> dict:
+    if base_score is None:              # a part that is not scored for this kind of company (scoring.NOT_SCORED) has nothing to move
+        return {"base_score": None, "proxy_score": None, "adjustment": 0.0, "refined_score": None, "exact": None, "source": None, "look": None}
+    proxy = look["score"] if look else None
+    refined, adjustment = _bounded_blend(base_score, proxy)
+    return {
+        "base_score": round(base_score, SCORE_DIGITS), "proxy_score": round(proxy, 2) if proxy is not None else None,
+        "adjustment": round(adjustment, 2), "refined_score": round(refined, SCORE_DIGITS), "exact": refined, "source": source if look else None,
+        # what the second look is made of, kept so the report can explain it (score_breakdown.py)
+        "look": {k: look[k] for k in ("parts", "flags", "flag_points")} if look else None,
+    }
 
 
 def refine_cashflow_score(base_score: float, cfi_result: dict | None) -> dict:
-    """Blends `cash_flow_intelligence`'s conversion/archetype/volatility/
-    red-flag signals into the base `cash_flow` category score from
-    `scoring.py::_cashflow_score()` (which only sees the coarser
-    cfo_to_pat/fcf_to_pat/fcf_margin aggregate metrics)."""
-    proxy = _derive_cashflow_proxy_score(cfi_result or {})
-    refined, adjustment = _bounded_blend(base_score, proxy)
-    return {
-        "base_score": base_score, "proxy_score": round(proxy, 2) if proxy is not None else None,
-        "adjustment": adjustment, "refined_score": round(refined, 1),
-        "source": "cash_flow_intelligence" if proxy is not None else None,
-    }
-
-
-def _derive_balance_sheet_proxy_score(bsi_result: dict) -> float | None:
-    """0-100 proxy from the archetype classification, minus a red-flag
-    penalty. `NOT_APPLICABLE` (banks — see `balance_sheet_intelligence`'s
-    own sector-routing) yields no proxy, leaving the base score untouched
-    — appropriate since `compute_scores()` already routes banks to their
-    own `_bank_balance_sheet_score()` with bank-specific D/E thresholds."""
-    if not bsi_result:
-        return None
-    archetype = (bsi_result.get("archetype") or {}).get("classification")
-    proxy = _BS_ARCHETYPE_PROXY.get(archetype)
-    if proxy is None:
-        return None
-    triggered = sum(1 for f in (bsi_result.get("risk_flags") or []) if f.get("status") == "TRIGGERED")
-    proxy -= min(_BS_RED_FLAG_PENALTY_CAP, triggered * _BS_RED_FLAG_PENALTY_PER_FLAG)
-    return max(0.0, min(100.0, proxy))
+    """The cash flow score from `scoring.py` (which sees cfo_to_pat, fcf_to_pat and fcf_margin only), moved toward the second look."""
+    return _refine(base_score, cash_flow_look(cfi_result), "cash_flow_intelligence")
 
 
 def refine_balance_sheet_score(base_score: float, bsi_result: dict | None) -> dict:
-    """Blends `balance_sheet_intelligence`'s archetype/red-flag signals
-    into the base `balance_sheet` category score from
-    `scoring.py::_balance_sheet_score()` (which only sees D/E, interest
-    coverage, and current ratio)."""
-    proxy = _derive_balance_sheet_proxy_score(bsi_result or {})
-    refined, adjustment = _bounded_blend(base_score, proxy)
-    return {
-        "base_score": base_score, "proxy_score": round(proxy, 2) if proxy is not None else None,
-        "adjustment": adjustment, "refined_score": round(refined, 1),
-        "source": "balance_sheet_intelligence" if proxy is not None else None,
-    }
+    """The balance sheet score (debt to equity, interest cover, current ratio), moved toward the second look."""
+    return _refine(base_score, balance_sheet_look(bsi_result), "balance_sheet_intelligence")
 
 
 def refine_profitability_score(base_score: float, pli_result: dict | None) -> dict:
-    """Blends `pl_intelligence`'s Master P&L Score (`master_pl_score`,
-    already 0-100 — a weighted blend of sector-percentile margin, margin
-    headroom, doubling velocity, earnings quality, and cost-structure
-    resilience) into the base `profitability` category score from
-    `scoring.py::_profitability_score()` (which only sees EBITDA margin,
-    PAT margin, ROE, ROCE)."""
-    master_pl_score = ((pli_result or {}).get("score") or {}).get("master_pl_score")
-    refined, adjustment = _bounded_blend(base_score, master_pl_score)
-    return {
-        "base_score": base_score, "proxy_score": master_pl_score,
-        "adjustment": adjustment, "refined_score": round(refined, 1),
-        "source": "pl_intelligence" if master_pl_score is not None else None,
-    }
+    """The profitability score (margins, ROE, ROCE), moved toward the P&L score M1-M5."""
+    return _refine(base_score, profitability_look(pli_result), "pl_intelligence")
 
 
 def apply_score_refinement(scores: dict, pli_result: dict | None = None,
@@ -179,28 +163,23 @@ def apply_score_refinement(scores: dict, pli_result: dict | None = None,
     if not weights:
         return scores
 
-    profitability_refinement = refine_profitability_score(scores.get("profitability", 50.0), pli_result)
-    balance_sheet_refinement = refine_balance_sheet_score(scores.get("balance_sheet", 50.0), bsi_result)
-    cash_flow_refinement = refine_cashflow_score(scores.get("cash_flow", 50.0), cfi_result)
+    exact = {c: scores.get(c, 50.0) for c in ("growth", "profitability", "cash_flow", "balance_sheet", "efficiency", "valuation")}
+    exact.update({c: v for c, v in (scores.get("exact") or {}).items() if c in exact})       # before rounding, where kept
+    profitability_refinement = refine_profitability_score(exact["profitability"], pli_result)
+    balance_sheet_refinement = refine_balance_sheet_score(exact["balance_sheet"], bsi_result)
+    cash_flow_refinement = refine_cashflow_score(exact["cash_flow"], cfi_result)
+    exact.update({"profitability": profitability_refinement.pop("exact"), "balance_sheet": balance_sheet_refinement.pop("exact"), "cash_flow": cash_flow_refinement.pop("exact")})
 
     refined_scores = dict(scores)
     refined_scores["profitability"] = profitability_refinement["refined_score"]
     refined_scores["balance_sheet"] = balance_sheet_refinement["refined_score"]
     refined_scores["cash_flow"] = cash_flow_refinement["refined_score"]
-    overall = recompute_overall(
-        {
-            "growth": refined_scores.get("growth", 50.0),
-            "profitability": refined_scores["profitability"],
-            "cash_flow": refined_scores["cash_flow"],
-            "balance_sheet": refined_scores["balance_sheet"],
-            "efficiency": refined_scores.get("efficiency", 50.0),
-            "valuation": refined_scores.get("valuation", 50.0),
-        },
-        weights,
-    )
+    total = exact_overall(exact, weights)
     governance_penalty = (governance_result or {}).get("penalty") or 0.0
     if governance_penalty:
-        overall = _clamp(overall - governance_penalty)
+        total = _clamp(total - governance_penalty)
+    overall = round(total, SCORE_DIGITS)
+    refined_scores["exact"] = {**exact, "overall": total}
     refined_scores["overall"] = overall
     refined_scores["overall_rating"] = classify_overall_rating(overall)
     refined_scores["refinement"] = {

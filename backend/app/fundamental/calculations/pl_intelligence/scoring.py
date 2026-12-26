@@ -92,9 +92,12 @@ def score_m3_doubling_velocity(doubling_years: float | None) -> float | None:
     return round(80.0 - t * 40.0, 2)
 
 
-def score_m4_eqi(eqi: float | None) -> float | None:
+def score_m4_eqi(eqi: float | None, classification: str | None = None) -> float | None:
+    """`classification` can hold a high share back: a large one-off gain keeps the year out of the top class."""
     if eqi is None:
         return None
+    if classification == "MODERATE_QUALITY":
+        return 60.0
     if eqi >= EQI_HIGH_THRESHOLD:
         return 100.0
     if eqi >= EQI_MEDIUM_THRESHOLD:

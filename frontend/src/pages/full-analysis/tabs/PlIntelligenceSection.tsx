@@ -1,5 +1,6 @@
+import { APP_LOOK, CoreProfitShare } from "../../../shared/components/metrics/FigureNotes";
 import { useState, useEffect } from "react";
-import { averageLabel } from "../statedFigures";
+import { CSR_WORDS, averageLabel } from "../statedFigures";
 import { api } from "../../../api";
 import type { FullAnalysis, PlIntelligence, PlDoublingResult } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
@@ -280,7 +281,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="Standalone Revenue" value={fmtCr(pli.structure.standalone_revenue)} />
             <StatBlock label="Consolidated Revenue" value={fmtCr(pli.structure.consolidated_revenue)} />
-            <StatBlock label="CSR" value={pli.structure.csr !== null ? pli.structure.csr.toFixed(2) : "—"} sub={readable(pli.structure.csr_band)} />
+            <StatBlock label="Parent's own share of group sales" value={pli.structure.csr !== null ? `${(pli.structure.csr * 100).toFixed(0)}%` : "—"} sub={CSR_WORDS[pli.structure.csr_band ?? ""] ?? readable(pli.structure.csr_band)} />
             <StatBlock label="Structure" value={pli.structure.sotp_required ? "SOTP required" : "Single business"}
                        sub={pli.structure.segment_count > 0 ? `${pli.structure.segment_count} material segment(s)` : undefined} />
           </div>
@@ -289,17 +290,8 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 8. Earnings quality */}
-        {!financial && <ChartCard eyebrow="Earnings Quality" title={eqi !== null ? `EQI ${(eqi * 100).toFixed(0)}%` : "EQI"}>
-          {eqi !== null ? (
-            <DonutChart
-              data={[
-                { name: "Core operating income", value: eqi, color: "var(--accent-green)" },
-                { name: "Non-core / other income", value: 1 - eqi, color: "var(--accent-red)" },
-              ]}
-              formatter={(v) => `${(v * 100).toFixed(0)}%`}
-            />
-          ) : <ChartEmptyState />}
-          <p className="text-xs mt-2" style={{ color: "var(--text-dim)" }}>{readable(pli.earnings_quality.classification)}</p>
+        {!financial && <ChartCard eyebrow="Core Profit Share" title={eqi !== null ? `${(eqi * 100).toFixed(0)}% of profit before tax is from the business` : "Not measured"}>
+          <CoreProfitShare eq={pli.earnings_quality} l={APP_LOOK} />
         </ChartCard>}
 
         {/* 9. Red flags */}

@@ -112,8 +112,8 @@ def report(rows: list[dict]) -> None:
     print("Per-category error vs the full pipeline's FINAL score (raw / approx-refined):")
     print(f"{'category':14} {'MAE raw':>8} {'MAE approx':>11} {'bias raw':>9} {'bias approx':>12} {'within 10 (approx)':>19}")
     for c in CATEGORIES:
-        raw = [r["quick"][c] - r["final"][c] for r in ok if r["final"][c] is not None]
-        app = [r["refined"][c] - r["final"][c] for r in ok if r["final"][c] is not None]
+        raw = [r["quick"][c] - r["final"][c] for r in ok if r["final"][c] is not None and r["quick"][c] is not None]
+        app = [r["refined"][c] - r["final"][c] for r in ok if r["final"][c] is not None and r["refined"][c] is not None]
         print(f"{c:14} {statistics.mean(abs(d) for d in raw):8.1f} {statistics.mean(abs(d) for d in app):11.1f} "
               f"{statistics.mean(raw):+9.1f} {statistics.mean(app):+12.1f} {sum(abs(d) <= 10 for d in app):>15}/{len(app)}")
 

@@ -449,3 +449,6 @@ html.daylight .dl-app .pf-root .pf-card { background: var(--card); border: 0; bo
 /* even tops on every page: the right column starts level with the main area's first box (below the tabs row), not beside the tabs */
 .dl-app .dl-rc { top: 142px; }
 .dl-app.no-tabs .dl-rc { top: 84px; }
+/* the slide-over starts under its Close button, also on a page without tabs */
+@media (max-width: 999px) { .dl-app.no-tabs.rc-open .dl-rc { top: 136px; } }
+@media (max-width: 767px) { .dl-app.no-tabs.rc-open .dl-rc { top: 240px; } }

@@ -241,6 +241,63 @@ def compute_working_capital_blend(metrics: dict, screener_ratios_history: dict, 
     }
 
 
+def filed_cycle(blend: dict, year_end: str) -> dict | None:
+    """The card's own cycle and supplier days for the year when they rest on the company's filing. The blend names a year "FY2026"
+    when Yahoo's series are on file and "2026-03-31" when they are not."""
+    latest = blend.get("latest_period")
+    if blend.get("ccc_payables_basis") != "filed_payables" or not latest or _fiscal_year(latest) != _fiscal_year(year_end):
+        return None
+    return {"cycle": blend.get("ccc_latest"), "payable_days": (blend.get("dpo_series") or {}).get(latest)}
+
+
+def compare_measures(ratios: dict, sheet: dict[str, float | None], sales: float | None, filed: dict | None = None) -> dict | None:
+    """Screener's two working-capital figures for one year, and why they differ.
+
+    Cash conversion cycle = receivable days + inventory days − payable days. Receivables are set against sales; stock and suppliers
+    against what the materials cost, which is why the days are longer than the same rupees over sales.
+    Working capital days = (all current assets except cash, bank balances and investments − all current liabilities, short-term loans
+    included) ÷ sales × 365. Checked 26 Dec 2026 against the balance sheets 259 companies filed with NSE for March 2026: within two
+    days of Screener's figure for 90% of them.
+
+    `ratios`: Screener's figures for the year. `sheet`: ₹ Cr at the same date (inventory, receivables, payables, short_loans,
+    other_liabilities, other_assets, loans_given). `filed`: {"cycle", "payable_days"} for a year in which Screener has no supplier days and
+    the company's own filing does: the cycle printed is then the one that takes them off, the same as the card's (ten companies on
+    26 Dec 2026 showed both, TANLA 25.9 and 82 days). None unless both figures are on file."""
+    days, cycle = ratios.get("working_capital_days"), ratios.get("cash_conversion_cycle")
+    if filed and ratios.get("days_payable") is None and filed.get("cycle") is not None and filed.get("payable_days") is not None:
+        ratios, cycle = {**ratios, "days_payable": filed["payable_days"]}, filed["cycle"]
+    else:
+        filed = None
+    if days is None or cycle is None:
+        return None
+    parts = [ratios.get(k) for k in ("debtor_days", "inventory_days", "days_payable")]
+    out: dict = {"working_capital_days": days, "cash_conversion_cycle": cycle, "receivable_days": parts[0], "inventory_days": parts[1], "payable_days": parts[2],
+                 "adds_up": None if None in parts else abs(parts[0] + parts[1] - parts[2] - cycle) <= 1.5, "payables_from": "the company's own filing" if filed else "Screener" if parts[2] is not None else None}
+    trade = [sheet.get(k) for k in ("receivables", "inventory", "payables")]
+    if sales and sales > 0 and None not in trade:
+        tied = trade[0] + trade[1] - trade[2]
+        whole = days * sales / 365
+        out.update(trade_amount=round(tied), trade_days_of_sales=round(tied / sales * 365), whole_amount=round(whole), other_amount=round(whole - tied),
+                   sales=round(sales), other={k: round(sheet[k]) for k in ("other_liabilities", "short_loans", "other_assets", "loans_given") if sheet.get(k)})
+    return out
+
+
+ADVANCES_GAP_DAYS = 30.0
+
+
+def whole_measure_reading(measures: dict | None) -> dict | None:
+    """What a low or negative "working capital days" stands on. It nets customers' advances, other dues and short loans, so a small
+    figure is not a quick trading cycle: when the cycle is well above it, say what is paying for the difference. `borrowed_from`
+    names the largest item owed that is not trade."""
+    if not measures or measures.get("other_amount") is None:
+        return None
+    gap = measures["cash_conversion_cycle"] - measures["working_capital_days"]
+    owed = {k: v for k, v in (measures.get("other") or {}).items() if k in ("other_liabilities", "short_loans") and v > 0}
+    if gap < ADVANCES_GAP_DAYS or not owed or measures["other_amount"] >= 0:
+        return {"funded_by_others": False, "gap_days": round(gap), "borrowed_from": None}
+    return {"funded_by_others": True, "gap_days": round(gap), "borrowed_from": max(owed, key=owed.get)}
+
+
 def compute_working_capital_amounts(current_assets: float | None, current_liabilities: float | None,
                                      revenue: float | None) -> dict:
     """Gross/Net Working Capital in absolute terms (spec §32) — separate

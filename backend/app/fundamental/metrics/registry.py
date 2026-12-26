@@ -878,11 +878,11 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
     ),
     "pl_eqi": MetricDefinition(
         id="pl_eqi",
-        label="Earnings Quality Index",
+        label="Core Profit Share",
         unit="ratio",
         category="pl_intelligence",
         applicable_sectors=_ALL_SECTORS,
-        description="Core operating revenue / total income — how much of reported income is core-business-driven",
+        description="(Operating profit − depreciation − interest) / profit before tax — how much of the profit the business itself earned",
     ),
     "pl_csr": MetricDefinition(
         id="pl_csr",

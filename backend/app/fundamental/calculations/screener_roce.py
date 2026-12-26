@@ -18,17 +18,16 @@ framework's (PBT + interest) / average capital. Sigma Solve showed 32.6%, 48%
 and 48.5% on three pages, and 76% against Screener's 52% for FY2023. A formula
 of the app's own is never substituted: no Screener figure, no ROCE.
 
-Consolidated when Screener has at least two consolidated years and they are as
-recent as the standalone ones, otherwise standalone. One exception: a company
-with a single, current consolidated year is shown on it when its group figure is
-not the parent's (Lohia Corp, Dec 2026: 43.8% for the group, 59% and 48% for the
-parent, printed as a fall in ROCE). One year has no trend, and none is shown.
+Consolidated, unless the company has no current group accounts
+(app/fundamental/consolidated.py). One group year has no trend, and none is shown
+(Lohia Corp, Dec 2026: 43.8% for the group; its parent's 59% and 48% had been
+printed as a fall in ROCE).
 """
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import basis_of
 from app.infrastructure.database.models import MetricDataPoint
 
 SOURCE_LABEL = "Screener.in (ROCE)"
@@ -44,7 +43,7 @@ def headline(db: Session, company_id: str) -> tuple[float, str, object] | None:
     return (float(row[0]), row[1], row[2]) if row else None
 
 
-def series(db: Session, company_id: str, accounts: str | None = None) -> dict:
+def series(db: Session, company_id: str) -> dict:
     """{"basis": "CONSOLIDATED" | "STANDALONE" | None, "values": {"2026-03-31": 48.0, ...}} ascending by year. The latest
     year carries the headline's decimals. Empty for a lender or an insurer with no yearly row: see `latest`."""
     rows = (db.query(MetricDataPoint.period, MetricDataPoint.statement_type, MetricDataPoint.value, MetricDataPoint.retrieved_at)
@@ -55,14 +54,11 @@ def series(db: Session, company_id: str, accounts: str | None = None) -> dict:
     for period, basis, value, _ in rows:
         if basis in by_basis and period and len(period) == 10:
             by_basis[basis].setdefault(period, float(value))  # newest read wins
-    if accounts and len(by_basis.get(accounts) or {}) > 1:      # for a reader whose other figures are all on one basis
-        return {"basis": accounts, "values": dict(sorted(by_basis[accounts].items()))}
     if not any(by_basis.values()):
         return {"basis": None, "values": {}}
-    basis = choose_basis({b: list(v) for b, v in by_basis.items()}, 2)
-    group, parent = by_basis["CONSOLIDATED"], by_basis["STANDALONE"]
-    if basis == "STANDALONE" and group and max(group) >= max(parent) and abs(group[max(group)] - parent[max(parent)]) > _SAME:
-        basis = "CONSOLIDATED"      # where the two agree, the parent's longer history stands for the group's
+    basis = basis_of(db, company_id, "bs_ratio_roce_percent")
+    if not by_basis[basis]:       # a first group year, for which Screener prints no yearly figure: its headline stands alone
+        return {"basis": basis, "values": {}}
     values = dict(sorted(by_basis[basis].items()))
     top, last = headline(db, company_id), max(values)
     if top and abs(top[0] - values[last]) <= _SAME:
@@ -89,7 +85,7 @@ def apply_to_metrics(metrics: dict, sources: dict, db: Session, company_id: str)
     five-year series, its trend, the 3- and 5-year averages and the peak /
     trough / cycle position. Returns False (and touches nothing) when Screener
     has no ROCE for the company."""
-    from app.fundamental.calculations.engine import trend_direction
+    from app.fundamental.calculations.engine import average_of_last, trend_direction
 
     now = latest(db, company_id)
     if now is None:
@@ -100,9 +96,9 @@ def apply_to_metrics(metrics: dict, sources: dict, db: Session, company_id: str)
     fields: dict = {"roce": now, "roce_series": recent, "roce_3y_avg": None, "roce_5y_avg": None, "roce_peak": None, "roce_trough": None,
                     "roce_trend": "INSUFFICIENT_DATA", "roce_cycle_position": None}
     if vals:
-        fields.update(roce_3y_avg=round(sum(vals[-3:]) / len(vals[-3:]), 2), roce_5y_avg=round(sum(vals) / len(vals), 2),
-                      roce_peak=max(vals), roce_trough=min(vals))
-    if len(vals) >= 2:
+        fields.update(roce_3y_avg=average_of_last(vals, 3), roce_5y_avg=average_of_last(vals, 5))
+    if len(vals) >= 3:      # one or two years have no direction, and no peak or low of a cycle
+        fields.update(roce_peak=max(vals), roce_trough=min(vals))
         fields["roce_trend"] = trend_direction(vals[-3:])  # last three years: a long turnaround series would read as volatile
         span = max(vals) - min(vals)
         fields["roce_cycle_position"] = round((vals[-1] - min(vals)) / span * 100, 1) if span > 0 else None

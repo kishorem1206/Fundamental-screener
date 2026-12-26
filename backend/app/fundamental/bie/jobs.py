@@ -16,7 +16,7 @@ from app.logger import logger
 
 # Kinds of fact only a company's own build writes; a company built merely as someone's peer has results and identity alone.
 OWN_BUILD = ("acquisition", "sector_kpi", "business_profile", "business_activity", "corporate_event", "group_structure", "group_entity",
-             "concentration", "footprint", "market_share", "product", "guidance")
+             "concentration", "footprint", "market_share", "product", "guidance", "stated_figure")
 # symbol -> {state, step, steps_done, started_at, finished_at, errors}
 JOBS: dict[str, dict] = {}
 _LOCK = threading.Lock()

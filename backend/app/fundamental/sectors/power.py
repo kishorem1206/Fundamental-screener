@@ -175,7 +175,7 @@ class PowerSector(SectorFramework):
                 condition="discom_receivables_days > 180",
                 severity="HIGH",
                 title="Very High DISCOM Receivables",
-                description="DISCOM receivables above 180 days signals state-level payment default risk — cash flow crunch likely.",
+                description="Distribution companies take more than 180 days to pay, which ties up cash.",
             ),
             SectorRedFlag(
                 condition="net_debt_to_ebitda > 5",

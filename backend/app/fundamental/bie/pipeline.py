@@ -413,8 +413,10 @@ def build_company(db: Session, symbol: str, *, fiscal_years: int = 5, recent_qua
 
     def entities():
         from app.fundamental.bie.entities_llm import read_entities
+        from app.fundamental.bie.stated_figures import complete_entities
         out = read_entities(db, stock.id)
         build._touch(out.pop("document", None))
+        out["from_auditors_list"] = complete_entities(db, stock.id).get("added", [])
         return out
 
     summary["guidance"] = build._step("guidance", guidance)

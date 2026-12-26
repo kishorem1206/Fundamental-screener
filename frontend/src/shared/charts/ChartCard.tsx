@@ -55,4 +55,7 @@ export const chartTooltipStyle = {
 };
 
 export const axisTick = { fill: "var(--text-dim)", fontSize: 11 };
+/** Room for the longest figure an axis can show: "₹3,60,000" lost its first letters at a fixed 56 (26 Dec 2026). */
+export const axisWidth = (values: (number | null | undefined)[], fmt: (v: number) => string): number =>
+  Math.max(56, ...values.map((v) => (v == null ? 0 : fmt(v).length * 7.2 + 12)));
 export const gridStroke = "rgba(var(--overlay-rgb),0.05)";

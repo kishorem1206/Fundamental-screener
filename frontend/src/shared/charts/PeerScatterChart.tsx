@@ -16,7 +16,7 @@ function shortName(name: string): string {
 // on top of each other whenever several peers clustered close together,
 // e.g. several IT-services peers all sitting near 10-15% revenue CAGR /
 // 10-20x P/E). Recharts has no built-in label-collision handling for
-// scatter charts, so this runs a small greedy pairwise-separation pass in
+// scatter charts, so this places the labels one by one in
 // PIXEL space (via the chart's own computed point coordinates, read through
 // the officially-supported `Customized` component — NOT a DOM hack) after
 // every render, covering peers AND the subject star point together so they
@@ -27,8 +27,7 @@ interface LabelBox {
   key: string;
   anchorX: number; anchorY: number; // the dot/bubble's real pixel center — labels never drift arbitrarily far from this
   cx: number; cy: number;           // label block's current center (mutated during resolution)
-  initialCx: number; initialCy: number;
-  width: number; height: number;
+  width: number; height: number; radius: number; // radius of its own bubble
   name: string; valueText: string;
 }
 
@@ -38,42 +37,26 @@ function estimateTextWidth(text: string, fontSize: number, bold: boolean): numbe
   return text.length * fontSize * (bold ? 0.62 : 0.54);
 }
 
-const LABEL_BLOCK_HEIGHT = 18;
+const LABEL_BLOCK_HEIGHT = 25;
 const LABEL_PADDING = 3;
-const MAX_ITERATIONS = 80;
 
-function resolveLabelOverlaps(boxes: LabelBox[]): void {
-  for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
-    let moved = false;
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const ax1 = a.cx - a.width / 2 - LABEL_PADDING;
-        const ax2 = a.cx + a.width / 2 + LABEL_PADDING;
-        const ay1 = a.cy - a.height / 2 - LABEL_PADDING;
-        const ay2 = a.cy + a.height / 2 + LABEL_PADDING;
-        const bx1 = b.cx - b.width / 2 - LABEL_PADDING;
-        const bx2 = b.cx + b.width / 2 + LABEL_PADDING;
-        const by1 = b.cy - b.height / 2 - LABEL_PADDING;
-        const by2 = b.cy + b.height / 2 + LABEL_PADDING;
-        const overlapX = Math.min(ax2, bx2) - Math.max(ax1, bx1);
-        const overlapY = Math.min(ay2, by2) - Math.max(ay1, by1);
-        if (overlapX > 0 && overlapY > 0) {
-          moved = true;
-          // Push apart along whichever axis has the smaller overlap — the
-          // cheaper separation, so labels don't travel further than needed.
-          if (overlapX < overlapY) {
-            const shift = overlapX / 2 + 0.5;
-            if (a.cx <= b.cx) { a.cx -= shift; b.cx += shift; } else { a.cx += shift; b.cx -= shift; }
-          } else {
-            const shift = overlapY / 2 + 0.5;
-            if (a.cy <= b.cy) { a.cy -= shift; b.cy += shift; } else { a.cy += shift; b.cy -= shift; }
-          }
-        }
-      }
-    }
-    if (!moved) break;
+const overlap = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean =>
+  Math.abs(ax - bx) < (aw + bw) / 2 + LABEL_PADDING && Math.abs(ay - by) < (ah + bh) / 2 + LABEL_PADDING;
+
+/** Puts each label at the first free place: above its bubble, beside it, below it, then further and further away. Free means inside the
+ *  drawing, on no bubble or star, and on no label placed before. */
+function placeLabels(boxes: LabelBox[], width: number, height: number): void {
+  const placed: LabelBox[] = [];
+  for (const b of [...boxes].sort((p, q) => p.anchorY - q.anchorY)) {
+    const near = b.radius + b.height / 2 + 6, side = b.radius + b.width / 2 + 4;
+    const spots: [number, number][] = [[0, -near], [side, 0], [-side, 0], [0, near]];
+    for (let d = 14; d <= 154; d += 14) spots.push([0, -near - d], [side, -d], [-side, -d], [side, d], [-side, d], [0, near + d]);
+    const free = spots.map(([dx, dy]) => [b.anchorX + dx, b.anchorY + dy]).find(([x, y]) =>
+      x - b.width / 2 >= 0 && x + b.width / 2 <= width && y - b.height / 2 >= 0 && y + b.height / 2 <= height
+      && !boxes.some((o) => overlap(x, y, b.width, b.height, o.anchorX, o.anchorY, 2 * o.radius, 2 * o.radius) && o !== b)
+      && !placed.some((o) => overlap(x, y, b.width, b.height, o.cx, o.cy, o.width, o.height)));
+    if (free) [b.cx, b.cy] = free;
+    placed.push(b);
   }
 }
 
@@ -85,7 +68,7 @@ function resolveLabelOverlaps(boxes: LabelBox[]): void {
 // recharts version degrades to "no labels drawn" rather than a crash.
 function PeerLabelsOverlay(props: Record<string, unknown>) {
   const items = props.formattedGraphicalItems as
-    | Array<{ props?: { points?: Array<Record<string, unknown>> } }>
+    | Array<{ props?: { shape?: unknown; points?: Array<Record<string, unknown>> } }>
     | undefined;
   if (!Array.isArray(items)) return null;
 
@@ -101,30 +84,31 @@ function PeerLabelsOverlay(props: Record<string, unknown>) {
       if (typeof label !== "string" || !label) return;
       const [name, valueText] = label.split("|");
       if (!name) return;
-      const radius = typeof point.height === "number" ? point.height / 2 : 6;
+      const drawn = typeof point.height === "number" ? point.height / 2 : 6;
+      const radius = graphicalItem.props?.shape === "star" ? drawn * 1.7 : drawn;   // a star reaches further than a dot of its size
       const initialCy = cy - Math.max(radius, 6) - (LABEL_BLOCK_HEIGHT / 2 + 4);
       const width = Math.max(
-        estimateTextWidth(name, 10, true),
-        estimateTextWidth(valueText ?? "", 9, false),
+        estimateTextWidth(name, 13, true),
+        estimateTextWidth(valueText ?? "", 12, false),
       ) + 4;
       boxes.push({
         key: `${itemIdx}-${pointIdx}`,
         anchorX: cx, anchorY: cy,
         cx, cy: initialCy,
-        initialCx: cx, initialCy,
-        width, height: LABEL_BLOCK_HEIGHT,
+        width, height: LABEL_BLOCK_HEIGHT, radius: Math.max(radius, 6),
         name, valueText: valueText ?? "",
       });
     });
   });
 
   if (boxes.length === 0) return null;
-  resolveLabelOverlaps(boxes);
+  const size = (v: unknown): number => (typeof v === "number" ? v : Infinity);
+  placeLabels(boxes, size(props.width), size(props.height) - 40);   // 40: the axis under the drawing
 
   return (
     <g>
       {boxes.map((b) => {
-        const displaced = Math.hypot(b.cx - b.initialCx, b.cy - b.initialCy) > 6;
+        const displaced = Math.hypot(b.cx - b.anchorX, b.cy - b.anchorY) > b.radius + b.width / 2 + 10 || Math.abs(b.cy - b.anchorY) > b.radius + b.height;
         return (
           <g key={b.key}>
             {displaced && (
@@ -133,10 +117,10 @@ function PeerLabelsOverlay(props: Record<string, unknown>) {
                 stroke="var(--text-dim)" strokeWidth={0.75} strokeDasharray="2 2" opacity={0.55}
               />
             )}
-            <text x={b.cx} y={b.cy - 3} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--text-secondary)">
+            <text x={b.cx} y={b.cy - 2} textAnchor="middle" fontSize={13} fontWeight={600} fill="var(--text-secondary)">
               {b.name}
             </text>
-            <text x={b.cx} y={b.cy + 8} textAnchor="middle" fontSize={9} fill="var(--text-dim)">
+            <text x={b.cx} y={b.cy + 11} textAnchor="middle" fontSize={12} fill="var(--text-dim)">
               {b.valueText}
             </text>
           </g>
@@ -166,6 +150,10 @@ interface Props {
   // same editorial-report use — "much bigger size to be clear").
   fixedMetric?: "roce" | "pe_ratio";
   height?: number;
+  /** smallest and largest bubble area, in square pixels */
+  bubbles?: [number, number];
+  /** paper: a light edge round each bubble and small ones on top, so that two companies with nearly the same figures are both seen */
+  outlined?: boolean;
 }
 
 const Y_OPTIONS = [
@@ -173,7 +161,7 @@ const Y_OPTIONS = [
   { key: "pe_ratio" as const, label: "P/E" },
 ];
 
-export default function PeerScatterChart({ peers, subject, fixedMetric, height = 280 }: Props) {
+export default function PeerScatterChart({ peers, subject, fixedMetric, height = 280, bubbles = [40, 400], outlined = false }: Props) {
   const [yKeyState, setYKey] = useState<"roce" | "pe_ratio">("roce");
   const yKey = fixedMetric ?? yKeyState;
 
@@ -194,6 +182,7 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
   };
 
   const peerPoints = peers.map(toPoint).filter((p) => p.x !== null && p.y !== null);
+  if (outlined) peerPoints.sort((a, b) => b.z - a.z);
   const subjectPoint = subject ? toPoint(subject) : null;
   const hasSubject = subjectPoint && subjectPoint.x !== null && subjectPoint.y !== null;
 
@@ -221,14 +210,14 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
         <ChartEmptyState message="No comparable peer metrics available" />
       ) : (
         <ResponsiveContainer width="100%" height={height}>
-          <ScatterChart margin={{ top: 24, right: 16, left: 0, bottom: 4 }}>
+          <ScatterChart margin={{ top: 40, right: 16, left: 0, bottom: 6 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
             <XAxis type="number" dataKey="x" name="Revenue CAGR 3Y" unit="%"
                    tick={axisTick} axisLine={false} tickLine={false}
-                   label={{ value: "Revenue CAGR 3Y (%)", position: "insideBottom", offset: -2, fill: "var(--text-dim)", fontSize: 10 }} />
+                   label={{ value: "Revenue CAGR 3Y (%)", position: "insideBottom", offset: -2, fill: "var(--text-dim)", fontSize: 12 }} />
             <YAxis type="number" dataKey="y" name={Y_OPTIONS.find((o) => o.key === yKey)!.label}
                    tick={axisTick} axisLine={false} tickLine={false} width={48} />
-            <ZAxis type="number" dataKey="z" range={[40, 400]} name="Market Cap" unit="B" />
+            <ZAxis type="number" dataKey="z" range={bubbles} name="Market Cap" unit="B" />
             <Tooltip
               cursor={{ strokeDasharray: "3 3", stroke: "var(--border-subtle)" }}
               contentStyle={{
@@ -257,7 +246,7 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
               }}
             />
             <Scatter data={peerPoints} fill="var(--accent-gold)" fillOpacity={0.55} isAnimationActive={false}>
-              {peerPoints.map((_, i) => <Cell key={i} fill="var(--accent-gold)" fillOpacity={0.55} />)}
+              {peerPoints.map((_, i) => <Cell key={i} fill="var(--accent-gold)" fillOpacity={outlined ? 0.8 : 0.55} {...(outlined ? { stroke: "var(--bg-card)", strokeWidth: 1.6 } : {})} />)}
             </Scatter>
             {hasSubject && (
               <Scatter data={[subjectPoint]} fill="var(--accent-yellow)" shape="star" isAnimationActive={false}>

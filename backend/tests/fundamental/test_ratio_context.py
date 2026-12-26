@@ -160,17 +160,16 @@ def test_bases_and_years_are_never_mixed(db, market):
     market({CONSOLIDATED: 90}, fy=PREV)             # an older year
     market({CONSOLIDATED: 90}, fy="2025-12-31")     # another year end
     d, r = view(db, me)
-    assert (d["basis"], d["peers"]["count"], d["peers"]["same_model"], d["basis_switched"]) == (CONSOLIDATED, 5, 13, False)
+    assert (d["basis"], d["peers"]["count"], d["peers"]["same_model"]) == (CONSOLIDATED, 5, 13)
     assert r["opm_reported"]["peers"]["median"] == 12
 
 
-def test_with_too_few_peers_the_company_and_its_peers_change_basis_together(db, market):
+def test_too_few_peers_never_move_the_company_to_its_standalone_accounts(db, market):
     me = market({CONSOLIDATED: 20, STANDALONE: 7})
     for i in range(5):
         market({STANDALONE: 10 + i})
     d, r = view(db, me)
-    assert (d["basis"], d["basis_switched"]) == (STANDALONE, True)
-    assert r["opm_reported"]["value"] == 7 and r["opm_reported"]["peers"]["median"] == 12
+    assert d["basis"] == CONSOLIDATED and r["opm_reported"]["value"] == 20 and r["opm_reported"]["peers"]["median"] is None
 
 
 def test_missing_figures_say_why_and_have_no_peers(db, market):

@@ -42,14 +42,17 @@ def _sorted_values(series: dict) -> list[float]:
 
 
 def _series_avg(series: dict, n: int) -> float | None:
-    """Average of the n most-recent valid values in a series dict."""
-    vals = _sorted_values(series)
-    if not vals:
-        return None
-    recent = vals[-n:] if len(vals) >= n else vals
-    if not recent:
-        return None
-    return round(sum(recent) / len(recent), 2)
+    """Average of the last `n` years, or None when fewer are on file. Until 26 Dec 2026 a shorter history was averaged under
+    the same name: Lohia Corp's "5-year average ROCE" was its one year."""
+    return average_of_last(_sorted_values(series), n)
+
+
+def average_of_last(values_oldest_to_newest: list[float], n: int) -> float | None:
+    """The one rule for every average named by its years: all of them, or none."""
+    return round(sum(values_oldest_to_newest[-n:]) / n, 2) if len(values_oldest_to_newest) >= n else None
+
+
+MIN_TREND_YEARS = 3      # two years are one change, not a direction
 
 
 def _sorted_years(series: dict) -> list[str]:
@@ -144,18 +147,18 @@ def trend_direction(values_oldest_to_newest: list[float]) -> str:
     genuinely different question (how noisy is this metric historically),
     not a directional one, and still deserves to override a direction call
     that a single recent swing shouldn't be read too much into.
+
+    At least three years are needed (26 Dec 2026): two years were called "strongly improving" and added 7 points to a
+    newly listed company's profitability score.
     """
     vals = [v for v in values_oldest_to_newest if v is not None]
-    if len(vals) < 2:
+    if len(vals) < MIN_TREND_YEARS:
         return INSUFFICIENT
 
     mean_val = abs(sum(vals) / len(vals)) + 1e-9
-
-    if len(vals) >= 3:
-        std_val = (sum((v - sum(vals) / len(vals)) ** 2 for v in vals) / len(vals)) ** 0.5
-        cv = std_val / mean_val
-        if cv > 0.4:
-            return "VOLATILE"
+    std_val = (sum((v - sum(vals) / len(vals)) ** 2 for v in vals) / len(vals)) ** 0.5
+    if std_val / mean_val > 0.4:
+        return "VOLATILE"
 
     delta_pct = (vals[-1] - vals[-2]) / mean_val
     if delta_pct > 0.03:
@@ -435,19 +438,20 @@ class MetricsCalculator:
         return result
 
     def net_debt_series(self) -> dict[str, float | None]:
-        """The statements' own (screener_statements.net_debt_parts: no leases, current investments counted) where they give it."""
+        """The statements' own (screener_statements.net_debt_parts: no leases, current investments counted) where they give it. A year
+        whose cash, or whose current investments, are not known has none: a missing amount is not zero."""
         result = {}
         debt = self._bal_series("total_debt")
         cash = self._bal_series("cash")
         given = self._bal_series("net_debt")
-        years = set(debt.keys()) | set(cash.keys())
-        for y in sorted(years):
+        unknown = set((self._fd.get("statements") or {}).get("net_debt_unknown") or [])
+        for y in sorted(set(debt) | set(cash)):
             if given.get(y) is not None:
                 result[y] = round(given[y], 2)
-                continue
-            d = debt.get(y) or 0
-            c = cash.get(y) or 0
-            result[y] = round(d - c, 2)
+            elif y in unknown or debt.get(y) is None or cash.get(y) is None:
+                result[y] = None
+            else:
+                result[y] = round(debt[y] - cash[y], 2)
         return result
 
     def net_debt_to_ebitda_series(self) -> dict[str, float | None]:

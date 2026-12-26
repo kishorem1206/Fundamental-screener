@@ -13,7 +13,7 @@ from __future__ import annotations
 
 _REVENUE_GROWTH_THRESHOLD_PCT = 10.0
 _NEAR_PEAK_PCT_OF_PEAK = 0.95
-_EQI_DEPENDENCY_THRESHOLD = 0.70
+_EQI_DEPENDENCY_THRESHOLD = 0.75      # core profit share: other income is a quarter of profit before tax
 _CSR_RELIANCE_THRESHOLD = 0.30
 _HEALTHY_EBITDA_MARGIN_PCT = 15.0
 _WEAK_PAT_MARGIN_PCT = 3.0

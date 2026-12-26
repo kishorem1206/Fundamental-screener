@@ -1,3 +1,5 @@
+import { APP_LOOK, RoceNote, coverageText } from "../../../shared/components/metrics/FigureNotes";
+import WorkingCapitalMeasures from "../../../shared/components/metrics/WorkingCapitalMeasures";
 import { useState, useEffect } from "react";
 import { netDebtText } from "../statedFigures";
 import { api } from "../../../api";
@@ -87,12 +89,11 @@ function BalanceSheetHouse({ house }: { house: BalanceSheetIntelligence["house"]
 
 function CoverageBar({ coverage }: { coverage: BalanceSheetIntelligence["coverage"] }) {
   const [expanded, setExpanded] = useState(false);
-  const gaps = Object.entries(coverage.metrics).filter(([, m]) => m.status === "MISSING_INPUT" || m.status === "SOURCE_REQUIRED");
+  const gaps = Object.entries(coverage.metrics).filter(([, m]) => (m.status === "MISSING_INPUT" || m.status === "SOURCE_REQUIRED"));
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{fmt(coverage.coverage_pct, "%", 0)} of tracked metrics available</span>
-        <span className="text-xs" style={{ color: "var(--text-dim)" }}>{coverage.total_metrics} metrics tracked</span>
+        <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{coverageText(coverage)}</span>
       </div>
       <div className="h-2 rounded-full mb-3" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
         <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "var(--accent-green)" }} />
@@ -265,8 +266,9 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
             <StatBlock label="Net Debt/EBITDA" value={fmt(dm.net_debt_to_ebitda, "x")} />
             <StatBlock label="ROCE" value={fmt(dm.roce, "%")}
                        sub={dm.roce_source ? "as published by Screener.in" : dm.capital_employed_methodology ? "computed: Total Assets − Current Liabilities" : undefined} />
-            <StatBlock label="EBIT Margin × Turnover" value={`${fmt(dm.ebit_margin, "%")} × ${fmt(dm.capital_employed_turnover, "x", 2)}`} />
+            <StatBlock label="What drives it: EBIT margin × turnover" value={`${fmt(dm.ebit_margin, "%")} × ${fmt(dm.capital_employed_turnover, "x", 2)}`} />
           </div>
+          <RoceNote b={dm.roce_bridge} l={APP_LOOK} />
           {bsi.finance_arm && <p className="text-xs mt-3" style={{ color: "var(--text-muted)" }}>{bsi.finance_arm.sentence}</p>}
         </ChartCard>
 
@@ -287,9 +289,10 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
                   sub={bsi.working_capital.single_period_fallback?.ccc ? "Screener" : undefined} />
               </div>
               <p className="text-xs mt-3" style={{ color: "var(--text-dim)" }}>
-                Year-end balance against the year's sales, not the average balance.
+                Receivable days are measured against sales, inventory and payable days against the cost of materials, as Screener does.
                 {Object.values(bsi.working_capital.single_period_fallback || {}).some(Boolean) && " Figures marked \"Screener\" are its own for the latest year."}
               </p>
+              <WorkingCapitalMeasures m={bsi.working_capital.measures} muted="var(--text-muted)" text="var(--text-primary)" />
             </>
           )}
         </ChartCard>

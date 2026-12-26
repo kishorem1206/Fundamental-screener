@@ -36,9 +36,10 @@ def _window_stats(series: dict[str, float], periods_sorted: list[str], window: i
         }
 
     start, end = values[0], values[-1]
-    absolute_change = round(end - start, 2)
-    pct_change = round((end - start) / abs(start) * 100, 2) if start else None
-    cagr = calculate_cagr(values, len(values) - 1)
+    whole = len(values) == window + 1       # a change "over three years" needs all of them; a shorter one is not given under that name
+    absolute_change = round(end - start, 2) if whole else None
+    pct_change = round((end - start) / abs(start) * 100, 2) if whole and start else None
+    cagr = calculate_cagr(values, window) if whole else None
 
     return {
         "absolute_change": absolute_change,
@@ -55,9 +56,8 @@ def _window_stats(series: dict[str, float], periods_sorted: list[str], window: i
 def compute_trends(series: dict[str, float], windows: tuple[int, ...] = _DEFAULT_WINDOWS) -> dict[str, dict]:
     """{"1Y": {...}, "3Y": {...}, ...} — a window with fewer periods than
     requested (e.g. "10Y" on a company with only 6 years on record) still
-    returns its stats over however many periods ARE available, with
-    `periods_available` disclosing the shortfall rather than silently
-    padding or omitting the window."""
+    returns its average, peak and low over the periods there are
+    (`periods_available`), but no change or growth rate (26 Dec 2026)."""
     periods_sorted = _sorted_periods(series)
     return {f"{window}Y": _window_stats(series, periods_sorted, window) for window in windows}
 

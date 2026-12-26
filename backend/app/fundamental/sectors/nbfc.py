@@ -240,7 +240,7 @@ class NBFCSector(SectorFramework):
                 condition="roe < 10",
                 severity="HIGH",
                 title="Low ROE for NBFC",
-                description="ROE below 10% for an NBFC signals poor profitability — likely stressed asset quality or thin spreads.",
+                description="ROE below 10% is low for an NBFC. Look at bad loans and the lending spread for the cause.",
             ),
             SectorRedFlag(
                 condition="roa < 1.0",
@@ -252,7 +252,7 @@ class NBFCSector(SectorFramework):
                 condition="gross_npa > 5",
                 severity="HIGH",
                 title="High Gross NPA",
-                description="Gross NPA above 5% signals deteriorating portfolio quality — provisions will compress ROE significantly.",
+                description="More than 5% of loans are bad. Setting money aside for them can lower the return on equity.",
             ),
             SectorRedFlag(
                 condition="gross_npa > 3",
@@ -264,7 +264,7 @@ class NBFCSector(SectorFramework):
                 condition="credit_cost > 2.5",
                 severity="HIGH",
                 title="Very High Credit Cost",
-                description="Credit cost above 2.5% severely impairs NBFC profitability and will compress ROE.",
+                description="Credit cost above 2.5% of loans takes a large part of the lending spread.",
             ),
             SectorRedFlag(
                 condition="collection_efficiency < 95",

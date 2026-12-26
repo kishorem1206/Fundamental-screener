@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.fundamental.interpretation.guidance_sense import asked
+from app.fundamental.bie import stated_figures
 from app.fundamental.bie.annual_report_extract import page_texts
 from app.fundamental.bie.documents import archive, content_of
 from app.fundamental.bie.evidence import clear_document_facts, quote_on_page, record_fact
@@ -407,6 +408,8 @@ def ingest_sector_measures(db: Session, nse, stock: Stock, touch=lambda d: d) ->
                 extraction_method="PDF_TEXT", source_tier=1, confidence="MEDIUM", replace=False)
             summary["measures"] += 1
             found_here += 1
+        summary["stated_figures"] = summary.get("stated_figures", 0) + stated_figures.record_shares(
+            db, company_id=stock.id, document=document, pages=pages, title=title, filed=when, filing_kind=kind)
         readable.append((kind, when, title, document, pages, url, found_here))
         if kind == "transcript" and not had_guidance:
             for n, item in enumerate(read_outlook(pages)):

@@ -136,7 +136,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
               {company?.sector}
               {company?.industry ? ` · ${company.industry}` : ""}
             </p>
-            {company?.symbol && <div className="mt-3 flex flex-wrap items-center gap-2"><DeepReportButton symbol={company.symbol} /><FnoLink symbol={company.symbol} /></div>}
+            {company?.symbol && <div className="mt-3 flex flex-wrap items-center gap-2">{!window.__EXPORT_BUNDLE__ && <DeepReportButton symbol={company.symbol} />}<FnoLink symbol={company.symbol} /></div>}
             {company?.current_price?.price != null && (
               <div className="flex items-baseline gap-2 mt-2 flex-wrap">
                 <span className="text-xl font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>
@@ -193,9 +193,9 @@ export default function AnalysisDashboard({ analysis }: Props) {
 
         {/* KPI row */}
         <div className="flex flex-wrap gap-3 mt-3">
-          <KpiCard label="Confidence" value={confidence !== null ? `${confidence.toFixed(0)}%` : "—"}
+          <KpiCard label="Confidence" value={confidence !== null ? `${confidence.toFixed(0)} of 100` : "—"}
                    sub="analysis confidence" icon={ShieldCheck} accent="var(--accent-gold-bright)" />
-          <KpiCard label="Data Quality" value={dq !== null ? `${dq.toFixed(0)}%` : "—"}
+          <KpiCard label="Data Quality" value={dq !== null ? `${dq.toFixed(0)} of 100` : "—"}
                    sub="data completeness" icon={Database} accent="var(--accent-sky)" />
           <KpiCard label="AI Rating" value={aiRating || "—"} sub={valRating || undefined}
                    icon={Sparkles} accent={ratingColor[aiRating || ""] || "var(--text-secondary)"} />

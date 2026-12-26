@@ -6,6 +6,7 @@ when missing, and the PDF only when `report_path` was missing."""
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -56,11 +57,13 @@ def _fake_playwright(calls: list):
         def wait_for_selector(self, *a, **k): pass
         def emulate_media(self, *a, **k): pass
         def wait_for_timeout(self, *a, **k): pass
-        def pdf(self, path, **k): calls.append(("pdf", path)); Path(path).write_text("pdf", encoding="utf-8")
+        def pdf(self, path, margin=None, prefer_css_page_size=False, print_background=False, **k):
+            assert margin is None and prefer_css_page_size and print_background      # the page is the report's own (test below)
+            calls.append(("pdf", path)); Path(path).write_text("pdf", encoding="utf-8")
 
     class _Browser:
         def new_page(self, viewport=None):
-            assert viewport and 690 <= viewport["width"] <= 710      # laid out at A4's printed width, or the charts shrink the text
+            assert viewport and 785 <= viewport["width"] <= 795      # laid out at A4's full width, or the charts shrink the text
             return _Page()
         def close(self): pass
 
@@ -82,6 +85,15 @@ def test_generate_pdf_rebuilds_html_only_when_template_is_newer(tmp_path, templa
     path = eps.generate_editorial_pdf("FA-1", db=None)
     assert (("html", "FA-1") in calls) is rebuilt
     assert path == str(tmp_path / "FA-1.pdf") and ("pdf", path) in calls
+
+
+@pytest.mark.skipif(not _FRONTEND_SRC.is_dir(), reason="frontend/ not present")
+def test_the_report_sets_its_own_page():
+    """No side margin (a rule at the page's edge was cut, 26 Dec 2026), room for the running header and the foot, and the page number."""
+    css = (_FRONTEND_SRC / "pages/full-analysis/report/styles.ts").read_text(encoding="utf-8")
+    page = css[css.index("pageFurniture"):]
+    assert re.search(r"@page\s*\{[^}]*size:\s*A4[^}]*margin:\s*\d+mm 0 \d+mm", page), "@page must set A4 with no side margin"
+    assert "counter(page)" in page and "counter(pages)" in page
 
 
 @pytest.mark.skipif(not _FRONTEND_SRC.is_dir(), reason="frontend/ not present")

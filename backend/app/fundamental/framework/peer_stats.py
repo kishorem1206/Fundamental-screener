@@ -38,7 +38,7 @@ from datetime import date, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose, is_quarterly
 from app.infrastructure.database.models import Stock
 
 MIN_PEERS = 8
@@ -82,7 +82,7 @@ def _choose(rows: list[tuple]) -> dict[str, dict[str, list[tuple[str, float]]]]:
     out: dict[str, dict[str, list[tuple[str, float]]]] = {}
     for cid, keys in by.items():
         for key, bases in keys.items():
-            basis = choose_basis({b: [p for p in vals if p.upper() != "TTM"] for b, vals in bases.items()})
+            basis = choose({b: [p for p in vals if p.upper() != "TTM"] for b, vals in bases.items()}, is_quarterly(key))
             basis = basis if basis in bases else next(iter(bases))
             vals = sorted(((p, v) for p, (_, v) in bases[basis].items()), key=lambda pv: ("9999" if pv[0].upper() == "TTM" else pv[0]), reverse=True)
             out.setdefault(cid, {})[key] = vals

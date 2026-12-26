@@ -34,7 +34,7 @@ via `yoy_delta_pp()`, not a percent-growth rate (a ratio doesn't have a
 meaningful "growth rate" of its own)."""
 from __future__ import annotations
 
-from app.fundamental.calculations.quarterly_growth import _METRIC_WEIGHTS, _weighted_growth_pct
+from app.fundamental.calculations.quarterly_growth import METRIC_WEIGHTS, _weighted_growth_pct
 from app.fundamental.calculations.quarterly_intelligence.growth import yoy_delta_pp, yoy_growth
 from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric
 
@@ -120,8 +120,8 @@ def compute_quarterly_growth(financial_data: dict) -> dict | None:
     if quarters_used < _MIN_QUARTERS or not per_metric_scores:
         return None
 
-    total_w = sum(_METRIC_WEIGHTS[k] for k in per_metric_scores)
-    score = sum(per_metric_scores[k] * _METRIC_WEIGHTS[k] for k in per_metric_scores) / total_w
+    total_w = sum(METRIC_WEIGHTS[k] for k in per_metric_scores)
+    score = sum(per_metric_scores[k] * METRIC_WEIGHTS[k] for k in per_metric_scores) / total_w
 
     return {
         "score": round(max(0.0, min(100.0, score)), 1),

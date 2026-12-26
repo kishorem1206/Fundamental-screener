@@ -1,86 +1,71 @@
-"""Quality of Earnings engine (spec Stage 10-11).
+"""How much of the year's profit comes from the business itself (spec Stage 10-11, redefined 26 Dec 2026).
 
-EQI = core_operating_income / total_income, where `core_operating_income`
-is REVENUE (the reported core-operating-activity income line) and
-`total_income` = revenue + other_income — both measured at the same
-"income" level, not revenue-vs-profit. (An earlier draft of this function
-divided EBITDA — a post-opex PROFIT figure — by total_income instead;
-caught live-testing Maruti Suzuki, whose genuinely healthy ~13% EBITDA
-margin produced an EQI of 0.13, reading as "low quality earnings" for one
-of the more core-business-driven companies on the exchange. The spec's own
-worked example (Jio Financial Services: "reported income contained a
-significant dividend component while core operating income was much
-smaller") only makes sense as a revenue-vs-other-income comparison — a
-company whose OTHER INCOME dwarfs its REVENUE is genuinely non-core-income
-dependent; a normal company's EBITDA margin being "only" 13% of revenue
-says nothing about non-core dependency at all.) The spec's Stage 11 non-core sub-decomposition
-(dividend vs. interest vs. investment gains vs. capital gains vs.
-exceptional) is a further dead end: Screener's `pnl_other_income` is one
-aggregate line, same root cause as `cost_structure.py`'s employee-cost gap
-— only the AGGREGATE other-income ratios are computable, so that block is
-returned as an explicit `not_available` shape (never a missing key a
-caller could KeyError on, and never a fabricated split).
+Until then the "earnings quality index" was revenue ÷ (revenue + other income). That says how much of the money coming in is sales,
+and nothing about profit: a company selling ₹1,700 crore and earning ₹11 crore of other income scored 99%, "high quality", and so
+would one whose whole profit was that other income. Now:
+
+    core profit         operating profit − depreciation − interest           (before other income and one-off items)
+    core profit share   core profit ÷ profit before tax                      0 when the business itself loses money
+
+Screener's profit statement is used line by line, on one basis and for one year; its "other income" already carries exceptional
+items, so they fall outside core profit too. Nothing is worked out unless every line is on file. The share says where profit comes
+from. It does not say whether the profit turned into cash (see the cash flow section) or will last.
+
+`eqi` keeps its name in the stored results and the database; `label` and `formula` say what it now is.
 """
 from __future__ import annotations
 
 from app.fundamental.calculations.engine import safe_div
 
-# EQI scoring thresholds — spec's own explicit numbers (Stage 10), kept as
-# configurable constants (also directly reused as M4's scoring table in
-# scoring.py).
+LABEL = "Core profit share"
+FORMULA = "(operating profit − depreciation − interest) ÷ profit before tax"
 EQI_HIGH_THRESHOLD = 0.90
-EQI_MEDIUM_THRESHOLD = 0.70
+EQI_MEDIUM_THRESHOLD = 0.75           # other income a quarter of profit before tax: the line the quarterly flags draw
+ONE_OFF_GAIN_LIMIT = 0.10             # a one-off gain past a tenth of the year's profit keeps it from the top class
+
+_NEEDED = ("ebitda", "depreciation", "finance_cost", "pbt")
+
+
+def _none(why: str, period: dict) -> dict:
+    return {"eqi": None, "label": LABEL, "formula": FORMULA, "confidence": "UNAVAILABLE", "classification": None, "reason": why, "core_profit": None,
+            "pbt": period.get("pbt"), "other_income": period.get("other_income"), "sales_share_of_income": None, "exceptional_after_tax": period.get("exceptional_items")}
 
 
 def compute_eqi(cascade_period: dict) -> dict:
-    """`cascade_period`: one period's entry from
-    `cascade.build_income_cascade()`. `core_operating_income` here is
-    REVENUE itself — the reported core-operating-activity income line, the
-    same "income" basis as `total_income` (revenue + other_income). See
-    module docstring for why this is NOT EBITDA."""
-    revenue = cascade_period.get("revenue")
-    other_income = cascade_period.get("other_income")
-
-    if revenue is None or other_income is None:
-        return {
-            "eqi": None, "confidence": "UNAVAILABLE",
-            "core_operating_income": revenue, "total_income": None,
-            "classification": None,
-        }
-
-    total_income = revenue + other_income
-    eqi = safe_div(revenue, total_income)
-    if eqi is None:
-        return {
-            "eqi": None, "confidence": "UNAVAILABLE",
-            "core_operating_income": revenue, "total_income": total_income,
-            "classification": None,
-        }
-
-    if eqi >= EQI_HIGH_THRESHOLD:
-        classification = "HIGH_QUALITY"
-    elif eqi >= EQI_MEDIUM_THRESHOLD:
-        classification = "MODERATE_QUALITY"
+    """`cascade_period`: one period's entry from `cascade.build_income_cascade()`."""
+    p = cascade_period
+    missing = [k for k in _NEEDED if p.get(k) is None]
+    if missing:
+        return _none("Not worked out: " + ", ".join({"ebitda": "operating profit", "finance_cost": "interest", "pbt": "profit before tax"}.get(k, k) for k in missing) + " not on file", p)
+    pbt, other, revenue, one_off = p["pbt"], p.get("other_income"), p.get("revenue"), p.get("exceptional_items")
+    core = round(p["ebitda"] - p["depreciation"] - p["finance_cost"], 2)
+    if pbt <= 0:
+        return {**_none("Not worked out: the year has no profit before tax to share out", p), "core_profit": core}
+    share = max(0.0, min(core / pbt, 1.0))              # past 1 only when one-off losses pulled profit below what the business earned
+    gain = one_off / p["pat"] if one_off and one_off > 0 and (p.get("pat") or 0) > 0 else 0.0
+    if core <= 0:
+        kind, reason = "LOW_QUALITY_NON_CORE_DEPENDENT", "The business itself made no profit; other income did"
+    elif share >= EQI_HIGH_THRESHOLD and gain < ONE_OFF_GAIN_LIMIT:
+        kind, reason = "HIGH_QUALITY", None
+    elif share >= EQI_MEDIUM_THRESHOLD:
+        kind, reason = "MODERATE_QUALITY", "A one-off gain is a tenth or more of the year's profit" if gain >= ONE_OFF_GAIN_LIMIT else None
     else:
-        classification = "LOW_QUALITY_NON_CORE_DEPENDENT"
-
+        kind, reason = "LOW_QUALITY_NON_CORE_DEPENDENT", "Other income or one-off items are more than a quarter of profit before tax"
     return {
-        "eqi": round(eqi, 4),
-        "confidence": "MEDIUM",  # derived, not a single reported line
-        "core_operating_income": revenue,
-        "total_income": round(total_income, 2),
-        "classification": classification,
+        "eqi": round(share, 4), "label": LABEL, "formula": FORMULA, "confidence": "MEDIUM",      # worked out from four reported lines
+        "classification": kind, "reason": reason, "core_profit": core, "pbt": pbt, "other_income": other,
+        "sales_share_of_income": round(share_of, 4) if revenue is not None and other is not None and (share_of := safe_div(revenue, revenue + other)) is not None else None,
+        "exceptional_after_tax": one_off,
     }
 
 
 def compute_non_core_income_ratios(cascade_period: dict) -> dict:
-    """Only the aggregate ratios (Stage 11's decomposition sub-buckets are
-    not computable — see module docstring). Shape is stable/always present
-    so a caller never needs to guard for a missing key, only for `None`
-    values inside it."""
+    """Other income against profit. Its parts (dividend, interest, gains) are one line at Screener, so they are not split. A year
+    with a loss has no such share: ₹10 crore over a ₹5 crore loss is not "−200%"."""
     other_income = cascade_period.get("other_income")
-    pat = cascade_period.get("pat")
-    ebitda = cascade_period.get("ebitda")
+
+    def share(of: float | None) -> float | None:
+        return _pct(safe_div(other_income, of)) if of is not None and of > 0 else None
 
     return {
         "decomposition": "not_available",
@@ -90,8 +75,9 @@ def compute_non_core_income_ratios(cascade_period: dict) -> dict:
             "sub-buckets cannot be separated from what this app ingests."
         ),
         "aggregate_ratios": {
-            "other_income_to_pat_pct": _pct(safe_div(other_income, pat)),
-            "other_income_to_ebitda_pct": _pct(safe_div(other_income, ebitda)),
+            "other_income_to_pat_pct": share(cascade_period.get("pat")),
+            "other_income_to_pbt_pct": share(cascade_period.get("pbt")),
+            "other_income_to_ebitda_pct": share(cascade_period.get("ebitda")),
         },
     }
 

@@ -103,10 +103,12 @@ export interface PlIntelligence {
     velocity_comparison: "PAT_FASTER" | "PAT_SLOWER" | "ROUGHLY_SAME" | "INSUFFICIENT_DATA";
   };
   earnings_quality: {
+    /** the core profit share, 0–1: (operating profit − depreciation − interest) ÷ profit before tax */
     eqi?: number | null;
+    label?: string; formula?: string; reason?: string | null;
     confidence?: string;
-    core_operating_income?: number | null;
-    total_income?: number | null;
+    core_profit?: number | null; pbt?: number | null; other_income?: number | null;
+    sales_share_of_income?: number | null; exceptional_after_tax?: number | null;
     classification?: string | null;
   };
   non_core_income: {
@@ -271,6 +273,7 @@ export interface BalanceSheetIntelligence {
     debt_to_capital?: number | null;
     net_debt: number | null;
     net_debt_source?: string;
+    borrowings_split?: { short: number; long: number } | null;
     net_debt_parts?: { net_debt: number; borrowings: number; leases: number | null; cash: number; current_investments: number | null } | null;
     net_debt_to_ebitda: number | null;
     net_cash_position?: boolean;
@@ -280,6 +283,7 @@ export interface BalanceSheetIntelligence {
     roce: number | null;
     ebit_margin?: number | null;
     capital_employed_turnover?: number | null;
+    roce_bridge?: RoceBridge | null;
   };
   house: {
     sources: { label: string; value: number; note?: string }[];
@@ -307,6 +311,7 @@ export interface BalanceSheetIntelligence {
     current_ratio_latest?: number | null;
     quick_ratio_latest?: number | null;
     cash_ratio_latest?: number | null;
+    measures?: WorkingCapitalMeasures | null;
     amounts?: { gross_working_capital: number | null; net_working_capital: number | null; working_capital_pct_revenue: number | null };
   };
   archetype: {
@@ -326,6 +331,8 @@ export interface BalanceSheetIntelligence {
     summary: Record<string, number>;
     coverage_pct: number;
     total_metrics: number;
+    available_metrics?: number;
+    not_read_for_anyone?: string[];
   };
   financial_institution_summary: {
     deposits: number | null; borrowings: number | null; investments: number | null;
@@ -403,13 +410,15 @@ export interface CashFlowIntelligence {
     buyback_analysis: { status: string; buyback_proxy_value?: number | null; confidence?: string };
   };
   free_cash_flow: {
-    reconciliation?: { reported_fcf: number | null; computed_fcf: number | null; divergence_pct: number | null; divergent: boolean };
+    reconciliation?: FcfRecord;
+    ratios?: Record<"fcf_to_pat" | "cfo_to_pat", CashRatio>;
     quality?: { classification: string; periods_available: number; positive_periods?: number; negative_periods?: number };
     yfinance_cross_check?: { screener: number | null; yfinance: number | null; divergence_pct: number | null };
   };
   conversion: {
     latest: { status: string; ratio_pct: number | null; band: string | null };
     prior_ratio_pct?: number | null;
+    other_dues?: { amount: number; share_of_cfo_pct: number } | null;
     trend: string;
     cumulative_3y?: { status: string; periods_used?: number; cumulative_cfo_to_operating_profit_pct?: number | null; cumulative_cfo_to_pat_pct?: number | null };
   };
@@ -437,6 +446,8 @@ export interface CashFlowIntelligence {
     summary: Record<string, number>;
     coverage_pct: number;
     total_metrics: number;
+    available_metrics?: number;
+    not_read_for_anyone?: string[];
   };
 }
 
@@ -473,4 +484,31 @@ export interface BankRoeAnalysis {
   checklist?: BankRoeChecklistItem[];
   insights?: string[];
   disclaimer?: string;
+}
+
+/** Free cash flow as Screener reports it, and the plain "less fixed assets bought", kept apart (backend cash_flow_intelligence/fcf.py). ₹ Cr. */
+export interface FcfRecord {
+  reported_fcf: number | null; computed_fcf: number | null; divergence_pct: number | null; divergent: boolean;
+  definition?: string; simple_definition?: string; source?: string; cfo?: number | null; assets_bought?: number | null; assets_sold?: number | null;
+  rebuilt_fcf?: number | null; difference?: number | null; rounding?: number | null;
+  status?: "RECONCILED" | "DIFFERENT" | "NOT_CHECKED" | "NOT_REPORTED"; period?: string | null; basis?: string | null;
+}
+export interface CashRatio { name: string; value_pct: number | null; numerator: number | null; denominator: number | null; formula: string; period: string | null; reason: string | null }
+
+/** Screener's ROCE beside "EBIT margin × capital turnover" (backend roce.py::roce_bridge). ₹ Cr and %. */
+export interface RoceBridge {
+  published: number; split: number; gap: number; status: "REPRODUCED" | "NOT_REPRODUCED" | "NOT_CHECKED"; rebuilt: number | null;
+  period: string | null; split_sheet: string | null; profit: number | null; average_capital: number | null; split_profit: number; split_capital: number;
+  published_formula: string; split_formula: string;
+}
+
+export interface CoverageCounts { coverage_pct: number; total_metrics: number; available_metrics?: number; not_read_for_anyone?: string[]; total_metrics_tracked?: number }
+
+// Working capital days beside the cash conversion cycle, with what each counts (backend working_capital.py::compare_measures). ₹ Cr.
+export interface WorkingCapitalMeasures {
+  working_capital_days: number | null; cash_conversion_cycle: number | null;
+  receivable_days: number | null; inventory_days: number | null; payable_days: number | null;
+  adds_up: boolean; trade_amount: number | null; trade_days_of_sales?: number | null; whole_amount: number | null; other_amount: number | null; sales: number | null;
+  other?: Record<string, number | null>; period?: string | null; payables_from?: string | null;
+  reading?: { funded_by_others: boolean; gap_days: number; borrowed_from: string | null } | null;
 }

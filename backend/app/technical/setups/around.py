@@ -20,7 +20,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 from app.fundamental.framework.screener_series import ANNUAL_LAG_DAYS, QUARTER_LAG_DAYS
 from app.prices.store import LIVE
 from app.technical.setups import rs
@@ -132,7 +132,7 @@ def results(db: Session, stock_id: str | None = None) -> dict[str, list[dict]]:
     for sid, key, period, basis, value in rows:
         if basis in tables[sid]:
             tables[sid][basis].setdefault(period, {})[_QUARTER[key]] = float(value)
-    return {sid: growth(t[choose_basis({b: [p for p, r in q.items() if "sales" in r] for b, q in t.items()}, 8)]) for sid, t in tables.items()}
+    return {sid: growth(t[choose({b: [p for p, r in q.items() if "sales" in r] for b, q in t.items()}, quarterly=True)]) for sid, t in tables.items()}
 
 
 # ── put together ─────────────────────────────────────────────────────────────────────────────────────────────────────

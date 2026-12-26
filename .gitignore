@@ -57,3 +57,6 @@ backups/
 
 # local server logs (backend and frontend run detached)
 .logs/
+
+# comparison packs of the report: large, kept on this computer only
+docs/audits/report-redesign/*.pdf

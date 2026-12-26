@@ -15,7 +15,7 @@ export interface RatioContext {
   classification: { status: "CURATED" | "PROVISIONAL" | "BAND" | "REVIEW"; basic_industry: string | null; reason: string; approved_at: string | null };
   framework: { id: string; type: string; name: string; economics: string; misleading: { measure: string; why: string }[] } | null;
   secondary: string | null; candidates: { id: string; name: string }[]; turnover: { activity: string; share: number; period: string }[];
-  basis: string | null; basis_switched: boolean; fiscal_year: string | null; ranked: boolean;
+  basis: string | null; fiscal_year: string | null; ranked: boolean;
   first_level: RatioRow[]; supporting: RatioRow[]; valuation: RatioRow[];
   peers: { count: number; same_model: number; approved: number; names: { id: string; name: string }[] };
   rules: { median: number; quartiles: number; tails: number }; source: string;
@@ -96,7 +96,6 @@ export function BusinessModelView({ d }: { d: RatioContext }) {
       </p>
       <p className="mt-1" style={small}>
         {c.reason}. {d.fiscal_year && <>{d.basis === "CONSOLIDATED" ? "Consolidated" : "Standalone"} figures for the year to {day(d.fiscal_year)}, from Screener unless marked.</>}
-        {d.basis_switched && <> Too few peers report on the company's usual basis, so the company and its peers are all shown on this one.</>}
       </p>
       {c.status === "PROVISIONAL" && <p className="mt-2 text-xs" style={{ color: "var(--text-secondary)" }}>The business model comes from the exchange's industry and nobody has confirmed it, so peers are described and no position is given.</p>}
       {c.status === "REVIEW" && d.candidates.length > 0 && <p className="mt-2 text-xs" style={{ color: "var(--text-secondary)" }}>Could be: {d.candidates.map((x) => x.name).join(", ")}.</p>}

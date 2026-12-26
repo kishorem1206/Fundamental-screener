@@ -27,22 +27,13 @@ from playwright.sync_api import sync_playwright
 from app.config import config
 from app.logger import logger
 
-_FOOTER_TEMPLATE = """
-<div style="font-size:8px; width:100%; padding:0 16mm; color:#8d9994; font-family:Inter,sans-serif;
-            display:flex; justify-content:space-between;">
-  <span>Kishore Stock Screener · Editorial report</span>
-  <span><span class="pageNumber"></span> / <span class="totalPages"></span></span>
-</div>
-"""
-# No header template (blank) — the document's own section eyebrows already
-# orient the reader; a repeated running header would duplicate that.
-_HEADER_TEMPLATE = '<div></div>'
-
-_SIDE_MARGIN_MM = 12
-# The printed width in CSS pixels (A4 less the side margins). The page is laid out at this width before it is printed:
-# with Playwright's default 1,280 the charts were measured for a screen, did not shrink with the page, and Chromium then
-# scaled the whole report down to fit them: 22 pages of small print where the same report without them ran to 40 (23 Dec 2026).
-_PRINT_WIDTH = int((210 - 2 * _SIDE_MARGIN_MM) * 96 / 25.4)
+# The report sets its own page (frontend report/styles.ts, `pageFurniture`): size, margins, the page's colour, the running header with the
+# company's name and the foot with the page number, all in the report's own fonts. A header and footer from here would be set in the
+# browser's default font, on white (26 Dec 2026). The page is printed edge to edge and the report keeps its own 12 mm at the sides.
+# The printed width in CSS pixels (A4). The page is laid out at this width before it is printed: with Playwright's default 1,280 the
+# charts were measured for a screen, did not shrink with the page, and Chromium then scaled the whole report down to fit them: 22 pages
+# of small print where the same report without them ran to 40 (23 Dec 2026).
+_PRINT_WIDTH = int(210 * 96 / 25.4)
 
 
 def _newer_than(path: Path, *sources: Path) -> bool:
@@ -95,6 +86,8 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
             page.evaluate("document.fonts.ready")
             page.wait_for_selector(".er-root", timeout=15000)
             page.emulate_media(media="print")
+            # again now that the report is drawn: a font is asked for only when a word first needs it
+            page.evaluate("document.fonts.ready")
             # Recharts (the report's price/trend/waterfall/donut/radar/scatter
             # charts, added 2026-09-21) mounts with a ~300-800ms entrance
             # animation and measures its own width via ResizeObserver, which
@@ -105,12 +98,8 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
             page.wait_for_timeout(1200)
             page.pdf(
                 path=str(pdf_path),
-                format="A4",
+                prefer_css_page_size=True,
                 print_background=True,
-                display_header_footer=True,
-                header_template=_HEADER_TEMPLATE,
-                footer_template=_FOOTER_TEMPLATE,
-                margin={"top": "16mm", "bottom": "14mm", "left": f"{_SIDE_MARGIN_MM}mm", "right": f"{_SIDE_MARGIN_MM}mm"},
             )
         finally:
             browser.close()

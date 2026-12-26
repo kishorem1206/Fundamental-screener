@@ -262,4 +262,7 @@ def extract_annual_report(db: Session, *, company_id: str, document: Document, c
               value_text=sentence, attributes={"percentages": percentages}, nature="COMPANY_CLAIM",
               page=page + 1, quote=sentence, extraction_method="PDF_TEXT", confidence="MEDIUM")
         summary["market_share_claims"] += 1
+    from app.fundamental.bie import stated_figures
+    summary["stated_figures"] = stated_figures.record_shares(db, company_id=company_id, document=document, pages=texts, title="Annual report", filed=None, filing_kind="annual report", fy_end=fy_end)
+    summary.update(stated_figures.record_notes(db, company_id=company_id, document=document, pages=texts, fy_end=fy_end))
     return summary

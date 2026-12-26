@@ -15,26 +15,26 @@ import statistics
 
 # Configurable thresholds (spec Rule 8 — never hardcode inline).
 _VOLATILITY_STDEV_PP = 3.0   # margins that change direction and spread this widely are "Volatile"
-_STABLE_BAND_PP = 1.0        # a total move within this is "Stable"
+STABLE_BAND_PP = 1.0        # a total move within this is "Stable"
 WINDOW_POINTS = 4            # four fiscal year ends: three years of change
 
 
 def classify_margin_direction(margin_series: dict[str, float], points: int = WINDOW_POINTS) -> str:
-    """`margin_series`: {period: margin_pct}, at least 2 periods needed; the last `points` are used. Returns "EXPANSION" |
+    """`margin_series`: {period: margin_pct}, at least 3 periods needed (two are one change, not a direction); the last `points` are used. Returns "EXPANSION" |
     "STABLE" | "COMPRESSION" | "VOLATILE" | "INSUFFICIENT_DATA"."""
     values = [v for _, v in sorted(margin_series.items()) if v is not None][-points:]
-    if len(values) < 2:
+    if len(values) < 3:
         return "INSUFFICIENT_DATA"
 
     swing = values[-1] - values[0]
     moves = [b - a for a, b in zip(values, values[1:])]
-    one_way = all(m >= -_STABLE_BAND_PP / 2 for m in moves) or all(m <= _STABLE_BAND_PP / 2 for m in moves)
+    one_way = all(m >= -STABLE_BAND_PP / 2 for m in moves) or all(m <= STABLE_BAND_PP / 2 for m in moves)
     if not one_way and statistics.pstdev(values) >= _VOLATILITY_STDEV_PP:
         return "VOLATILE"
-    if abs(swing) <= _STABLE_BAND_PP:
+    if abs(swing) <= STABLE_BAND_PP:
         return "STABLE"
     # up over the window but clearly down in the latest year (or the reverse) is neither an expansion nor a compression
-    if swing * moves[-1] < 0 and abs(moves[-1]) > _STABLE_BAND_PP:
+    if swing * moves[-1] < 0 and abs(moves[-1]) > STABLE_BAND_PP:
         return "VOLATILE"
     return "EXPANSION" if swing > 0 else "COMPRESSION"
 

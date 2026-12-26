@@ -53,7 +53,7 @@ def value_chain(db: Session, stock_id: str) -> dict | None:
         "order by period_end desc"), {"c": stock_id}).all()
     if not rows:
         return None
-    latest = max(r.period_end for r in rows if r.period_end)
+    latest = max((r.period_end for r in rows if r.period_end), default=None)
     rows = [r for r in rows if r.period_end == latest or r.fact_type == "group_entity"]
     prof = {r.key: (r.value_num, r.value_text) for r in rows if r.fact_type == "business_profile"}
     conc = {r.key: _f(r.value_num, 4) for r in rows if r.fact_type == "concentration"}
@@ -75,7 +75,10 @@ def value_chain(db: Session, stock_id: str) -> dict | None:
     exports = prof.get("PercentageOfContributionOfExportsInTheTotalTurnoverOfTheEntity", (None, None))[0]
     customers = (prof.get("ABriefOnTypesOfCustomersExplanatoryTextBlock", (None, None))[1] or "").strip()
     return {
-        "period": latest.isoformat(), "source": "BRSR filing on NSE",
+        "period": latest.isoformat() if latest else None,
+        # Lohia Corp files no BRSR: its card held only the annual report's subsidiaries and still said "BRSR filing on NSE"
+        "source": "BRSR filing on NSE" if any(r.fact_type != "group_entity" for r in rows) else "the annual report",
+        "described": any(r.fact_type != "group_entity" for r in rows),
         "sells": {"activities": share_rows("business_activity"), "products": share_rows("product")},
         "customers": {"text": customers[:600] + ("…" if len(customers) > 600 else "") or None,
                       "states": _f(prof.get("NumberOfStatesWhereMarketServedByTheEntity", (None,))[0], 0),
@@ -92,6 +95,16 @@ def value_chain(db: Session, stock_id: str) -> dict | None:
         "footprint": {r.dimension: _f(r.value_num, 0) for r in rows if r.fact_type == "footprint"},
         "group": {k: {"count": len(v), "names": v[:6]} for k, v in sorted(groups.items(), key=lambda kv: -len(kv[1]))},
     }
+
+
+def stated_figures(db: Session, stock_id: str) -> dict | None:
+    """Sales abroad, biggest customers, spares and service sales, the quarter's margin and contingent liabilities, as the company prints them."""
+    from app.fundamental.bie.stated_figures import summary
+    from app.fundamental.calculations.quarterly_intelligence import compute_quarterly_intelligence
+
+    now = compute_quarterly_intelligence(db, stock_id).get("latest_quarter") or {}
+    sales, operating = now.get("sales"), now.get("operating_profit")
+    return summary(db, stock_id, round(operating / sales * 100, 2) if sales and operating is not None else None)
 
 
 # ── A. industry drivers ────────────────────────────────────────────────────────────────────────────────────────
@@ -350,7 +363,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     shares, net_liquid, tax = v.get("shares"), v.get("net_liquid"), v.get("tax_rate")
     try:
         from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
-        from app.fundamental.calculations.statement_type_resolution import basis_of
+        from app.fundamental.consolidated import basis_of
         cascade = build_income_cascade(db, stock.id, statement_type=basis_of(db, stock.id))
     except Exception:  # noqa: BLE001
         db.rollback()
@@ -406,6 +419,30 @@ def _stage_detail(st: dict) -> str | None:
     return f"near 52-week high ({dist:+.1f}%)" if dist is not None else "near 52-week high"
 
 
+_STRENGTH = {"vs_market": "the market", "vs_sector": "its sector", "sector_percentile": "its place among peers", "resilience": "how it held in the market's fall",
+             "drawdown_vs_market": "its deepest fall against the market's", "near_52_week_high": "nearness to its 52-week high"}
+_COMBINED = {"fundamental_quality": "quality", "technical_stage": "trend", "relative_strength": "relative strength", "valuation": "valuation", "risk_reward": "reward against risk"}
+
+
+def _missing(names: list[str]) -> str:
+    return f"; not measured: {', '.join(names)}" if names else ""
+
+
+def _strength_detail(comb: dict) -> str:
+    return "0–100, against the market, its sector and its peers" + _missing([_STRENGTH[k] for k in comb.get("relative_strength_missing") or [] if k in _STRENGTH])
+
+
+def _canslim_detail(can: dict) -> str:
+    letters = can.get("letters") or {}
+    return f"letters {''.join(k.upper() for k, v in letters.items() if v and v >= 70) or 'none'} at 70+" + _missing([k.upper() for k, v in letters.items() if v is None])
+
+
+def _combined_detail(comb: dict) -> str | None:
+    if not comb.get("research_class"):
+        return None
+    return comb["research_class"] + (f", {comb['confidence'].lower()} confidence" if comb.get("confidence") else "") + _missing([_COMBINED[k] for k in comb.get("combined_missing") or [] if k in _COMBINED])
+
+
 def trend_table(stock: Stock, glance_out: dict | None) -> dict | None:
     if (glance_out or {}).get("withheld"):  # the first day of a split: every reading below would compare two share counts
         return None
@@ -415,25 +452,29 @@ def trend_table(stock: Stock, glance_out: dict | None) -> dict | None:
     exchange, symbol = stock.id.split(":", 1)
     rows = []
     for tf, (fast, slow, label) in _AVERAGES.items():
+        had = None
         try:
-            t = _trend(get_stored_ohlcv(exchange, symbol, tf), fast, slow)
+            bars = get_stored_ohlcv(exchange, symbol, tf)
+            had, t = len(bars), _trend(bars, fast, slow)
         except DataUnavailableError:
-            t = None
+            had, t = 0, None
         except Exception as exc:  # noqa: BLE001
             logger.warning("research: trend failed", stock_id=stock.id, timeframe=tf, error=str(exc))
             t = None
-        rows.append({"timeframe": label, "averages": f"{fast}/{slow}", **(t or {"state": None})})
+        unit = {"1D": "daily", "1W": "weekly", "1M": "monthly"}[tf]
+        why = None if t or had is None else f"{had} {unit} prices on file; a {fast}/{slow} average needs {slow + 5}"      # never just "No data"
+        rows.append({"timeframe": label, "averages": f"{fast}/{slow}", "bars": had, "needs": slow + 5, "why": why, **(t or {"state": None})})
     g = glance_out or {}
     comb, can, st = g.get("combined") or {}, g.get("canslim") or {}, g.get("stages") or {}
     trend_lines = {t["timeframe"]: t for t in g.get("trendlines") or []}
     screens = [
-        {"screen": "Relative strength (framework score)", "reading": comb.get("relative_strength"), "detail": "0–100, against the market"},
-        {"screen": "CANSLIM", "reading": can.get("canslim"), "detail": f"letters {''.join(k.upper() for k, v in (can.get('letters') or {}).items() if v and v >= 70) or 'none'} at 70+" if can else None},
+        {"screen": "Relative strength (framework score)", "reading": comb.get("relative_strength"), "detail": _strength_detail(comb)},
+        {"screen": "CANSLIM", "reading": can.get("canslim"), "detail": _canslim_detail(can) if can else None},
         {"screen": "Stage Screener", "reading": f"Stage {st['stage']}" if st.get("stage") else None,
          "detail": _stage_detail(st) if st else None},
         {"screen": "Trendline Pressure (daily)", "reading": (trend_lines.get("1D") or {}).get("status"),
          "detail": f"line ₹{trend_lines['1D']['resistance']}" if (trend_lines.get("1D") or {}).get("resistance") else None},
         {"screen": "Trendline Pressure (weekly)", "reading": (trend_lines.get("1W") or {}).get("status"), "detail": None},
-        {"screen": "Combined Score", "reading": comb.get("combined"), "detail": comb.get("research_class")},
+        {"screen": "Combined Score", "reading": comb.get("combined"), "detail": _combined_detail(comb)},
     ]
     return {"rows": rows, "screens": [s for s in screens if s["reading"] is not None]}

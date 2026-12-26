@@ -1,4 +1,5 @@
 import type { FullAnalysis, Risk, Catalyst } from "../../../types";
+import { readable } from "../words";
 
 function severityColor(severity: string | undefined) {
   switch (severity?.toUpperCase()) {
@@ -48,7 +49,7 @@ export default function RisksSection({ analysis }: { analysis: FullAnalysis }) {
                      style={{ background: c.bg, border: `1px solid ${c.border}` }}>
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="text-sm font-semibold" style={{ color: c.text }}>
-                      {r.category || "Risk"}
+                      {r.title || readable(r.category, "Risk")}
                     </div>
                     {r.severity && (
                       <span className="text-xs px-2 py-0.5 rounded"

@@ -24,7 +24,7 @@ from app.fundamental.pipeline import analysis_in_hand
 from app.fundamental.calculations import screener_roce
 from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import ValuationHistory
+from app.fundamental.calculations.historical_valuation import past_years
 
 router = APIRouter(prefix="/api/history-charts")
 
@@ -66,12 +66,7 @@ def get_history_charts(company_id: str):
             for y in fiscal_years
         ]
 
-        val_rows = (
-            db.query(ValuationHistory)
-            .filter_by(company_id=company_id)
-            .order_by(ValuationHistory.period_end.asc())
-            .all()
-        )
+        val_rows = past_years(db, company_id)
         valuation = [
             {
                 "period": r.period_end,

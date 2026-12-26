@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.fundamental.bie.latest import LATEST_FILED
 from app.fundamental.calculations.financial_companies import LENDERS
 from app.fundamental.calculations.period_labels import KINDS, quarter_before, when, year_before
+from app.fundamental.consolidated import choose, read
 from app.fundamental.sectors.plausibility import problem
 from app.infrastructure.database import metric_store
 from app.logger import logger
@@ -264,7 +265,11 @@ def _from_statements(db: Session, stock_id: str) -> list[Figure]:
         "and fact_type = 'financial' and coalesce(dimension, '') = '' and value_num is not null and verification_status = 'VERIFIED' "
         "and ((key in ('Income', 'Expenses', 'FinanceCosts', 'ImpairmentOnFinancialInstruments') and period_type = 'FY') or (key = 'Loans' and period_type = 'INSTANT')) "
         f"order by statement_type, key, period_end, {LATEST_FILED}"), {"s": stock_id}).all()
-    basis = "CONSOLIDATED" if any(r[0] == "CONSOLIDATED" for r in rows) else "STANDALONE"
+    ends: dict[str, list[str]] = {}
+    for st, key, end, _ in rows:
+        if key == "Income":
+            ends.setdefault(st, []).append(end.isoformat())
+    basis = choose(ends)
     book: dict[str, dict[date, float]] = {}
     for st, key, end, value in rows:
         if st == basis:
@@ -339,7 +344,7 @@ def _fee_yield(db: Session, stock_id: str) -> list[Figure]:
         at, scale = when(period), next((k for pattern, k in _TO_CRORE if re.search(pattern, unit or "", re.I)), None)
         if at and scale and at[0] in ("Q", "AT") and segment in _WHOLE_COMPANY + (symbol,) and re.match(GROWTHS["aum_growth_yoy"].name, _label(metric)):
             assets.setdefault(at[1], float(value) * scale)
-    sales = {r.period: float(r.value) for r in reversed(metric_store.get_metric_history(db, stock_id, "qtr_sales", statement_type=None)) if r.value is not None}
+    sales = read(db, stock_id, "qtr_sales").values.get("qtr_sales", {})
     out = []
     for end, managed in assets.items():
         if (fees := sales.get(end.isoformat())) and managed > 0 and 2 <= (bps := fees * 4 / managed * 1e4) <= 300:

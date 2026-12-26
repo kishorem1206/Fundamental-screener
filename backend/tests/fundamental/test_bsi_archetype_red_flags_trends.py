@@ -24,7 +24,8 @@ def test_trends_handles_short_series_gracefully():
     series = {"2025-03-31": 100.0, "2026-03-31": 110.0}
     trends = historical_trends.compute_trends(series, windows=(10,))
     assert trends["10Y"]["periods_available"] == 2
-    assert trends["10Y"]["absolute_change"] == pytest.approx(10.0)
+    # two years are not ten: a "10-year change" needs all ten years on file (26 Dec 2026)
+    assert trends["10Y"]["absolute_change"] is None
 
 
 def test_trends_empty_series_never_raises():
@@ -43,9 +44,8 @@ def test_trends_peak_trough():
 def test_trends_mixed_period_formats():
     """Screener ISO-date periods and yfinance FY-labeled periods both sort
     correctly via the shared fiscal-year extraction."""
-    series = {"FY2023": 100.0, "2024-03-31": 110.0, "FY2025": 121.0}
+    series = {"FY2022": 100.0, "FY2023": 105.0, "2024-03-31": 110.0, "FY2025": 121.0}
     trends = historical_trends.compute_trends(series, windows=(3,))
-    assert trends["3Y"]["periods_available"] == 3
     assert trends["3Y"]["absolute_change"] == pytest.approx(21.0)
 
 

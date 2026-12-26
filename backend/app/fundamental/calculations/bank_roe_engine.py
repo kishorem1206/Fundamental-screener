@@ -315,7 +315,7 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
             if imp_roe > roe_run + 1 else
             f"P/B of {pb:.2f}x prices in ~{imp_roe:.1f}% sustainable ROE, at or below the {roe_run:.1f}% run-rate.")
     if shares_hist and shares_hist[-1]["yoy_pct"] is not None and shares_hist[-1]["yoy_pct"] > 5:
-        insights.append(f"Implied share count rose {shares_hist[-1]['yoy_pct']:.0f}% in {shares_hist[-1]['fy']} — dilution has been eating per-share returns.")
+        insights.append(f"Implied share count rose {shares_hist[-1]['yoy_pct']:.0f}% in {shares_hist[-1]['fy']}, bonus and split shares left out: new shares have been taking part of the growth.")
 
     return {
         "available": True,

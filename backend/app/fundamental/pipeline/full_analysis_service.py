@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app.fundamental.calculations import peer_rank
 from app.infrastructure.database.models import FundamentalAnalysis
+from app.llm.ai_schema import check_claims, claim_facts
+from app.logger import logger
 
 
 def analysis_to_dict(a: FundamentalAnalysis) -> dict:
@@ -32,6 +35,51 @@ def analysis_to_dict(a: FundamentalAnalysis) -> dict:
     }
 
 
+def _full_windows_only(metrics: dict | None) -> dict | None:
+    """Reports stored before 26 Dec 2026 hold "3-year" and "5-year" averages of fewer years and trends of two. They are left blank when
+    such a report is opened, as a new one leaves them (engine.average_of_last, engine.trend_direction). The stored row is not changed."""
+    if not metrics:
+        return metrics
+    out, years_on_file = dict(metrics), metrics.get("data_years")
+
+    # where the series goes by another name than the average or the trend
+    named = {"debt_to_equity": "d_e", "debt": "d_e", "net_debt_to_ebitda": "net_debt_ebitda", "interest_coverage": "int_cov", "current_ratio": "curr_ratio"}
+
+    def years(name: str) -> int | None:
+        series = metrics.get(f"{named.get(name, name)}_series")
+        return sum(1 for v in series.values() if v is not None) if isinstance(series, dict) and series else years_on_file
+
+    for key, value in metrics.items():
+        if value is None:
+            continue
+        for end, need, blank in (("_3y_avg", 3, None), ("_5y_avg", 5, None), ("_trend", 3, "INSUFFICIENT_DATA")):
+            if key.endswith(end) and (n := years(key[: -len(end)])) is not None and n < need:
+                out[key] = blank
+    return out
+
+
+def _score_breakdown(db, analysis) -> dict | None:
+    """How the score comes about, part by part. A report opens without it when it cannot be worked out."""
+    from app.fundamental.calculations import score_breakdown
+    try:
+        return score_breakdown.for_analysis(db, analysis)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Score breakdown unavailable", analysis_id=analysis.id, error=str(e))
+        return None
+
+
+def _data_quality(analysis, db) -> dict | None:
+    """The separate answers behind "Data quality" and "Confidence"."""
+    from app.fundamental import consolidated
+    from app.reporting import data_quality
+    try:
+        on_file = consolidated.stored_periods(db, analysis.stock_id, "pnl_sales")
+        return data_quality.detail(analysis, len(on_file.get(consolidated.choose(on_file)) or []))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Data quality detail unavailable", analysis_id=analysis.id, error=str(e))
+        return None
+
+
 def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     """Same shape as `GET /api/fundamental/analyses/{id}`. `None` if not found."""
     analysis = db.query(FundamentalAnalysis).filter_by(id=analysis_id).first()
@@ -48,13 +96,15 @@ def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
             "week52_high": market_snapshot.get("week52_high"),
             "week52_low": market_snapshot.get("week52_low"),
         }
-    result["metrics"] = analysis.metrics
+    result["metrics"] = _full_windows_only(analysis.metrics)
     result["scores"] = analysis.scores
-    result["sector_analysis"] = analysis.sector_analysis
-    result["peers"] = analysis.peers
+    result["score_breakdown"] = _score_breakdown(db, analysis)
+    result["sector_analysis"], result["peers"] = peer_rank.fill(analysis.sector_analysis, analysis.peers)
+    result["data_quality"] = _data_quality(analysis, db)
     result["risks"] = analysis.risks or []
     result["catalysts"] = analysis.catalysts or []
-    result["ai_analysis"] = analysis.ai_analysis
+    # the rules on what a commentary may claim (26 Dec 2026) hold for reports written before them too; the stored text is not changed
+    result["ai_analysis"] = check_claims(analysis.ai_analysis, claim_facts(analysis.metrics, analysis.scores, analysis.risks))
     result["metric_validations"] = analysis.metric_validations
     result["report_blueprint"] = None   # the local model's "Deep research" text, removed 15 Nov 2026; stored rows are not read
     return result

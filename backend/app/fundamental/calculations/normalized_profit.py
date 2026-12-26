@@ -32,7 +32,7 @@ import statistics
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 
 KEYS = ["pnl_other_income", "pnl_net_profit", "pnl_tax_pct", "sr_market_cap", "sr_pe_ratio"]
 MULTIPLE = 1.5
@@ -72,7 +72,7 @@ def for_stock(db: Session, stock_id: str) -> dict | None:
     rows = db.execute(text("select company_id, metric_key, period, statement_type, value, retrieved_at from fa_metric_data_points "
                            "where company_id = :c and metric_key = any(:k)"), {"c": stock_id, "k": KEYS}).all()
     # one basis for every input (consolidated when the company files consolidated profit), so the lines add up
-    basis = choose_basis({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
+    basis = choose({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
     rows = [r for r in rows if r[3] == basis or r[1].startswith("sr_")]       # Screener's headline figures carry no basis of their own
     series = _choose(rows).get(stock_id)
     if series:

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import statistics
 
-from app.fundamental.calculations.engine import safe_div
+from app.fundamental.calculations.engine import MIN_TREND_YEARS, safe_div
 
 _DIRECTION_TOLERANCE_PP = 2.0  # matches pnl_engine.py's own _direction tolerance
 
@@ -149,6 +149,8 @@ def margin_stability_score(margin_series: dict[str, float]) -> dict:
         classification = "HIGH_DECLINING" if trend == "SLOWER" else "HIGH_STABLE"
     else:
         classification = "LOW_IMPROVING" if trend == "FASTER" else "LOW_STABLE"
+    if len(values) < MIN_TREND_YEARS:      # two years are one change: neither steady nor improving can be read from it
+        classification = "INSUFFICIENT_DATA"
 
     return {
         "current": current,

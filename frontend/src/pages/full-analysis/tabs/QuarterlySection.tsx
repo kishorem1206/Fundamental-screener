@@ -264,9 +264,9 @@ export default function QuarterlySection({ analysis }: { analysis: FullAnalysis 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
           <StatBlock label="Sales QoQ" value={fmt(latestQoqSales, "%")} color={growthColor(latestQoqSales)} />
           <StatBlock label="Sales YoY" value={fmt(latestYoySales, "%")} color={growthColor(latestYoySales)} />
-          {/* growth from or to a loss has no meaning; the backend sends none */}
-          <StatBlock label="Net Profit QoQ" value={latestQoqNetProfit != null ? fmt(latestQoqNetProfit, "%") : "n.m."} color={growthColor(latestQoqNetProfit)} />
-          <StatBlock label="Net Profit YoY" value={latestYoyNetProfit != null ? fmt(latestYoyNetProfit, "%") : "n.m."} color={growthColor(latestYoyNetProfit)} />
+          {/* growth from or to a loss has no meaning (n.m.); a dash: the quarter to compare with is not on file */}
+          <StatBlock label="Net Profit QoQ" value={latestQoqNetProfit != null ? fmt(latestQoqNetProfit, "%") : latestQoqSales != null ? "n.m." : "—"} color={growthColor(latestQoqNetProfit)} />
+          <StatBlock label="Net Profit YoY" value={latestYoyNetProfit != null ? fmt(latestYoyNetProfit, "%") : latestYoySales != null ? "n.m." : "—"} color={growthColor(latestYoyNetProfit)} />
         </div>
       </div>
 

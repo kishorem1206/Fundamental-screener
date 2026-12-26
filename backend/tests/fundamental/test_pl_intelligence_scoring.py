@@ -28,7 +28,8 @@ def test_m4_boundaries():
     assert score_m4_eqi(0.95) == 100.0
     assert score_m4_eqi(0.90) == 100.0
     assert score_m4_eqi(0.89) == 60.0
-    assert score_m4_eqi(0.70) == 60.0
+    assert score_m4_eqi(0.75) == 60.0
+    assert score_m4_eqi(0.74) == 20.0      # other income past a quarter of profit before tax
     assert score_m4_eqi(0.69) == 20.0
     assert score_m4_eqi(None) is None
 

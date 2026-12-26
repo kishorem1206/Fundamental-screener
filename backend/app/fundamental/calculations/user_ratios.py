@@ -20,7 +20,7 @@ import numpy as np
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 
 FIELDS: dict[str, tuple[str, str]] = {   # name → (metric key, what it is)
     "revenue": ("pnl_sales", "Revenue (sales)"),
@@ -61,7 +61,7 @@ def yearly(db: Session, stock_id: str) -> tuple[list[str], dict[str, np.ndarray]
     keys = [k for k, _ in FIELDS.values()]
     rows = db.execute(text("select company_id, metric_key, period, statement_type, value, retrieved_at from fa_metric_data_points "
                            "where company_id = :c and metric_key = any(:k)"), {"c": stock_id, "k": keys}).all()
-    basis = choose_basis({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
+    basis = choose({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
     s = _choose([r for r in rows if r[3] == basis]).get(stock_id, {})
     # dated periods only (TTM left out); the fiscal years are those of the profit and loss account, and every other
     # field is read on those year-end dates (a half-year balance sheet has no matching year and drops out)

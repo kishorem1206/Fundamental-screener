@@ -47,7 +47,7 @@ from app.fundamental.calculations.cash_flow_intelligence.archetype import classi
 from app.fundamental.calculations.cash_flow_intelligence.conversion import cfo_operating_profit_ratio
 from app.fundamental.calculations.cash_flow_intelligence.volatility import classify_cfo_volatility
 from app.fundamental.calculations.governance_scoring import clamp_score, compute_governance_penalty
-from app.fundamental.calculations.score_refinement import _BS_ARCHETYPE_PROXY, _bounded_blend, _derive_cashflow_proxy_score
+from app.fundamental.calculations.score_refinement import _BS_ARCHETYPE_PROXY, _bounded_blend, cash_flow_look
 from app.fundamental.calculations.scoring import classify_overall_rating, recompute_overall
 from app.fundamental.quick_analysis.other_income_flag import compute_other_income_dependency
 
@@ -104,13 +104,13 @@ def cash_flow_proxy(financial_data: dict, metrics: dict, framework_name: str) ->
         volatility.get("classification"), fcf_quality, conversion.get("ratio_pct"), capex_to_cfo,
         debt_class, False, False,
     )["classification"]
-    proxy = _derive_cashflow_proxy_score({
+    look = cash_flow_look({
         "conversion": {"latest": {"band": conversion.get("band")}},
         "archetype": {"classification": archetype},
         "volatility": {"classification": volatility.get("classification")},
         "risk_flags": [{"status": "TRIGGERED"}] * ASSUMED_CF_TRIGGERED_FLAGS,
     })
-    return proxy, archetype
+    return (look["score"] if look else None), archetype
 
 
 def profitability_proxy(db, company_id: str | None, symbol: str | None, framework_name: str,
@@ -154,6 +154,9 @@ def approximate_refinement(scores: dict, financial_data: dict, metrics: dict, fr
         else:
             archetype = extra
         base = scores[category]
+        if base is None:                # not scored for this kind of company
+            detail[category] = {"base_score": None, "proxy_score": None, "adjustment": 0.0, "archetype": None}
+            continue
         value, adjustment = _bounded_blend(base, proxy)
         refined[category] = round(value, 1)
         detail[category] = {"base_score": base, "proxy_score": None if proxy is None else round(proxy, 2),

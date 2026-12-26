@@ -13,6 +13,8 @@ Financial sector special handling:
   Others → universal _*_score() functions
 """
 from __future__ import annotations
+
+import math
 from typing import Any
 
 
@@ -113,6 +115,56 @@ VALUATION_SCORE_CONFIG = {
 }
 
 
+# ── What each score is made of ────────────────────────────────────────────────
+#
+# One table per kind of company and per score: (measure, its points table, its share). The scores below are worked out from these
+# tables and `score_breakdown.py` explains them from the same ones, so the explanation cannot say something else than the score.
+# A measure that is missing is left out and the others keep their proportions. `positive`: counted only above zero (a multiple of
+# a loss says nothing). The tables for lenders are filled in further down, beside their points.
+
+def _parts(m: dict, table: list[tuple]) -> list[dict]:
+    """[{"key", "value", "score", "weight", "table"}] for the measures on file."""
+    out = []
+    for key, points, weight, *rule in table:
+        value = m.get(key)
+        if value is None or ("positive" in rule or "profitable" in rule) and not value > 0:
+            continue
+        if "profitable" in rule and not (m.get("pat_margin") is not None and m["pat_margin"] > 0):
+            continue
+        out.append({"key": key, "value": value, "score": _score_metric(value, points), "weight": weight, "table": points})
+    return out
+
+
+def _mean(parts: list[dict]) -> float:
+    """The average of the parts by their shares; 50 when there is none."""
+    total = sum(p["weight"] for p in parts)
+    return _clamp(sum(p["score"] * p["weight"] for p in parts) / total) if total else 50.0
+
+
+ANNUAL_GROWTH_PARTS = [(k, GROWTH_SCORE_CONFIG[k], w) for k, w in
+                       (("revenue_cagr_3y", 0.35), ("pat_cagr_3y", 0.3), ("eps_cagr_3y", 0.2), ("fcf_cagr_3y", 0.15))]
+
+_COMPANY_PARTS = {
+    "profitability": [(k, PROFITABILITY_SCORE_CONFIG[k], w) for k, w in (("ebitda_margin", 0.3), ("pat_margin", 0.2), ("roe", 0.25), ("roce", 0.25))],
+    "cash_flow": [(k, CASHFLOW_SCORE_CONFIG[k], w) for k, w in (("cfo_to_pat", 0.35), ("fcf_to_pat", 0.35), ("fcf_margin", 0.3))],
+    "balance_sheet": [("debt_to_equity", BALANCE_SHEET_SCORE_CONFIG["debt_to_equity_inv"], 0.35),
+                      ("interest_coverage", BALANCE_SHEET_SCORE_CONFIG["interest_coverage"], 0.35),
+                      ("current_ratio", BALANCE_SHEET_SCORE_CONFIG["current_ratio"], 0.3)],
+    "efficiency": [("asset_turnover", EFFICIENCY_SCORE_CONFIG["asset_turnover"], 0.4),
+                   ("inventory_days", EFFICIENCY_SCORE_CONFIG["inv_days_inv"], 0.3),
+                   ("receivable_days", EFFICIENCY_SCORE_CONFIG["rec_days_inv"], 0.3)],
+    "valuation": [("pe_ratio", VALUATION_SCORE_CONFIG["pe_ratio_inv"], 0.35, "positive"),
+                  ("ev_to_ebitda", VALUATION_SCORE_CONFIG["ev_ebitda_inv"], 0.3, "positive"),
+                  ("pb_ratio", VALUATION_SCORE_CONFIG["pb_ratio_inv"], 0.2, "positive"),
+                  ("fcf_yield", VALUATION_SCORE_CONFIG["fcf_yield"], 0.15)],
+}
+_PARTS_BY_KIND: dict[str, dict[str, list[tuple]]] = {"company": _COMPANY_PARTS}
+
+
+def component_parts(m: dict, kind: str, component: str) -> list[dict]:
+    return _parts(m, _PARTS_BY_KIND[kind].get(component, []))
+
+
 # Recent-quarters-dominate blend (2026-09-27, explicit user brief): a
 # multi-year CAGR can mask a real recent slowdown (Anthem Biosciences'
 # revenue_cagr_3y of 26% alone scored ~93/100 while its trailing 4 quarters
@@ -126,18 +178,8 @@ _QUARTERLY_GROWTH_WEIGHT = 0.65
 
 def _annual_growth_score(m: dict) -> float | None:
     """None when no 3-year rate exists: growth is then not measured, not average."""
-    scores = []
-    w = [0.35, 0.3, 0.2, 0.15]
-    keys = ["revenue_cagr_3y", "pat_cagr_3y", "eps_cagr_3y", "fcf_cagr_3y"]
-    for key, weight in zip(keys, w):
-        val = m.get(key)
-        if val is not None:
-            s = _score_metric(val, GROWTH_SCORE_CONFIG[key])
-            scores.append((s, weight))
-    if not scores:
-        return None
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w)
+    parts = _parts(m, ANNUAL_GROWTH_PARTS)
+    return _mean(parts) if parts else None
 
 
 def _growth_score(m: dict) -> float | None:
@@ -192,105 +234,36 @@ def profitability_direction(m: dict, weights: dict[str, float]) -> dict:
     if not total:
         return {"adjustment": 0.0, "signals": {}}
     adj = sum(_DIRECTION_POINTS[label] * w for label, w in used.values()) / total
-    return {"adjustment": round(adj, 1), "signals": {k: label for k, (label, _) in used.items()}}
+    return {"adjustment": adj, "signals": {k: label for k, (label, _) in used.items()}}
 
 
 _PROFITABILITY_WEIGHTS = {"ebitda_margin": 0.3, "pat_margin": 0.2, "roe": 0.25, "roce": 0.25}
 _LENDER_PROFITABILITY_WEIGHTS = {"roe": 0.50, "roa": 0.40, "pat_margin": 0.10}
 
 
+def _level_and_direction(m: dict, kind: str, weights: dict[str, float]) -> float:
+    parts = component_parts(m, kind, "profitability")
+    return _clamp(_mean(parts) + profitability_direction(m, weights)["adjustment"]) if parts else 50.0
+
+
 def _profitability_score(m: dict) -> float:
-    scores = []
-    configs = [
-        ("ebitda_margin", 0.3),
-        ("pat_margin", 0.2),
-        ("roe", 0.25),
-        ("roce", 0.25),
-    ]
-    for key, weight in configs:
-        val = m.get(key)
-        if val is not None:
-            s = _score_metric(val, PROFITABILITY_SCORE_CONFIG[key])
-            scores.append((s, weight))
-    if not scores:
-        return 50.0
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w + profitability_direction(m, _PROFITABILITY_WEIGHTS)["adjustment"])
+    return _level_and_direction(m, "company", _PROFITABILITY_WEIGHTS)
 
 
 def _cashflow_score(m: dict) -> float:
-    scores = []
-    configs = [
-        ("cfo_to_pat", 0.35),
-        ("fcf_to_pat", 0.35),
-        ("fcf_margin", 0.3),
-    ]
-    for key, weight in configs:
-        val = m.get(key)
-        if val is not None:
-            s = _score_metric(val, CASHFLOW_SCORE_CONFIG[key])
-            scores.append((s, weight))
-    if not scores:
-        return 50.0
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w)
+    return _mean(component_parts(m, "company", "cash_flow"))
 
 
 def _balance_sheet_score(m: dict) -> float:
-    scores = []
-    de = m.get("debt_to_equity")
-    if de is not None:
-        s = _score_metric(de, BALANCE_SHEET_SCORE_CONFIG["debt_to_equity_inv"])
-        scores.append((s, 0.35))
-    ic = m.get("interest_coverage")
-    if ic is not None:
-        s = _score_metric(ic, BALANCE_SHEET_SCORE_CONFIG["interest_coverage"])
-        scores.append((s, 0.35))
-    cr = m.get("current_ratio")
-    if cr is not None:
-        s = _score_metric(cr, BALANCE_SHEET_SCORE_CONFIG["current_ratio"])
-        scores.append((s, 0.3))
-    if not scores:
-        return 50.0
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w)
+    return _mean(component_parts(m, "company", "balance_sheet"))
 
 
 def _efficiency_score(m: dict) -> float:
-    scores = []
-    at = m.get("asset_turnover")
-    if at is not None:
-        scores.append((_score_metric(at, EFFICIENCY_SCORE_CONFIG["asset_turnover"]), 0.4))
-    inv = m.get("inventory_days")
-    if inv is not None:
-        scores.append((_score_metric(inv, EFFICIENCY_SCORE_CONFIG["inv_days_inv"]), 0.3))
-    rec = m.get("receivable_days")
-    if rec is not None:
-        scores.append((_score_metric(rec, EFFICIENCY_SCORE_CONFIG["rec_days_inv"]), 0.3))
-    if not scores:
-        return 50.0
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w)
+    return _mean(component_parts(m, "company", "efficiency"))
 
 
 def _valuation_score(m: dict) -> float:
-    scores = []
-    pe = m.get("pe_ratio")
-    if pe and pe > 0:
-        scores.append((_score_metric(pe, VALUATION_SCORE_CONFIG["pe_ratio_inv"]), 0.35))
-    ev_ebitda = m.get("ev_to_ebitda")
-    if ev_ebitda and ev_ebitda > 0:
-        scores.append((_score_metric(ev_ebitda, VALUATION_SCORE_CONFIG["ev_ebitda_inv"]), 0.3))
-    pb = m.get("pb_ratio")
-    if pb and pb > 0:
-        scores.append((_score_metric(pb, VALUATION_SCORE_CONFIG["pb_ratio_inv"]), 0.2))
-    fy = m.get("fcf_yield")
-    if fy is not None:
-        scores.append((_score_metric(fy, VALUATION_SCORE_CONFIG["fcf_yield"]), 0.15))
-    if not scores:
-        return 50.0
-    total_w = sum(w for _, w in scores)
-    return _clamp(sum(s * w for s, w in scores) / total_w)
+    return _mean(component_parts(m, "company", "valuation"))
 
 
 # ── Universal component weights ───────────────────────────────────────────────
@@ -559,7 +532,26 @@ def classify_overall_rating(score: float) -> str:
     return "POOR"
 
 
-def recompute_overall(component_scores: dict, weights: dict) -> float:
+# One rounding rule for scores (26 Dec 2026): everything is worked out in full, and one decimal place is what is printed. Until then each
+# part was rounded first and the total added up from the rounded parts, so a report could show 80.4 over a column that adds to 80.5.
+SCORE_DIGITS = 1
+
+
+def printed_points(points: list[float], total: float, digits: int = SCORE_DIGITS) -> list[float]:
+    """The points as printed: each rounded, and the leftover last digit given to those that lost most by rounding, so that the column
+    adds up to the printed total. No figure moves by more than one last digit."""
+    unit = 10 ** digits
+    floors = [math.floor(p * unit + 1e-9) for p in points]
+    left = round(round(total, digits) * unit) - sum(floors)
+    order = sorted(range(len(points)), key=lambda i: points[i] * unit - floors[i], reverse=True)
+    if not points or not 0 <= left <= len(points):       # the parts do not make the total (an old report): plain rounding, never bent to fit
+        return [round(p, digits) for p in points]
+    for i in order[:left]:
+        floors[i] += 1
+    return [f / unit for f in floors]
+
+
+def exact_overall(component_scores: dict, weights: dict) -> float:
     """Weighted sum over the 6 category scores using an arbitrary weights
     dict (`UNIVERSAL_WEIGHTS` or a `SECTOR_WEIGHTS` entry) — extracted out
     of `compute_scores()`'s own inline calculation below so
@@ -572,183 +564,66 @@ def recompute_overall(component_scores: dict, weights: dict) -> float:
     scored = {cat: component_scores.get(cat, 50.0) for cat in weights}
     used = {cat: w for cat, w in weights.items() if scored[cat] is not None}
     if not used or len(used) == len(weights):
-        return round(_clamp(sum(scored[cat] * w for cat, w in used.items())), 1)
-    return round(_clamp(sum(scored[cat] * w for cat, w in used.items()) / sum(used.values())), 1)
+        return _clamp(sum(scored[cat] * w for cat, w in used.items()))
+    return _clamp(sum(scored[cat] * w for cat, w in used.items()) / sum(used.values()))
 
 
-def _weighted_avg(scored_pairs: list[tuple[float, float]]) -> float:
-    """Weighted average from [(score, weight)] pairs, normalising over available weights."""
-    if not scored_pairs:
-        return 50.0
-    total_w = sum(w for _, w in scored_pairs)
-    if total_w == 0:
-        return 50.0
-    return _clamp(sum(s * w for s, w in scored_pairs) / total_w)
+def recompute_overall(component_scores: dict, weights: dict) -> float:
+    """`exact_overall`, as printed."""
+    return round(exact_overall(component_scores, weights), SCORE_DIGITS)
 
 
-# ── Bank-specific component scorers ───────────────────────────────────────────
+# ── Banks, other lenders and insurers, fintechs: their own tables ─────────────
+
+_PARTS_BY_KIND["bank"] = {
+    "profitability": [(k, BANK_PROFITABILITY_CONFIG[k], w) for k, w in _LENDER_PROFITABILITY_WEIGHTS.items()],
+    "cash_flow": [],            # never scored: see NOT_SCORED
+    "balance_sheet": [("debt_to_equity", BANK_BALANCE_SHEET_CONFIG["debt_to_equity"], 1.0)],
+    # Cost to income first (the purer reading of cost discipline), the interest margin second (user, 27 Sep 2026). Both come from
+    # the filings (banking_data_bridge.py); with neither on file the score is a neutral 50.
+    "efficiency": [("cost_to_income_ratio", BANK_EFFICIENCY_CONFIG["cost_to_income_ratio_inv"], 0.60), ("nim", BANK_EFFICIENCY_CONFIG["nim_bank"], 0.40)],
+    "valuation": [("pb_ratio", BANK_VALUATION_CONFIG["pb_ratio"], 0.60, "positive"), ("pe_ratio", BANK_VALUATION_CONFIG["pe_ratio"], 0.40, "positive")],
+}
+_PARTS_BY_KIND["nbfc"] = {
+    "profitability": [(k, NBFC_PROFITABILITY_CONFIG[k], w) for k, w in _LENDER_PROFITABILITY_WEIGHTS.items()],
+    "cash_flow": [],            # never scored: see NOT_SCORED
+    "balance_sheet": [("debt_to_equity", NBFC_BALANCE_SHEET_CONFIG["debt_to_equity"], 0.60),
+                      ("interest_coverage", NBFC_BALANCE_SHEET_CONFIG["interest_coverage"], 0.40)],
+    # a much wider band for the interest margin than a bank's: see the note on nim_nbfc
+    "efficiency": [("cost_to_income_ratio", BANK_EFFICIENCY_CONFIG["cost_to_income_ratio_inv"], 0.60), ("nim", BANK_EFFICIENCY_CONFIG["nim_nbfc"], 0.40)],
+    "valuation": [("pb_ratio", NBFC_VALUATION_CONFIG["pb_ratio"], 0.55, "positive"), ("pe_ratio", NBFC_VALUATION_CONFIG["pe_ratio"], 0.45, "positive")],
+}
+# Fintech_Analysis_Framework.md §24: EV/Sales first (it works before a company is profitable), P/E only when the company earns
+# something, free cash flow yield beside it. Never on revenue growth: that is the growth score's. Efficiency stays 50: no stock or
+# debtor cycle to measure.
+_PARTS_BY_KIND["fintech"] = {
+    **_COMPANY_PARTS, "efficiency": [],
+    "valuation": [("ev_to_sales", FINTECH_VALUATION_CONFIG["ev_to_sales"], 0.45, "positive"),
+                  ("pe_ratio", VALUATION_SCORE_CONFIG["pe_ratio_inv"], 0.25, "profitable"),
+                  ("fcf_yield", VALUATION_SCORE_CONFIG["fcf_yield"], 0.30)],
+}
+
+
+# A part that has no measure for this kind of company at all: no score, its weight goes to the other parts. A bank's cash flow is its
+# lending and deposits; until 26 Dec 2026 it stood at 50 and a test made for factories then moved it (user: "no need of cashflow for banks").
+# The same for other lenders and insurers (user, 26 Dec 2026): their net margin stood there, already counted under profitability.
+NOT_SCORED = {"bank": frozenset({"cash_flow"}), "nbfc": frozenset({"cash_flow"})}
+
 
 def _bank_profitability_score(m: dict) -> float:
-    pairs = []
-    roe = m.get("roe")
-    if roe is not None:
-        pairs.append((_score_metric(roe, BANK_PROFITABILITY_CONFIG["roe"]), 0.50))
-    roa = m.get("roa")
-    if roa is not None:
-        pairs.append((_score_metric(roa, BANK_PROFITABILITY_CONFIG["roa"]), 0.40))
-    pm = m.get("pat_margin")
-    if pm is not None:
-        pairs.append((_score_metric(pm, BANK_PROFITABILITY_CONFIG["pat_margin"]), 0.10))
-    return _clamp(_weighted_avg(pairs) + (profitability_direction(m, _LENDER_PROFITABILITY_WEIGHTS)["adjustment"] if pairs else 0.0))
-
-
-def _bank_balance_sheet_score(m: dict) -> float:
-    pairs = []
-    de = m.get("debt_to_equity")
-    if de is not None:
-        pairs.append((_score_metric(de, BANK_BALANCE_SHEET_CONFIG["debt_to_equity"]), 1.0))
-    return _weighted_avg(pairs)
-
-
-def _bank_cash_flow_score(m: dict) -> float:
-    # Traditional FCF/PAT is NOT meaningful for banks — return neutral
-    return 50.0
+    return _level_and_direction(m, "bank", _LENDER_PROFITABILITY_WEIGHTS)
 
 
 def _bank_efficiency_score(m: dict) -> float:
-    """Cost-to-income ratio (lower = better) — the standard banking
-    efficiency metric, merged into `m` from the BSE-quarterly-filing-
-    sourced banking ledger (`app/fundamental/sectors/banking_data_bridge.py`) by the
-    orchestrator right before `compute_scores()` runs; see that bridge's
-    docstring for the source/confidence tiers. Falls back to a neutral 50
-    when unavailable — most banks don't have this on record yet (a pilot-
-    sector rollout, ~9 of ~190 financial-sector stocks as of 2026-09-27).
+    return _mean(component_parts(m, "bank", "efficiency"))
 
-    This used to be an unconditional `return 50.0` regardless of data
-    availability (asset turnover, this function's universal-formula
-    equivalent, genuinely doesn't apply to a bank's balance sheet — but
-    that's a different claim than "efficiency doesn't matter for banks,"
-    which was never true; cost-to-income is exactly the metric analysts
-    use for this). Fixing the metric, not just the weight, per the
-    2026-09-27 review: "efficiency is important, but the current metric
-    implementation is wrong" — the weight was already cut in the same
-    session on the (now outdated) assumption this would stay a constant.
-
-    NIM (2026-09-27, explicit follow-up request) blended in at 40% —
-    cost-to-income stays primary (60%) since it's the purer cost-discipline
-    read, NIM leans more toward pricing power/spread, which already has
-    some presence in profitability; renormalizes to whichever one is
-    actually on record when only one is available, same convention as
-    every other multi-metric scorer in this module (`_weighted_avg`)."""
-    pairs = []
-    cti = m.get("cost_to_income_ratio")
-    if cti is not None:
-        pairs.append((_score_metric(cti, BANK_EFFICIENCY_CONFIG["cost_to_income_ratio_inv"]), 0.60))
-    nim = m.get("nim")
-    if nim is not None:
-        pairs.append((_score_metric(nim, BANK_EFFICIENCY_CONFIG["nim_bank"]), 0.40))
-    if not pairs:
-        return 50.0
-    return _weighted_avg(pairs)
-
-
-def _bank_valuation_score(m: dict) -> float:
-    pairs = []
-    pb = m.get("pb_ratio")
-    if pb and pb > 0:
-        pairs.append((_score_metric(pb, BANK_VALUATION_CONFIG["pb_ratio"]), 0.60))
-    pe = m.get("pe_ratio")
-    if pe and pe > 0:
-        pairs.append((_score_metric(pe, BANK_VALUATION_CONFIG["pe_ratio"]), 0.40))
-    return _weighted_avg(pairs)
-
-
-# ── NBFC-specific component scorers ───────────────────────────────────────────
 
 def _nbfc_profitability_score(m: dict) -> float:
-    pairs = []
-    roe = m.get("roe")
-    if roe is not None:
-        pairs.append((_score_metric(roe, NBFC_PROFITABILITY_CONFIG["roe"]), 0.50))
-    roa = m.get("roa")
-    if roa is not None:
-        pairs.append((_score_metric(roa, NBFC_PROFITABILITY_CONFIG["roa"]), 0.40))
-    pm = m.get("pat_margin")
-    if pm is not None:
-        pairs.append((_score_metric(pm, NBFC_PROFITABILITY_CONFIG["pat_margin"]), 0.10))
-    return _clamp(_weighted_avg(pairs) + (profitability_direction(m, _LENDER_PROFITABILITY_WEIGHTS)["adjustment"] if pairs else 0.0))
-
-
-def _nbfc_balance_sheet_score(m: dict) -> float:
-    pairs = []
-    de = m.get("debt_to_equity")
-    if de is not None:
-        pairs.append((_score_metric(de, NBFC_BALANCE_SHEET_CONFIG["debt_to_equity"]), 0.60))
-    ic = m.get("interest_coverage")
-    if ic is not None:
-        pairs.append((_score_metric(ic, NBFC_BALANCE_SHEET_CONFIG["interest_coverage"]), 0.40))
-    return _weighted_avg(pairs)
-
-
-def _nbfc_cash_flow_score(m: dict) -> float:
-    # Traditional FCF/PAT less meaningful; use PAT margin as proxy
-    pm = m.get("pat_margin")
-    if pm is not None:
-        return _clamp(_score_metric(pm, NBFC_PROFITABILITY_CONFIG["pat_margin"]))
-    return 50.0
+    return _level_and_direction(m, "nbfc", _LENDER_PROFITABILITY_WEIGHTS)
 
 
 def _nbfc_efficiency_score(m: dict) -> float:
-    """Same metric/weights/rationale as `_bank_efficiency_score()` — NBFCs
-    report cost-to-income and NIM too, ingested through the same pipeline
-    (orchestrator.py gates it on sector in {"Banks", "NBFCs", "Housing
-    Finance", "Microfinance", "Gold Loans"}). Uses `nim_nbfc`, a much wider
-    threshold band than banks' — see that config's own comment on why."""
-    pairs = []
-    cti = m.get("cost_to_income_ratio")
-    if cti is not None:
-        pairs.append((_score_metric(cti, BANK_EFFICIENCY_CONFIG["cost_to_income_ratio_inv"]), 0.60))
-    nim = m.get("nim")
-    if nim is not None:
-        pairs.append((_score_metric(nim, BANK_EFFICIENCY_CONFIG["nim_nbfc"]), 0.40))
-    if not pairs:
-        return 50.0
-    return _weighted_avg(pairs)
-
-
-def _nbfc_valuation_score(m: dict) -> float:
-    pairs = []
-    pb = m.get("pb_ratio")
-    if pb and pb > 0:
-        pairs.append((_score_metric(pb, NBFC_VALUATION_CONFIG["pb_ratio"]), 0.55))
-    pe = m.get("pe_ratio")
-    if pe and pe > 0:
-        pairs.append((_score_metric(pe, NBFC_VALUATION_CONFIG["pe_ratio"]), 0.45))
-    return _weighted_avg(pairs)
-
-
-# ── Fintech-specific valuation ────────────────────────────────────────────────
-
-def _fintech_valuation_score(m: dict) -> float:
-    """Fintech_Analysis_Framework.md §24 — EV/Sales is the primary lens
-    (works whether or not the company is profitable yet), P/E only counts
-    when the company actually has positive earnings (a fintech that just
-    turned profitable on a tiny PAT base would otherwise get a wildly
-    distorted P/E score), FCF yield captures cash generation independent
-    of accounting profit. Deliberately never scores on revenue growth
-    alone — that's `_growth_score()`'s job, not valuation's."""
-    pairs = []
-    ev_sales = m.get("ev_to_sales")
-    if ev_sales and ev_sales > 0:
-        pairs.append((_score_metric(ev_sales, FINTECH_VALUATION_CONFIG["ev_to_sales"]), 0.45))
-    pe = m.get("pe_ratio")
-    pat_margin = m.get("pat_margin")
-    if pe and pe > 0 and pat_margin is not None and pat_margin > 0:
-        pairs.append((_score_metric(pe, VALUATION_SCORE_CONFIG["pe_ratio_inv"]), 0.25))
-    fy = m.get("fcf_yield")
-    if fy is not None:
-        pairs.append((_score_metric(fy, VALUATION_SCORE_CONFIG["fcf_yield"]), 0.30))
-    return _weighted_avg(pairs)
+    return _mean(component_parts(m, "nbfc", "efficiency"))
 
 
 # Sector names that use financial-sector specific scoring
@@ -762,6 +637,11 @@ _GROWTH_NOT_MEASURED = ("Not measured: it needs four years of accounts or eight 
                         "make up the whole score.")
 
 
+def _cash_flow_left_out(who: str, what: str) -> dict:
+    return {"cash_flow": {"label": "Cash flow", "ranked": False,
+                          "note": f"Not scored for {who}: its cash flow is {what}. It is left out, and the other parts make up the whole score."}}
+
+
 def _component_notes(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: bool, growth: float | None = 0.0) -> dict:
     if growth is None:
         return {**_component_notes(is_bank, is_nbfc, is_insurance, is_fintech),
@@ -773,14 +653,27 @@ def _stand_ins(is_bank: bool, is_nbfc: bool, is_insurance: bool, is_fintech: boo
     """{component: {"label", "note", "ranked"}} for the slots filled with something else. `ranked` False: a fixed or stand-in
     number that must not be called the strongest or weakest side of the business."""
     if is_bank:
-        return {"cash_flow": {"label": "Cash flow", "ranked": False, "note": "Not measured for a bank, whose cash flow is its lending and deposits: fixed at 50."}}
-    if is_nbfc or is_insurance:
-        who = "an insurer" if is_insurance else "a lender"
-        return {"cash_flow": {"label": "Net margin", "ranked": False,
-                              "note": f"The operating cash flow of {who} is its business passing through, so the net profit margin stands in its place."}}
+        return _cash_flow_left_out("a bank", "the money it lends and the deposits it takes")
+    if is_nbfc:
+        return _cash_flow_left_out("a lender", "the money it borrows and lends")
+    if is_insurance:
+        return _cash_flow_left_out("an insurer", "the premiums it takes and the claims it pays")
     if is_fintech:
         return {"efficiency": {"label": "Efficiency", "ranked": False, "note": "No stock or debtor cycle to measure: fixed at 50."}}
     return {}
+
+
+def kind_of(sector: str) -> str:
+    """Which tables a sector is scored by."""
+    if sector in _BANK_SECTORS:
+        return "bank"
+    if sector in _NBFC_SECTORS | _INSURANCE_SECTORS:
+        return "nbfc"
+    return "fintech" if sector in _FINTECH_SECTORS else "company"
+
+
+def direction_weights(kind: str) -> dict[str, float]:
+    return _LENDER_PROFITABILITY_WEIGHTS if kind in ("bank", "nbfc") else _PROFITABILITY_WEIGHTS
 
 
 def compute_scores(metrics: dict, sector: str = "") -> dict:
@@ -794,52 +687,16 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
     is_insurance = sector in _INSURANCE_SECTORS
     is_fintech = sector in _FINTECH_SECTORS
 
-    growth = _growth_score(metrics)  # universal growth metrics work for all
-    growth = None if growth is None else round(growth, 1)
-
-    if is_bank:
-        profitability = round(_bank_profitability_score(metrics), 1)
-        cash_flow     = round(_bank_cash_flow_score(metrics), 1)
-        balance_sheet = round(_bank_balance_sheet_score(metrics), 1)
-        efficiency    = round(_bank_efficiency_score(metrics), 1)
-        valuation     = round(_bank_valuation_score(metrics), 1)
-    elif is_nbfc or is_insurance:
-        profitability = round(_nbfc_profitability_score(metrics), 1)
-        cash_flow     = round(_nbfc_cash_flow_score(metrics), 1)
-        balance_sheet = round(_nbfc_balance_sheet_score(metrics), 1)
-        efficiency    = round(_nbfc_efficiency_score(metrics), 1)
-        valuation     = round(_nbfc_valuation_score(metrics), 1)
-    elif is_fintech:
-        # Profitability/cash-flow/balance-sheet reuse the universal
-        # formulas outright — unlike banks, a fintech's EBITDA margin,
-        # FCF/PAT and D/E ARE meaningful (spec's own core chain ends in
-        # FCF/PAT, not a regulatory capital ratio). Efficiency is the one
-        # universal formula that doesn't fit: asset_turnover/inventory_days/
-        # receivable_days assume an inventory-holding business, which an
-        # asset-light fintech structurally isn't — neutral, same precedent
-        # as _bank_efficiency_score/_nbfc_efficiency_score returning 50.0
-        # for their own not-applicable metric sets.
-        profitability = round(_profitability_score(metrics), 1)
-        cash_flow     = round(_cashflow_score(metrics), 1)
-        balance_sheet = round(_balance_sheet_score(metrics), 1)
-        efficiency    = 50.0
-        valuation     = round(_fintech_valuation_score(metrics), 1)
-    else:
-        profitability = round(_profitability_score(metrics), 1)
-        cash_flow     = round(_cashflow_score(metrics), 1)
-        balance_sheet = round(_balance_sheet_score(metrics), 1)
-        efficiency    = round(_efficiency_score(metrics), 1)
-        valuation     = round(_valuation_score(metrics), 1)
+    kind = kind_of(sector)
+    exact = {"growth": _growth_score(metrics),  # universal growth metrics work for all
+             "profitability": _level_and_direction(metrics, kind, direction_weights(kind)),
+             **{c: None if c in NOT_SCORED.get(kind, ()) else _mean(component_parts(metrics, kind, c)) for c in ("cash_flow", "balance_sheet", "efficiency", "valuation")}}
+    growth, profitability, cash_flow, balance_sheet, efficiency, valuation = (
+        None if exact[c] is None else round(exact[c], SCORE_DIGITS) for c in ("growth", "profitability", "cash_flow", "balance_sheet", "efficiency", "valuation"))
 
     weights = SECTOR_WEIGHTS.get(sector, UNIVERSAL_WEIGHTS)
-
-    overall = recompute_overall(
-        {
-            "growth": growth, "profitability": profitability, "cash_flow": cash_flow,
-            "balance_sheet": balance_sheet, "efficiency": efficiency, "valuation": valuation,
-        },
-        weights,
-    )
+    exact["overall"] = exact_overall(exact, weights)
+    overall = round(exact["overall"], SCORE_DIGITS)
 
     rating = classify_overall_rating
 
@@ -900,6 +757,7 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
 
     return {
         "overall": overall,
+        "exact": exact,          # the same scores before rounding: score_refinement.py and score_breakdown.py go on from these
         "growth": growth,
         # Both components of the blended `growth` score above — see
         # `_growth_score()`'s docstring. `growth_quarterly` is None when too
@@ -919,89 +777,78 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
             metrics.get("pb_ratio"),
         ),
         # What a component really holds where it is not what its name says (23 Dec 2026). LIC Housing's "Cash flow" was called its
-        # strongest dimension on an operating outflow of ₹8,504 Cr: for a lender the slot holds the net margin.
+        # strongest dimension on an operating outflow of ₹8,504 Cr. Lenders and insurers have no cash flow score (NOT_SCORED).
         "component_notes": _component_notes(is_bank, is_nbfc, is_insurance, is_fintech, growth),
         "sector_matched": False,  # Will be updated by orchestrator
         # how the direction of returns and margins moved the profitability score (points, and the labels behind it)
-        "profitability_direction": profitability_direction(
-            metrics, _LENDER_PROFITABILITY_WEIGHTS if (is_bank or is_nbfc or is_insurance) else _PROFITABILITY_WEIGHTS),
+        "profitability_direction": profitability_direction(metrics, direction_weights(kind)),
         "red_flags": red_flags,
         "weights": weights,
     }
 
 
-def _lender_checks(financial_data: dict, metrics: dict, insurer: bool) -> list[bool]:
+def _lender_checks(financial_data: dict, metrics: dict, insurer: bool) -> list[tuple[str, bool]]:
     """What a lender's or an insurer's analysis rests on. Judged by an industrial company's list it lost points for having no
     EBITDA, capital expenditure or free cash flow, and got none for bad loans, capital or solvency being on file."""
     filed = {**(financial_data.get("_ledger_metrics") or {}), **(financial_data.get("_banking_authoritative_metrics") or {})}
     wanted = [("solvency_ratio",), ("gwp_growth",), ("vnb_margin", "combined_ratio")] if insurer else \
         [("gross_npa",), ("net_npa",), ("capital_adequacy_ratio",), ("nim",), ("credit_cost", "provision_coverage_ratio")]
-    return [any(filed.get(k) is not None or metrics.get(k) is not None for k in keys) for keys in wanted]
+    return [(" or ".join(k.replace("_", " ") for k in keys), any(filed.get(k) is not None or metrics.get(k) is not None for k in keys)) for keys in wanted]
+
+
+DEEP_ENOUGH_YEARS = 5
+
+
+def data_quality_checks(financial_data: dict, metrics: dict, sector: str = "") -> list[dict]:
+    """What the data quality figure counts, one line each: {"name", "ok", "needs_years"}. `needs_years` marks a check that a company with
+    few years of accounts cannot pass, whatever it publishes, so the report can tell a short record from a gap."""
+    financial_company = sector in _BANK_SECTORS | _NBFC_SECTORS | _INSURANCE_SECTORS
+    inc, bal, cf, mkt = (financial_data.get(k) or {} for k in ("income", "balance", "cash_flow", "market"))
+    out: list[dict] = []
+
+    def line(name: str, ok: bool, needs_years: int | None = None) -> None:
+        out.append({"name": name, "ok": bool(ok), "needs_years": needs_years})
+
+    def years(name: str, series: dict | None, wanted: int) -> None:
+        line(name, sum(v is not None for v in (series or {}).values()) >= wanted, wanted)
+
+    years("sales, 3 years", inc.get("revenue"), 3)
+    years("net profit, 3 years", inc.get("net_income"), 3)
+    if financial_company:
+        for name, ok in _lender_checks(financial_data, metrics, sector in _INSURANCE_SECTORS):
+            line(name, ok)
+    else:
+        years("operating profit", inc.get("ebitda"), 2)
+        years("operating profit after depreciation", inc.get("ebit"), 2)
+    years("total assets", bal.get("total_assets"), 2)
+    years("net worth", bal.get("total_equity"), 2)
+    if sector not in _INSURANCE_SECTORS:
+        years("borrowings", bal.get("total_debt"), 2)
+    if not financial_company:
+        years("cash from operations", cf.get("operating_cash_flow"), 2)
+        years("capital spending", cf.get("capital_expenditure"), 2)
+        years("free cash flow", cf.get("free_cash_flow"), 2)
+    line("market cap", mkt.get("market_cap") is not None)
+    line("P/E", mkt.get("trailing_pe") is not None)
+    line("P/B", mkt.get("price_to_book") is not None)
+    if not financial_company:
+        line("ROCE", metrics.get("roce") is not None)
+    line("ROE", metrics.get("roe") is not None)
+    line("3-year sales growth", metrics.get("revenue_cagr_3y") is not None, 4)
+    if sector not in _INSURANCE_SECTORS:
+        line("debt to equity", metrics.get("debt_to_equity") is not None)
+    years(f"sales, {DEEP_ENOUGH_YEARS} years", inc.get("revenue"), DEEP_ENOUGH_YEARS)
+    return out
 
 
 def compute_data_quality(financial_data: dict, metrics: dict, sector: str = "") -> float:
-    """Score 0-100 for data quality based on completeness, depth, and freshness."""
-    financial_company = sector in _BANK_SECTORS | _NBFC_SECTORS | _INSURANCE_SECTORS
-    checks = []
-
-    inc = financial_data.get("income", {})
-    bal = financial_data.get("balance", {})
-    cf = financial_data.get("cash_flow", {})
-
-    def has_data(series: dict, min_years: int = 2) -> bool:
-        vals = [v for v in series.values() if v is not None]
-        return len(vals) >= min_years
-
-    # Core income statement (weighted higher — 4 pts)
-    checks.append(has_data(inc.get("revenue", {}), 3))
-    checks.append(has_data(inc.get("net_income", {}), 3))
-    if financial_company:
-        checks += _lender_checks(financial_data, metrics, sector in _INSURANCE_SECTORS)
-    else:
-        checks.append(has_data(inc.get("ebitda", {}), 2))
-        checks.append(has_data(inc.get("ebit", {}), 2))
-
-    # Balance sheet
-    checks.append(has_data(bal.get("total_assets", {}), 2))
-    checks.append(has_data(bal.get("total_equity", {}), 2))
-    if sector not in _INSURANCE_SECTORS:
-        checks.append(has_data(bal.get("total_debt", {}), 2))
-
-    # Cash flow
-    if not financial_company:
-        checks.append(has_data(cf.get("operating_cash_flow", {}), 2))
-        checks.append(has_data(cf.get("capital_expenditure", {}), 2))
-        checks.append(has_data(cf.get("free_cash_flow", {}), 2))
-
-    # Market data
-    mkt = financial_data.get("market", {})
-    checks.append(mkt.get("market_cap") is not None)
-    checks.append(mkt.get("trailing_pe") is not None)
-    checks.append(mkt.get("price_to_book") is not None)
-
-    # Key metrics computed
-    if not financial_company:
-        checks.append(metrics.get("roce") is not None)
-    checks.append(metrics.get("roe") is not None)
-    checks.append(metrics.get("revenue_cagr_3y") is not None)
-    if sector not in _INSURANCE_SECTORS:
-        checks.append(metrics.get("debt_to_equity") is not None)
-
-    # Depth bonus: ≥5 years of revenue data
-    revenue_vals = [v for v in inc.get("revenue", {}).values() if v is not None]
-    checks.append(len(revenue_vals) >= 5)
-
-    score = sum(1 for c in checks if c) / len(checks) * 100
-
-    # Staleness penalty: stale data loses 15 points
+    """0-100: the share of data_quality_checks passed, less 15 when the figures are stale and 5 (at most 20) for each critical field missing."""
+    checks = data_quality_checks(financial_data, metrics, sector)
+    score = sum(c["ok"] for c in checks) / len(checks) * 100
     diag = financial_data.get("diagnostics", {})
     if diag.get("is_stale"):
         score = max(0.0, score - 15.0)
-
-    # Missing critical fields penalty: -5 pts each, max -20
-    n_missing = len(diag.get("missing_fields", []))
-    score = max(0.0, score - min(20.0, n_missing * 5.0))
-
+    score = max(0.0, score - min(20.0, len(diag.get("missing_fields", [])) * 5.0))
     return round(score, 1)
 
 

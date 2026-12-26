@@ -41,7 +41,7 @@ import statistics
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 
 KEYS = ["bs_ratio_roce_percent", "pnl_sales", "pnl_opm", "pnl_net_profit", "pnl_pbt", "pnl_interest", "pnl_tax_pct", "pnl_depreciation",
         "cf_free_cash_flow", "cf_operating_cash_flow", "capital_work_in_progress", "fixed_assets", "borrowings", "equity_capital", "reserves", "qtr_opm"]
@@ -172,7 +172,7 @@ def series_for(db: Session, stock_id: str) -> dict | None:
     from app.fundamental.framework.peer_stats import _choose
     rows = db.execute(text("select company_id, metric_key, period, statement_type, value, retrieved_at from fa_metric_data_points "
                            "where company_id = :c and metric_key = any(:k)"), {"c": stock_id, "k": KEYS}).all()
-    basis = choose_basis({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
+    basis = choose({b: [r[2] for r in rows if r[1] == "pnl_net_profit" and r[3] == b and len(r[2] or "") == 10] for b in ("CONSOLIDATED", "STANDALONE")})
     s = _choose([r for r in rows if r[3] == basis]).get(stock_id)
     if s is not None:
         s["_basis_used"] = basis.lower()                       # type: ignore[assignment]

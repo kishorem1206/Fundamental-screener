@@ -8,7 +8,7 @@ export async function req<T>(path: string, options?: RequestInit): Promise<T> {
   const bundle = window.__EXPORT_BUNDLE__;
   if (bundle) {
     if (path in bundle) return bundle[path] as T;
-    throw new Error(`No embedded data for ${path} in this exported report`);
+    throw new Error("Not kept in this saved copy of the report. It is in the app.");
   }
   const res = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json" },

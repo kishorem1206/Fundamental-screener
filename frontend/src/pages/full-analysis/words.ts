@@ -23,8 +23,12 @@ export const NOT_MEANINGFUL = "not meaningful (a loss in one of the two)";
 
 // "LOW_CFO_CONVERSION" -> "Low CFO conversion"; it was printed "Low Cfo Conversion", and "P_AND_L" as "P And L".
 const CAPITALS = /\b(cfo|fcf|pat|ebitda|ebit|roce|roe|roa|eps|opm|npm|wip|npa|yoy|qoq|capex)\b/gi;
+// labels whose own words say too little, or the wrong thing: loans repaid are not "deleveraging" of a company with net cash
+const PLAIN: Record<string, string> = { MIDDLE: "Neither strong nor weak", NET_DELEVERAGING: "Repaid more than it borrowed", NET_BORROWING: "Borrowed more than it repaid",
+  HIGH_VOLATILE: "High, but it moves a lot", LOW_VOLATILE: "Low, and it moves a lot", HIGH_DECLINING: "High, but falling", HIGH_STABLE: "High and steady", LOW_IMPROVING: "Low, but rising", LOW_STABLE: "Low and steady" };
 export function readable(s: string | null | undefined, empty = "—"): string {
   if (!s) return empty;
+  if (PLAIN[s]) return PLAIN[s];
   const words = s.toLowerCase().replace(/_/g, " ").replace(/\bp and l\b/g, "P&L").replace(CAPITALS, (w) => (w === "capex" ? w : w === "yoy" ? "YoY" : w === "qoq" ? "QoQ" : w.toUpperCase()));
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

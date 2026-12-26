@@ -1,7 +1,7 @@
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell, LabelList,
 } from "recharts";
-import { axisTick, gridStroke, ChartEmptyState } from "./ChartCard";
+import { axisTick, axisWidth, gridStroke, ChartEmptyState } from "./ChartCard";
 
 export interface WaterfallStep {
   label: string;
@@ -11,6 +11,7 @@ export interface WaterfallStep {
 interface Props {
   steps: WaterfallStep[];
   formatter?: (v: number) => string;
+  height?: number;
 }
 
 const TOTAL_COLOR = "var(--accent-gold)";
@@ -52,7 +53,7 @@ function buildBars(steps: WaterfallStep[]) {
   return bars;
 }
 
-export default function WaterfallChart({ steps, formatter }: Props) {
+export default function WaterfallChart({ steps, formatter, height = 240 }: Props) {
   const valid = steps.filter((s) => s.value !== null && s.value !== undefined && !Number.isNaN(s.value));
   if (valid.length < 2) return <ChartEmptyState message="Not enough data for a P&L bridge" />;
 
@@ -60,11 +61,11 @@ export default function WaterfallChart({ steps, formatter }: Props) {
   const fmt = formatter || ((v: number) => String(v));
 
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={height}>
       <BarChart data={bars} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barGap={2}>
         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
         <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} interval={0} />
-        <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmt} width={56} />
+        <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmt} width={axisWidth(valid.map((s) => s.value), fmt)} />
         <Tooltip
           contentStyle={{
             background: "var(--bg-card)", border: "1px solid var(--border-subtle)",
@@ -83,7 +84,7 @@ export default function WaterfallChart({ steps, formatter }: Props) {
             dataKey="display"
             position="top"
             formatter={(v: number) => fmt(v)}
-            style={{ fill: "var(--text-secondary)", fontSize: 10 }}
+            style={{ fill: "var(--text-secondary)", fontSize: 12 }}
           />
         </Bar>
       </BarChart>

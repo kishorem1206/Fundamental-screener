@@ -24,6 +24,7 @@ import statistics
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations import peer_rank
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
@@ -45,14 +46,8 @@ def _margin_at_period(db: Session, company_id: str, period: str, statement_type:
 
 def _percentile(subject_val: float | None, peer_vals: list[float]) -> int | None:
     """Higher margin = better, always, for every field this module computes
-    — matches `orchestrator.py::_find_peers`'s identical formula (kept
-    intentionally the same shape so a "percentile" means the same thing
-    everywhere in this app)."""
-    if subject_val is None or not peer_vals:
-        return None
-    all_vals = sorted(peer_vals + [subject_val])
-    rank = all_vals.index(subject_val) + 1
-    return round((rank / len(all_vals)) * 100)
+    : the share of peers it stands ahead of, by the one rule of `peer_rank`."""
+    return peer_rank.rank(subject_val, peer_vals, "higher_is_better")["percentile"]
 
 
 def _analysis_peer_margins(db: Session, stock_id: str) -> tuple[dict[str, list[float]], dict[str, float | None]]:

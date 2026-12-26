@@ -155,13 +155,11 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
     <div className="space-y-6 fade-in">
       <SectorCounts onAnalysisStarted={onAnalysisStarted} />
 
-      <ScoreScreener source="full" onViewAnalysis={onViewAnalysis} />
-
       {/* Recently analyzed */}
       {recentAnalyses.length > 0 && (
         <div>
-          <p className="eyebrow mb-3">Recently Analyzed</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          <p className="eyebrow mb-3" style={{ padding: "6px 0 0 20px" }}>Recently Analyzed</p>
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))" }}>
             {recentAnalyses.map((a) => (
               <RecentCard key={a.id} analysis={a} onClick={() => onViewAnalysis(a.id)} />
             ))}
@@ -203,12 +201,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
         </div>
       </div>
 
-      {!hasAnyFilter ? (
-        <div className="rounded-xl px-4 py-10 text-center text-sm"
-             style={{ border: "1px dashed var(--border-subtle)", color: "var(--text-muted)" }}>
-          Choose at least one level above, or search a stock directly from the top bar.
-        </div>
-      ) : loading ? (
+      {!hasAnyFilter ? null : loading ? (
         <div className="py-12 flex items-center justify-center"><div className="spinner" /></div>
       ) : (
         <>
@@ -322,6 +315,8 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
         </div>
       )}
       </div>
+
+      <ScoreScreener source="full" onViewAnalysis={onViewAnalysis} />
     </div>
   );
 }

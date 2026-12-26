@@ -58,12 +58,14 @@ def test_yoy_delta_pp_looks_back_one_year_by_date_not_index():
     assert "2026-06-30" not in result
 
 
-def test_margin_trend_reuses_pl_intelligence_classifier():
-    """Confirms this package calls the existing pl_intelligence classifier
-    rather than reimplementing EXPANSION/STABLE/COMPRESSION/VOLATILE logic
-    for a second cadence."""
-    from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction as pl_classifier
-    assert qi_margin_trend.classify_margin_direction is pl_classifier
+def test_margin_direction_compares_two_averages_of_four_quarters():
+    """26 Dec 2026: the yearly rule "two points are not a direction" was applied to the two averages, so every company with eight
+    quarters and more read "insufficient data" (Tanla, 14 quarters on file)."""
+    def said(*values):
+        return qi_margin_trend.compute_margin_trend({f"{2024 + i // 4}-{3 * (i % 4) + 3:02d}-28": v for i, v in enumerate(values)}, {})["opm_direction"]
+    assert said(16.3, 15.9, 15.8, 16.4, 17.0, 16.3, 16.4, 15.8) == "STABLE"
+    assert said(10, 11, 10, 11, 14, 15, 14, 15) == "EXPANSION" and said(14, 15, 14, 15, 10, 11, 10, 11) == "COMPRESSION"
+    assert said(16, 16, 16, 16, 17) == "INSUFFICIENT_DATA"
 
 
 def test_net_margin_series_only_covers_periods_present_in_both():

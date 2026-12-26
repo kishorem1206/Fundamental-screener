@@ -1,3 +1,5 @@
+import { RANK_NOTE } from "../../../shared/components/metrics/FigureNotes";
+import type { PeerRank } from "../../../types/analysis";
 import { useState, useEffect } from "react";
 import { api } from "../../../api";
 import type { FullAnalysis, PeerPerformanceSeries } from "../../../types";
@@ -166,7 +168,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
   // ── Percentile view ────────────────────────────────────────────────────────
   const percentiles = peersData?.company_percentiles;
   const peBench = peersData?.pe_benchmark ?? null;  // P/E: aggregate first, median second
-  const pctRows: { label: string; key: string; company: string; median: string; pct: number | null | undefined; suffix: string }[] = [
+  const pctRows: { label: string; key: string; company: string; median: string; pct: number | null | undefined; rank: PeerRank | null; suffix: string }[] = [
     { label: "Revenue CAGR (3Y)", key: "revenue_cagr_3y", suffix: "%" },
     { label: "EBITDA Margin",     key: "ebitda_margin",   suffix: "%" },
     { label: "ROCE",              key: "roce",            suffix: "%" },
@@ -185,6 +187,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
       ? peBenchmarkCell(peBench.aggregate, medians?.pe_ratio) ?? "—"
       : fmt(medians?.[r.key] as number | null | undefined, r.suffix),
     pct: percentiles?.[r.key] as number | null | undefined,
+    rank: peersData?.company_ranks?.[r.key] ?? null,
   }));
 
   const thBase: React.CSSProperties = {
@@ -293,7 +296,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               color: tab === t ? "var(--accent)" : "var(--text-secondary)",
               cursor: "pointer",
             }}>
-            {t === "table" ? "Peer Table" : "Percentile Rank"}
+            {t === "table" ? "Peer Table" : "Place among peers"}
           </button>
         ))}
         <span style={{ marginLeft: "auto", alignSelf: "center", fontSize: 11, color: "var(--text-dim)" }}>
@@ -393,14 +396,14 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
               How {subject?.company_name || "Company"} ranks vs {peers.length} peers
             </span>
           </div>
-          <MetricHead cols={["Metric", "Company", peBench ? "Peer benchmark" : "Peer median", "Percentile"]} />
+          <MetricHead cols={["Metric", "Company", peBench ? "Peer benchmark" : "Peer median", "Place"]} />
           {pctRows.map((row) => (
             <MetricRow key={row.key} label={row.label} definition={DEFINITIONS[row.key]} value={row.company} valueColor="var(--accent-gold-bright)"
-                       peer={{ median: row.median }} aside={<PercentileBar value={row.pct} />} />
+                       peer={{ median: row.median }} aside={row.rank && (row.rank.direction === "none" || row.rank.status !== "OK") ? <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{row.rank.text ?? "—"}</span> : <PercentileBar value={row.pct} />} />
           ))}
           <div style={{ padding: "8px 12px", fontSize: 11, color: "var(--text-dim)",
                          borderTop: "1px solid var(--border-subtle)" }}>
-            Percentile = rank among peers (higher = better, except for leverage metrics)
+            The bar is the share of peers this company stands ahead of, 0 to 100. {RANK_NOTE}
             {peBench && <div style={{ marginTop: 4 }}>{peBenchmarkNote(peBench)} Other rows: peer median.</div>}
           </div>
         </div>

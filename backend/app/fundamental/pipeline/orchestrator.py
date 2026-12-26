@@ -13,6 +13,7 @@ from sqlalchemy import text as sql_text
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import FundamentalAnalysis, AnalysisStage, AgentRun
 from app.ingestion.yfinance_client import fetch_financial_data
+from app.fundamental.calculations.peer_rank import comparable as _comparable
 from app.fundamental.calculations.engine import compute_metrics
 from app.fundamental.calculations.scoring import compute_scores, compute_data_quality, compute_confidence
 from app.fundamental.sectors.registry import get_framework
@@ -1326,6 +1327,8 @@ def _task_sector_finish(ctx: PipelineContext) -> None:
                     if sm.name == "pe_ratio":
                         from app.fundamental.pipeline.risks_catalysts import pe_table_note
                         entry["source_note"] = pe_table_note(val, entry["status"])
+                    from app.fundamental.calculations.peer_rank import status_label
+                    entry["status_label"] = status_label(sm.name, entry["status"], val if isinstance(val, (int, float)) else None)
                     key_metrics_list.append(entry)
 
                 # Build red_flags array, checked against the same values as sector_risks above (stored filing values
@@ -1408,6 +1411,7 @@ def _task_peer_comparison(ctx: PipelineContext) -> None:
                         if median is not None:
                             entry["sector_median"] = median
                             entry["sector_percentile"] = company_percentiles.get(entry["name"])
+                            entry["sector_rank"] = (peers.get("company_ranks") or {}).get(entry["name"])
                         if entry["name"] == "pe_ratio" and peers.get("pe_benchmark"):
                             entry["sector_aggregate"] = peers["pe_benchmark"]["aggregate"]  # the P/E headline
                     _update_analysis(db, analysis, sector_analysis=sector_analysis)
@@ -1498,6 +1502,7 @@ def _task_scoring(ctx: PipelineContext) -> None:
                 if qg is not None:
                     metrics["quarterly_growth_score"] = qg["score"]
                     metrics["quarterly_growth_pct"] = qg["growth_pct"]
+                    metrics["quarterly_growth_scores"] = qg["scores"]
                     metrics["quarterly_growth_basis"] = qg["basis"]
             except Exception as e:
                 logger.warning("Quarterly growth score failed, using annual growth only",
@@ -1581,6 +1586,7 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
                     margin_directions.pop("ebitda_margin")   # a lender has no EBITDA
             except Exception as exc:  # noqa: BLE001
                 logger.warning("AI context: margin directions unavailable", stock_id=stock.id, error=str(exc))
+            ai_scores = _final_scores(db, stock.id, scores, (sector_analysis or {}).get("sector_name"))
             extra_context = None
             try:  # stored facts the model was not given before: cash conversion, latest quarter, events, news, peer ranks
                 from app.fundamental.pipeline import ai_context
@@ -1589,14 +1595,16 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
                     logger.warning("AI context: blocks unavailable", stock_id=stock.id, blocks=_failed)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("AI context: extra inputs unavailable", stock_id=stock.id, error=str(exc))
-            ai_result = _run_ai_analysis(company_info, metrics, scores, sector_analysis, peers, risks, catalysts,
+            ai_result = _run_ai_analysis(company_info, metrics, ai_scores, sector_analysis, peers, risks, catalysts,
                                          margin_directions=margin_directions, extra_context=extra_context,
                                          debt=_borrowings_pair(db, stock.id))
             if ai_result and ai_result.get("unavailable"):
                 # the free models' limits are used up and the small local model is not asked: no commentary, and the report says so
                 _update_analysis(db, analysis, ai_analysis=ai_result, model_version=None)
                 _set_stage(db, analysis, "ai_analysis", "COMPLETED", 100, ai_result["unavailable"])
-                _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "FAILED", _ai_start, model_used=None, error=ai_result["unavailable"])
+                _said = ai_result.get("status") or {}
+                _log_agent_run(db, analysis_id, "ai_analysis", "gpt_analyst", "FAILED", _ai_start, model_used=None,
+                               error=f"{_said.get('code')}: " + " | ".join(f"{t['model']} {t['code']} {t['detail'] or ''}".strip() for t in _said.get("tries") or []) or ai_result["unavailable"])
                 return
             if ai_result:
                 _ai_tokens = ai_result.pop("_token_count", None)
@@ -1620,9 +1628,12 @@ def _task_ai_analysis(ctx: PipelineContext) -> None:
                            _ai_start,
                            duration_ms=int((_now() - _ai_start).total_seconds() * 1000),
                            token_count=_ai_tokens, model_used=_ai_model,
-                           input_summary=f"{company_info.get('company_name')} | score={scores.get('overall')}")
+                           input_summary=f"{company_info.get('company_name')} | score={ai_scores.get('overall')}")
         except Exception as e:
             logger.warning("AI analysis failed, continuing without it", error=str(e))
+            from app.llm import commentary
+            _why = commentary.reason_of(e)
+            _update_analysis(db, analysis, ai_analysis=commentary.unavailable(_why, [{"model": _ai_model, "code": _why, "detail": str(e)[:300], "seconds": None}]), model_version=None)
             _set_stage(db, analysis, "ai_analysis", "FAILED", 0,
                        message="AI analysis unavailable — deterministic analysis remains complete",
                        error=str(e))
@@ -1956,6 +1967,16 @@ def _task_framework_scores(ctx: PipelineContext) -> None:
         except Exception as e:
             db.rollback()
             logger.warning("Framework scores failed, continuing without them", error=str(e))
+        # the two readings built on them, so the report never prints yesterday's beside today's scores
+        try:
+            from app.canslim.runner import refresh_results
+            from app.convergence.runner import refresh_one
+            refresh_results(db, stock.id)
+            refresh_one(db, stock.id)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.warning("Combined Score and CANSLIM not refreshed", error=str(e))
     finally:
         ctx.export(locals(), ())
 
@@ -1969,11 +1990,19 @@ def _task_report_check(ctx: PipelineContext) -> None:
         try:
             from app.reporting.report_check import run as run_report_check
             check = run_report_check(db, analysis)
+            from app.reporting.consistency import for_analysis as run_consistency
+            try:
+                check["consistency"] = run_consistency(db, analysis_id)     # every repeated figure, with its period, basis and formula
+            except Exception as e:
+                db.rollback()
+                logger.warning("Consistency audit failed to run", error=str(e))
+                check["consistency"] = None
             _update_analysis(db, analysis, metrics={**(analysis.metrics or {}), "_report_check": check})
-            bad = [c["figure"] for c in check["checks"] if c["status"] == "MISMATCH"]
+            disagree = [r for r in (check["consistency"] or {}).get("rows", []) if r["status"] == "DIFFERENT"]
+            bad = list(dict.fromkeys([c["figure"] for c in check["checks"] if c["status"] == "MISMATCH"] + [r["figure"] for r in disagree]))
             if bad:
                 _set_stage(db, analysis, "report_check", "FAILED", 100, message="Figures disagree: " + ", ".join(bad),
-                           error="; ".join(f"{c['figure']}: {c['values']}" for c in check["checks"] if c["status"] == "MISMATCH"))
+                           error="; ".join([f"{c['figure']}: {c['values']}" for c in check["checks"] if c["status"] == "MISMATCH"] + [f"{r['figure']}: {r['why']}" for r in disagree]))
             else:
                 _set_stage(db, analysis, "report_check", "COMPLETED", 100,
                            f"{sum(c['status'] == 'OK' for c in check['checks'])} figures agree")
@@ -2304,34 +2333,16 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
             return [p["sector_metrics"].get(key) for p in peers_with_metrics if p["sector_metrics"].get(key) is not None]
         return [p[key] for p in peers_with_metrics if p.get(key) is not None]
 
-    def _percentile(subject_val: float | None, peer_vals: list[float],
-                    higher_is_better: bool = True) -> int | None:
-        if subject_val is None or not peer_vals:
-            return None
-        all_vals = sorted(peer_vals + [subject_val])
-        rank = all_vals.index(subject_val) + 1
-        pct = round((rank / len(all_vals)) * 100)
-        return pct if higher_is_better else (100 - pct)
-
-    # Metrics where lower = better (for percentile direction). The generic
-    # set is hardcoded (always the same two); sector-specific metrics derive
-    # this from each SectorMetric's own declared `direction` instead of a
-    # second hand-maintained list — e.g. hospitals' `fda_483_count` is
-    # lower_is_better, `alos_days` is neutral (treated as higher_is_better
-    # for ranking purposes, same as every other "neutral" metric here).
-    LOWER_IS_BETTER = {"debt_to_equity", "net_debt_to_ebitda"}
-    if framework:
-        LOWER_IS_BETTER |= {m.name for m in framework.key_metrics() if m.direction == "lower_is_better"}
+    # which way is better: one place for every page (peer_rank); a multiple has no better side
+    from app.fundamental.calculations import peer_rank
+    declared = {m.name: m.direction for m in framework.key_metrics()} if framework else {}
 
     sector_medians: dict[str, float | None] = {}
-    company_percentiles: dict[str, int | None] = {}
+    company_ranks: dict[str, dict] = {}
     for key in PEER_METRICS:
         peer_vals = _peer_values(key)
         sector_medians[key] = round(statistics.median(peer_vals), 2) if peer_vals else None
-        company_percentiles[key] = _percentile(
-            _comparable(key, metrics.get(key)), peer_vals,
-            higher_is_better=(key not in LOWER_IS_BETTER),
-        )
+        company_ranks[key] = peer_rank.rank(_comparable(key, metrics.get(key)), peer_vals, peer_rank.direction_of(key, declared.get(key)))
 
     # Subject's own sector-specific values, computed via the identical
     # ledger-first path used for every peer above — so the percentile rank
@@ -2352,10 +2363,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
     for key in sector_metric_ids:
         peer_vals = _peer_values(key, sector_specific=True)
         sector_medians[key] = round(statistics.median(peer_vals), 2) if peer_vals else None
-        company_percentiles[key] = _percentile(
-            company_sector_metrics.get(key), peer_vals,
-            higher_is_better=(key not in LOWER_IS_BETTER),
-        )
+        company_ranks[key] = peer_rank.rank(company_sector_metrics.get(key), peer_vals, peer_rank.direction_of(key, declared.get(key)))
 
     return {
         "sector": sector,
@@ -2364,26 +2372,11 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
         "peers": peers_with_metrics,
         "company_metrics": {**{k: metrics.get(k) for k in PEER_METRICS}, **company_sector_metrics},
         "sector_medians": sector_medians,
-        "company_percentiles": company_percentiles,
+        "company_percentiles": {k: r["percentile"] for k, r in company_ranks.items()},
+        "company_ranks": company_ranks,
         "sector_metric_ids": sector_metric_ids,
         "pe_benchmark": pe_benchmark(peers_with_metrics, sector_medians.get("pe_ratio")),
     }
-
-
-# A multiple of a loss, or of equity that has been lost, is not a low multiple, and growth from next to nothing is not growth:
-# Vodafone Idea's negative equity made the telecom peers' median debt/equity -0.76x and their P/B -0.02x, and a peer of TVS
-# with a 3-year growth of 3,442% flattened every other bar of the chart (23 Dec 2026).
-_ABOVE_ZERO = {"pe_ratio", "pb_ratio", "ev_to_ebitda", "ev_to_sales", "peg_ratio"}
-_HIGHEST_GROWTH = 300.0
-
-
-def _comparable(key: str, value):
-    """The value when it can be set beside other companies', else None."""
-    if not isinstance(value, (int, float)):
-        return value
-    if key in _ABOVE_ZERO and value <= 0 or key == "debt_to_equity" and value < 0 or "cagr" in key and value > _HIGHEST_GROWTH:
-        return None
-    return value
 
 
 def pe_benchmark(peers: list[dict], median: float | None) -> dict | None:
@@ -2444,10 +2437,8 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
     labels, and any sentence contradicting them is removed afterwards (ai_schema.check_directions).
     `extra_context` (fundamental/pipeline/ai_context.py) adds stored facts: cash_flow, latest_quarter, corporate_events,
     recent_news, peer_position. Only blocks with data are present."""
-    from openai import RateLimitError
-
     from app.fundamental.calculations.financial_companies import FINANCIAL
-    from app.llm.ai_schema import (check_conviction, in_words, check_directions, check_facts, check_peer_claims, check_unsupported_valuation,
+    from app.llm.ai_schema import (check_claims, check_conviction, claim_facts, in_words, check_directions, check_facts, check_peer_claims, check_unsupported_valuation,
                                    finalise, shape_problems)
     from app.llm.client import llm_client
 
@@ -2504,8 +2495,8 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         "sector_framework": sector_name,
         "framework_class": framework_name,
         "is_financial_sector": is_financial,
-        # a lender's "cash_flow" slot holds its net margin, or a fixed 50: under that name it was praised as strong cash generation
-        "scores": {k: v for k, v in scores.items() if k not in (scores.get("component_notes") or {}) and k != "component_notes"},
+        # a part that is left out, or fixed at 50 (component_notes), is not shown to the model: it was praised as strong cash generation
+        "scores": {k: v for k, v in scores.items() if k not in (scores.get("component_notes") or {}) and k not in ("component_notes", "refinement", "exact", "weights")},
         "key_metrics": key_metrics_summary,
         "unavailable_metrics": unavailable_metrics[:10],  # context cap
         "trends": {
@@ -2585,6 +2576,16 @@ no "attractive investment". Do not state a fair value, a fair P/E or a price tar
 compare the two numbers. Do not call cash generation strong when fcf_to_pat is under 40 or the cash_flow score is under 45.
 When growth_not_measured is present, growth is neither weak nor strong: say what it says, never call the growth over
 those years a CAGR, do not count the short record as a weakness, and give null for growth_quality.
+You are given no market share, contract terms or fair value: do not write of a moat, a competitive advantage or position, brand strength, pricing power,
+do not call growth sustainable, durable or long-term, and do not call the shares undervalued, overvalued, cheap or attractive.
+State the multiple and the peers' multiple, and stop there. Do not praise an order book that high_risks calls low.
+With fewer than three years_of_data, conviction is LOW, and nothing is "consistent", "stable" or "sustained".
+Every figure you write must be one given above, rounded at most: never add, divide or average figures yourself. Call each by its own name:
+sales are not operating profit, and yoy figures compare with the same quarter a year earlier, not with the quarter before.
+management_statements carry a type: inquiries are not orders, what the plants could make is not a forecast, an own target or an
+expectation is not guidance, and a statement whose scope is one part of the business says nothing of the company as a whole.
+State facts with their figures. Put what the figures cannot settle in key_uncertainties, and in thesis_breakers the changes in these
+figures that would prove this reading wrong: for a good reading, what would have to get worse, never an improvement.
 If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
 
     user_prompt = f"""Analyze this stock based on the following pre-calculated quantitative data:
@@ -2601,16 +2602,21 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
   "financial_quality": 0-100,
   "valuation_view": "CHEAP|ATTRACTIVE|FAIR|EXPENSIVE|VERY_EXPENSIVE",
   "executive_summary": "1-2 sentences on the company's financial position: what is strong, what is weak",
-  "business_quality_assessment": "1-2 sentences on business model quality, moat, and competitive position",
+  "business_quality_assessment": "1-2 sentences on what the margins, returns and their steadiness say about the business",
   "financial_health_summary": "1-2 sentences on balance sheet strength, leverage, and cash generation",
-  "growth_outlook": "1-2 sentences on growth trajectory and sustainability based on the data",
+  "cash_flow_assessment": "1-2 sentences on cash from operations and free cash flow, or null",
+  "balance_sheet_assessment": "1-2 sentences on borrowings, cash and working capital, or null",
+  "management_execution": "1-2 sentences on what management has said, by type, or null when management_statements is absent",
+  "growth_outlook": "1-2 sentences on how sales and profit have grown, by year and in the latest quarter",
   "valuation_commentary": "1-2 sentences on how the company's multiples compare with its peers'",
   "investment_thesis": ["key thesis point 1", "key thesis point 2", "key thesis point 3"],
   "bull_case": ["bull point 1", "bull point 2", "bull point 3"],
   "bear_case": ["bear point 1", "bear point 2", "bear point 3"],
   "key_risks": ["risk 1", "risk 2", "risk 3"],
   "key_catalysts": ["catalyst 1", "catalyst 2"],
-  "monitoring_points": ["metric 1 to watch", "metric 2 to watch", "metric 3 to watch"]
+  "monitoring_points": ["metric 1 to watch", "metric 2 to watch", "metric 3 to watch"],
+  "key_uncertainties": ["what the figures cannot settle 1", "2"],
+  "thesis_breakers": ["change in the figures that would prove this wrong 1", "2"]
 }}
 
 {closing_rules}"""
@@ -2620,32 +2626,14 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
     if config.llm_primary == "claude":
         result = _ai_analysis_with_claude(system_prompt, context, closing_rules)
         problems = shape_problems(result)
+        tries: list[dict] = []
     else:
-        try:
-            result = llm_client.chat_json(system_prompt, user_prompt, allow_local=False)
-        except RateLimitError:
-            return {"unavailable": "No AI commentary for this run: the free models had reached their limits. Every figure, score and flag "
-                                   "in the report is calculated and does not depend on it."}
-        served = llm_client.last_model
-        problems = shape_problems(result)
-    if problems and config.llm_primary != "claude":  # one retry; keep whichever answer is better formed
-        logger.warning("AI analysis: malformed answer, retrying once", problems=problems)
-        tokens = getattr(llm_client, "last_token_count", None)
-        try:
-            retry = llm_client.chat_json(system_prompt, user_prompt, allow_local=False)
-        except Exception as exc:  # noqa: BLE001 — the first answer stands
-            logger.warning("AI analysis: retry failed", error=str(exc))
-            retry = None
-        retry_problems = shape_problems(retry)
-        if len(retry_problems) < len(problems):
-            result, problems, served = retry, retry_problems, llm_client.last_model
-        if tokens and getattr(llm_client, "last_token_count", None):
-            llm_client.last_token_count = tokens + llm_client.last_token_count
-
-    # Attach token count and model for audit logging (orchestrator pops these before saving)
-    if config.llm_primary != "claude":
-        result["_token_count"] = getattr(llm_client, "last_token_count", None)
-        result["_model"] = served
+        from app.llm import commentary
+        result, problems, served, tries, tokens = commentary.ask(llm_client, system_prompt, user_prompt, shape_problems)
+        if result is None:
+            return commentary.unavailable(tries[-1]["code"], tries)
+        # token count and model for audit logging (the caller pops these before saving)
+        result["_token_count"], result["_model"] = tokens, served
 
     # Ensure required fields exist
     defaults = {
@@ -2674,14 +2662,54 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
     if _growth_unmeasured(scores):      # Lohia Corp: the model gave 30 to a growth nobody had measured
         result["growth_quality"] = None
 
-    result = finalise(result, problems)
-    result = check_directions(result, {k: v for k, v in (margin_directions or {}).items() if v})
-    # Phase 5: relative words must agree with the stored peer ranks, and no valuation claim the inputs cannot support
-    result = check_peer_claims(result, (peers or {}).get("company_percentiles") or {})
-    result = check_unsupported_valuation(result, has_valuation_range="valuation_range" in context)
-    result = check_facts(result, _ai_facts(metrics, scores, peers, extra_context, debt, is_financial))
-    result["valuation_view"] = scores.get("valuation_view") or result.get("valuation_view")    # the calculated one, everywhere
-    return in_words(check_conviction(result))
+    from app.llm import ai_evidence, commentary
+    facts = _ai_facts(metrics, scores, peers, extra_context, debt, is_financial)
+    try:
+        result = finalise(result, problems)
+        result = check_directions(result, {k: v for k, v in (margin_directions or {}).items() if v})
+        # Phase 5: relative words must agree with the stored peer ranks, and no valuation claim the inputs cannot support
+        result = check_peer_claims(result, (peers or {}).get("company_percentiles") or {})
+        result = check_unsupported_valuation(result, has_valuation_range="valuation_range" in context)
+        result = check_facts(result, facts)
+        result["valuation_view"] = scores.get("valuation_view") or result.get("valuation_view")    # the calculated one, everywhere
+        result = check_claims(result, claim_facts(metrics, scores, risks))
+        # each figure against the packet itself: its value, its name and what it is compared with
+        result = ai_evidence.check(result, context, facts)
+    except Exception as exc:  # noqa: BLE001 — a commentary that could not be checked is not shown
+        logger.error("AI commentary: checks failed", error=str(exc))
+        return commentary.unavailable("EVIDENCE_VALIDATION_FAILED", [*tries, {"model": None, "code": "EVIDENCE_VALIDATION_FAILED", "detail": str(exc)[:300], "seconds": 0}])
+    try:
+        out_of = ai_evidence.removed(result)
+        if not ai_evidence.written(result):
+            return {**commentary.unavailable("ALL_CLAIMS_REJECTED", tries), "_checks": result.get("_checks")}
+        result = in_words(check_conviction(result))
+        result["kinds"] = ai_evidence.kinds(result)
+        result["status"] = {"code": "OK", "reason": None, "tries": tries, "sentences_removed": out_of}
+    except Exception as exc:  # noqa: BLE001
+        logger.error("AI commentary: assembly failed", error=str(exc))
+        return commentary.unavailable("NARRATIVE_ASSEMBLY_FAILED", [*tries, {"model": None, "code": "NARRATIVE_ASSEMBLY_FAILED", "detail": str(exc)[:300], "seconds": 0}])
+    return result
+
+
+def _final_scores(db, stock_id: str, scores: dict, sector_name: str | None) -> dict:
+    """The scores the report will show. The commentary is written before the last stage moves them, and quoted the ones before it
+    (Lohia Corp: "a 100% cash-flow score" beside 92.4). Worked out by the same functions; the last stage still stores them itself."""
+    from app.fundamental.calculations.balance_sheet_intelligence import compute_balance_sheet_intelligence
+    from app.fundamental.calculations.cash_flow_intelligence import compute_cash_flow_intelligence
+    from app.fundamental.calculations.governance_scoring import compute_governance_penalty
+    from app.fundamental.calculations.pl_intelligence import compute_pl_intelligence
+    from app.fundamental.calculations.score_refinement import apply_score_refinement
+
+    if not scores:
+        return scores
+    try:
+        with db.begin_nested():
+            return apply_score_refinement(
+                scores, compute_pl_intelligence(db, stock_id, sector_name=sector_name), compute_balance_sheet_intelligence(db, stock_id, sector_name=sector_name),
+                compute_cash_flow_intelligence(db, stock_id, sector_name=sector_name), compute_governance_penalty(db, stock_id))
+    except Exception as exc:  # noqa: BLE001 — the commentary is then given the scores as they stand
+        logger.warning("AI context: final scores unavailable", stock_id=stock_id, error=str(exc))
+        return scores
 
 
 def _growth_unmeasured(scores: dict) -> bool:
@@ -2724,7 +2752,7 @@ def _ai_facts(metrics: dict, scores: dict, peers: dict | None, extra: dict | Non
     cash = (extra or {}).get("cash_flow") or {}
     owed = metrics.get("net_debt")
     return {
-        "financial_company": financial_company, "valuation_view": scores.get("valuation_view"),
+        "financial_company": financial_company, "valuation_view": scores.get("valuation_view"), "overall_score": scores.get("overall"),
         "pe": metrics.get("pe_ratio"), "pe_peers": bench.get("aggregate") or medians.get("pe_ratio"), "pe_median": medians.get("pe_ratio"),
         "ev_to_ebitda": metrics.get("ev_to_ebitda"), "ev_to_ebitda_peers": medians.get("ev_to_ebitda"),
         "pb": metrics.get("pb_ratio"), "pb_peers": medians.get("pb_ratio"),

@@ -17,7 +17,7 @@ export interface ResearchContext {
   };
   goodwill: { period: string; goodwill_cr: number; intangibles_cr: number; pct_of_equity: number | null; goodwill_pct_of_assets: number | null }[] | null;
   deals: { date: string; kind: string; text: string }[] | null;
-  ownership: null | { quarters: { period: string; promoter: number | null; fii: number | null; dii: number | null; public: number | null }[];
+  ownership: null | { quarters: { period: string; at_listing?: boolean; between_quarters?: boolean; promoter: number | null; fii: number | null; dii: number | null; public: number | null }[];
     one_year_change: Record<string, number | string> | null; pledge: { period: string; pct: number | null } | null };
   index_pe: null | { index: string; pe: number; as_of: string; percentile: number; window_from: string; median: number };
   macro?: null | { sector: string | null; why: string;
@@ -27,7 +27,7 @@ export interface ResearchContext {
   technical: null | {
     withheld?: string;   // why no reading is given (the first day of a split or bonus)
     combined?: { combined: number | null; technical: number | null; relative_strength: number | null; research_class: string | null; risk_reward: number | null } | null;
-    stages?: { stage: number | null; sub_stage: string | null; weeks_in_stage: number | null; confidence: number | null; near_breakout: boolean | null; high_distance_pct: number | null; as_of: string | null } | null;
+    stages?: { reason?: string | null; stage: number | null; sub_stage: string | null; weeks_in_stage: number | null; confidence: number | null; near_breakout: boolean | null; high_distance_pct: number | null; as_of: string | null } | null;
     trendlines?: { timeframe: string; status: string; resistance: number | null; distance_pct: number | null; touches: number | null; quality: number | null }[];
     technical?: { as_of: string; close: number; rsi?: { value: number; signal: string }; macd?: { signal: string; histogram: number };
       bollinger?: { signal: string; percent_b: number }; volume_as_of?: string; volume_strength?: { signal: string; volume_ratio: number } } | null;
@@ -39,18 +39,24 @@ export interface ResearchContext {
   lender?: boolean;
   governance?: null | {
     board: null | { period: string; feed: string; source_url: string; quarter?: string | null;
-      directors: { name: string; positions: string[]; appointed: string | null; tenure_months: string | null; status: string | null }[];
+      directors: { name: string; positions: string[]; appointed: string | null; tenure_months: string | null; status: string | null; left?: string | null }[];
+      unnamed_departures?: string[];
       secretary: { name: string | null; designation: string | null } | null };
     changes: { date: string; kind: string; text: string; url: string | null }[] | null;
     events: { date: string; kind: string; severity: string | null; text: string; source: string }[];
   };
-  value_chain?: null | { period: string; source: string;
+  value_chain?: null | { period: string | null; source: string; described?: boolean;
     sells: { activities: { name: string; share: number }[]; products: { name: string; share: number }[] };
     customers: { text: string | null; states: number | null; countries: number | null; exports_pct: number | null };
     selling: { dealer_sales_pct: number | null; dealers: number | null; top10_dealers_pct: number | null; related_sales_pct: number | null };
     buying: { trading_house_pct: number | null; trading_houses: number | null; top10_trading_pct: number | null; related_purchases_pct: number | null };
     footprint: Record<string, number | null>;
     group: Record<string, { count: number; names: string[] }> };
+  /** exports, customers, spares, the quarter's margin and contingent liabilities, as the company prints them (backend bie/stated_figures.py) */
+  stated?: null | {
+    rows: { key: string; label: string; unit: string | null; year: StatedValue | null; latest: StatedValue | null }[];
+    no_large_customer: { words: string; source: string } | null;
+    contingent: { as_of: string | null; group_accounts: boolean; page: number | null; rows: { label: string; now: number; before: number | null }[] } | null };
   industry?: null | {
     framework: { formula: string; for: string; drivers: { name: string; affects: string }[] };
     volumes: null | { sector: string; period: string; months: string[]; trend: { heading: string; unit: string | null; values: (number | null)[] }[];
@@ -66,6 +72,10 @@ export interface ResearchContext {
   cycle?: null | { years: number; from: number; to: number; slope: number | null; correlation: number | null; label: string; method: string };
   fair_values?: null | { price: number | null; methods: { method: string; value: number | null; basis: string; note: string | null;
     upside_pct?: number | null; margin_of_safety_pct?: number | null; price_above_value_pct?: number | null }[] };
-  trend_table?: null | { rows: { timeframe: string; averages: string; state: string | null; close?: number; fast?: number; slow?: number; fast_rising?: boolean }[];
+  trend_table?: null | { rows: { timeframe: string; averages: string; state: string | null; close?: number; fast?: number; slow?: number; fast_rising?: boolean; bars?: number; needs?: number; why?: string | null }[];
     screens: { screen: string; reading: number | string; detail: string | null }[] };
+}
+
+export interface StatedValue {
+  value: number; period: string | null; about: boolean; source: string; words: string | null; year_before?: number | null; company_alone?: boolean;
 }

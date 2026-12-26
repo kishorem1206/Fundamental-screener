@@ -33,7 +33,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.quarterly_growth import _MARGIN_TREND_SCORE_CONFIG, _METRIC_WEIGHTS, _block_avg_delta_pp, _block_growth_pct, _weighted_growth_pct
+from app.fundamental.calculations.quarterly_growth import _MARGIN_TREND_SCORE_CONFIG, METRIC_WEIGHTS, _block_avg_delta_pp, _block_growth_pct, _weighted_growth_pct
 from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric, compute_scores
 from app.fundamental.framework.business_quality import compute_business_quality
 from app.fundamental.framework.fundamental import compute_fundamental
@@ -68,8 +68,8 @@ def _quarterly_growth(q: dict) -> dict | None:
             growth["margin"], scores["margin"] = d, _score_metric(d, _MARGIN_TREND_SCORE_CONFIG)
     if not scores:
         return None
-    total = sum(_METRIC_WEIGHTS[k] for k in scores)
-    return {"score": sum(scores[k] * _METRIC_WEIGHTS[k] for k in scores) / total, "growth_pct": growth}
+    total = sum(METRIC_WEIGHTS[k] for k in scores)
+    return {"score": sum(scores[k] * METRIC_WEIGHTS[k] for k in scores) / total, "growth_pct": growth}
 
 
 def point_in_time_metrics(series: dict, q: dict) -> dict:

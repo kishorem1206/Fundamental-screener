@@ -49,7 +49,4 @@ NO_COST_LINE_BREAKDOWN_REASON = (
     "employee-cost/material/power-fuel split — only aggregate OPEX-to-"
     "revenue is computable, not a specific cost driver's ratio."
 )
-NO_EXCEPTIONAL_ITEMS_REASON = (
-    "Screener.in's P&L does not separately break out exceptional/"
-    "one-off items from Other Income or PBT."
-)
+NO_EXCEPTIONAL_ITEMS_REASON = "Screener shows no split of this year's profit into ordinary and one-off items."

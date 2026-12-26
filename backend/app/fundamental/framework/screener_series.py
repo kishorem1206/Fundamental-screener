@@ -1,8 +1,7 @@
 """A company's Screener annual history from the ledger, one basis throughout.
 
-Consolidated when Screener has at least five consolidated years and they are as
-recent as the standalone ones, otherwise standalone — never a mix of the two
-inside one series. Return on capital
+Consolidated, unless the company has no current group accounts
+(app/fundamental/consolidated.py) — never a mix of the two inside one series. Return on capital
 employed is Screener's own published yearly ROCE (fundamental/calculations/screener_roce.py),
 left out for a year whose net worth was negative, which is flagged instead.
 Return on equity is net profit / average net worth from the same statements.
@@ -11,7 +10,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 from app.infrastructure.database.models import MetricDataPoint
 
 _KEYS = {
@@ -23,7 +22,6 @@ _KEYS = {
 # Days after a period end by which its results are public (SEBI LODR: 45 days for
 # a quarter, 60 for the year's audited results) — used for point-in-time reads.
 ANNUAL_LAG_DAYS, QUARTER_LAG_DAYS = 60, 45
-_MIN_CONSOLIDATED_YEARS = 5
 
 
 def _published_by(period: str, as_of, lag_days: int) -> bool:
@@ -49,15 +47,13 @@ def annual(db: Session, company_id: str, as_of=None) -> dict:
         if not _published_by(period, as_of, ANNUAL_LAG_DAYS):
             continue
         by_basis[basis].setdefault(period, {}).setdefault(_KEYS[key], float(value))  # newest read wins
-    basis = choose_basis({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()}, _MIN_CONSOLIDATED_YEARS)
+    basis = choose({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()})
     table = {p: r for p, r in by_basis[basis].items() if "sales" in r}
     years = sorted(table)
     # ROCE is Screener's own published yearly figure (fundamental/calculations/screener_roce.py), not a formula of ours
     from app.fundamental.calculations import screener_roce
     published = screener_roce.series(db, company_id)
-    if published["basis"] != basis and len(published["values"]) == 1:       # one group year on record, and this table is the parent's
-        published = screener_roce.series(db, company_id, basis)
-    published = published["values"]
+    published = published["values"] if published["basis"] == basis else {}
     for prev, cur in zip(years, years[1:]):
         a, b = table[prev], table[cur]
         if any(x.get("equity_capital", 0) + x.get("reserves", 0) <= 0 for x in (a, b) if "reserves" in x):
@@ -92,8 +88,7 @@ _QKEYS = {"qtr_sales": "sales", "qtr_operating_profit": "operating_profit", "qtr
 
 
 def quarterly(db: Session, company_id: str, as_of=None) -> dict:
-    """Screener quarterly results, one basis throughout (consolidated when it
-    has at least eight quarters, else standalone)."""
+    """Screener quarterly results, one basis throughout (app/fundamental/consolidated.py)."""
     rows = (db.query(MetricDataPoint.metric_key, MetricDataPoint.period, MetricDataPoint.statement_type, MetricDataPoint.value)
             .filter(MetricDataPoint.company_id == company_id, MetricDataPoint.source == "SCREENER",
                     MetricDataPoint.metric_key.in_(list(_QKEYS)))
@@ -103,7 +98,7 @@ def quarterly(db: Session, company_id: str, as_of=None) -> dict:
         if value is None or basis not in by_basis or len(period) != 10 or not _published_by(period, as_of, QUARTER_LAG_DAYS):
             continue
         by_basis[basis].setdefault(period, {}).setdefault(_QKEYS[key], float(value))
-    basis = choose_basis({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()}, 8)
+    basis = choose({b: [p for p, r in t.items() if "sales" in r] for b, t in by_basis.items()}, quarterly=True)
     table = {p: r for p, r in by_basis[basis].items() if "sales" in r}
     return {"basis": basis, "quarters": sorted(table), "rows": table,
             "source": f"Screener.in quarterly results ({basis.title()})"}

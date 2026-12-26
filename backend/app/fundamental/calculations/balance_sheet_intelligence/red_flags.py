@@ -114,9 +114,16 @@ def rule_7_related_party_loans() -> dict:
                  f"> {_RELATED_PARTY_PCT_NET_WORTH}%", None, None, None, [NO_RELATED_PARTY_REASON], [], "UNAVAILABLE")
 
 
-def rule_8_contingent_liabilities() -> dict:
-    return _flag("CONTINGENT_LIABILITY_RISK", "AMBER", "SOURCE_REQUIRED", "Contingent Liabilities / Net Worth",
-                 f"> {_CONTINGENT_PCT_NET_WORTH}%", None, None, None, [NO_CONTINGENT_LIABILITIES_REASON], [], "UNAVAILABLE")
+def rule_8_contingent_liabilities(total: float | None = None, net_worth: float | None = None, as_of: str | None = None) -> dict:
+    """Everything in the annual report's note on contingent liabilities (₹ Cr) against net worth."""
+    if total is None or not net_worth or net_worth <= 0:
+        return _flag("CONTINGENT_LIABILITY_RISK", "AMBER", "SOURCE_REQUIRED", "Contingent Liabilities / Net Worth",
+                     f"> {_CONTINGENT_PCT_NET_WORTH}%", None, None, None, [NO_CONTINGENT_LIABILITIES_REASON], [], "UNAVAILABLE")
+    share = round(total / net_worth * 100, 1)
+    triggered = share > _CONTINGENT_PCT_NET_WORTH
+    return _flag("CONTINGENT_LIABILITY_RISK", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED", "Contingent Liabilities / Net Worth",
+                 f"> {_CONTINGENT_PCT_NET_WORTH}%", {"contingent_liabilities_cr": round(total, 1), "net_worth_cr": round(net_worth, 1), "pct_of_net_worth": share}, None, as_of,
+                 [f"Claims and guarantees of ₹{total:,.0f} Cr are {share:.0f}% of net worth"] if triggered else [], ["ANNUAL_REPORT"], "HIGH")
 
 
 def rule_9_capex_without_cash_generation(fixed_assets_growth_pct: float | None, cfo_latest: float | None, period: str | None) -> dict:
@@ -179,7 +186,7 @@ def rule_11_liquidity_pressure(cash_pct_change: float | None, current_liabilitie
     if triggered:
         if cash_pct_change: evidence.append(f"Cash changed {cash_pct_change:+.1f}%")
         if current_liabilities_pct_change: evidence.append(f"Current liabilities changed {current_liabilities_pct_change:+.1f}%")
-        if borrowings_pct_change: evidence.append(f"Borrowings changed {borrowings_pct_change:+.1f}% (substitutes ST-debt, {NO_ST_LT_DEBT_SPLIT_REASON})")
+        if borrowings_pct_change: evidence.append(f"Borrowings changed {borrowings_pct_change:+.1f}% (short-term and long-term together)")
     return _flag(
         "LIQUIDITY_PRESSURE", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Cash↓ + Current Liabilities↑ + Borrowings↑", "all signals present", None, None,
@@ -217,7 +224,7 @@ def evaluate_all_flags(facts: dict) -> list[dict]:
         rule_5_receivables_inventory_spike(facts.get("receivables_growth_pct"), facts.get("inventory_growth_pct"), facts.get("revenue_growth_pct"), period),
         rule_6_equity_dilution(facts.get("equity_capital_growth_pct"), facts.get("cfo_latest"), period),
         rule_7_related_party_loans(),
-        rule_8_contingent_liabilities(),
+        rule_8_contingent_liabilities(facts.get("contingent_total"), facts.get("net_worth"), facts.get("contingent_as_of")),
         rule_9_capex_without_cash_generation(facts.get("fixed_assets_growth_pct"), facts.get("cfo_latest"), period),
         rule_10_working_capital_stress(facts.get("dso_pct_change"), facts.get("inventory_days_pct_change"), facts.get("ccc_pct_change"), facts.get("cfo_pct_change"), period,
                                        facts.get("dso_days"), facts.get("inventory_days"), facts.get("ccc_days")),

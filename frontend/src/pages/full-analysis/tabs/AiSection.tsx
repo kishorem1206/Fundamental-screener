@@ -42,6 +42,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
         <div className="text-sm">No AI commentary for this analysis</div>
         <div className="text-xs mt-1">
           {ai?.unavailable || "The language model did not answer in this run. Every figure, score and flag is worked out without it."}
+          {ai?.status?.code ? ` Reason code ${ai.status.code}${ai.status.tries?.length ? `, after ${ai.status.tries.length} ${ai.status.tries.length === 1 ? "try" : "tries"}` : ""}.` : ""}
         </div>
       </div>
     );
@@ -106,6 +107,15 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
             </Section>
           </div>
         )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {([["Cash flow", ai.cash_flow_assessment], ["Balance sheet", ai.balance_sheet_assessment], ["Management: its targets and what it has done", ai.management_execution]] as const).map(([title, words]) => words ? (
+          <div key={title} className="card p-4"><Section title={title}><p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>{words}</p></Section></div>
+        ) : null)}
+        {([["What is not known", ai.key_uncertainties], ["What would prove the thesis wrong", ai.thesis_breakers]] as const).map(([title, lines]) => lines?.length ? (
+          <div key={title} className="card p-4"><Section title={title}><ul className="space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{lines.map((t, i) => <li key={i}>{t}</li>)}</ul></Section></div>
+        ) : null)}
       </div>
 
       {/* Bull/Bear */}

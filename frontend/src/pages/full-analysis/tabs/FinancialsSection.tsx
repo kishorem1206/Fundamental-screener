@@ -169,6 +169,7 @@ function RatioTable({ m, sector_medians }: {
         <p className="text-sm font-semibold mt-0.5" style={{ color: "var(--text-primary)" }}>
           Current vs 3Y/5Y Averages &amp; Sector
         </p>
+        <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>An average needs all three or all five years on file; a dash means they are not.</p>
       </div>
       <div className="overflow-x-auto">
         <table style={{ width: "100%", borderCollapse: "collapse" }}>

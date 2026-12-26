@@ -134,7 +134,7 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
             <div>MACD <b style={{ color: signalTone(t.macd?.signal) }}>{words(t.macd?.signal)}</b> <span style={{ color: DIM }}>hist {n(t.macd?.histogram, 2)}
               {t.macd?.bullish_crossover ? " · crossed up today" : t.macd?.bearish_crossover ? " · crossed down today" : ""}</span></div>
             <div>Bollinger %B <b style={{ color: TEXT }}>{n(t.bollinger?.percent_b, 2)}</b> <span style={{ color: DIM }}>width {n(t.bollinger?.bandwidth, 2)}</span></div>
-            <div>Volume <b style={{ color: signalTone(t.volume_strength?.signal) }}>{n(t.volume_strength?.volume_ratio)}%</b> <span style={{ color: DIM }}>of average</span></div>
+            <div>Volume <b style={{ color: signalTone(t.volume_strength?.signal) }}>{n(t.volume_strength?.volume_ratio)}%</b> <span style={{ color: DIM }}>of its 30-day average</span></div>
           </> : <None text="Not enough stored prices" />}
         </Tile>}
         {show("elliott") && <Tile title="Elliott Wave" as_of={g.elliott?.as_of?.slice(0, 10)}>

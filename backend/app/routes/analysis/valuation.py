@@ -4,13 +4,15 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import Stock, ValuationHistory
+from app.infrastructure.database.models import Stock
 from app.logger import logger
+
+from app.fundamental.calculations.historical_valuation import past_years
 
 router = APIRouter(prefix="/api/valuation")
 
 
-def _row_to_dict(row: ValuationHistory) -> dict:
+def _row_to_dict(row) -> dict:
     return {
         "period_end": row.period_end,
         "eps": float(row.eps) if row.eps is not None else None,
@@ -29,10 +31,7 @@ def get_valuation_history(company_id: str):
     """Every fiscal year's historical P/E and P/B, oldest first."""
     db = get_db()
     try:
-        rows = (
-            db.query(ValuationHistory).filter_by(company_id=company_id)
-            .order_by(ValuationHistory.period_end).all()
-        )
+        rows = past_years(db, company_id)
         return {"company_id": company_id, "history": [_row_to_dict(r) for r in rows]}
     finally:
         db.close()

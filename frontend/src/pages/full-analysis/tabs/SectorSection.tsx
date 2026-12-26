@@ -1,5 +1,6 @@
+import { RANK_NOTE, isNeutralWord, rankText, statusWord } from "../../../shared/components/metrics/FigureNotes";
+import type { PeerRank } from "../../../types/analysis";
 import type { FullAnalysis } from "../../../types";
-import { ordinal } from "../words";
 import { peBenchmarkCell } from "../peBenchmark";
 
 const STATUS_CFG: Record<string, { color: string; label: string; score: number }> = {
@@ -91,6 +92,8 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
               description?: string;
               sector_median?: number | null;
               sector_percentile?: number | null;
+              sector_rank?: PeerRank | null;
+              status_label?: string | null;
               sector_aggregate?: number | null;
             }) => (
               <div key={m.name} className="metric-row">
@@ -103,7 +106,7 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                 </div>
                 <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
                   <div className="flex items-center gap-3">
-                    {m.status && <StatusDot status={m.status} />}
+                    {m.status && !isNeutralWord(m) && <StatusDot status={m.status} />}
                     <span className="text-sm font-semibold tabular-nums"
                           style={{ color: "var(--text-primary)" }}>
                       {m.value !== null && m.value !== undefined ? `${m.value}${m.unit || ""}` : "—"}
@@ -113,13 +116,11 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                     <div className="text-[11px] tabular-nums" style={{ color: "var(--text-dim)" }}>
                       {m.sector_aggregate != null
                         ? `vs peers ${peBenchmarkCell(m.sector_aggregate, m.sector_median)}`
-                        : `vs sector avg ${m.sector_median}${m.unit || ""}`}
-                      {m.sector_percentile !== null && m.sector_percentile !== undefined && (
-                        <span> · {ordinal(m.sector_percentile)} percentile</span>
-                      )}
+                        : `vs peers' middle value ${m.sector_median}${m.unit || ""}`}
+                      {rankText(m) !== "—" && <span> · {rankText(m)}</span>}
                     </div>
                   )}
-                  {m.status && <MetricStatusBar status={m.status} />}
+                  {m.status && (isNeutralWord(m) ? <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{statusWord(m)?.toLowerCase()} for this industry</span> : <MetricStatusBar status={m.status} />)}
                 </div>
               </div>
             ))}

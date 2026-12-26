@@ -69,7 +69,7 @@ SCREENER_NOT_AVAILABLE: dict[str, str] = {
 }
 
 
-METHOD = "2026-12-26"     # growth rates need their full years, net debt counts current investments and not leases; the change log says so when two runs differ in it
+METHOD = "2026-12-26b"    # growth rates, averages and trends need their full years, days are one set (Screener's), net debt counts current investments and not leases; the change log says so when two runs differ in it
 
 
 def _set(metrics: dict, sources: dict, key: str, value, source: str = "SCREENER") -> None:
@@ -151,8 +151,6 @@ def _apply_pnl_overrides(metrics: dict, sources: dict, db: Session, company_id: 
 
     if metrics.get("revenue_cagr_3y") is not None:
         metrics["growth_on_record"] = None          # said only where there is no 3-year rate
-        if growth.get("group_accounts_from") and sources.get("revenue_cagr_3y") != "SCREENER_WIDGET":
-            metrics["growth_group_accounts_from"] = growth["group_accounts_from"]
 
     npm_current = (pnl.get("margins") or {}).get("npm", {}).get("current")
     _set(metrics, sources, "pat_margin", npm_current)
@@ -168,13 +166,13 @@ def _apply_pnl_overrides(metrics: dict, sources: dict, db: Session, company_id: 
     _set(metrics, sources, "roe", strip if strip is not None else roe.get("latest"))
     by_year = {f"FY{p[:4]}": v for p, v in sorted((roe.get("by_year") or {}).items()) if len(p) == 10}
     if len(by_year) >= 2:
-        from app.fundamental.calculations.engine import trend_direction
+        from app.fundamental.calculations.engine import average_of_last, trend_direction
         recent = dict(list(by_year.items())[-5:])
         vals = list(recent.values())
         _set(metrics, sources, "roe_series", recent)
         _set(metrics, sources, "roe_trend", trend_direction(vals))
-        _set(metrics, sources, "roe_3y_avg", round(sum(vals[-3:]) / len(vals[-3:]), 2))
-        _set(metrics, sources, "roe_5y_avg", round(sum(vals) / len(vals), 2))
+        for key, n in (("roe_3y_avg", 3), ("roe_5y_avg", 5)):       # None too: the calculator's own average is on another definition
+            metrics[key], sources[key] = average_of_last(vals, n), "SCREENER"
 
     interest_coverage_latest = (pnl.get("interest_coverage") or {}).get("latest")
     _set(metrics, sources, "interest_coverage", interest_coverage_latest)
@@ -209,9 +207,7 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
     if dm.get("net_debt") is not None:      # the same balance sheet as the ratio, not last March's
         _set(metrics, sources, "net_debt", round(dm["net_debt"] * 1e7, 2))
 
-    wc_cross_check = (bsi.get("working_capital") or {}).get("latest_cross_check") or {}
-    _set(metrics, sources, "inventory_days", (wc_cross_check.get("dio") or {}).get("screener_latest"))
-    _set(metrics, sources, "receivable_days", (wc_cross_check.get("dso") or {}).get("screener_latest"))
+    _apply_days(metrics, sources, bsi.get("working_capital") or {})
 
     cascade = build_income_cascade(db, company_id, statement_type=bsi["statement_type"])
     period = bsi["period"]
@@ -231,6 +227,31 @@ def _apply_balance_sheet_overrides(metrics: dict, sources: dict, db: Session, co
             _set(metrics, sources, "ebitda_margin", round(ebitda / revenue * 100, 2))
         if ebit is not None:
             _set(metrics, sources, "ebit_margin", round(ebit / revenue * 100, 2))
+
+
+_DAYS = (("dso", "receivable_days", "receivable_days_series", "receivable_days_trend", True), ("dio", "inventory_days", "inventory_days_series", "inventory_days_trend", True),
+         ("dpo", "payable_days", "payable_days_series", "payable_days_trend", False), ("ccc", "cash_conversion_cycle", "ccc_series", "ccc_trend", True))
+
+
+def _apply_days(metrics: dict, sources: dict, wc: dict) -> None:
+    """Receivable, inventory and payable days, the cash cycle, their years, averages and directions, all from the one set the balance
+    sheet section shows. Until 26 Dec 2026 only the first two were replaced: Lohia Corp's report held Screener's 150 inventory days
+    (on material cost) beside its own 30 payable days and an 83.5-day cycle (on sales); Screener prints 53 and 126."""
+    from app.fundamental.calculations.engine import average_of_last, flip_trend, trend_direction
+
+    last = wc.get("latest_period")
+    if not last or not any((wc.get("latest_cross_check") or {}).get(k, {}).get("screener_latest") is not None for k in ("dso", "dio", "dpo", "ccc")):
+        return      # nothing of Screener's on file: the calculator's own set stays, which is on one definition throughout
+    for label, key, series_key, trend_key, lower_is_better in _DAYS:
+        by_year = {f"FY{y}": v for p, v in (wc.get(f"{label}_series") or {}).items() if v is not None and (y := "".join(c for c in p[:6] if c.isdigit())[:4])}
+        recent = dict(sorted(by_year.items())[-5:])
+        vals = list(recent.values())
+        trend = trend_direction(vals[-3:])
+        metrics[key] = (wc.get(f"{label}_series") or {}).get(last)
+        metrics[series_key], metrics[trend_key] = recent, flip_trend(trend) if lower_is_better else trend
+        if f"{key}_3y_avg" in metrics:
+            metrics[f"{key}_3y_avg"] = average_of_last(vals, 3)
+        sources[key] = "SCREENER" if ((wc.get("latest_cross_check") or {}).get(label) or {}).get("screener_latest") is not None else wc.get("dpo_source_latest") or "CALCULATED"
 
 
 # An industrial company's measures: for a lender or an insurer "operating profit" is before the cost of its deposits or its

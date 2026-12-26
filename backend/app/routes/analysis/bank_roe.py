@@ -15,11 +15,12 @@ from fastapi import APIRouter, HTTPException
 
 from app.fundamental.calculations import bank_roe_engine as eng
 from app.fundamental.calculations import screener_pe, screener_statements
+from app.fundamental.calculations.historical_valuation import past_years
 from app.fundamental.sectors.banking_data_bridge import quarterly_owners_profit
 from app.fundamental.sectors.plausibility import problem
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.client import get_db
-from app.infrastructure.database.models import Stock, ValuationHistory
+from app.infrastructure.database.models import Stock
 from app.logger import logger
 from app.fundamental.sectors.registry import get_framework
 
@@ -51,7 +52,7 @@ def _assemble_inputs(db, stock: Stock, sector_name: str | None = None) -> dict |
 
     bvps_by_fy = {
         f"FY{r.period_end[:4]}": float(r.book_value_per_share)
-        for r in db.query(ValuationHistory).filter_by(company_id=stock.id).all()
+        for r in past_years(db, stock.id)       # on today's share count, so a bonus or a split is not read as new shares
         if r.book_value_per_share is not None
     }
 

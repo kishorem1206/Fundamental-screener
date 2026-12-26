@@ -38,11 +38,18 @@ def _framework(db: Session, stock: Stock) -> dict | None:
     if s is None:
         return None
     conv = db.get(ConvergenceScore, stock.id)
+    if conv is not None and conv.computed_at and s.computed_at and s.computed_at > conv.computed_at:   # scored again since: never an older total beside newer parts
+        from app.convergence.runner import read_now
+
+        now = read_now(db, stock.id)
+        conv = ConvergenceScore(**now) if now else conv
+    parts, dims = ((s.detail or {}).get("relative_strength") or {}).get("components") or {}, ((conv.detail if conv else None) or {}).get("scores") or {}
     return {"quality": _f(s.quality), "fundamental": _f(s.fundamental), "technical": _f(s.technical), "relative_strength": _f(s.relative_strength),
             "valuation": _f(s.valuation), "valuation_view": s.valuation_view, "classification": s.classification, "action": s.action,
             "quality_direction": s.quality_direction, "as_of": s.as_of.isoformat() if s.as_of else None,
             "combined": _f(conv.combined) if conv else None, "research_class": conv.classification if conv else None,
-            "confidence": conv.confidence_label if conv else None, "risk_reward": _f(conv.risk_reward, 2) if conv else None}
+            "confidence": conv.confidence_label if conv else None, "risk_reward": _f(conv.risk_reward, 2) if conv else None,
+            "relative_strength_missing": [k for k, p in parts.items() if (p or {}).get("score") is None], "combined_missing": [k for k, v in dims.items() if v is None]}
 
 
 def _quick(db: Session, stock: Stock) -> dict | None:

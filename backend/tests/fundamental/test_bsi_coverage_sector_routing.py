@@ -34,7 +34,21 @@ def test_structurally_absent_fields_stay_absent_even_with_full_facts():
     computed from any source, full stop."""
     result = coverage.compute_coverage_audit(_FULL_FACTS)
     assert result["metrics"]["ar_aging"]["status"] == "SOURCE_REQUIRED"
-    assert result["metrics"]["contingent_liabilities"]["status"] == "SOURCE_REQUIRED"
+    assert result["metrics"]["debt_maturity"]["status"] == "SOURCE_REQUIRED"
+
+
+def test_contingent_liabilities_count_once_the_annual_report_is_read():
+    assert coverage.compute_coverage_audit(_FULL_FACTS)["metrics"]["contingent_liabilities"]["status"] == "MISSING_INPUT"
+    assert coverage.compute_coverage_audit({**_FULL_FACTS, "contingent_liabilities": 48.7})["metrics"]["contingent_liabilities"]["status"] == "AVAILABLE"
+
+
+def test_what_is_read_for_no_company_is_not_held_against_this_one():
+    """Lohia Corp showed 52%, of which nine of the missing items are read for no company at all."""
+    full = {**_FULL_FACTS, "contingent_liabilities": 1.0, "gross_ppe": 1.0, "accrued_expenses": 1.0, "deferred_revenue": 1.0}
+    result = coverage.compute_coverage_audit(full)
+    assert result["coverage_pct"] == 100.0 and set(result["not_read_for_anyone"]) == {"ar_aging", "inventory_aging", "ap_aging", "debt_maturity", "related_party_loans", "inventory_turnover"}
+    assert result["available_metrics"] == result["total_metrics"] == result["total_metrics_tracked"] - 6
+    assert coverage.compute_coverage_audit({**full, "cash": None})["coverage_pct"] < 100
 
 
 def test_available_when_all_dependencies_present():
@@ -94,9 +108,10 @@ def test_not_applicable_excluded_from_coverage_pct_and_top_gaps():
     # Excluded from the denominator entirely, not just the numerator — a
     # not-applicable metric shouldn't drag down "how much of what's
     # relevant is available".
-    assert not_material["total_metrics"] == material["total_metrics"] - 1
+    # Cost of goods is read for no company, so the ratio is out of the count either way.
+    assert not_material["total_metrics"] == material["total_metrics"]
     assert not_material["total_metrics_tracked"] == material["total_metrics_tracked"]
-    assert not_material["coverage_pct"] > material["coverage_pct"]
+    assert not_material["coverage_pct"] == material["coverage_pct"]
     assert "inventory_turnover" not in {g["metric"] for g in coverage.top_source_gaps(not_material)}
 
 
@@ -108,7 +123,8 @@ def test_coverage_pct_reflects_available_and_calculable_only():
     # extraction generalized past banking-only) into real dependency
     # checks; _FULL_FACTS has no values for them, so they resolve
     # MISSING_INPUT instead — see test_annual_report_sourced_fields below.
-    assert result["summary"]["SOURCE_REQUIRED"] >= 6
+    # Contingent liabilities followed them on 26 Dec 2026, which leaves 5.
+    assert result["summary"]["SOURCE_REQUIRED"] == 5
 
 
 def test_annual_report_sourced_fields_available_when_present():

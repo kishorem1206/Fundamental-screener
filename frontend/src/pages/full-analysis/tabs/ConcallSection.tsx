@@ -1,3 +1,4 @@
+import { targetText } from "../../../shared/components/metrics/FigureNotes";
 import { readable } from "../words";
 import { useState, useEffect } from "react";
 import { Mic, ExternalLink } from "lucide-react";
@@ -72,13 +73,13 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
   return (
     <div className="card-rich overflow-hidden">
       <div className="px-4 py-3" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-        <span className="eyebrow">Management Guidance</span>
+        <span className="eyebrow">What management said about the business ahead</span>
       </div>
       <div className="overflow-x-auto">
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-              {["Measure", "Period", "What was said", "Tone", "Since last call"].map((h) => (
+              {["Measure", "Period", "Kind of statement", "What was said", "Tone", "Since last call"].map((h) => (
                 <th key={h} style={{
                   padding: "6px 12px", fontSize: 11, fontWeight: 600, textTransform: "uppercase",
                   letterSpacing: "0.06em", color: "var(--text-dim)", background: "var(--bg-input)", textAlign: "left",
@@ -88,11 +89,7 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
           </thead>
           <tbody>
             {guidance.map((g, i) => {
-              let target = "";
-              if (g.guidance_type === "quantitative") {
-                if (g.target_low !== null && g.target_high !== null) target = `${g.target_low}-${g.target_high} ${g.unit || ""}`;
-                else if (g.target_value !== null) target = `${g.target_value} ${g.unit || ""}`;
-              }
+              const target = targetText(g);
               const said = g.excerpt || g.statement;
               return (
                 <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
@@ -101,9 +98,12 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
                     {g.scope && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{g.scope}</div>}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{g.period || "—"}</td>
+                  <td style={{ padding: "8px 12px", fontSize: 12, color: g.kind === "FORMAL_GUIDANCE" ? "var(--text-primary)" : "var(--text-dim)" }}>{g.kind_label || "—"}</td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>
                     {target && <b style={{ color: "var(--text-primary)" }}>{target} </b>}
                     {said && <span>"{said.length > 260 ? `${said.slice(0, 260)}…` : said}"</span>}
+                    {(g.speaker || g.refers_to || (g.times_said ?? 1) > 1) && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                      {[g.speaker ? `${g.speaker}${g.speaker_role ? `, ${g.speaker_role}` : ""}` : null, g.refers_to ? `about: ${g.refers_to}` : null, (g.times_said ?? 1) > 1 ? `said ${g.times_said} times` : null].filter(Boolean).join(" · ")}</div>}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: TONE_COLOR[g.tone || ""] || "var(--text-dim)" }}>{g.tone || "—"}</td>
                   <td style={{ padding: "8px 12px" }}>

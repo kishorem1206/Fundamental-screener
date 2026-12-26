@@ -42,9 +42,10 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.quarterly_intelligence.growth import unbroken
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, _score_metric
-from app.fundamental.calculations.statement_type_resolution import basis_of
+from app.fundamental.consolidated import basis_of
 
 _METRIC_KEYS = {
     "revenue": ("qtr_sales", "revenue_cagr_3y"),
@@ -52,7 +53,7 @@ _METRIC_KEYS = {
     "eps": ("qtr_eps", "eps_cagr_3y"),
 }
 _MARGIN_METRIC_KEY = "qtr_opm"
-_METRIC_WEIGHTS = {"revenue": 0.35, "pat": 0.30, "eps": 0.20, "margin": 0.15}
+METRIC_WEIGHTS = {"revenue": 0.35, "pat": 0.30, "eps": 0.20, "margin": 0.15}
 
 # Recent-4Q-avg-OPM minus prior-4Q-avg-OPM, in percentage points -> 0-100
 # score. Calibrated against real quarterly OPM swings seen this session
@@ -64,6 +65,11 @@ _MARGIN_TREND_SCORE_CONFIG = [(-10, 5), (-5, 25), (-2, 45), (0, 55), (2, 70), (5
 _MIN_QUARTERS = 8       # one full recent-vs-prior 4Q block comparison
 _FULL_WINDOW = 12       # recent-vs-middle AND middle-vs-oldest
 _RECENT_BLOCK_WEIGHT = 0.7  # vs. 0.3 for the older (middle-vs-oldest) comparison
+
+
+def points_of(name: str) -> list[tuple[float, float]]:
+    """The points table one of the four measures is scored by."""
+    return _MARGIN_TREND_SCORE_CONFIG if name == "margin" else GROWTH_SCORE_CONFIG[_METRIC_KEYS[name][1]]
 
 
 def _block_growth_pct(values: list[float]) -> list[float]:
@@ -130,7 +136,7 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     contract as every other calc module here.
 
     `allow_fallback=False` reads exactly the side asked for; otherwise the
-    company's current side is used (statement_type_resolution.basis_of)."""
+    company's current side is used (app.fundamental.consolidated)."""
     per_metric_growth: dict[str, float] = {}
     per_metric_scores: dict[str, float] = {}
     quarters_used = 0
@@ -139,7 +145,7 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
 
     for name, (metric_key, config_key) in _METRIC_KEYS.items():
         series = quarter_series(db, company_id, metric_key, statement_type)
-        periods = sorted(series.keys())[-_FULL_WINDOW:]
+        periods = unbroken(list(series))[-_FULL_WINDOW:]      # four entries are a year only when no quarter is missing
         values = [series[p] for p in periods]
         quarters_used = max(quarters_used, len(values))
         growth = _weighted_growth_pct(_block_growth_pct(values))
@@ -155,7 +161,7 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     # 8-quarter bar this function still returns None regardless of
     # whether margin data happens to be available.
     margin_series = quarter_series(db, company_id, _MARGIN_METRIC_KEY, statement_type)
-    margin_periods = sorted(margin_series.keys())[-_FULL_WINDOW:]
+    margin_periods = unbroken(list(margin_series))[-_FULL_WINDOW:]
     margin_values = [margin_series[p] for p in margin_periods]
     margin_delta = _weighted_growth_pct(_block_avg_delta_pp(margin_values))
     if margin_delta is not None:
@@ -165,12 +171,13 @@ def compute_quarterly_growth(db: Session, company_id: str, statement_type: str =
     if quarters_used < _MIN_QUARTERS or not per_metric_scores:
         return None
 
-    total_w = sum(_METRIC_WEIGHTS[k] for k in per_metric_scores)
-    score = sum(per_metric_scores[k] * _METRIC_WEIGHTS[k] for k in per_metric_scores) / total_w
+    total_w = sum(METRIC_WEIGHTS[k] for k in per_metric_scores)
+    score = sum(per_metric_scores[k] * METRIC_WEIGHTS[k] for k in per_metric_scores) / total_w
 
     return {
         "score": round(max(0.0, min(100.0, score)), 1),
         "growth_pct": per_metric_growth,
+        "scores": {k: round(v, 1) for k, v in per_metric_scores.items()},
         "quarters_used": quarters_used,
         "statement_type": statement_type,
         "basis": "recent4_vs_middle4_weighted" if quarters_used >= _FULL_WINDOW else "recent4_vs_prior4",

@@ -32,6 +32,13 @@ Rollback steps: `docs/development/rollback-runbook.md`.
   and would switch to API billing.
 - NSE first for anything NSE publishes, except P/E and promoter holding: those, ROCE and ROE are the figures Screener
   prints (user, 23 Dec 2026). Screener for statements; credit ratings never affect scores.
+- **Kite** (Zerodha's API) is read by three modules only, all held to `app/portfolio/kite_rules.py`: Zerodha's limits on requests, the shared queue for
+  a key, days per request, when a login has ended. Never call Kite from anywhere else, and add no path that writes. `tests/platform/test_kite_rules.py` guards it.
+- **Consolidated only** (user, 23 Sep and 26 Dec 2026): every statement figure is the consolidated one from Screener. Standalone only when
+  the user asks for it, or when the company has no current group accounts, and then said so. MUST be read with
+  `app/fundamental/consolidated.py` (`read`, `read_many`, `basis_of`, `choose`), in code and when answering a question:
+  `cd backend && uv run python -m app.fundamental.consolidated LCL pnl_sales bs_ratio_roce_percent`. Never choose a side in another module,
+  never fall back to standalone because the history is short. `tests/platform/test_consolidated_only.py` guards it; a new exception needs the user's yes.
 - Exact factual values: gold sets in `backend/tests/gold/` (verified against page text, NSE XBRL, Screener).
 - Never recommend individual stocks. Never place, change or cancel orders; brokers and portfolios are read only.
 

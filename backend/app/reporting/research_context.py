@@ -34,7 +34,15 @@ from app.fundamental.calculations.plain_text import plain
 from app.infrastructure.database.models import Stock
 from app.logger import logger
 
-VERSION = 9
+VERSION = 12
+
+
+def scored_at(db: Session, stock_id: str) -> str:
+    """When the readings the cards show were last worked out. Part of the kept copy's name, so a new analysis is never printed with the
+    cards from before it (they are kept six hours)."""
+    found = db.execute(text("select max(t) from (select max(computed_at) t from fw_scores where stock_id = :s union all select computed_at from convergence_scores where stock_id = :s "
+                            "union all select computed_at from canslim_scores where stock_id = :s) x"), {"s": stock_id}).scalar()
+    return f"{found:%m%d%H%M%S}" if found else "0"
 
 
 def _f(v, d: int = 2):
@@ -129,6 +137,26 @@ def _deals(db: Session, stock_id: str, years: int = 5) -> list[dict]:
     return out
 
 
+_QUARTER_ENDS = ("03-31", "06-30", "09-30", "12-31")
+
+
+def _quarters(rows: list, first: str | None) -> tuple[list[dict], dict | None]:
+    """The filings, newest first, and the change over a year. A company also files between two quarter ends: on the day it lists (its
+    first one, Lohia Corp 2026-07-31) and after a large change in its shares (129 such rows on 26 Dec 2026, Adani Enterprises among
+    them), so the filing of a year ago is looked up by its date and is not the fifth row."""
+    out = [{"period": str(p), "at_listing": str(p)[5:10] not in _QUARTER_ENDS and str(p) == str(first), "between_quarters": str(p)[5:10] not in _QUARTER_ENDS and str(p) != str(first),
+            "promoter": _f(pr), "fii": _f(fi), "dii": _f(di), "public": _f(100 - sum(float(x or 0) for x in (pr, fi, di)))} for p, pr, fi, di in rows]
+    if not out:
+        return out, None
+    now = out[0]
+    ago = date.fromisoformat(now["period"][:10]) - timedelta(days=365)
+    then = min(out[1:], key=lambda q: abs((date.fromisoformat(q["period"][:10]) - ago).days), default=None)
+    if then is None or abs((date.fromisoformat(then["period"][:10]) - ago).days) > 35:
+        return out, None
+    change = {k: _f((now[k] or 0) - (then[k] or 0)) for k in ("promoter", "fii", "dii") if now[k] is not None and then[k] is not None}
+    return out, {**change, "from": then["period"]}
+
+
 def _ownership(db: Session, stock_id: str) -> dict:
     # Screener's quarterly table: the app's promoter holding (the yearly table repeats some of the same quarters)
     rows = db.execute(text(
@@ -136,13 +164,8 @@ def _ownership(db: Session, stock_id: str) -> dict:
         "and frequency = 'quarterly' order by period_end desc limit 8"), {"c": stock_id}).all()
     pledge = db.execute(text("select period_end, pledge_pct from shareholding where company_id = :c and pledge_pct is not null "
                              "order by period_end desc limit 1"), {"c": stock_id}).first()
-    quarters = [{"period": str(p), "promoter": _f(pr), "fii": _f(fi), "dii": _f(di),
-                 "public": _f(100 - sum(float(x or 0) for x in (pr, fi, di)))} for p, pr, fi, di in rows]
-    change = None
-    if len(quarters) >= 5:
-        now, then = quarters[0], quarters[4]
-        change = {k: _f((now[k] or 0) - (then[k] or 0)) for k in ("promoter", "fii", "dii") if now[k] is not None and then[k] is not None}
-        change["from"] = then["period"]
+    first = db.execute(text("select min(period_end) from shareholding_screener where company_id = :c and frequency = 'quarterly'"), {"c": stock_id}).scalar()
+    quarters, change = _quarters(rows, first)
     return {"quarters": quarters, "one_year_change": change,
             "pledge": {"period": str(pledge[0]), "pct": _f(pledge[1])} if pledge else None}
 
@@ -282,6 +305,18 @@ def _results_dates(db: Session, stock_id: str) -> dict:
             "next_quarter_end": coming.isoformat(), "due_by": due.isoformat()}
 
 
+def _deep_again(db: Session, stock: Stock, start_deep: bool) -> dict:
+    """A second try at the deep report, which other jobs may be writing at the same time. Three PDFs of 26 Dec 2026 said "No deep report has
+    been built" of reports on file; if it fails twice the page says it could not be read."""
+    time.sleep(1)
+    try:
+        return _valuation_and_segments(db, stock, start_deep)
+    except Exception as exc:  # noqa: BLE001 — one card failing never blocks the rest
+        db.rollback()
+        logger.error("research context: deep report could not be read", stock_id=stock.id, error=str(exc))
+        return {"deep_report": False, "deep_report_status": "failed"}
+
+
 def build(db: Session, stock: Stock, start_deep: bool = True) -> dict:
     from app import glance
 
@@ -295,7 +330,7 @@ def build(db: Session, stock: Stock, start_deep: bool = True) -> dict:
         except Exception as exc:  # noqa: BLE001 — one card failing never blocks the rest
             db.rollback()
             logger.warning("research context: part failed", part=name, stock_id=stock.id, error=str(exc))
-            out[name] = None
+            out[name] = _deep_again(db, stock, start_deep) if name == "deep" else None
     try:
         g = glance.glance(db, stock)
         out["technical"] = {k: g.get(k) for k in ("combined", "stages", "trendlines", "technical")}
@@ -331,6 +366,7 @@ def build(db: Session, stock: Stock, start_deep: bool = True) -> dict:
         db.rollback()
         logger.warning("research context: sales history failed", stock_id=stock.id, error=str(exc))
     parts = (("governance", lambda: governance.build(db, stock)), ("value_chain", lambda: more.value_chain(db, stock.id)),
+             ("stated", lambda: more.stated_figures(db, stock.id)),
              ("industry", lambda: more.industry(db, stock)), ("growth_mix", lambda: more.growth_mix(db, stock.id, sales)),
              ("cycle", lambda: more.cycle(db, stock.id, sales)),
              ("fair_values", lambda: more.fair_values(db, stock, price, (out.get("deep") or {}).get("epv_inputs"), lender)),

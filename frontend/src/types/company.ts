@@ -206,6 +206,8 @@ export interface ConcallGuidanceItem {
   category: string | null;
   period: string | null;
   scope?: string | null;    // what the figure is for when it is not the whole company, or not a target
+  kind?: string;            // FORMAL_GUIDANCE, MANAGEMENT_EXPECTATION, INQUIRY_PIPELINE ... (backend guidance_sense.py::KINDS)
+  kind_label?: string;
   guidance_type: string;
   target_low: number | null;
   target_high: number | null;
@@ -220,6 +222,9 @@ export interface ConcallGuidanceItem {
   // extracted from — real context for a generic/"other" row that has no
   // clean structured target.
   statement?: string | null;
+  speaker?: string | null; speaker_role?: string | null;
+  refers_to?: string | null;  // what "that" stands for, from the sentence before
+  times_said?: number;        // the same target given more than once on the call
   excerpt?: string | null;    // the sentence that carries the figure, or the first one that looks ahead
 }
 export interface ConcallCredibilityItem {

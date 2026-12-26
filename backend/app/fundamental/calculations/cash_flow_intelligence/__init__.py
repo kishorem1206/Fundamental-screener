@@ -19,7 +19,7 @@ from app.fundamental.calculations.balance_sheet_intelligence.snapshot import bui
 from app.fundamental.calculations.cash_flow_intelligence import archetype as archetype_module, conversion as conversion_module, coverage as coverage_module, financing as financing_module, fcf as fcf_module, forensic_patterns, investing as investing_module, reconciliation as reconciliation_module, red_flags as red_flags_module, snapshot, volatility as volatility_module, working_capital_impact as wc_impact_module
 from app.fundamental.calculations.balance_sheet_intelligence.sector_routing import is_financial_institution
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
-from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
+from app.fundamental.consolidated import choose
 
 _STATEMENT_TYPE_FALLBACK_ORDER = ("CONSOLIDATED", "STANDALONE")
 
@@ -77,9 +77,9 @@ def compute_cash_flow_intelligence(
     has no direct receivables/inventory BALANCE series of its own, only
     their cash-flow-impact schedule lines) rather than recomputed.
 
-    `statement_type` is normally left `None` — the function then picks
-    whichever of CONSOLIDATED/STANDALONE actually has schedule data (see
-    below). Pass an explicit `"CONSOLIDATED"` or `"STANDALONE"` (the
+    `statement_type` is normally left `None`: the consolidated accounts then,
+    by the app's one rule (app/fundamental/consolidated.py), with blank
+    breakdowns where their schedule is missing. Pass an explicit `"CONSOLIDATED"` or `"STANDALONE"` (the
     frontend's toggle, `app/routes/analysis/cash_flow_intelligence.py`) to force
     exactly that one, with NO fallback to the other.
 
@@ -101,18 +101,6 @@ def compute_cash_flow_intelligence(
     has_top_level = {t: bool(s.get("cfo")) for t, s in top_level_by_type.items()}
     single_statement_source = has_top_level["CONSOLIDATED"] != has_top_level["STANDALONE"]
 
-    # Real bug found live-testing Tata Technologies: Screener's schedule
-    # fetch can succeed for one statement_type and silently fail/be absent
-    # for the other (confirmed: CONSOLIDATED had all 8 top-level cf_*
-    # periods but ZERO cf_sched_* rows, STANDALONE had both) — a
-    # statement_type chosen purely from the top-level series being present
-    # then produces an almost-entirely-empty result (CFO bridge, working
-    # capital impact, investing/financing breakdown, conversion all read
-    # blank) despite real schedule data existing under the OTHER statement
-    # type. Prefer whichever statement_type has BOTH top-level AND
-    # schedule data; only fall back to a top-level-only match (the old
-    # behavior — still useful for FCF/cash-bridge-only output) if neither
-    # candidate has schedule coverage.
     statement_type = None
     top_level: dict[str, dict[str, float]] = {}
     if single_statement_source:
@@ -128,28 +116,10 @@ def compute_cash_flow_intelligence(
         if statement_type is None:
             return _empty_result(forced_statement_type, single_statement_source)
     else:
-        # Auto-detect: try whichever side is actually CURRENT first, not
-        # just CONSOLIDATED-always-first — see statement_type_resolution.py.
-        preferred = prefer_current_statement_type(
-            {t: snapshot.latest_period(top_level_by_type[t]) for t in _STATEMENT_TYPE_FALLBACK_ORDER}
-        )
-        preference_order = (preferred,) + tuple(t for t in _STATEMENT_TYPE_FALLBACK_ORDER if t != preferred)
-        top_level_only_fallback: tuple[str, dict[str, dict[str, float]]] | None = None
-        for candidate in preference_order:
-            if not has_top_level[candidate]:
-                continue
-            candidate_series = top_level_by_type[candidate]
-            if top_level_only_fallback is None:
-                top_level_only_fallback = (candidate, candidate_series)
-            candidate_cfo_schedule = snapshot.build_cfo_schedule_series(db, company_id, candidate)
-            if candidate_cfo_schedule.get("operating_profit") or candidate_cfo_schedule.get("working_capital_change"):
-                statement_type = candidate
-                top_level = candidate_series
-                break
-        if statement_type is None:
-            if top_level_only_fallback is None:
-                return _empty_result("CONSOLIDATED", single_statement_source)
-            statement_type, top_level = top_level_only_fallback
+        if not any(has_top_level.values()):
+            return _empty_result("CONSOLIDATED", single_statement_source)
+        statement_type = choose({t: list(top_level_by_type[t]["cfo"]) for t in _STATEMENT_TYPE_FALLBACK_ORDER})
+        top_level = top_level_by_type[statement_type]
 
     output_statement_type = "CONSOLIDATED" if single_statement_source else statement_type
 
@@ -221,7 +191,8 @@ def compute_cash_flow_intelligence(
     buyback_analysis = financing_module.buyback_analysis(p_cfi.get("share_redemption"), p_top.get("free_cash_flow"), p_top.get("cfo"))
 
     # ── Free cash flow ───────────────────────────────────────────────────────
-    fcf_check = fcf_module.compute_fcf(p_top.get("free_cash_flow"), p_top.get("cfo"), p_cfi.get("fixed_assets_purchased"))
+    fcf_check = fcf_module.compute_fcf(p_top.get("free_cash_flow"), p_top.get("cfo"), p_cfi.get("fixed_assets_purchased"),
+                                       p_cfi.get("fixed_assets_sold"), period, statement_type)
     fcf_quality = fcf_module.classify_fcf_quality(top_level.get("free_cash_flow", {}))
     fcf_cross_check = snapshot.yfinance_cross_check(yfinance_metrics, p_top.get("free_cash_flow"), "fcf_series", period)
 
@@ -346,6 +317,7 @@ def compute_cash_flow_intelligence(
         },
         "free_cash_flow": {
             "reconciliation": fcf_check,
+            "ratios": fcf_module.cash_ratios(p_top.get("free_cash_flow"), p_top.get("cfo"), pat_series.get(period), period),
             "quality": fcf_quality,
             "yfinance_cross_check": fcf_cross_check,
         },
@@ -354,6 +326,7 @@ def compute_cash_flow_intelligence(
             "prior_ratio_pct": prior_conversion_ratio,
             "trend": conversion_trend,
             "cumulative_3y": cumulative_conversion,
+            "other_dues": fcf_module.other_dues_in_cash(wc_impact.get("other_wc"), p_top.get("cfo")),
         },
         "volatility": volatility,
         "forensic_patterns": patterns,

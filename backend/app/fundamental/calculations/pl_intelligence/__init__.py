@@ -44,7 +44,7 @@ from app.fundamental.calculations.pl_intelligence.earnings_quality import comput
 from app.fundamental.calculations.pl_intelligence.margin_headroom import compute_headroom, interpret_headroom_and_growth
 from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction, margin_window
 from app.fundamental.calculations.financial_companies import FINANCIAL
-from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type, with_parent_years
+from app.fundamental.consolidated import choose
 from app.fundamental.calculations.pl_intelligence.peer_engine import compute_fintech_peer_percentiles, compute_peer_margin_percentiles
 from app.fundamental.calculations.pl_intelligence.rules import evaluate_all_rules
 from app.fundamental.calculations.pl_intelligence.scoring import compute_master_score, score_m1_sector_margin_percentile, score_m2_margin_headroom, score_m3_doubling_velocity, score_m4_eqi, score_m5_csr
@@ -67,16 +67,6 @@ def _doubling_for(series: dict, cagr_pct: float | None) -> dict:
                 "speed": classify_doubling_speed(theoretical_years)}
     too_few = sum(1 for v in series.values() if v is not None) < 4
     return {"doubling_years": None, "method": "TOO_FEW_YEARS" if too_few else None, "speed": None}
-
-
-def _growth_history(db, company_id: str, revenue: dict, pat: dict, statement_type: str) -> tuple[dict, dict]:
-    """The two series with the parent's own years before group accounts began (statement_type_resolution.with_parent_years)."""
-    if statement_type != "CONSOLIDATED" or len(revenue) >= 11:
-        return revenue, pat
-    parent = build_income_cascade(db, company_id, statement_type="STANDALONE")
-    own = {k: {p: c[k] for p, c in parent.items() if c.get(k) is not None} for k in ("revenue", "pat")}
-    group = {k: {p: v for p, v in s.items() if v is not None} for k, s in (("revenue", revenue), ("pat", pat))}
-    return tuple(with_parent_years(group[k], own[k], group["revenue"], own["revenue"])[0] for k in ("revenue", "pat"))
 
 
 def _cagr_from_series(series: dict) -> float | None:
@@ -148,12 +138,7 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
         statement_type = "CONSOLIDATED" if consolidated_ok else "STANDALONE"
         cascade = consolidated_cascade if consolidated_ok else standalone_cascade
     elif statement_type is None:
-        # Auto-detect: prefer whichever side is actually CURRENT, not just
-        # whichever happens to be nonempty — see statement_type_resolution.py.
-        statement_type = prefer_current_statement_type({
-            "CONSOLIDATED": max(consolidated_cascade.keys()) if consolidated_cascade else None,
-            "STANDALONE": max(standalone_cascade.keys()) if standalone_cascade else None,
-        })
+        statement_type = choose({"CONSOLIDATED": list(consolidated_cascade), "STANDALONE": list(standalone_cascade)})
         cascade = consolidated_cascade if statement_type == "CONSOLIDATED" else standalone_cascade
     else:
         cascade = consolidated_cascade if statement_type == "CONSOLIDATED" else standalone_cascade
@@ -217,17 +202,16 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
     pat_margin_series = {p: c.get("pat_margin") for p, c in cascade.items()}
     ebitda_margin_series = {p: c.get("ebitda_margin") for p, c in cascade.items()}
 
-    long_revenue, long_pat = _growth_history(db, company_id, revenue_series, pat_series, statement_type)
-    revenue_cagr = _cagr_from_series(long_revenue)
-    pat_cagr = _cagr_from_series(long_pat)
+    revenue_cagr = _cagr_from_series(revenue_series)
+    pat_cagr = _cagr_from_series(pat_series)
     bridge = earnings_bridge(cascade)
     latest_bridge = bridge[-1] if bridge else {}
     revenue_growth_pct = latest_bridge.get("revenue_growth")
 
     headroom_interpretation = interpret_headroom_and_growth(headroom.get("classification"), revenue_growth_pct)
 
-    revenue_doubling = _doubling_for(long_revenue, revenue_cagr)
-    pat_doubling = _doubling_for(long_pat, pat_cagr)
+    revenue_doubling = _doubling_for(revenue_series, revenue_cagr)
+    pat_doubling = _doubling_for(pat_series, pat_cagr)
     doubling = {
         "revenue": revenue_doubling,
         "pat": pat_doubling,
@@ -249,7 +233,7 @@ def compute_pl_intelligence(db: Session, company_id: str, sector_name: str | Non
     m1 = score_m1_sector_margin_percentile(pat_margin_peer.get("percentile"))
     m2 = score_m2_margin_headroom(headroom_interpretation)
     m3 = score_m3_doubling_velocity(doubling["revenue"].get("doubling_years"))
-    m4 = score_m4_eqi(eqi.get("eqi"))
+    m4 = score_m4_eqi(eqi.get("eqi"), eqi.get("classification"))
     m5 = score_m5_csr(csr.get("csr_band"))
     score = compute_master_score(m1, m2, m3, m4, m5)
     if latest.get("pat") is not None and latest["pat"] <= 0:

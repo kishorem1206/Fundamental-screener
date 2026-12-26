@@ -65,7 +65,7 @@ _DEPENDENCY_GRAPH: dict[str, tuple[tuple[str, ...], str, str]] = {
     "ap_aging": ((), "SOURCE_REQUIRED", "SOURCE_REQUIRED"),
     "debt_maturity": ((), "SOURCE_REQUIRED", "SOURCE_REQUIRED"),
     "related_party_loans": ((), "SOURCE_REQUIRED", "SOURCE_REQUIRED"),
-    "contingent_liabilities": ((), "SOURCE_REQUIRED", "SOURCE_REQUIRED"),
+    "contingent_liabilities": (("contingent_liabilities",), "AVAILABLE", "MISSING_INPUT"),      # the annual report's note, read since 26 Dec 2026
 }
 
 # Metrics that always resolve to SOURCE_REQUIRED regardless of `facts` — no
@@ -75,7 +75,6 @@ _DEPENDENCY_GRAPH: dict[str, tuple[tuple[str, ...], str, str]] = {
 _ALWAYS_ABSENT = {
     "ar_aging": "ar_aging", "inventory_aging": "inventory_aging", "ap_aging": "ap_aging",
     "debt_maturity": "debt_maturity_schedule", "related_party_loans": "related_party_loans",
-    "contingent_liabilities": "contingent_liabilities",
 }
 # Metrics whose formula uses a documented proxy (not the spec's literal
 # preferred inputs) — always PARTIAL, never AVAILABLE, regardless of facts.
@@ -93,6 +92,8 @@ _ALWAYS_MISSING_PROXY = {"inventory_turnover"}  # needs cogs, structurally absen
 # is a real path to closing the gap, unlike the truly structural absences
 # below.
 _ANNUAL_REPORT_SOURCED = {
+    "contingent_liabilities": "Read from the annual report's note when this app builds the detailed report; not read for this company yet, "
+                              "or its note is not in a form this app can read.",
     "gross_ppe": "Extracted from the NSE annual report's PPE note when available — not yet "
                  "ingested for this company, or the note doesn't disclose a Total column.",
     "accrued_expenses": "Extracted from the NSE annual report's Other Liabilities note when "
@@ -167,18 +168,22 @@ def compute_coverage_audit(facts: dict, is_inventory_material: bool = True, sect
     summary = {status: 0 for status in _VALID_STATUSES}
     for r in results.values():
         summary[r["status"]] = summary.get(r["status"], 0) + 1
+    # Items this app reads for no company at all (ageing tables, debt maturity, cost of goods) say nothing about this one, so they are
+    # listed on their own and left out of the count (26 Dec 2026). Days worked out from closing balances are figures the report shows,
+    # so they count as there: until then no company could pass about 60%.
     # NOT_APPLICABLE metrics (e.g. Inventory Turnover for a hospital) are
     # excluded from both the numerator and denominator — they're not a gap
     # to weigh "what's available" against, so `total_metrics`/`coverage_pct`
     # reflect "how much of what's relevant to THIS company is available",
     # not "how much of a one-size-fits-all universal checklist".
     not_applicable = summary.get("NOT_APPLICABLE", 0)
-    total = len(results) - not_applicable
-    available_like = summary.get("AVAILABLE", 0) + summary.get("CALCULABLE", 0)
+    not_read = [m for m, r in results.items() if r["status"] != "NOT_APPLICABLE" and (m in _ALWAYS_ABSENT or m in _ALWAYS_MISSING_PROXY)]
+    total = len(results) - not_applicable - len(not_read)
+    available_like = summary.get("AVAILABLE", 0) + summary.get("CALCULABLE", 0) + sum(1 for m in _ALWAYS_PARTIAL_PROXY if results[m]["status"] == "PARTIAL")
     coverage_pct = round(available_like / total * 100, 1) if total else 0.0
 
     return {"metrics": results, "summary": summary, "coverage_pct": coverage_pct,
-            "total_metrics": total, "total_metrics_tracked": len(results)}
+            "available_metrics": available_like, "not_read_for_anyone": not_read, "total_metrics": total, "total_metrics_tracked": len(results)}
 
 
 _GAP_PRIORITY = {

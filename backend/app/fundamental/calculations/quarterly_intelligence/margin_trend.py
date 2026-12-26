@@ -1,14 +1,12 @@
-"""Quarterly margin trend classification — reuses
-`pl_intelligence/margin_trends.py::classify_margin_direction()` outright
-rather than reimplementing the EXPANSION/STABLE/COMPRESSION/VOLATILE/
-INSUFFICIENT_DATA logic for a second cadence.
+"""Quarterly margin direction: the last four quarters' average against the four before, with the yearly labels' own band for "stable"
+(`pl_intelligence/margin_trends.py`).
 """
 from __future__ import annotations
 
 import statistics
 
 from app.fundamental.calculations.engine import safe_div
-from app.fundamental.calculations.pl_intelligence.margin_trends import classify_margin_direction
+from app.fundamental.calculations.pl_intelligence.margin_trends import STABLE_BAND_PP
 
 
 def net_margin_series(sales: dict[str, float], net_profit: dict[str, float]) -> dict[str, float]:
@@ -30,7 +28,9 @@ def _year_on_year(series: dict[str, float]) -> str:
     values = [v for _, v in sorted(series.items()) if v is not None]
     if len(values) < 8:
         return "INSUFFICIENT_DATA"
-    return classify_margin_direction({"a": statistics.fmean(values[-8:-4]), "b": statistics.fmean(values[-4:])})
+    swing = statistics.fmean(values[-4:]) - statistics.fmean(values[-8:-4])
+    # two averages of four quarters each, not two points: the yearly rule (three years at least) answered "insufficient" for every company
+    return "STABLE" if abs(swing) <= STABLE_BAND_PP else "EXPANSION" if swing > 0 else "COMPRESSION"
 
 
 def compute_margin_trend(opm_series: dict[str, float], net_margin_series_: dict[str, float]) -> dict[str, str]:

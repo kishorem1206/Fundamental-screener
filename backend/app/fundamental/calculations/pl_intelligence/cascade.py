@@ -54,6 +54,9 @@ def build_income_cascade(db: Session, company_id: str, statement_type: str) -> d
     other_income = _series(db, company_id, CANONICAL_FIELD_TO_METRIC_KEY["other_income"], statement_type)
     pbt = _series(db, company_id, CANONICAL_FIELD_TO_METRIC_KEY["pbt"], statement_type)
     pat = _series(db, company_id, CANONICAL_FIELD_TO_METRIC_KEY["pat"], statement_type)
+    # Screener's own split of the year's profit, after tax. Its zeros for years before the first filed one are not figures.
+    one_off = _series(db, company_id, "pnl_sched_exceptional_items_at", statement_type)
+    before_one_off = _series(db, company_id, "pnl_sched_profit_excl_excep", statement_type)
 
     cascade: dict[str, dict] = {}
     for period, rev in revenue.items():
@@ -107,8 +110,9 @@ def build_income_cascade(db: Session, company_id: str, statement_type: str) -> d
             "ebit_margin": _pct(safe_div(ebit_v, rev_for_margin)),
             "finance_cost": finance_cost_v,
             "other_income": other_income_v,
-            "exceptional_items": None,
-            "exceptional_items_reason": NO_EXCEPTIONAL_ITEMS_REASON,
+            "exceptional_items": one_off.get(period) if before_one_off.get(period) else None,       # after tax
+            "pat_before_exceptional": before_one_off.get(period) or None,
+            "exceptional_items_reason": None if before_one_off.get(period) else NO_EXCEPTIONAL_ITEMS_REASON,
             "pbt": pbt_v,
             "tax": tax_v,
             "pat": pat_v,

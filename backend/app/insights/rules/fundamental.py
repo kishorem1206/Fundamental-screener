@@ -451,11 +451,12 @@ def score_parts(r: Reading, s: dict) -> None:
     notes, weights = s.get("component_notes") or {}, s.get("weights") or {}
     names = {k: (notes[k]["label"].lower() if k in notes and notes[k].get("label") else v) for k, v in PARTS.items()}
     have = {k: float(s[k]) for k in PARTS if s.get(k) is not None}
+    used = sum(weights.get(k) or 0 for k in have) or 1     # a part left out gives its weight to the others
     if s.get("overall") is None or len(have) < 2:
         return gap(r, "SCORE_PARTS", "score", "it is not stored")
     empty = [k for k, v in have.items() if v == NEUTRAL]
     real = {k: v for k, v in have.items() if k not in empty}
-    rows = [Row(names[k].capitalize(), f"{v:.0f}", f"weight {weights[k] * 100:.0f}%" if weights.get(k) else "") for k, v in sorted(have.items(), key=lambda kv: -kv[1])]
+    rows = [Row(names[k].capitalize(), f"{v:.0f}", f"weight {weights[k] / used * 100:.0f}%" if weights.get(k) else "") for k, v in sorted(have.items(), key=lambda kv: -kv[1])]
     if len(real) >= 2:
         best, weak = max(real, key=real.get), min(real, key=real.get)
         add(r, "SCORE_PARTS", "PARTS", "high", {"score": f"{s['overall']:.0f}", "most": "100", "best_score": f"{real[best]:.0f}", "weak_score": f"{real[weak]:.0f}"}, {"best": names[best], "weak": names[weak]}, rows)

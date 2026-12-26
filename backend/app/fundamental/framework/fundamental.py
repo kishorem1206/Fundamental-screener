@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, _score_metric
+from app.fundamental.calculations.scoring import GROWTH_SCORE_CONFIG, NOT_SCORED, SECTOR_WEIGHTS, UNIVERSAL_WEIGHTS, _score_metric, kind_of
 from app.fundamental.framework import inputs
 from app.fundamental.framework.screener_series import cagr
 
@@ -63,7 +63,8 @@ def long_run_growth(series: dict | None) -> dict | None:
 
 def weights_for(sector_framework: str) -> dict[str, float]:
     sector = SECTOR_WEIGHTS.get(sector_framework, UNIVERSAL_WEIGHTS)
-    raw = {c: sector.get(c, 0.0) * _ADD_ON_FACTOR.get(c, 1.0) for c in _CATEGORIES}
+    skipped = NOT_SCORED.get(kind_of(sector_framework), ())
+    raw = {c: 0.0 if c in skipped else sector.get(c, 0.0) * _ADD_ON_FACTOR.get(c, 1.0) for c in _CATEGORIES}
     total = sum(raw.values())
     out = {c: _CATEGORY_SHARE * w / total for c, w in raw.items()}
     out.update(_NEW_INPUTS)
@@ -93,6 +94,9 @@ def compute_fundamental(category_scores: dict, metrics: dict, financial_data: di
 
     components: dict[str, dict] = {}
     for name in _CATEGORIES:
+        if name in NOT_SCORED.get(kind_of(sector_framework), ()):       # also when an older stored score still has a number here
+            components[name] = {"score": None, "weight": 0.0, "source": "existing category score", "reason": "not scored for this kind of company"}
+            continue
         value = category_scores.get(name)
         note = None
         if name == "growth" and value is not None and long_run:

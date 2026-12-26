@@ -123,14 +123,20 @@ def test_peer_position_carries_rank_median_and_aggregate():
     assert m["ebitda_margin"] == {"value": 16.43, "peer_median": 10.98, "percentile": 86, "peers_with_value": 2}
     assert m["pe_ratio"]["peer_aggregate"] == 47.62 and m["pe_ratio"]["peers_with_value"] == 1
     assert m["ev_to_ebitda"]["value"] == 10.2 and "roce" not in m        # rounded; no value -> left out
-    assert p["peers"] == ["A", "B"] and "higher = better" in p["percentile_meaning"]
+    assert p["peers"] == ["A", "B"] and "ahead of" in p["percentile_meaning"] and "not by itself undervaluation" in p["percentile_meaning"]
+
+
+@pytest.fixture(autouse=True)
+def no_calls_on_file(monkeypatch):
+    monkeypatch.setattr(ac, "management_statements", lambda *a: None)
+    monkeypatch.setattr(ac, "company_states", lambda *a: None)
 
 
 def test_build_leaves_out_empty_blocks_and_isolates_failures(ledger):
     db = FakeDb(events=[event("REGULATORY_ORDER", date(2026, 4, 7), "Action(s) initiated or orders passed")], fail_on="company_news")
     out, failed = ac.build(db, "TANLA", PEERS, now=NOW)
     assert set(out) == {"cash_flow", "latest_quarter", "corporate_events", "peer_position"}
-    assert failed == ["recent_news"] and db.savepoints == 5
+    assert failed == ["recent_news"] and db.savepoints == 7
 
 
 def test_build_with_nothing_stored_adds_nothing(monkeypatch):

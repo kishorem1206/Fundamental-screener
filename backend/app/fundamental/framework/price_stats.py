@@ -1,6 +1,7 @@
 """Price statistics from the stored daily history (app/prices/).
 
-Every return is computed from the dividend- and split-adjusted close; every
+Every return is computed from the close adjusted for splits and bonuses, never for
+dividends (app/prices/nse_stocks.py), so it is a price return like the index's own; every
 index figure from NSE's own daily index file. Windows are calendar based: the
 last bar on or before 30, 91, 182 and 365 days before the as-of date.
 """
@@ -18,6 +19,11 @@ from app.prices import breaks, store
 
 WINDOWS = {"1M": 30, "3M": 91, "6M": 182, "1Y": 365}
 TRADING_DAYS = 252
+FRESH_DAYS = 10             # a last trade this many days old is no longer today's price: suspended, or listed under another symbol
+
+
+def still_trades(last: date | None, end: date) -> bool:
+    return last is not None and last > end - timedelta(days=FRESH_DAYS)
 
 
 def as_of(db: Session) -> date | None:
@@ -95,7 +101,7 @@ def _universe_returns(end: date) -> dict[str, dict[str, float]]:
             rows = db.execute(text(
                 "select distinct on (stock_id) stock_id, bar_date, adj_close from price_bars_daily "
                 "where bar_date <= :d and bar_date > :floor order by stock_id, bar_date desc"),
-                {"d": day, "floor": day - timedelta(days=10)})
+                {"d": day, "floor": day - timedelta(days=FRESH_DAYS)})
             return {sid: (d, float(v)) for sid, d, v in rows}
 
         first = dict(db.execute(text("select stock_id, min(bar_date) from price_bars_daily group by stock_id")).all())

@@ -48,17 +48,15 @@ def test_a_three_year_rate_needs_four_years():
     assert said["revenue"] == pytest.approx(24.7, abs=0.05) and said["pat"] == pytest.approx(50.0, abs=0.05)
 
 
-def test_the_parents_earlier_years_count_only_where_it_was_the_whole_company(db, company):
+def test_the_parents_earlier_years_never_make_a_growth_rate(db, company):
     from app.fundamental.calculations.pnl_engine import compute_pnl_analysis
 
     own = {"2022-03-31": 1000, "2023-03-31": 1100, "2024-03-31": 1210}
     put(db, company, "pnl_sales", own | {"2025-03-31": 1331, "2026-03-31": 1464}, "STANDALONE")
     put(db, company, "pnl_sales", {"2025-03-31": 1340, "2026-03-31": 1600})
-    growth = compute_pnl_analysis(db, company)["growth"]
-    assert growth["sales_cagr"]["3y"] == pytest.approx(13.3, abs=0.1) and growth["group_accounts_from"] == "2025-03-31"      # 1,100 to 1,600
-    put(db, company, "pnl_sales", {"2025-03-31": 2600, "2026-03-31": 2900})          # a group twice the parent's size
-    growth = compute_pnl_analysis(db, company)["growth"]
-    assert growth["sales_cagr"]["3y"] is None and growth["group_accounts_from"] is None
+    found = compute_pnl_analysis(db, company)
+    assert (found["statement_type"], found["growth"]["sales_cagr"]["3y"]) == ("CONSOLIDATED", None)
+    assert found["growth"]["sales_yoy"]["2026-03-31"] == pytest.approx(19.4, abs=0.05)
 
 
 def test_growth_that_cannot_be_measured_is_left_out_of_the_score():
@@ -70,7 +68,7 @@ def test_growth_that_cannot_be_measured_is_left_out_of_the_score():
 
 
 # ── ROCE ──────────────────────────────────────────────────────────────────────
-def test_one_current_group_year_is_shown_when_the_parent_differs(db, company):
+def test_one_current_group_year_is_shown_and_not_the_parents(db, company):
     put(db, company, "bs_ratio_roce_percent", {"2025-03-31": 59, "2026-03-31": 48}, "STANDALONE")
     put(db, company, "bs_ratio_roce_percent", {"2026-03-31": 44})
     put(db, company, "sr_roce_percent", {"2026-12-25": 43.8})
@@ -79,10 +77,10 @@ def test_one_current_group_year_is_shown_when_the_parent_differs(db, company):
     assert metrics["roce"] == 43.8 and metrics["roce_basis"] == "CONSOLIDATED" and metrics["roce_trend"] == "INSUFFICIENT_DATA"
 
 
-def test_the_parents_history_stays_where_the_group_is_the_same(db, company):
+def test_the_parents_history_is_not_added_even_where_the_two_agree(db, company):
     put(db, company, "bs_ratio_roce_percent", {"2024-03-31": 30, "2025-03-31": 33, "2026-03-31": 35}, "STANDALONE")
     put(db, company, "bs_ratio_roce_percent", {"2026-03-31": 35})
-    assert len(screener_roce.series(db, company)["values"]) == 3
+    assert screener_roce.series(db, company) == {"basis": "CONSOLIDATED", "values": {"2026-03-31": 35}}
 
 
 def test_an_old_group_year_does_not_replace_current_accounts(db, company):

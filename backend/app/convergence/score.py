@@ -18,6 +18,10 @@ _DIMENSIONS = (("fundamental_quality", "weight_quality"), ("technical_stage", "w
                ("valuation", "weight_valuation"), ("risk_reward", "weight_risk_reward"))
 
 
+def not_trading(stage: dict | None) -> bool:
+    return str((stage or {}).get("reason") or "").startswith("No trade")
+
+
 def stage_fit(stage: dict | None, cfg: dict) -> float | None:
     if not stage or stage.get("stage") is None:
         return None
@@ -105,10 +109,10 @@ def classify(fw: dict, stage: dict | None, total: float | None, rr: dict, confid
     def result(name: str, why: str) -> dict:
         return {"classification": name, "why": why, "warnings": warnings, "high_gates": high_gates}
 
+    if not_trading(stage):
+        return result(NOT_RATED, stage["reason"])
     if quality is None or total is None:
         return result(NOT_RATED, "Not enough data to rate this stock")
-    if (stage or {}).get("reason", "") and str(stage["reason"]).startswith("No trade"):
-        return result(NOT_RATED, stage["reason"])
     if flags:
         return result(LOW, "Fails the core gate: " + "; ".join(flags))
     if quality < cfg["floor_quality"]:
@@ -237,6 +241,8 @@ def build(fw: dict, stage: dict | None, rr: dict, rs_windows: dict, unread_resul
     scores = {"fundamental_quality": fw.get("quality"), "technical_stage": technical_stage(fw.get("technical"), fit, cfg),
               "relative_strength": fw.get("relative_strength"), "valuation": fw.get("valuation"), "risk_reward": rr.get("score")}
     total, carried = combined(scores, cfg)
+    if not_trading(stage):          # Not Rated: a number built on an old price must not stand beside it
+        total = None
     points, label, notes = confidence(fw, stage, scores, unread_result, cfg)
     verdict = classify(fw, stage, total, rr, label, cfg)
     good, bad = assess(fw, stage, rr, rs_windows, cfg)

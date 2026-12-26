@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.bie.latest import LATEST_FILED
 from app.fundamental.calculations.financial_companies import FINANCIAL
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose
 
 CR = 1e7
 CONSOLIDATED, STANDALONE = "CONSOLIDATED", "STANDALONE"
@@ -47,7 +47,7 @@ _KEYS = {
     "pnl_other_income": "other_income", "pnl_pbt": "pbt", "pnl_net_profit": "net_profit", "pnl_eps": "eps", "pnl_dividend_payout": "payout",
     "pnl_sched_material_cost": "material_cost", "pnl_sched_minority_share": "minority_share",
     "pnl_sched_profit_for_eps": "owners_profit", "pnl_sched_profit_for_pe": "profit_for_pe",
-    "total_assets": "total_assets", "equity_capital": "equity_capital", "reserves": "reserves", "borrowings": "borrowings",
+    "total_assets": "total_assets", "equity_capital": "equity_capital", "reserves": "reserves", "borrowings": "borrowings", "investments": "investments",
     "bs_sched_cash_equivalents": "cash", "bs_sched_inventories": "inventory", "bs_sched_trade_receivables": "receivables",
     "bs_sched_trade_payables": "payables", "bs_sched_non_controlling_int": "outside_interest",
     "bs_sched_long_term_borrowings": "long_term_borrowings", "bs_sched_lease_liabilities": "leases", "bs_sched_loans_n_advances": "loans",
@@ -78,8 +78,7 @@ def load(db: Session, company_id: str) -> dict | None:
     """{"basis", "years": [ascending fiscal year ends], "rows": {period: {field: ₹ Cr}}, "ttm": {field: ₹ Cr}, "balance_date"}
     or None when Screener's annual results are not on file.
 
-    One basis throughout: consolidated, unless the company files none, stopped filing it, or has only just begun to
-    (statement_type_resolution.choose_basis)."""
+    One basis throughout: consolidated, unless the company files none or stopped filing it (app.fundamental.consolidated)."""
     rows = db.execute(text(
         "select distinct on (statement_type, metric_key, period) statement_type, metric_key, period, value from fa_metric_data_points "
         "where company_id = :c and source = 'SCREENER' and metric_key = any(:k) and value is not null "
@@ -91,7 +90,7 @@ def load(db: Session, company_id: str) -> dict | None:
     fiscal = {b: [p for p, r in t.items() if p != "TTM" and "sales" in r] for b, t in by.items()}
     if not any(fiscal.values()):
         return None
-    basis = choose_basis(fiscal, 2)
+    basis = choose(fiscal)
     table = by[basis]
     for period, lines in filed_balance(db, company_id, basis).items():
         if period in table:
@@ -152,7 +151,8 @@ def net_worth(row: dict) -> float | None:
 def net_debt_parts(row: dict, leases_are_debt: bool = False) -> dict | None:
     """{"net_debt", "borrowings", "leases", "cash", "current_investments"} in ₹ Cr, or None unless borrowings and cash are both known
     for that date. `leases`: what Screener's borrowings hold beyond the borrowings filed, left out here; None when nothing was.
-    `current_investments`: None when the filed balance sheet is not on file, so they could not be counted.
+    `current_investments`: None when the filed balance sheet is not on file, so they could not be counted; zero when Screener's
+    investments, current and long-term together, are zero.
 
     Lohia Corp, Sep 2026: borrowings 135 − cash 29 was printed as net debt of ₹106 crore; the company, with ₹210 crore in current
     investments and ₹19 crore of leases, reports net cash of ₹123 crore."""
@@ -174,6 +174,8 @@ def net_debt_parts(row: dict, leases_are_debt: bool = False) -> dict | None:
     if cash is None:
         return None
     borrowings, invested = owed - (leases or 0.0), row.get("current_investments")
+    if invested is None and row.get("investments") == 0:
+        invested = 0.0
     return {"net_debt": round(borrowings - cash - (invested or 0.0), 2), "borrowings": round(borrowings, 2), "leases": round(leases, 2) if leases else None,
             "cash": round(cash, 2), "current_investments": None if invested is None else round(invested, 2)}
 
@@ -182,6 +184,15 @@ def net_debt(row: dict, leases_are_debt: bool = False) -> float | None:
     """₹ Cr; see `net_debt_parts`."""
     parts = net_debt_parts(row, leases_are_debt)
     return parts["net_debt"] if parts else None
+
+
+def net_debt_unknown(stmts: dict, leases_are_debt: bool = False) -> set[str]:
+    """The year ends whose net debt cannot stand beside the others: investments are on the books, how much of them is current is not
+    known, and for another date it is. One method for one series (Lohia Corp: ₹124 Cr owed at March 2026 with ₹157 Cr of
+    investments left out, beside net cash of ₹124 Cr in September with them counted)."""
+    parts = {p: net_debt_parts(r, leases_are_debt) for p, r in stmts["rows"].items() if p in stmts["years"] or p == stmts["balance_date"]}
+    known = {p for p, x in parts.items() if x and x["current_investments"]}
+    return {p for p, x in parts.items() if x and x["current_investments"] is None} if known else set()
 
 
 def currency_factor(financial_data: dict, stmts: dict | None) -> float | None:
@@ -249,9 +260,10 @@ def rebase(financial_data: dict, stmts: dict | None, financial_company: bool = F
         "ebit": {} if financial_company else series(less("ebitda", "depreciation")),
     })
     balance = data.setdefault("balance", {})
+    unknown = net_debt_unknown(stmts, leases_are_debt)
     balance.update({"total_assets": rupees("total_assets"), "total_debt": rupees("borrowings"),
                     "total_equity": series(lambda r: None if net_worth(r) is None else net_worth(r) * CR),
-                    "net_debt": series(lambda r: None if (owed := net_debt(r, leases_are_debt)) is None else owed * CR)})
+                    "net_debt": {f"FY{y[:4]}": owed * CR for y in years if y not in unknown and (owed := net_debt(rows[y], leases_are_debt)) is not None}})
     for name, field in (("cash", "cash"), ("inventory", "inventory"), ("receivables", "receivables"), ("payables", "payables"),
                         ("long_term_debt", "long_term_borrowings")):
         ours = rupees(field)
@@ -265,7 +277,8 @@ def rebase(financial_data: dict, stmts: dict | None, financial_company: bool = F
         if capex:
             cash_flow["capital_expenditure"] = capex
     data["market"] = market_ratios(data.get("market") or {}, stmts, financial_company, yahoo_cash[-1] / CR if yahoo_cash else None)
-    data["statements"] = {"source": "SCREENER", "basis": stmts["basis"], "years": [f"FY{y[:4]}" for y in years], "balance_date": stmts["balance_date"]}
+    data["statements"] = {"source": "SCREENER", "basis": stmts["basis"], "years": [f"FY{y[:4]}" for y in years], "balance_date": stmts["balance_date"],
+                          "net_debt_unknown": [f"FY{y[:4]}" for y in years if y in unknown]}
     diagnostics = data.setdefault("diagnostics", {})
     labels = [f"FY{y[:4]}" for y in years]
     diagnostics.update({

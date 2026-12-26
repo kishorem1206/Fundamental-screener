@@ -23,3 +23,9 @@ export function netDebtText(p: NetDebtParts | null | undefined): string | undefi
 /** "3-year cumulative", or the years there are. */
 export const cumulativeLabel = (years: number | undefined): string => (years && years < 3 ? `${years}-year cumulative` : "3-year cumulative");
 export const averageLabel = (years: number | undefined): string => (years && years < 5 ? `${years}-year` : "5-year");
+
+// Standalone sales over consolidated sales, named the wrong way round before ("consolidation-to-standalone 0.96").
+export const CSR_WORDS: Record<string, string> = {
+  PRIMARILY_PARENT_DOMESTIC: "nearly all of it", MATERIAL_SUBSIDIARY_CONTRIBUTION: "subsidiaries add a good part", SIGNIFICANT_GROUP_CONTRIBUTION: "subsidiaries make up more than half",
+  CONSOLIDATED_STRUCTURE_DOMINATES: "most of it is in the subsidiaries",
+};

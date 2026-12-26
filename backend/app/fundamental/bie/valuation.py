@@ -179,7 +179,7 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
     basis = next(iter(book.bases()), None)
     ends = book.period_ends("FY", basis) if basis else []
     if not ends:
-        return {"skipped": "no full-year results on file"}
+        return {"skipped": "NSE has no full-year results filing from it yet, and this model reads only those; the yearly figures elsewhere in this report are Screener's"}
     fy, today = ends[0], date.today()
     is_lender = stock.sector == "Financial Services"
 

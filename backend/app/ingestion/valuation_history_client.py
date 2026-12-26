@@ -121,13 +121,10 @@ def _monthly_prices(exchange: str, symbol: str) -> list[tuple[str, float]]:
 
 
 def _nearest_price(prices: list[tuple[str, float]], target: str) -> tuple[str, float] | None:
-    """Closest available monthly price on or before `target`; falls back to
-    the closest one after if nothing on/before exists (early listing years)."""
+    """Closest available monthly price on or before `target`. None for a year that ended before the share was listed: a later price
+    over that year's profit is not the P/E of the year (historical_valuation.past_years)."""
     on_or_before = [p for p in prices if p[0] <= target]
-    if on_or_before:
-        return max(on_or_before, key=lambda p: p[0])
-    after = [p for p in prices if p[0] > target]
-    return min(after, key=lambda p: p[0]) if after else None
+    return max(on_or_before, key=lambda p: p[0]) if on_or_before else None
 
 
 def ingest_valuation_history(db: Session, company_id: str, symbol: str, exchange: str = "NSE") -> dict:

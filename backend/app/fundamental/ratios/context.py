@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from app.fundamental.ratios import classification as cl
 from app.fundamental.ratios import frameworks as fw
 from app.fundamental.ratios import registry
-from app.fundamental.ratios.calculator import CONSOLIDATED, STANDALONE, Series, Value, compute, load
+from app.fundamental.consolidated import choose
+from app.fundamental.ratios.calculator import STANDALONE, Series, Value, compute, load
 from app.fundamental.ratios.calculator import valuation as value_of
 
 MEDIAN, QUARTILES, TAILS = 4, 10, 20
@@ -58,10 +59,8 @@ def band_rating(value: float | None, good: dict | None, fair: dict | None) -> st
 def own_basis(series: dict[str, Series]) -> tuple[str, str] | None:
     """(basis, latest fiscal year): consolidated, unless the standalone statements are for a later year."""
     fy = {b: s.latest_fy() for b, s in series.items()}
-    c, a = fy.get(CONSOLIDATED), fy.get(STANDALONE)
-    if c and (not a or c >= a):
-        return CONSOLIDATED, c
-    return (STANDALONE, a) if a else None
+    basis = choose({b: [y] for b, y in fy.items() if y})
+    return (basis, fy[basis]) if fy.get(basis) else None
 
 
 # ── figures that are not annual statements ────────────────────────────────────
@@ -139,14 +138,10 @@ def build(db: Session, stock_id: str, basic_industry: str | None, classes: dict[
     def comparable(basis: str, fy: str) -> list[str]:
         return [p for p in peers if (s := data.get(p, {}).get(basis)) is not None and s.at("pnl_sales", fy) is not None]
 
-    basis, fy, group, switched = None, None, [], False
+    basis, fy, group = None, None, []
     if own:
         basis, fy = own
         group = comparable(basis, fy)
-        other = STANDALONE if basis == CONSOLIDATED else CONSOLIDATED
-        s = data[stock_id].get(other)
-        if is_model and len(group) < MEDIAN and s is not None and s.at("pnl_sales", fy) is not None and len(comparable(other, fy)) >= MEDIAN:
-            basis, group, switched = other, comparable(other, fy), True      # the company and its peers move together
 
     def row(item: dict) -> dict:
         rid = item["ratio"]
@@ -205,7 +200,7 @@ def build(db: Session, stock_id: str, basic_industry: str | None, classes: dict[
         "secondary": fw.models().get(c.secondary) if c.secondary else None,
         "candidates": [{"id": m, "name": fw.models()[m]} for m in c.candidates],
         "turnover": cl.turnover_split(db, [stock_id]).get(stock_id, []),
-        "basis": basis, "basis_switched": switched, "fiscal_year": fy, "ranked": is_model and c.status == cl.CURATED,
+        "basis": basis, "fiscal_year": fy, "ranked": is_model and c.status == cl.CURATED,
         "first_level": [row(i) for i in tiers["first_level"]], "supporting": [row(i) for i in tiers["supporting"]],
         "valuation": [row({"ratio": v}) for v in valuation],
         "peers": {"count": len(group), "same_model": len(peers), "approved": approved,

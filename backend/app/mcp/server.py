@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import sqlalchemy as sa
 from mcp.server.mcpserver import MCPServer
 
+from app.fundamental import consolidated
 from app.infrastructure.database.client import get_db
 from app.infrastructure.database.models import AnalysisStage, FundamentalAnalysis, Stock
 from app.infrastructure.database import metric_store
@@ -102,6 +103,27 @@ def get_company_profile(symbol: str) -> dict:
             "market_cap_category": stock.market_cap_category,
             "isin": stock.isin,
         }
+    finally:
+        db.close()
+
+
+@mcp_server.tool()
+def get_consolidated_figures(symbol: str, figures: list[str], standalone: bool = False) -> dict:
+    """MUST be used for any statement figure of a company (sales, profit, borrowings, cash flow, ROCE ...). Screener's stored figures on
+    the consolidated accounts, with the basis and the reason for it. `figures`: stored names, annual or quarterly but not both, such as
+    pnl_sales, pnl_net_profit, borrowings, cf_operating_cash_flow, bs_ratio_roce_percent, or qtr_sales, qtr_net_profit. Rupees in crore.
+    Set `standalone` only when the person asked for the company's own accounts."""
+    db = get_db()
+    try:
+        stock = _lookup_stock(db, symbol)
+        if stock is None:
+            return {"error": f"Stock '{symbol}' not found"}
+        try:
+            got = consolidated.read(db, stock.id, *figures, standalone=standalone)
+        except (ValueError, IndexError):
+            return {"error": "Ask for annual or for quarterly (qtr_) figures, at least one"}
+        return {"stock_id": stock.id, "statement_type": got.basis, "reason": got.reason, "figures": got.values,
+                "not_on_file": [f for f in figures if f not in got.values], "source": "Screener.in"}
     finally:
         db.close()
 

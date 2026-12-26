@@ -55,7 +55,41 @@ def test_different_metric_kept_separate_even_with_same_statement():
     assert len(result) == 2
 
 
-def test_different_statement_kept_separate():
+def test_the_same_target_said_twice_in_other_words_is_one_row():
     rows = [_row(statement="Capex will be INR1,200 to INR1,500 crores."), _row(statement="We plan capex of INR1,200 to INR1,500 crores.")]
     result = _dedupe_guidance(rows)
-    assert len(result) == 2
+    assert len(result) == 1 and result[0].times_said == 2
+
+
+def test_a_figure_inside_a_range_is_the_same_target_under_the_more_careful_kind():
+    """Lohia Corp's margin stood three times: 19-21% (expectation), 19-21% and 20% (own target)."""
+    m = dict(metric="ebitda_margin", unit="percent")
+    rows = [_row(**m, target_low=19.0, target_high=21.0, statement="As far as the EBITDA margins are concerned, we should look at somewhere in the range of 19% to 21%."),
+            _row(**m, target_low=20.0, target_high=20.0, statement="At a sustainable level, we internally take 20% as our EBITDA margin.")]
+    (only,) = _dedupe_guidance(rows)
+    assert (float(only.target_low), float(only.target_high), only.kind, only.times_said) == (19.0, 21.0, "INTERNAL_TARGET", 2)
+
+
+def test_two_parts_of_a_business_are_not_merged():
+    m = dict(metric="revenue", unit="INR crores", period="FY27")
+    rows = [_row(**m, target_low=30.0, target_high=35.0, statement="Total revenue from the recycling piece would be INR30 crores to INR35 crores in FY27."),
+            _row(**m, target_low=None, target_high=None, target_value=35.0, statement="Printing presses should give revenue of INR35 crores in FY27."),
+            _row(**m, target_low=None, target_high=None, target_value=35.0, statement="On recycling we are looking at FY27 revenue of INR35 crores.")]
+    assert len(_dedupe_guidance(rows, {"revenue": 1717.0})) == 2
+
+
+def test_that_revenue_is_what_was_named_before_it():
+    said = "I mean, we are very confident of doubling that revenue next year."
+    row = _row(metric="revenue", guidance_type="qualitative", target_low=None, target_high=None, unit=None, statement=said, utterance_id="u3", quarter="Q2 FY27")
+    before = ["What growth can we see in this? What revenue can you expect from this segment?",
+              "This year we expect that the total revenue from the recycling piece of machinery would be around INR30 crores to INR35 crores."]
+    (g,) = _dedupe_guidance([row], {"revenue": 1717.0}, {"u3": {"speaker": "A. Agarwal", "before": before}})
+    assert "recycling" in g.refers_to and "not of the company" in g.scope and g.period == "FY28" and g.speaker == "A. Agarwal"
+    (alone,) = _dedupe_guidance([_row(metric="revenue", guidance_type="qualitative", target_low=None, target_high=None, unit=None, statement=said)], {"revenue": 1717.0})
+    assert alone.refers_to is None and alone.scope == "the words do not say of what"
+
+
+def test_an_unnamed_half_year_figure_is_the_halfs_sales():
+    said = "Between 45% to 47% gets executed in the first half. We did around INR1,100 crores in first half. So, we believe that INR1,200 crores to INR1,300 crores would be the fair estimate for the second half."
+    (g,) = _dedupe_guidance([_row(metric="other", target_low=1200.0, target_high=1300.0, period="H2", quarter="Q2 FY27", statement=said)], {"revenue": 1717.0})
+    assert (g.metric, g.period, g.scope) == ("revenue", "H2 FY27", "one half-year, not the full year")

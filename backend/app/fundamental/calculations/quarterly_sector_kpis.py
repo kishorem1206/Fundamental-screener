@@ -20,6 +20,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
+from app.fundamental.consolidated import choose
 from app.infrastructure.database import metric_store
 
 # Human-readable labels for `metric_store` source codes, shown next to every
@@ -321,9 +322,9 @@ def compute_quarterly_sector_kpis(
     # Consolidated, unless the company's own (standalone) figures run to a later quarter: a filing read under the other label
     # used to stay hidden behind an older quarter (23 Dec 2026).
     own = {key: quarter_series(db, company_id, key, "STANDALONE") for key, _, _ in company_defs}
-    newest = {side: max((p for s in table.values() for p in s), default="") for side, table in (("C", series_by_key), ("S", own))}
-    if newest["S"] > newest["C"]:
-        single_statement_source = not newest["C"]
+    ends = {side: [p for s in table.values() for p in s] for side, table in (("CONSOLIDATED", series_by_key), ("STANDALONE", own))}
+    if choose(ends, quarterly=True) == "STANDALONE":
+        single_statement_source = not ends["CONSOLIDATED"]
         statement_type, series_by_key = "STANDALONE", own
     agnostic_type: dict[str, str] = {}
     for key, _, _ in metric_defs:

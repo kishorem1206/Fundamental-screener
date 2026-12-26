@@ -144,8 +144,9 @@ class LLMClient:
         return response.choices[0].message.content or ""
 
     def chat(self, system_prompt: str, user_prompt: str, json_mode: bool = False,
-              max_tokens: int | None = None, allow_local: bool = True) -> str:
-        """`allow_local=False`: no answer rather than one from the small local model (raises RateLimitError)."""
+              max_tokens: int | None = None, allow_local: bool = True, model: str | None = None) -> str:
+        """`allow_local=False`: no answer rather than one from the small local model (raises RateLimitError).
+        `model`: this one of the primary's models and no other, for a second try after a fault (app/llm/commentary.py)."""
         kwargs = {
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -155,6 +156,8 @@ class LLMClient:
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        if model:
+            return self._answer(self._client, model, False, max_tokens, kwargs)
 
         try:
             return self._answer(self._client, self._model, False, max_tokens, kwargs)
@@ -184,8 +187,8 @@ class LLMClient:
             logger.error("LLM call failed", error=str(e), model=self._model)
             raise
 
-    def chat_json(self, system_prompt: str, user_prompt: str, max_tokens: int | None = None, allow_local: bool = True) -> dict:
-        raw = self.chat(system_prompt, user_prompt, json_mode=True, max_tokens=max_tokens, allow_local=allow_local)
+    def chat_json(self, system_prompt: str, user_prompt: str, max_tokens: int | None = None, allow_local: bool = True, model: str | None = None) -> dict:
+        raw = self.chat(system_prompt, user_prompt, json_mode=True, max_tokens=max_tokens, allow_local=allow_local, model=model)
         try:
             return json.loads(raw)
         except json.JSONDecodeError:

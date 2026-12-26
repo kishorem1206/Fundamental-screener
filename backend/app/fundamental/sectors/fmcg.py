@@ -172,7 +172,7 @@ class FMCGSector(SectorFramework):
                 condition="gross_margin < 35",
                 severity="HIGH",
                 title="Very Low Gross Margin for FMCG",
-                description="Gross margin below 35% signals severe RM cost pressure or poor pricing power — EBITDA and PAT will be compressed.",
+                description="Gross margin below 35%: raw material takes most of each sale, which leaves little for brands, staff and profit.",
             ),
             SectorRedFlag(
                 condition="ebitda_margin < 14",

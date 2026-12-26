@@ -217,7 +217,7 @@ class BankingSector(SectorFramework):
                 condition="roe < 8",
                 severity="HIGH",
                 title="Very Low ROE for Bank",
-                description="ROE below 8% for a bank is seriously weak — likely struggling with asset quality or thin margins.",
+                description="ROE below 8% is weak for a bank. Look at bad loans and the interest margin for the cause.",
             ),
             SectorRedFlag(
                 condition="roe < 12",
@@ -235,7 +235,7 @@ class BankingSector(SectorFramework):
                 condition="gross_npa > 5",
                 severity="HIGH",
                 title="High Gross NPA",
-                description="Gross NPA above 5% indicates significant portfolio stress — credit costs will compress profitability.",
+                description="More than 5% of loans are bad. Setting money aside for them can lower profit.",
             ),
             SectorRedFlag(
                 condition="gross_npa > 3",

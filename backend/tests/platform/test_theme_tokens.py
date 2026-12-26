@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).parents[3] / "frontend/src"
+REPORT = ROOT / "pages/full-analysis/report"
 _LOCAL = {"--accent", "--surface-2", "--pct", "--header-h"}  # set inline or read with a fallback
 
 
@@ -35,8 +36,11 @@ def test_every_token_a_page_reads_exists_in_dark():
     for css in ("daylight/theme.css", "daylight/daylight.css"):
         technical |= set(re.findall(r"(--[\w-]+):", (ROOT / css).read_text()))
     technical |= _fno()[0].keys() | _fno_inline()
-    used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path.name != "EditorialReport.tsx"
-            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text())}   # var(--x, fallback): the fallback is checked instead; --s${n} is built at run time
+    # the printed report has one look in both themes: its tokens are set in its own style file and hold only inside the report
+    report = set(re.findall(r"(--er-[\w-]+):", (REPORT / "styles.ts").read_text()))
+    inside = lambda path: path.name == "EditorialReport.tsx" or path.parent == REPORT
+    used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css")
+            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text()) if not (inside(path) and v in report)}   # var(--x, fallback): the fallback is checked instead; --s${n} is built at run time
     assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}
 
 

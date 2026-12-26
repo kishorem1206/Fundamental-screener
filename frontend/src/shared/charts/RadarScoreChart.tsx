@@ -13,23 +13,40 @@ const CATEGORIES: { key: keyof Scores; label: string }[] = [
   { key: "valuation", label: "Valuation" },
 ];
 
-export default function RadarScoreChart({ scores }: { scores: Scores | null }) {
+/** The scale's figures between two arms and level, for paper: turned on their side they could not be read. */
+const UprightTick = ({ x, y, payload }: { x: number; y: number; payload: { value: number } }) => (
+  <text x={x} y={y} dy={3.5} textAnchor="middle" fontSize={10} fill="var(--text-dim)" stroke="var(--bg-card)" strokeWidth={3} paintOrder="stroke">{payload.value}</text>
+);
+
+/** Between which two arms the scale's figures stand clearest of the drawn line. Halfway between arms of a and b the line is at 2ab·cos(half)/(a + b). */
+function clearestGap(scores: number[]): number {
+  const n = scores.length, half = Math.PI / n;
+  const room = scores.map((a, i) => {
+    const b = scores[(i + 1) % n], edge = a + b > 0 ? (2 * a * b * Math.cos(half)) / (a + b) : 0;
+    return Math.min(...[25, 50, 75, 100].map((t) => Math.abs(edge - t)));
+  });
+  return room.indexOf(Math.max(...room));
+}
+
+export default function RadarScoreChart({ scores, height = 420, upright = false }: { scores: Scores | null; height?: number; upright?: boolean }) {
   if (!scores) return <ChartEmptyState message="No score breakdown available" />;
 
   const data = CATEGORIES.map(({ key, label }) => ({
     category: label,
-    score: (scores[key] as number | null) ?? 0,
-    hasValue: scores[key] !== null && scores[key] !== undefined,
+    score: scores[key] as number | null,
   }));
+  // a part that could not be measured is left off and named: at 0 it looked like the worst of all
+  const known = data.filter((d) => d.score != null), left = data.filter((d) => d.score == null).map((d) => d.category);
 
-  if (data.every((d) => !d.hasValue)) return <ChartEmptyState message="No score breakdown available" />;
+  if (known.length < 3) return <ChartEmptyState message="No score breakdown available" />;
 
   return (
-    <ResponsiveContainer width="100%" height={420}>
-      <RadarChart data={data} outerRadius="78%">
+    <>
+    <ResponsiveContainer width="100%" height={left.length ? height - 24 : height}>
+      <RadarChart data={known} outerRadius="78%">
         <PolarGrid stroke="rgba(var(--overlay-rgb),0.08)" />
-        <PolarAngleAxis dataKey="category" tick={{ fill: "var(--text-secondary)", fontSize: 13.5 }} />
-        <PolarRadiusAxis domain={[0, 100]} tick={{ fill: "var(--text-dim)", fontSize: 10 }} axisLine={false} tickCount={5} />
+        <PolarAngleAxis dataKey="category" tick={{ fill: "var(--text-secondary)", fontSize: 15 }} />
+        <PolarRadiusAxis angle={upright ? 90 - (360 / known.length) * (clearestGap(known.map((d) => d.score as number)) + 0.5) : 0} domain={[0, 100]} tick={upright ? UprightTick : { fill: "var(--text-dim)", fontSize: 12 }} axisLine={false} tickCount={5} />
         <Radar
           dataKey="score"
           stroke="var(--accent-gold)"
@@ -44,5 +61,7 @@ export default function RadarScoreChart({ scores }: { scores: Scores | null }) {
         />
       </RadarChart>
     </ResponsiveContainer>
+    {left.length > 0 && <p style={{ textAlign: "center", fontSize: 12, color: "var(--text-dim)", margin: 0 }}>Not measured, so not drawn: {left.join(", ")}</p>}
+    </>
   );
 }

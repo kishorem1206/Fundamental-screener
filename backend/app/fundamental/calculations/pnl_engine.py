@@ -22,11 +22,10 @@ import statistics
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.calculations.engine import calculate_cagr, safe_div, trend_direction
+from app.fundamental.calculations.engine import average_of_last, calculate_cagr, safe_div, trend_direction
 from app.fundamental.calculations.financial_companies import FINANCIAL
-from app.fundamental.calculations.statement_type_resolution import choose_basis, with_parent_years
+from app.fundamental.consolidated import basis_of
 from app.infrastructure.database import metric_store
-from app.infrastructure.database.models import ValuationHistory
 
 # ── Configurable thresholds (doc explicitly asks for these to be
 # configurable, not hardcoded inline throughout the module) ────────────────
@@ -124,12 +123,8 @@ def _yoy_series(series: dict[str, float]) -> dict[str, float | None]:
 
 
 def _avg_recent(series: dict[str, float], n: int) -> float | None:
-    items = _sorted_items(_fiscal_only(series))
-    if not items:
-        return None
-    recent = items[-n:] if len(items) >= n else items
-    vals = [v for _, v in recent]
-    return round(sum(vals) / len(vals), 2) if vals else None
+    """The average of the last `n` years, None when fewer are on file."""
+    return average_of_last([v for _, v in _sorted_items(_fiscal_only(series))], n)
 
 
 def _margin_stats(series: dict[str, float]) -> dict:
@@ -454,12 +449,9 @@ def _quality_score(sales_cagr, profit_cagr, consistency, opm_stats, roe, interes
 
 
 def _stock_price_cagr(db: Session, company_id: str) -> dict:
-    rows = (
-        db.query(ValuationHistory)
-        .filter_by(company_id=company_id)
-        .order_by(ValuationHistory.period_end)
-        .all()
-    )
+    from app.fundamental.calculations.historical_valuation import past_years
+
+    rows = past_years(db, company_id)
     priced = [(r.period_end, float(r.price)) for r in rows if r.price is not None]
     if len(priced) < 2:
         return {"10y": None, "5y": None, "3y": None, "1y": None, "years_of_data": len(priced)}
@@ -483,8 +475,8 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     banks/NBFCs/etc — see _FINANCIAL_SECTORS's comment.
 
     Resolves CONSOLIDATED vs STANDALONE once, up front
-    (`statement_type_resolution.choose_basis`), falling back to STANDALONE when
-    it is more current or CONSOLIDATED has no `pnl_sales` data — real gap found
+    (`app.fundamental.consolidated`), falling back to STANDALONE when the group
+    accounts have stopped or CONSOLIDATED has no `pnl_sales` data — real gap found
     live on both Tata Technologies and Coforge (Screener's CONSOLIDATED
     P&L schedule ingestion occasionally doesn't complete for a company,
     same class of transient scrape-target gap as the cash-flow-schedules
@@ -493,7 +485,7 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     `allow_fallback` — mirrors that fix here since
     `screener_metrics_override.py` depends on this function too."""
     is_financial = sector_name in _FINANCIAL_SECTORS
-    statement_type = choose_basis({b: list(_fiscal_only(_series(db, company_id, "pnl_sales", b))) for b in ("CONSOLIDATED", "STANDALONE")}, 2)
+    statement_type = basis_of(db, company_id, "pnl_sales")
 
     sales = _series(db, company_id, "pnl_sales", statement_type)
     expenses = _series(db, company_id, "pnl_expenses", statement_type)
@@ -509,14 +501,7 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
     equity_capital = _series(db, company_id, "equity_capital", statement_type)
     reserves = _series(db, company_id, "reserves", statement_type)
 
-    # growth over the years before group accounts began, where the parent was the whole company then
-    longer, joined_at = {"pnl_sales": sales, "pnl_net_profit": net_profit, "pnl_pbt": pbt, "pnl_eps": eps}, None
-    if statement_type == "CONSOLIDATED" and len(_fiscal_only(sales)) < 11:
-        own = {k: _fiscal_only(_series(db, company_id, k, "STANDALONE")) for k in longer}
-        for k, series in longer.items():
-            longer[k], first = with_parent_years(_fiscal_only(series), own[k], _fiscal_only(sales), own["pnl_sales"])
-            joined_at = joined_at or first
-    sales_cagr, profit_cagr, pbt_cagr, eps_cagr = (_cagr_windows(longer[k]) for k in ("pnl_sales", "pnl_net_profit", "pnl_pbt", "pnl_eps"))
+    sales_cagr, profit_cagr, pbt_cagr, eps_cagr = (_cagr_windows(s) for s in (sales, net_profit, pbt, eps))
 
     sales_yoy = _yoy_series(sales)
     pbt_yoy = _yoy_series(pbt)
@@ -560,7 +545,6 @@ def compute_pnl_analysis(db: Session, company_id: str, sector_name: str | None =
             "eps": eps, "dividend_payout": dividend_payout,
         },
         "growth": {
-            "group_accounts_from": joined_at,       # the rates reach back into the parent's own accounts before this year end
             "sales_cagr": sales_cagr, "sales_ttm_growth": _ttm_growth(sales), "sales_yoy": sales_yoy,
             "pbt_cagr": pbt_cagr, "pbt_yoy": pbt_yoy,
             "profit_cagr": profit_cagr, "profit_ttm_growth": _ttm_growth(net_profit), "profit_yoy": net_profit_yoy,

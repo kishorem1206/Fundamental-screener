@@ -123,6 +123,9 @@ def label_for(metric: str, statement: str, figures: list[float], unit: str | Non
     if not spots or metric in _LEVELS and unit_for(text, figures, unit) == "bps":
         return None  # "the impact is around 25 to 30 bps on our ROA" is a change, not the return guided to
 
+    if all(_SPREAD.search(text[max(0, s - 45):s]) for s in spots):
+        return None  # "give or take a variance of about 3% to 5%" is how far off it may be, not the bad-loan ratio (HDFC Bank, Q1 FY27)
+
     def distance(name: re.Pattern) -> int | None:
         return min((abs(m.start() - s) for m in name.finditer(text) for s in spots if abs(m.start() - s) <= _NEAR), default=None)
 
@@ -136,6 +139,7 @@ def label_for(metric: str, statement: str, figures: list[float], unit: str | Non
     return nearest or ("other" if metric in _NAME else metric)
 
 
+_SPREAD = re.compile(r"\bvarianc\w*|\bgive or take\b|\bplus or minus\b", re.I)
 _LEFT_OUT = re.compile(r"\bnot (?:in|part of|includ\w+)\b|\bdoes not have\b|\bexclud\w+", re.I)
 
 
@@ -177,6 +181,9 @@ def period_for(statement: str, figures: list[float], period: str | None, call_qu
     if period and _HALF.match(period.strip()):
         return f"{period.strip().upper()} FY{this_year}" if this_year is not None else period
     stored = re.fullmatch(r"FY\s*(?:20)?(\d{2})", period.strip(), re.I) if period else None
+    if not figures and not period and _MULTIPLIES.search(statement or ""):
+        years = _years_named(statement, this_year)       # "doubling that revenue next year"
+        return f"FY{years.pop():02d}" if len(years) == 1 else None
     if not figures or (period and stored is None):
         return period
     sentences = said_with(statement, figures)
@@ -207,6 +214,49 @@ def scope_for(metric: str, statement: str, figures: list[float], unit: str | Non
     return None
 
 
+# ── a statement that leans on one before it ───────────────────────────────────
+# "We are very confident of doubling that revenue next year" was printed as the company's revenue; the answer before it was about a
+# line of machines worth 30 to 35 crores.
+_POINTS_BACK = re.compile(r"\b(?:that|this|those|these|the same)\s+(?:\w+\s+)?(?:revenues?|sales|turnover|numbers?|figures?|margins?|capacit\w+|order ?book|business|segment)\b", re.I)
+
+
+def points_back(statement: str, figures: list[float]) -> bool:
+    """A short remark whose subject was named by someone earlier in the call."""
+    text = (statement or "").strip()
+    return not figures and len(_sentences(text)) == 1 and bool(_POINTS_BACK.search(text))
+
+
+def refers_to(metric: str, before: list[str], company_figure: float | None = None) -> str | None:
+    """The nearest earlier sentence that names the measure with a figure, for a remark that points back (`before`: newest first)."""
+    name = _NAME.get(metric)
+    for text in before:
+        for x in reversed(_sentences(text)):
+            if name is not None and name.search(x) and re.search(r"\d", x) and "?" not in x:
+                return x if len(x) <= 220 else x[:220].rsplit(" ", 1)[0] + " …"
+    return None
+
+
+_PART_WORDS = re.compile(r"[a-z]{6,}", re.I)
+_COMMON = {"revenue", "crores", "around", "expect", "expected", "looking", "believe", "business", "machine", "machines", "machinery", "should", "growth", "margin",
+           "margins", "ebitda", "target", "internal", "generally", "current", "similar", "company", "really", "itself", "having", "because", "period", "quarter", "through"}
+
+
+def same_part(a: str, b: str) -> bool:
+    """Two sentences about one part of a business: they share a word that is not said of everything."""
+    words = lambda x: {w.lower() for w in _PART_WORDS.findall(x)} - _COMMON
+    return bool(words(a) & words(b))
+
+
+_HALF_DONE = re.compile(r"\b(?:execut\w+|dispatch\w*|revenues?|sales|top ?line|turnover)\b", re.I)
+
+
+def half_year_sales(statement: str, figures: list[float], unit: str | None, period: str | None, year_sales: float | None) -> bool:
+    """A rupee figure for one half-year with no name beside it is the half's sales when the answer is about what gets executed or sold and
+    the size fits (Lohia Corp: "INR1,200 crores to INR1,300 crores would be the fair estimate for the second half", filed under "other")."""
+    return bool(figures and year_sales and period and re.match(r"H[12]\b", period) and re.search(r"cr", unit or "", re.I)
+                and all(0.25 * year_sales <= abs(f) <= 1.5 * year_sales for f in figures) and _HALF_DONE.search(statement or ""))
+
+
 def excerpt(statement: str, figures: list[float], limit: int = 260, metric: str = "other") -> str:
     """The sentence that carries the figure (an utterance can run to a page), or the first one that looks ahead on the subject."""
     text = re.sub(r"\s+", " ", statement or "").strip()
@@ -216,3 +266,48 @@ def excerpt(statement: str, figures: list[float], limit: int = 260, metric: str 
         options.sort(key=lambda x: (not _NAME[metric].search(x), bool(_LEFT_OUT.search(x))))
     chosen = options[0] if options else text
     return chosen if len(chosen) <= limit else chosen[:limit].rsplit(" ", 1)[0] + " …"
+
+
+# ── what kind of statement it is (user, 26 Dec 2026) ──────────────────────────
+# Every row stood under "Management guidance". Lohia Corp's list held a ₹13,000 crore pipeline of inquiries (not orders), ₹2,500 crore
+# that its present plants could make (not a forecast), an internal target of 20% and an estimate for one half-year. Only words that call
+# a figure guidance make it guidance; the type is read from the sentence that carries the figure, never from the model's own label.
+KINDS = {
+    "FORMAL_GUIDANCE": "Guidance", "MANAGEMENT_EXPECTATION": "Expectation", "INTERNAL_TARGET": "Own target, not guidance", "CONDITIONAL_OUTLOOK": "Outlook with a condition",
+    "CAPACITY_POTENTIAL": "What the plants could make, not a forecast", "INQUIRY_PIPELINE": "Inquiries, not orders", "ORDER_BOOK": "Orders in hand", "HISTORICAL_FACT": "Already happened",
+    "GENERAL_COMMENTARY": "Remark without a figure", "NOT_CLASSIFIABLE": "Not clear from the words"}
+_INQUIRY = re.compile(r"\b(?:in|en)quir(?:y|ies)\b|\bpipeline\b|\bbid(?:s|ding|ded)?\b|\btenders?\b|\bquotations?\b|\bunder (?:discussion|negotiation)\b", re.I)
+_GUIDES = re.compile(r"\bguidance\b|\bguid(?:e|ed|ing)\b", re.I)
+_NO_GUIDANCE = re.compile(r"\b(?:not|n't|never|no)\b[^.;]{0,25}\bguid\w+", re.I)
+_TARGET = re.compile(r"\binternal(?:ly)?\b|\baspir\w*|\bambition\w*|\bgoals?\b|\btarget\w*|\baim(?:s|ing|ed)?\b", re.I)
+_CONDITION = re.compile(r"\b(?:if|unless|provided|assuming|subject to|depend(?:s|ing|ent)? (?:up)?on|contingent|as long as|barring)\b", re.I)
+_PAST = re.compile(r"\b(?:was|were|stood at|grew|rose|fell|declined|increased|decreased|improved|reported|achieved|delivered|recorded|did|had|has been|have been|we have (?:already )?\w+ed|clocked|ended|closed|completed|commissioned|last (?:year|quarter))\b", re.I)
+_EXPECTS = re.compile(r"\b(?:expect\w*|believe\w*|estimate\w*|confident|looking at|should be|would be|will be|likely|anticipat\w*|plan\w*|intend\w*|hope\w*|project\w*|on track|we think|going to|decided to)\b|'ll\b|’ll\b", re.I)
+_MULTIPLIES = re.compile(r"\b(?:doubl|tripl)(?:e|ing)\b", re.I)
+
+
+def kind_for(metric: str, statement: str, figures: list[float], conditional: bool | None = None) -> str:
+    """One of KINDS."""
+    said = " ".join(said_with(statement, figures)) if figures else excerpt(statement, [], 10_000, metric)
+    if not said:
+        return "NOT_CLASSIFIABLE"
+    ahead = bool(_AHEAD.search(said) or _EXPECTS.search(said))
+    if not figures and not _MULTIPLIES.search(said):
+        return "GENERAL_COMMENTARY"
+    if any(_CEILING.search(x) for x in (said_with(statement, figures) or [said])):
+        return "CAPACITY_POTENTIAL"
+    if metric == "pipeline":
+        return "INQUIRY_PIPELINE"
+    if _GUIDES.search(said) and not _NO_GUIDANCE.search(said):
+        return "FORMAL_GUIDANCE"
+    if metric in ("order_intake", "order_book", "other") and _INQUIRY.search(said):
+        return "INQUIRY_PIPELINE"
+    if _TARGET.search(said):
+        return "INTERNAL_TARGET"
+    if ahead and (_CONDITION.search(said) or conditional):
+        return "CONDITIONAL_OUTLOOK"
+    if ahead and not (_PAST.search(said) and not _EXPECTS.search(said)):
+        return "MANAGEMENT_EXPECTATION"
+    if metric == "order_book":
+        return "ORDER_BOOK"
+    return "HISTORICAL_FACT" if _PAST.search(said) else "MANAGEMENT_EXPECTATION" if ahead else "NOT_CLASSIFIABLE"

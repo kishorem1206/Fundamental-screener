@@ -83,11 +83,13 @@ def compute_coverage_audit(facts: dict) -> dict:
     summary = {status: 0 for status in _VALID_STATUSES}
     for r in results.values():
         summary[r["status"]] = summary.get(r["status"], 0) + 1
-    total = len(results)
+    # items read for no company (a true buyback line, currency effect, credit sales) say nothing about this one: listed, not counted
+    total = len(results) - len(_ALWAYS_ABSENT)
     available_like = summary.get("AVAILABLE", 0) + summary.get("CALCULABLE", 0)
     coverage_pct = round(available_like / total * 100, 1) if total else 0.0
 
-    return {"metrics": results, "summary": summary, "coverage_pct": coverage_pct, "total_metrics": total}
+    return {"metrics": results, "summary": summary, "coverage_pct": coverage_pct, "available_metrics": available_like,
+            "not_read_for_anyone": list(_ALWAYS_ABSENT), "total_metrics": total, "total_metrics_tracked": len(results)}
 
 
 _GAP_PRIORITY = {"fx_adjustment": "HIGH", "credit_sales_dso": "MEDIUM", "buybacks": "MEDIUM"}

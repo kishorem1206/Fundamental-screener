@@ -39,7 +39,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.flags import _OTHER_INCOME_DEPENDENCY_RATIO
-from app.fundamental.calculations.statement_type_resolution import basis_of
+from app.fundamental.consolidated import basis_of
 from app.infrastructure.database import metric_store
 from app.logger import logger
 

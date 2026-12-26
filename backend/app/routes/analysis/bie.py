@@ -261,13 +261,13 @@ def research_context(symbol: str, start: bool = True):
     """The Editorial report's summary cards (app/reporting/research_context.py): valuation lenses, segments,
     goodwill, deals, ownership, risks and triggers, technical and market position. No model call; cached 6 hours."""
 
-    from app.reporting.research_context import VERSION, build
+    from app.reporting.research_context import VERSION, build, scored_at
     db = get_db()
     try:
         stock = _stock(db, symbol)
         from app.infrastructure.redis.client import cache_get_json, cache_set_json
         # start=false (the chart's Research panel): read only, never start a deep-report build; cached apart
-        key = f"research:context:v{VERSION}:{stock.id}:{date.today().isoformat()}{'' if start else ':read'}"
+        key = f"research:context:v{VERSION}:{stock.id}:{date.today().isoformat()}:{scored_at(db, stock.id)}{'' if start else ':read'}"
         hit = cache_get_json(key)
         if hit:
             return hit

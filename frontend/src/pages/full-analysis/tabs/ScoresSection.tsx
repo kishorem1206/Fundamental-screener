@@ -7,6 +7,7 @@ import RadarScoreChart from "../../../shared/charts/RadarScoreChart";
 import DonutChart from "../../../shared/charts/DonutChart";
 import type { DonutSlice } from "../../../shared/charts/DonutChart";
 import { ValuationExtras } from "../../../shared/components/metrics/ValuationExtras";
+import ScoreExplained from "../../../shared/components/metrics/ScoreExplained";
 import { ScoreHistory } from "../../../shared/components/metrics/ScoreHistory";
 
 const TIER_COLOR: Record<number, string> = { 1: "var(--accent-green)", 2: "var(--accent-gold)", 3: "var(--text-secondary)" };
@@ -144,8 +145,12 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
     return "var(--accent-red)";
   };
 
+  // the share a part really has: one that was not measured has none, and the others carry its weight
+  const shares: Record<string, number | null> = analysis.score_breakdown
+    ? Object.fromEntries(analysis.score_breakdown.rows.map((r) => [r.key, r.score == null ? 0 : r.share / 100]))
+    : { ...s?.weights };
   const weightSlices: DonutSlice[] = s?.weights
-    ? Object.entries(s.weights)
+    ? Object.entries(shares)
         .filter(([, w]) => w !== null && w !== undefined && w > 0)
         .map(([key, w]) => ({
           name: s?.component_notes?.[key]?.label || CATEGORY_LABELS[key] || key.replace(/_/g, " "),
@@ -166,13 +171,13 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
         />
         <ScoreTile
           label="Confidence"
-          value={confidence !== null && confidence !== undefined ? `${confidence.toFixed(0)}%` : "—"}
+          value={confidence !== null && confidence !== undefined ? `${confidence.toFixed(0)} of 100` : "—"}
           sub="analysis quality"
           color="var(--accent-gold-bright)"
         />
         <ScoreTile
           label="Data Quality"
-          value={dq !== null && dq !== undefined ? `${dq.toFixed(0)}%` : "—"}
+          value={dq !== null && dq !== undefined ? `${dq.toFixed(0)} of 100` : "—"}
           sub="data completeness"
           color="var(--accent-sky)"
         />
@@ -224,6 +229,14 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
           </ChartCard>
         </div>
       </div>
+
+      {analysis.score_breakdown && (
+        <div>
+          <h3 className="text-sm font-semibold mb-1" style={{ color: "var(--text-primary)" }}>How the score is made</h3>
+          <p className="text-xs mb-3" style={{ color: "var(--text-dim)" }}>Each part, the measures inside it, their own scores and shares.</p>
+          <ScoreExplained data={analysis.score_breakdown} look={{ card: "card-rich p-4", text: "var(--text-primary)", muted: "var(--text-secondary)", line: "var(--border-subtle)", good: "var(--accent-green)", bad: "var(--accent-red)", soft: "var(--bg-input)", strong: "var(--accent-green)", weak: "var(--accent-gold)", track: "var(--bg-input)", band: "#103d38", serif: "var(--font-display)" }} />
+        </div>
+      )}
 
       {companyId && <ScoreHistory stockId={companyId} height={220} />}
 

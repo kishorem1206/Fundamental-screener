@@ -13,9 +13,11 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
-from app.fundamental.interpretation.guidance_sense import excerpt, label_for, period_for, scope_for, unit_for
+from app.fundamental.interpretation.guidance_sense import (
+    KINDS, excerpt, half_year_sales, kind_for, label_for, period_for, points_back, refers_to, same_part, scope_for, unit_for,
+)
 from app.infrastructure.database.models import (
-    ConcallTopicSentiment, ConcallTranscript, ManagementCredibility, ManagementGuidance, ManagementPromise,
+    ConcallTopicSentiment, ConcallTranscript, ConcallUtterance, ManagementCredibility, ManagementGuidance, ManagementPromise,
 )
 
 _TOPIC_LABELS = {
@@ -27,7 +29,7 @@ _SENTIMENT_ARROW = {"POSITIVE": "↑", "NEGATIVE": "↓", "NEUTRAL": "→", "MIX
 
 
 _GUIDANCE_FIELDS = ("id", "metric", "category", "period", "guidance_type", "target_low", "target_high", "target_value", "unit", "tone", "confidence",
-                    "certainty", "conditional", "status", "statement", "quarter", "speaker_role", "retrieved_at")
+                    "certainty", "conditional", "status", "statement", "quarter", "speaker_role", "retrieved_at", "utterance_id")
 
 
 def _company_figures(db: Session, company_id: str) -> dict[str, float | None]:
@@ -40,7 +42,16 @@ def _company_figures(db: Session, company_id: str) -> dict[str, float | None]:
     return {"revenue": stmts["rows"][stmts["years"][-1]].get("sales") if stmts and stmts["years"] else None, "order_book": book[1] if book else None}
 
 
-def _as_said(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None) -> list[ManagementGuidance]:
+_LOOK_BACK = 4      # utterances
+
+
+def _heard(db: Session, transcript_id: str) -> dict[str, dict]:
+    """{utterance id: {"speaker", "before": the utterances just before it, newest first}} of one call."""
+    said = db.query(ConcallUtterance).filter_by(transcript_id=transcript_id).order_by(ConcallUtterance.sequence).all()
+    return {u.id: {"speaker": u.speaker_name, "before": [p.text for p in reversed(said[max(0, i - _LOOK_BACK):i])]} for i, u in enumerate(said)}
+
+
+def _as_said(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None, heard: dict[str, dict] | None = None) -> list[ManagementGuidance]:
     """Rows whose own words support them, under the label and the year those words support (guidance_sense.py). Nothing is written back."""
     out = []
     for g in rows:
@@ -50,15 +61,65 @@ def _as_said(rows: list[ManagementGuidance], company: dict[str, float | None] | 
             continue
         period = period_for(g.statement or "", figures, g.period, g.quarter, label)
         scope = scope_for(label, g.statement or "", figures, unit, (company or {}).get(label))
+        if label == "other" and half_year_sales(g.statement or "", figures, unit, period, (company or {}).get("revenue")):
+            label, scope = "revenue", "one half-year, not the full year"
+        at = (heard or {}).get(getattr(g, "utterance_id", None)) or {}
+        meant = None
+        if points_back(g.statement or "", figures):
+            meant = refers_to(label, at.get("before") or [])
+            scope = "said of what was named just before it, not of the company" if meant else "the words do not say of what"
         # "upgraded since the last call" was found by comparing with the same year's figure: with another year, or for a part, it says nothing
         status = "NEW" if (g.period and period != g.period and not (period or "").startswith(g.period)) or scope else g.status
         # a corrected copy for the page; the stored row stays as it was read
         out.append(SimpleNamespace(**{f: getattr(g, f, None) for f in _GUIDANCE_FIELDS} | {
-            "metric": label, "unit": unit, "period": period, "scope": scope, "status": status}))
+            "metric": label, "unit": unit, "period": period, "scope": scope, "status": status, "kind": kind_for(label, g.statement or "", figures, g.conditional),
+            "speaker": at.get("speaker"), "refers_to": meant, "times_said": 1}))
     return out
 
 
-def _dedupe_guidance(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None) -> list[ManagementGuidance]:
+# from the weakest claim to the strongest: one target said twice in different words is given the more careful reading
+_CAREFUL = ("HISTORICAL_FACT", "INQUIRY_PIPELINE", "CAPACITY_POTENTIAL", "ORDER_BOOK", "NOT_CLASSIFIABLE", "CONDITIONAL_OUTLOOK", "INTERNAL_TARGET", "MANAGEMENT_EXPECTATION", "GENERAL_COMMENTARY", "FORMAL_GUIDANCE")
+
+
+def _span(g) -> tuple[float, float] | None:
+    values = [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None]
+    return (min(values), max(values)) if values else None
+
+
+def _one_target(a, b) -> bool:
+    """Is one row the same target as the other: the same measure, year, unit family and part, one figure inside the other."""
+    x, y = _span(a), _span(b)
+    if x is None or y is None or (a.metric, a.period, a.scope) != (b.metric, b.period, b.scope):
+        return False
+    if not (x[0] <= y[0] and y[1] <= x[1] or y[0] <= x[0] and x[1] <= y[1]):
+        return False
+    if ("cr" in (a.unit or "").lower()) != ("cr" in (b.unit or "").lower()):
+        return False
+    if a.scope and "part" in a.scope:
+        said = [excerpt(g.statement or "", [v for v in _span(g)], metric=g.metric) for g in (a, b)]
+        return same_part(*said)
+    return True
+
+
+def _merge(rows: list) -> list:
+    """One row a target. "19% to 21%" said in two answers, and the 20% inside it, stood as three rows of Lohia Corp's list under two
+    different kinds. The widest range is kept, under the more careful kind, with how often it was said."""
+    out: list = []
+    for g in rows:
+        twin = next((o for o in out if _one_target(o, g)), None)
+        if twin is None:
+            out.append(g)
+            continue
+        a, b = _span(twin), _span(g)
+        # the wider range; of two equal ones, the answer whose own words give the kind that is printed
+        kept, other = (g, twin) if (b[1] - b[0], -_CAREFUL.index(g.kind)) > (a[1] - a[0], -_CAREFUL.index(twin.kind)) else (twin, g)
+        kept.kind = min((kept.kind, other.kind), key=_CAREFUL.index)
+        kept.times_said = twin.times_said + g.times_said
+        out[out.index(twin)] = kept
+    return out
+
+
+def _dedupe_guidance(rows: list[ManagementGuidance], company: dict[str, float | None] | None = None, heard: dict[str, dict] | None = None) -> list[ManagementGuidance]:
     """Collapses exact-duplicate guidance rows — same metric, same target
     figures, same underlying quote — to one. Real gap found live on GNFC
     (2026-09-22, user's own report — "why so many Capex numbers... some
@@ -81,7 +142,7 @@ def _dedupe_guidance(rows: list[ManagementGuidance], company: dict[str, float | 
     was retrieved most recently (rows already arrive sorted newest-first)."""
     seen: set[tuple] = set()
     out = []
-    for g in _as_said(rows, company):
+    for g in _as_said(rows, company, heard):
         figures = (g.metric, g.target_low, g.target_high, g.target_value)
         # the same target said twice in one call ("10% to 15%" for FY28, in two answers) is one target
         same = (*figures, g.period, g.scope) if g.period and any(x is not None for x in figures[1:]) else None
@@ -90,7 +151,7 @@ def _dedupe_guidance(rows: list[ManagementGuidance], company: dict[str, float | 
             continue
         seen |= {key} | ({same} if same else set())
         out.append(g)
-    return sorted(out, key=_weight)
+    return sorted(_merge(out), key=_weight)
 
 
 # The lists were in the order of the measures' names and the report shows the first ones only, so "revenue growth" fell off the end.
@@ -100,7 +161,7 @@ _FIRST = ("revenue_growth", "revenue", "ebitda_margin", "pat_growth", "pat_margi
 def _weight(g: ManagementGuidance) -> tuple:
     """The company's own targets first, then those of one part of it, then remarks without a figure; the main measures first in each."""
     figure = any(x is not None for x in (g.target_low, g.target_high, g.target_value))
-    group = (1 if g.scope else 0) if figure and g.metric != "other" else 2
+    group = (1 if g.scope or getattr(g, "kind", None) in ("INQUIRY_PIPELINE", "CAPACITY_POTENTIAL", "HISTORICAL_FACT", "NOT_CLASSIFIABLE") else 0) if figure and g.metric != "other" else 2
     return (group, _FIRST.index(g.metric) if g.metric in _FIRST else len(_FIRST), g.metric or "", g.period or "~")
 
 
@@ -191,7 +252,7 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
         .filter_by(company_id=company_id, transcript_id=latest_transcript.id)
         .order_by(ManagementGuidance.retrieved_at.desc())
         .all(),
-        _company_figures(db, company_id),
+        _company_figures(db, company_id), _heard(db, latest_transcript.id),
     )
     credibility_rows = (
         db.query(ManagementCredibility)
@@ -229,7 +290,7 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
         },
         "guidance": [
             {
-                "metric": g.metric, "category": g.category, "period": g.period, "scope": g.scope,
+                "metric": g.metric, "category": g.category, "period": g.period, "scope": g.scope, "kind": g.kind, "kind_label": KINDS[g.kind],
                 "guidance_type": g.guidance_type,
                 "target_low": float(g.target_low) if g.target_low is not None else None,
                 "target_high": float(g.target_high) if g.target_high is not None else None,
@@ -241,7 +302,7 @@ def build_concall_report_data(db: Session, company_id: str) -> dict:
                 # "other"/qualitative row (no clean target figure) still
                 # shows real context instead of just the word "qualitative"
                 # with nothing to distinguish one row from another.
-                "statement": g.statement,
+                "statement": g.statement, "speaker": g.speaker, "speaker_role": g.speaker_role, "refers_to": g.refers_to, "times_said": g.times_said,
                 "excerpt": excerpt(g.statement or "", [float(x) for x in (g.target_low, g.target_high, g.target_value) if x is not None], metric=g.metric),
             }
             for g in guidance_rows

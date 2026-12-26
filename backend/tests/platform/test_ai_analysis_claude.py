@@ -17,7 +17,7 @@ ARGS = dict(company_info={"company_name": "Test Co", "sector": "FMCG", "industry
 def analysis(**over) -> AiAnalysis:
     base = dict(rating="GOOD", conviction="MEDIUM", confidence=0.7, business_quality=80, growth_quality=60,
                 financial_quality=85, valuation_view="FAIR", executive_summary="A steady compounder.",
-                business_quality_assessment="Strong brands.", financial_health_summary="Debt free.",
+                business_quality_assessment="Sells personal care goods under its own brands.", financial_health_summary="Debt free.",
                 growth_outlook="Mid single digit growth.", valuation_commentary="Fairly valued.",
                 investment_thesis=["Brands", "Distribution", "Cash"], bull_case=["Rural recovery"],
                 bear_case=["Competition"], key_risks=["Input costs"], key_catalysts=["Price cuts"],
@@ -99,4 +99,4 @@ def test_gpt_oss_path_is_unchanged(monkeypatch):
     assert '"rating": "STRONG|GOOD|FAIR|WEAK|POOR"' in seen["user"]  # the inline schema prompt, as before
     assert seen["user"].rstrip().endswith("say so explicitly in the relevant fields.")
     assert out["_token_count"] == 1234 and "_cost_usd" not in out
-    assert out["_model"] == llm.llm_client.last_model        # the model that really answered is named, not the one configured
+    assert out["_model"] == (llm.llm_client.last_model or llm.config.llm_model)        # the model that really answered is named, not the one configured

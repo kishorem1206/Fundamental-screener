@@ -27,11 +27,16 @@ from app.fundamental.calculations.financial_companies import framework_sector
 from app.fundamental.calculations import screener_statements
 from app.fundamental.calculations.balance_sheet_intelligence.integrity import integrity_by_period, validate_accounting_identity
 from app.fundamental.calculations.pl_intelligence.cascade import build_income_cascade
-from app.fundamental.calculations.statement_type_resolution import prefer_current_statement_type
+from app.fundamental.consolidated import basis_of, choose
 from app.infrastructure.database import metric_store
 from app.infrastructure.database.models import Stock
 
 _STATEMENT_TYPE_FALLBACK_ORDER = ("CONSOLIDATED", "STANDALONE")
+
+
+# the balance sheet lines behind Screener's two working-capital figures
+_WC_LINES = {"inventory": "bs_sched_inventories", "receivables": "bs_sched_trade_receivables", "payables": "bs_sched_trade_payables", "short_loans": "bs_sched_short_term_borrowings",
+             "other_liabilities": "bs_sched_other_liability_items", "other_assets": "bs_sched_other_asset_items", "loans_given": "bs_sched_loans_n_advances"}
 
 
 def _empty_result(statement_type: str, single_statement_source: bool = False) -> dict:
@@ -91,12 +96,7 @@ def compute_balance_sheet_intelligence(
     elif statement_type:
         candidates = (statement_type,)
     else:
-        # Auto-detect: try whichever side is actually CURRENT first, not
-        # just CONSOLIDATED-always-first — see statement_type_resolution.py.
-        preferred = prefer_current_statement_type(
-            {t: snapshot.latest_period(series_by_type[t]) for t in _STATEMENT_TYPE_FALLBACK_ORDER}
-        )
-        candidates = (preferred,) + tuple(t for t in _STATEMENT_TYPE_FALLBACK_ORDER if t != preferred)
+        candidates = (choose({t: list(series_by_type[t].get("total_assets") or {}) for t in _STATEMENT_TYPE_FALLBACK_ORDER}),)
 
     resolved_statement_type = None
     series = {}
@@ -240,10 +240,12 @@ def compute_balance_sheet_intelligence(
         p.get("total_liabilities"), p.get("total_assets"), None if is_bank else cash_value,
         ebitda if pnl_statement_type == statement_type and not is_bank else None, cash_source=cash_source,
         net_debt_parts=None if is_bank else screener_statements.net_debt_parts(
-            {**filed, "borrowings": p.get("borrowings"), "cash": cash_value,
+            {**filed, "borrowings": p.get("borrowings"), "cash": cash_value, "investments": p.get("investments"),
              "leases": snapshot.build_schedule_series(db, company_id, "bs_sched_lease_liabilities", statement_type).get(period)},
             sector_name in screener_statements.LEASES_ARE_DEBT),
     )
+    owed = {} if is_bank else {name: snapshot.build_schedule_series(db, company_id, f"bs_sched_{name}_term_borrowings", statement_type).get(period) for name in ("short", "long")}
+    leverage["borrowings_split"] = owed if len(owed) == 2 and None not in owed.values() else None
     roce = roce_module.compute_roce(roce_total_assets, current_liabilities_value, ebit, revenue)
     # The ROCE shown is Screener's own published figure (fundamental/calculations/screener_roce.py — one ROCE on every
     # page), or none: until 23 Dec 2026 a half-year balance sheet, which has no ROCE of its own, fell back to this
@@ -255,6 +257,16 @@ def compute_balance_sheet_intelligence(
         _published = None
     roce = {**roce, "roce_own_method": roce.get("roce"), "roce": _published,
             "roce_source": screener_roce.SOURCE_LABEL if _published is not None else None}
+    # Screener's printed ROCE belongs to one set of accounts: it is not set against the other set's own figures
+    if not is_bank and cascade_period and pnl_statement_type == statement_type and statement_type == basis_of(db, company_id):
+        def _capital(at: str | None) -> dict:
+            own = [series.get(k, {}).get(at) for k in ("equity_capital", "reserves")] if at else [None]
+            return {"net_worth": None if None in own else sum(own), "borrowings": series.get("borrowings", {}).get(at) if at else None}
+        year, end = cascade.get(cascade_period) or {}, cascade_period      # Screener's ROCE is a full year's; the sheet above may be September's
+        roce["roce_bridge"] = roce_module.roce_bridge(
+            _published, period=end, split_sheet=period, pbt=year.get("pbt"), interest=year.get("finance_cost"), one_off=year.get("exceptional_items"),
+            opening=_capital(f"{int(end[:4]) - 1}{end[4:]}" if end[:4].isdigit() else None), closing=_capital(end),
+            operating_profit_after_depreciation=ebit, capital_employed=roce.get("capital_employed"))
 
     financial_institution_summary = sector_routing.financial_institution_summary(p) if is_bank else None
 
@@ -265,6 +277,15 @@ def compute_balance_sheet_intelligence(
             yfinance_metrics, screener_ratios_history,
             nse_payable_days=snapshot.nse_payable_days(db, company_id, statement_type),
         )
+        year_end = max((p_ for p_ in screener_ratios_history.get("working_capital_days", {})), default=None)
+        if year_end:
+            at = {name: snapshot.build_schedule_series(db, company_id, key, statement_type).get(year_end) for name, key in _WC_LINES.items()}
+            working_capital["measures"] = working_capital_module.compare_measures(
+                {k: s.get(year_end) for k, s in screener_ratios_history.items()}, at, (cascade.get(year_end) or {}).get("revenue") if pnl_statement_type == statement_type else None,
+                working_capital_module.filed_cycle(working_capital, year_end))
+            if working_capital["measures"]:
+                working_capital["measures"]["period"] = year_end
+                working_capital["measures"]["reading"] = working_capital_module.whole_measure_reading(working_capital["measures"])
         # Raw current-assets isn't exposed as its own `engine.py` series
         # (only the ratio is) — net/gross working-capital AMOUNTS therefore
         # pass `current_assets=None` rather than reverse-deriving it from
@@ -326,7 +347,11 @@ def compute_balance_sheet_intelligence(
     from app.fundamental.calculations import finance_arm
     arm = finance_arm.find(db, company_id) if not is_bank else None
 
+    from app.fundamental.bie import stated_figures
+    contingent = stated_figures.contingent_total(db, company_id)
+
     risk_flags = red_flags_module.evaluate_all_flags({
+        "contingent_total": contingent[0] if contingent else None, "contingent_as_of": contingent[1] if contingent else None, "net_worth": leverage.get("total_equity"),
         "is_lender": is_bank, "finance_arm": finance_arm.sentence(arm) if arm else None,
         "dso_days": _last_two("dso_series"), "inventory_days": _last_two("dio_series"), "ccc_days": _last_two("ccc_series"),
         "period": period,
@@ -372,7 +397,7 @@ def compute_balance_sheet_intelligence(
         "current_assets": None, "current_liabilities": current_liabilities_value,
         "ebit": ebit, "interest_expense": interest_expense,
         "gross_ppe": gross_ppe_value, "accrued_expenses": accrued_expenses_value,
-        "deferred_revenue": deferred_revenue_value,
+        "deferred_revenue": deferred_revenue_value, "contingent_liabilities": contingent[0] if contingent else None,
     }
     if not is_bank and working_capital:
         coverage_facts["receivables"] = working_capital.get("dso_series", {}).get(working_capital.get("latest_period"))

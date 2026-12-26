@@ -1,3 +1,4 @@
+import { APP_LOOK, FreeCashFlowNote, OtherDuesNote, coverageText } from "../../../shared/components/metrics/FigureNotes";
 import { useState, useEffect } from "react";
 import { cumulativeLabel } from "../statedFigures";
 import { api } from "../../../api";
@@ -91,8 +92,7 @@ function CoverageBar({ coverage }: { coverage: CashFlowIntelligence["coverage"] 
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{fmt(coverage.coverage_pct, "%", 0)} of tracked metrics available</span>
-        <span className="text-xs" style={{ color: "var(--text-dim)" }}>{coverage.total_metrics} metrics tracked</span>
+        <span className="text-sm" style={{ color: "var(--text-secondary)" }}>{coverageText(coverage)}</span>
       </div>
       <div className="h-2 rounded-full mb-3" style={{ background: "rgba(var(--overlay-rgb),0.06)" }}>
         <div className="h-2 rounded-full" style={{ width: `${coverage.coverage_pct}%`, background: "var(--accent-green)" }} />
@@ -284,7 +284,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="CFO / Operating Profit" value={fmt(cfi.conversion.latest.ratio_pct, "%")} sub={cfi.conversion.latest.band} />
             <StatBlock label="Prior Period" value={fmt(cfi.conversion.prior_ratio_pct, "%")} />
-            <StatBlock label="Trend" value={readable(cfi.conversion.trend)} />
+            <StatBlock label="Against the year before" value={readable(cfi.conversion.trend)} />
             <StatBlock label={cumulativeLabel(cfi.conversion.cumulative_3y?.periods_used)} value={fmt(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")} />
           </div>
         </ChartCard>
@@ -308,7 +308,7 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="Borrowings Raised" value={fmtCr(cfi.financing.breakdown.borrowings_raised)} />
             <StatBlock label="Borrowings Repaid" value={fmtCr(cfi.financing.breakdown.borrowings_repaid)} />
-            <StatBlock label="Debt Direction" value={readable(cfi.financing.debt_financing.classification)} />
+            <StatBlock label="Loans in the year" value={readable(cfi.financing.debt_financing.classification)} />
             <StatBlock label="Dividends Paid" value={fmtCr(cfi.financing.dividend_analysis.dividends_paid)} sub={cfi.financing.dividend_analysis.dividend_to_cfo_pct != null ? `${fmt(cfi.financing.dividend_analysis.dividend_to_cfo_pct, "%")} of CFO` : undefined} />
           </div>
         </ChartCard>
@@ -316,14 +316,9 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 5. Free Cash Flow & Cash Bridge */}
-        <ChartCard eyebrow="Free Cash Flow" title={readable(cfi.free_cash_flow.quality?.classification)}>
-          <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="Reported FCF" value={fmtCr(cfi.free_cash_flow.reconciliation?.reported_fcf)} />
-            <StatBlock label="CFO − Capex" value={fmtCr(cfi.free_cash_flow.reconciliation?.computed_fcf)} />
-          </div>
-          {cfi.free_cash_flow.reconciliation?.divergent && (
-            <p className="text-xs mt-3" style={{ color: "var(--accent-yellow)" }}>Reported and computed FCF diverge by {fmt(cfi.free_cash_flow.reconciliation.divergence_pct, "%")}.</p>
-          )}
+        <ChartCard eyebrow="Free Cash Flow" title="Two definitions, both named">
+          <FreeCashFlowNote fcf={cfi.free_cash_flow} l={APP_LOOK} />
+          <OtherDuesNote d={cfi.conversion.other_dues} l={APP_LOOK} />
         </ChartCard>
 
         <ChartCard eyebrow="Cash Bridge" title="Opening + CFO + CFI + CFF = Closing">

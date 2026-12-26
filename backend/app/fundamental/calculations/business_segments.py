@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.bie.latest import LATEST_FILED
 from app.fundamental.calculations import screener_statements
+from app.fundamental.consolidated import choose
 from app.infrastructure.database.models import BusinessSegment
 
 _ADJUSTMENT = re.compile(r"^\s*[(]?\s*(less|add|inter[- ]?segment|unallocat|eliminat|share of|exceptional|total)\b|inter[- ]?segment|unallocable", re.I)
@@ -25,7 +26,10 @@ def _filed(db: Session, company_id: str) -> dict[str, list[dict]]:
         "select distinct on (period_end, statement_type, dimension) period_end, statement_type, dimension, value_num, attributes from bie_facts "
         "where company_id = :c and fact_type = 'segment' and key = 'SegmentRevenue' and period_type = 'FY' and value_num is not null "
         f"and statement_type in ('CONSOLIDATED', 'STANDALONE') order by period_end, statement_type, dimension, {LATEST_FILED}"), {"c": company_id}).all()
-    basis = "CONSOLIDATED" if any(r.statement_type == "CONSOLIDATED" for r in rows) else "STANDALONE"
+    ends: dict[str, list[str]] = {}
+    for r in rows:
+        ends.setdefault(r.statement_type, []).append(r.period_end.isoformat())
+    basis = choose(ends)
     out: dict[str, list[dict]] = {}
     for r in rows:
         if r.statement_type != basis or float(r.value_num) <= 0 or _ADJUSTMENT.search(r.dimension or "") \

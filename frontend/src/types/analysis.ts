@@ -8,7 +8,7 @@ export interface Metrics {
   pe_as_of?: string | null;
   roce_basis?: string | null;
   // backend app/reporting/report_check.py: figures printed in more than one place, compared after every build
-  _report_check?: { status: "OK" | "MISMATCH"; checks: { figure: string; status: "OK" | "MISMATCH" | "SKIPPED"; values: Record<string, number> }[] };
+  _report_check?: { status: "OK" | "MISMATCH"; checks: { figure: string; status: "OK" | "MISMATCH" | "SKIPPED"; values: Record<string, number> }[]; consistency?: ConsistencyAudit | null };
   years_available: string[];
   data_years: number;
   latest_fy: string | null;
@@ -45,7 +45,6 @@ export interface Metrics {
   net_debt: number | null;
   net_debt_to_ebitda: number | null;
   growth_on_record?: GrowthOnRecord | null;
-  growth_group_accounts_from?: string | null;    // growth rates reach into the parent's own accounts before this year end
   interest_coverage: number | null;
   current_ratio: number | null;
   quick_ratio: number | null;
@@ -173,13 +172,28 @@ export interface Scores {
   profitability_direction?: { adjustment: number; signals: Record<string, string> };
   red_flags: string[];
   weights: Record<string, number>;
-  // What a component holds where it is not what its name says (a lender's "cash flow" slot is its net margin). `ranked`
+  // What a component holds where it is not what its name says (in reports before 26 Dec 2026 a lender's "cash flow" slot is its net margin; since then it is left out). `ranked`
   // false: a stand-in or fixed number, never called the strongest or weakest side of the business.
   component_notes?: Partial<Record<string, { label: string; note: string; ranked: boolean }>>;
   refinement?: {
     pre_refinement_overall?: number | null;
     governance?: { penalty: number; flags: { event_type: string; severity: string; event_date: string; description: string; points?: number /* not in analyses stored before it was added */ }[] } | null;
   } & Record<string, unknown>;
+}
+
+// How the overall score comes about (backend score_breakdown.py): each part's measures, shares, points and later steps.
+export interface ScorePart { key: string; label: string; value: string | null; score: number; share: number; points: number; rule?: string | null; parts?: ScorePart[] }
+export interface ScoreStep {
+  key: "direction" | "second_look"; label: string; points: number; why: string; parts: ScorePart[];
+  look_score?: number; flags?: string[]; flag_points?: number; parts_missing?: string; old_rule?: string;
+}
+export interface ScoreRow {
+  key: string; label: string; note: string | null; weight: number; share: number; score: number | null; points: number;
+  parts: ScorePart[]; average: number | null; steps: ScoreStep[]; left_out: { label: string; why: string }[]; capped?: boolean; adds_up: boolean; mismatch?: string;
+}
+export interface ScoreBreakdown {
+  overall: number; rating: string | null; rows: ScoreRow[]; total: number; adds_up: boolean;
+  deduction: { points: number; flags: { description: string; points?: number }[]; checked: boolean };
 }
 
 export interface Risk {
@@ -210,6 +224,15 @@ export interface AIAnalysis {
   valuation_view?: string;
   model?: string;
   unavailable?: string;     // why there is no commentary (the free models were out of allowance)
+  /** how the step went (backend app/llm/commentary.py): code OK, API_ERROR, TIMEOUT, INVALID_JSON, EMPTY_RESPONSE, ALL_CLAIMS_REJECTED ... */
+  status?: { code: string; reason?: string | null; tries?: { model: string; code: string }[]; sentences_removed?: number };
+  /** for each part, what kind of statement each sentence is */
+  kinds?: Record<string, ("FACT" | "INFERENCE" | "UNCERTAINTY")[]>;
+  cash_flow_assessment?: string;
+  balance_sheet_assessment?: string;
+  management_execution?: string;
+  key_uncertainties?: string[];
+  thesis_breakers?: string[];
   // Quantitative sub-scores
   business_quality?: number;
   growth_quality?: number;
@@ -250,6 +273,8 @@ export interface SectorMetric {
   applicable_to?: string[];
   sector_median?: number | null;
   sector_percentile?: number | null;
+  sector_rank?: PeerRank | null;
+  status_label?: string | null;    // the word printed: LOW, not EXCELLENT, for a low multiple
   sector_aggregate?: number | null;  // P/E row only: the peer aggregate P/E, shown as the headline before the median
 }
 
@@ -306,6 +331,24 @@ export interface PeerEntry {
   sector_metrics?: Record<string, number | null>;
 }
 
+/** One company's place among its peers (backend calculations/peer_rank.py). percentile: share of the peers it stands ahead of. */
+export interface PeerRank {
+  percentile: number | null; place: number | null; of: number; peers: number; text: string | null;
+  direction: "higher_is_better" | "lower_is_better" | "none"; status: "OK" | "NO_VALUE" | "TOO_FEW_PEERS";
+}
+
+export interface DataQualityDetail {
+  parts: { key: string; label: string; said: string; level: "GOOD" | "PARTLY" | "LOW" }[];
+  data_quality: number | null; confidence: number | null; data_quality_formula: string; confidence_formula: string;
+}
+
+/** Every figure the report prints more than once, compared (backend reporting/consistency.py). */
+export interface ConsistencyAudit {
+  status: "OK" | "DIFFERENT"; compared: number; same: number; different: string[]; not_comparable: string[];
+  rows: { figure: string; unit: string; status: "SAME" | "DIFFERENT" | "NOT_COMPARABLE" | "ONE_PLACE"; why: string | null;
+    places: { place: string; value: number; unit: string; period: string | null; basis: string | null; source: string | null; formula: string | null }[] }[];
+}
+
 export interface PeersData {
   sector?: string;
   industry?: string;
@@ -314,6 +357,7 @@ export interface PeersData {
   company_metrics?: Record<string, number | null>;
   sector_medians?: Record<string, number | null>;
   company_percentiles?: Record<string, number | null>;
+  company_ranks?: Record<string, PeerRank>;
   // Which keys in company_metrics/sector_medians/company_percentiles above
   // are the sector-specific (non-yfinance) ones for this analysis's
   // framework — lets the UI split "universal financial ratios" from
@@ -337,6 +381,8 @@ export interface PeBenchmark {
 
 export interface FullAnalysis {
   id: string;
+  data_quality?: DataQualityDetail | null;
+  consistency?: ConsistencyAudit | null;
   stock_id: string;
   status: string;
   overall_score: number | null;
@@ -369,6 +415,7 @@ export interface FullAnalysis {
   } | null;
   metrics: Metrics | null;
   scores: Scores | null;
+  score_breakdown?: ScoreBreakdown | null;
   sector_analysis: SectorAnalysis | null;
   peers: PeersData | null;
   risks: Risk[];

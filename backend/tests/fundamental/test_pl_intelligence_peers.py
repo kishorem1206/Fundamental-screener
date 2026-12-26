@@ -18,21 +18,17 @@ def test_percentile_missing_subject_value_returns_none():
     assert _percentile(None, [10.0, 20.0]) is None
 
 
-def test_percentile_single_peer_group():
-    # subject beats the one peer -> 2nd of 2 -> 100th percentile
-    assert _percentile(20.0, [10.0]) == 100
-    # subject trails the one peer -> 1st of 2 -> 50th percentile
-    assert _percentile(5.0, [10.0]) == 50
+def test_percentile_needs_three_peers():
+    """One or two peers say nothing about a place. Until 26 Dec 2026 the company counted itself: ahead of one peer of one read
+    "100th", behind it "50th"."""
+    assert _percentile(20.0, [10.0]) is None
+    assert _percentile(15.0, [10.0, 20.0]) is None
 
 
-def test_percentile_two_company_peer_group():
-    result = _percentile(15.0, [10.0, 20.0])
-    # sorted [10, 15, 20] -> subject rank 2 of 3 -> 67th percentile
-    assert result == 67
-
-
-def test_percentile_top_of_group():
+def test_percentile_is_the_share_of_peers_it_stands_ahead_of():
     assert _percentile(30.0, [10.0, 15.0, 20.0]) == 100
+    assert _percentile(5.0, [10.0, 15.0, 20.0]) == 0
+    assert _percentile(12.0, [10.0, 15.0, 20.0]) == 33
 
 
 def test_compute_peer_margin_percentiles_real_company(db):
@@ -99,7 +95,7 @@ def test_falls_back_to_peer_tab_margins_when_no_peer_has_ledger_data(db):
     assert result["peer_source"] == {"ebitda_margin": "YAHOO_PEER_TAB", "pat_margin": "YAHOO_PEER_TAB"}
     assert result["pat_margin"]["peer_median"] == 10.0
     assert result["pat_margin"]["company_value"] == 12.0          # subject margin also from the analysis
-    assert result["pat_margin"]["percentile"] == 75               # 12 ranks 3rd of 4
+    assert result["pat_margin"]["percentile"] == 67               # ahead of 2 of its 3 peers
 
 
 def test_ledger_data_wins_over_the_fallback(db):

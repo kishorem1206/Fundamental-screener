@@ -21,6 +21,8 @@ _YEAR_DAYS = 370
 
 
 def _prices(db, end) -> dict[str, tuple[list[float], list[float]]]:
+    """Closes and volumes of the year, for the stocks that still trade: N and S read the latest price and volume."""
+    last: dict = {}
     out: dict[str, tuple[list[float], list[float]]] = {}
     first = breaks.starts(db)
     for sid, day, close, volume in db.execute(text(
@@ -30,9 +32,10 @@ def _prices(db, end) -> dict[str, tuple[list[float], list[float]]]:
             continue
         c, v = out.setdefault(sid, ([], []))
         c.append(float(close))
+        last[sid] = day
         if volume is not None:
             v.append(float(volume))
-    return out
+    return {sid: x for sid, x in out.items() if price_stats.still_trades(last[sid], end)}
 
 
 def _holdings(db) -> dict[str, tuple[float | None, float | None]]:
@@ -73,6 +76,19 @@ def run(db, log=print) -> dict:
             log(f"  ...{i}/{len(stocks)}")
     db.commit()
     return {"stocks": len(stocks), "with_canslim": scored, "as_of": end.isoformat(), "market": m["text"]}
+
+
+def refresh_results(db, stock_id: str) -> None:
+    """C and A again after a full analysis has read new results; the other letters move with the market and wait for the daily run."""
+    row = db.get(CanslimScore, stock_id)
+    if row is None:
+        return
+    series, detail = annual(db, stock_id), dict(row.detail or {})
+    detail["c"], detail["a"] = sc.letter_c(quarterly(db, stock_id)), sc.letter_a(series, cagr(series, "net_profit", 3), cagr(series, "net_profit", 5))
+    letters = {k: detail.get(k) or {"score": None} for k in "canslim"}
+    out = sc.blend(letters, float(row.peer_quality) if row.peer_quality is not None else None)
+    for k, v in {"c": letters["c"]["score"], "a": letters["a"]["score"], **out, "detail": detail, "computed_at": datetime.now(timezone.utc)}.items():
+        setattr(row, k, v)
 
 
 def main() -> None:

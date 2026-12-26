@@ -28,11 +28,11 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.flags import compute_flags
-from app.fundamental.calculations.quarterly_intelligence.growth import qoq_delta_pp, qoq_growth, yoy_growth
+from app.fundamental.calculations.quarterly_intelligence.growth import growth_errors, qoq_delta_pp, qoq_growth, exact_margin, work_out_missing, yoy_growth
 from app.fundamental.calculations.quarterly_intelligence.margin_trend import compute_margin_trend, net_margin_series
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 from app.fundamental.calculations.financial_companies import FINANCIAL, framework_sector
-from app.fundamental.calculations.statement_type_resolution import choose_basis, stored_periods
+from app.fundamental.consolidated import choose, stored_periods
 from app.infrastructure.database.models import Stock
 
 _TRACKED_FIELDS = {
@@ -42,6 +42,7 @@ _TRACKED_FIELDS = {
     "net_profit": "qtr_net_profit", "eps": "qtr_eps",
 }
 _GROWTH_FIELDS = ("sales", "net_profit", "operating_profit")
+_YEARLY = {field: f"pnl_{field}" for field in ("sales", "expenses", "operating_profit", "other_income", "interest", "depreciation", "pbt", "net_profit")}
 
 
 def _trim(series: dict[str, float], n: int) -> dict[str, float]:
@@ -68,7 +69,7 @@ def compute_quarterly_intelligence(
     if allow_fallback and statement_type != "STANDALONE":
         # standalone when it is the more current of the two: many companies stopped filing consolidated results years ago
         on_file = stored_periods(db, company_id, "qtr_sales")
-        statement_type = choose_basis(on_file)
+        statement_type = choose(on_file, quarterly=True)
         single_statement_source = statement_type == "STANDALONE" and not on_file.get("CONSOLIDATED")
     raw = {field: quarter_series(db, company_id, key, statement_type) for field, key in _TRACKED_FIELDS.items()}
 
@@ -81,11 +82,14 @@ def compute_quarterly_intelligence(
     financial = stock is not None and framework_sector(stock) in FINANCIAL
     if financial:
         raw["opm"] = {}      # struck before interest or claims: not a margin of theirs
+    raw["opm"] = exact_margin(raw["opm"], raw["operating_profit"], raw["sales"])
+    # A quarter the company never published, worked out from the year. Shown and marked; the margin trend and the flags stay on filed quarters.
+    shown, worked_out = work_out_missing(raw, {field: quarter_series(db, company_id, key, statement_type) for field, key in _YEARLY.items()})
     latest_period = max(raw["sales"].keys())
     quarters_available = len(raw["sales"])
 
-    qoq = {field: qoq_growth(raw[field]) for field in _GROWTH_FIELDS}
-    yoy = {field: yoy_growth(raw[field]) for field in _GROWTH_FIELDS}
+    qoq = {field: qoq_growth(shown[field]) for field in _GROWTH_FIELDS}
+    yoy = {field: yoy_growth(shown[field]) for field in _GROWTH_FIELDS}
     qoq_opm = qoq_delta_pp(raw["opm"])
 
     net_margin = net_margin_series(raw["sales"], raw["net_profit"])
@@ -94,7 +98,7 @@ def compute_quarterly_intelligence(
     margin_trend = compute_margin_trend(trailing_opm, trailing_net_margin)
 
     flags = compute_flags(
-        qoq_sales_growth=qoq["sales"], qoq_opm=qoq_opm,
+        qoq_sales_growth=qoq_growth(raw["sales"]), qoq_opm=qoq_opm,
         other_income=raw["other_income"], pbt=raw["pbt"], tax_pct=raw["tax_pct"], financial_company=financial,
     )
     trailing_periods = set(sorted(raw["sales"].keys())[-n_quarters:])
@@ -108,7 +112,9 @@ def compute_quarterly_intelligence(
         "statement_type": statement_type,
         "single_statement_source": single_statement_source,
         "quarters_available": quarters_available,
-        "series": {field: _trim(series, n_quarters) for field, series in raw.items()},
+        "series": {field: _trim(series, n_quarters) for field, series in shown.items()},
+        "worked_out": worked_out,
+        "rounding_pp": {"qoq": {f: growth_errors(shown[f], True) for f in _GROWTH_FIELDS}, "yoy": {f: growth_errors(shown[f], False) for f in _GROWTH_FIELDS}},
         "qoq": {**{field: _trim(qoq[field], n_quarters) for field in _GROWTH_FIELDS}, "opm_delta_pp": _trim(qoq_opm, n_quarters)},
         "yoy": {field: _trim(yoy[field], n_quarters) for field in _GROWTH_FIELDS},
         "margin_trend": margin_trend,

@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations import promoter_holding
 from app.logger import logger
 
 _BOARD_TTL = 7 * 24 * 3600
@@ -146,7 +147,10 @@ def events(db: Session, stock_id: str, years: int = 3) -> list[dict]:
     since = date.today() - timedelta(days=365 * years)
     out = [{"date": str(d), "kind": k.replace("_", " ").title(), "severity": s, "text": t, "source": "Exchange shareholding filings"}
            for d, k, s, t in db.execute(text("select event_date, event_type, severity, description from governance_events "
-                                             "where company_id = :c order by event_date desc limit 12"), {"c": stock_id}).all()]
+                                             "where company_id = :c and event_type <> :fall order by event_date desc limit 12"), {"c": stock_id, "fall": promoter_holding.DECLINE_EVENT}).all()]
+    # falls are worked out from Screener's quarters: the stored ones called a fall over a year "in one quarter" (Tanla, HDFC Bank)
+    out += [{"date": e["event_date"], "kind": e["event_type"].replace("_", " ").title(), "severity": e["severity"], "text": e["description"], "source": promoter_holding.SOURCE_LABEL}
+            for e in promoter_holding.declines(promoter_holding.quarters(db, stock_id))[-6:]]
     for end, key, txt in db.execute(text(
             "select period_end, key, value_text from bie_facts where company_id = :c and fact_type = 'corporate_event' "
             "and key in ('REGULATORY_ORDER', 'LITIGATION') and period_end >= :s order by period_end desc limit 12"),
@@ -158,6 +162,26 @@ def events(db: Session, stock_id: str, years: int = 3) -> list[dict]:
     return out[:16]
 
 
+_LEFT = re.compile(r"resign|cessation|ceas|retire|demise|removal|vacat", re.I)
+
+
+def _with_departures(board_: dict | None, changes: list[dict] | None) -> dict | None:
+    """The filed board, with the date beside a director whose leaving was announced after the quarter it was filed for. Lohia Corp's
+    list for September named an executive director who left on 4 November. An announcement that names nobody is counted, not guessed."""
+    if not board_:
+        return board_
+    later = [c for c in changes or [] if c["date"] > (board_.get("period") or "9999") and _LEFT.search(f"{c['kind']} {c['text']}")]
+    named: set[str] = set()
+    directors = []
+    for d in board_["directors"]:
+        words = re.sub(r"^(?:mr|mrs|ms|dr|shri|smt)\.? ", "", d["name"].lower()).split()
+        left = next((c["date"] for c in later if len(words) > 1 and all(re.search(rf"\b{re.escape(w)}\b", c["text"].lower()) for w in (words[0], words[-1]))), None)
+        named |= {left} if left else set()
+        directors.append({**d, "left": left})
+    return {**board_, "directors": directors, "unnamed_departures": sorted({c["date"] for c in later} - named)}
+
+
 def build(db: Session, stock) -> dict:
     sym = stock.symbol
-    return {"board": board(sym), "changes": management_changes(sym), "events": events(db, stock.id)}
+    changes = management_changes(sym)
+    return {"board": _with_departures(board(sym), changes), "changes": changes, "events": events(db, stock.id)}

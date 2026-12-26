@@ -2,14 +2,14 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianG
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
 import type { PeerPerformanceSeries } from "../../types";
 
-const COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-red)", "var(--accent-gold-bright)", "var(--text-secondary)"];
+const COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-red)", "#5a8fb8", "#8a6bbf", "var(--text-secondary)"];
 
 function fmtDate(d: string) {
   const dt = new Date(d);
   return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-IN", { month: "short", day: "2-digit" });
 }
 
-export default function RebasedPerformanceChart({ series }: { series: PeerPerformanceSeries[] }) {
+export default function RebasedPerformanceChart({ series, colors = COLORS, curve = "monotone", height = 280 }: { series: PeerPerformanceSeries[]; colors?: string[]; curve?: "monotone" | "linear"; height?: number }) {
   if (series.length < 2) return <ChartEmptyState message="Not enough peer price history for a comparison" />;
 
   // Merge every series onto one row-per-date grid (Recharts needs one
@@ -23,7 +23,7 @@ export default function RebasedPerformanceChart({ series }: { series: PeerPerfor
   });
 
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <ResponsiveContainer width="100%" height={height}>
       <LineChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
         <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
@@ -32,8 +32,8 @@ export default function RebasedPerformanceChart({ series }: { series: PeerPerfor
         <Legend wrapperStyle={{ fontSize: 11 }} />
         {series.map((s, i) => (
           <Line
-            key={s.name} type="monotone" dataKey={s.name}
-            stroke={COLORS[i % COLORS.length]} strokeWidth={s.is_subject ? 2.5 : 1.5}
+            key={s.name} type={curve} dataKey={s.name}
+            stroke={colors[i % colors.length]} strokeWidth={s.is_subject ? 2.5 : 1.5}
             dot={false} isAnimationActive={false}
           />
         ))}

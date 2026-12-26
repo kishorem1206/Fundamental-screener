@@ -21,9 +21,10 @@ interface Props {
   color?: string;
   formatter?: (v: number) => string;
   height?: number;
+  curve?: "monotone" | "linear";
 }
 
-export default function TrendChart({ data, color = "var(--accent-gold)", formatter, height = 140 }: Props) {
+export default function TrendChart({ data, color = "var(--accent-gold)", formatter, height = 140, curve = "monotone" }: Props) {
   const points = toPoints(data);
 
   if (points.length === 0) {
@@ -58,7 +59,7 @@ export default function TrendChart({ data, color = "var(--accent-gold)", formatt
           }}
           formatter={(v: number) => [formatter ? formatter(v) : v, ""]}
         />
-        <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2}
+        <Area type={curve} dataKey="value" stroke={color} strokeWidth={2}
               fill={`url(#${gradId})`}
               dot={{ r: 3, fill: color, strokeWidth: 0 }}
               activeDot={{ r: 5, fill: color }} />

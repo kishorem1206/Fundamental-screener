@@ -171,6 +171,8 @@ def compute_relative_strength(db: Session, stock_id: str, end: date | None) -> d
     year = price_stats.stock_year(db, stock_id, end)
     if len(year) < 20:
         return {"score": None, "reason": "no stored prices for this stock", "components": {}}
+    if not price_stats.still_trades(year[-1][0], end):         # its old price against today's market (Grand Foundry, 26 Dec 2026: 93 of 100)
+        return {"score": None, "reason": f"no trade since {year[-1][0]:%-d %b %Y}", "components": {}}
     market_year = price_stats.index_year(benchmarks.MARKET, end)
     universe = price_stats.universe_returns(end)
     own = price_stats.window_returns(year, end)

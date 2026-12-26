@@ -59,7 +59,7 @@ def test_full_facts_yields_high_coverage():
 
 def test_empty_facts_still_returns_every_metric():
     result = coverage.compute_coverage_audit({})
-    assert result["total_metrics"] == len(coverage._DEPENDENCY_GRAPH)
+    assert result["total_metrics"] == len(coverage._DEPENDENCY_GRAPH) - len(coverage._ALWAYS_ABSENT)
     assert result["coverage_pct"] == 0.0 or result["coverage_pct"] < 20.0
 
 
@@ -97,19 +97,12 @@ def test_empty_db_returns_graceful_empty_shape(db):
     assert result["volatility"]["classification"] == "INSUFFICIENT_DATA"
     assert len(result["risk_flags"]) == 5
     assert len(result["forensic_patterns"]) == 7
-    assert result["coverage"]["total_metrics"] == len(coverage._DEPENDENCY_GRAPH)
+    assert result["coverage"]["total_metrics"] == len(coverage._DEPENDENCY_GRAPH) - len(coverage._ALWAYS_ABSENT)
 
 
-def test_prefers_statement_type_with_schedule_data_over_top_level_only(db):
-    """Regression test for a real bug found live-testing Tata Technologies:
-    CONSOLIDATED had all 8 top-level cf_* periods but ZERO cf_sched_* rows
-    (the schedule fetch failed for that statement_type on the original
-    ingestion run), while STANDALONE had both. The old selection logic
-    picked CONSOLIDATED purely because its top-level series existed, then
-    produced an almost-entirely-empty result (CFO bridge, working capital,
-    investing/financing breakdown, conversion all blank) despite real
-    schedule data existing under STANDALONE. The fix must prefer the
-    statement_type where schedule data actually exists."""
+def test_consolidated_stays_when_only_the_parents_breakdown_is_stored(db):
+    """Until 26 Dec 2026 a missing consolidated breakdown sent the whole section to the parent's accounts (Tata Technologies).
+    The user's rule is consolidated unless standalone is asked for, so the breakdown is blank instead."""
     period = "2026-03-31"
     # CONSOLIDATED: top-level only, no schedule.
     _insert(db, "cf_operating_cash_flow", period, 100.0, "CONSOLIDATED")
@@ -125,8 +118,8 @@ def test_prefers_statement_type_with_schedule_data_over_top_level_only(db):
     db.flush()
 
     result = compute_cash_flow_intelligence(db, company_id=_FIXTURE_COMPANY, yfinance_metrics={})
-    assert result["statement_type"] == "STANDALONE"
-    assert result["reconciliation"]["cfo_bridge"]["operating_profit"] == 110.0
+    assert result["statement_type"] == "CONSOLIDATED"
+    assert result["reconciliation"]["cfo_bridge"].get("operating_profit") is None
 
 
 def test_falls_back_to_top_level_only_when_no_statement_type_has_schedule(db):
@@ -144,8 +137,7 @@ def test_falls_back_to_top_level_only_when_no_statement_type_has_schedule(db):
 
 
 def test_prefers_current_standalone_over_stale_consolidated(db):
-    """Same bug class as `test_prefers_statement_type_with_schedule_data_
-    over_top_level_only` above, found the same day on GPT Healthcare:
+    """Found on GPT Healthcare:
     CONSOLIDATED data stops at FY2022 while STANDALONE runs current through
     FY2026 — both sides have real top-level AND schedule data, so the old
     "CONSOLIDATED always tried first" order silently picked the stale one."""

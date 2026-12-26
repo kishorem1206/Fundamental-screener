@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
-from app.fundamental.calculations.statement_type_resolution import basis_of
+from app.fundamental.consolidated import basis_of
 
 _EVENT_LABELS = {"ACQUISITION": "Acquisition", "RESTRUCTURING": "Restructuring", "SCHEME_OF_ARRANGEMENT": "Scheme of arrangement",
                  "LITIGATION": "Litigation", "REGULATORY_ORDER": "Regulatory order"}
@@ -89,6 +89,8 @@ def latest_quarter_block(db: Session, company_id: str) -> dict | None:
         out[f"{name}_yoy_pct"] = _pct(series[latest], series[prior])
     if "sales" not in out and "net_profit" not in out:
         return None
+    end = date.fromisoformat(out["quarter_end"])
+    out["quarter"] = f"Q{(end.month - 4) % 12 // 3 + 1} FY{(end.year + (end.month > 3)) % 100:02d}"      # the year runs April to March
     out["basis"] = f"Screener quarterly results, {basis.lower()}, ₹ crore"
     return out
 
@@ -139,9 +141,40 @@ def peer_position(peers: dict | None, company_metrics: dict) -> dict | None:
     if not out:
         return None
     return {"metrics": out, "peers": [p.get("company_name") for p in rows],
-            "percentile_meaning": "rank among the named peers, 0-100; higher = better for growth, margins, returns and "
-                                  "debt_to_equity (less debt); for P/E, EV/EBITDA and P/B a higher percentile means valued "
-                                  "higher than the peers"}
+            "percentile_meaning": "share of the named peers the company is ahead of, 0-100; ahead = higher for growth, margins and returns, "
+                                  "lower for debt_to_equity; for P/E, EV/EBITDA and P/B it is the share of peers valued lower than the company, "
+                                  "and a low multiple is not by itself undervaluation"}
+
+
+_MAX_STATEMENTS = 6
+_SKIPPED_KINDS = {"GENERAL_COMMENTARY", "NOT_CLASSIFIABLE"}
+
+
+def management_statements(db: Session, company_id: str) -> list[dict] | None:
+    """What management said on the latest call, each with the type the app gave it by rule (guidance_sense.KINDS), so that inquiries,
+    plant capacity and an own target cannot be read as orders, a forecast and guidance. Checked again afterwards (llm/ai_evidence.py)."""
+    from app.fundamental.interpretation.concall_report_data import build_concall_report_data
+
+    out = []
+    for g in build_concall_report_data(db, company_id).get("guidance") or []:
+        figures = [x for x in dict.fromkeys((g["target_low"], g["target_high"], g["target_value"])) if x is not None]
+        if not figures or g["kind"] in _SKIPPED_KINDS or g["metric"] == "other":      # a figure nobody can name is no evidence
+            continue
+        out.append({"about": g["metric"].replace("_", " "), "figures": figures, "unit": g["unit"], "period": g["period"], "type": g["kind"], "type_meaning": g["kind_label"],
+                    "scope": g["scope"], "words": (g["excerpt"] or "")[:180]})
+    return out[:_MAX_STATEMENTS] or None
+
+
+def company_states(db: Session, company_id: str) -> dict | None:
+    """Figures the company itself publishes (exports, largest customer), by name and period."""
+    from app.fundamental.bie import stated_figures
+
+    said = {}
+    for row in (stated_figures.summary(db, company_id) or {}).get("rows") or []:
+        at = row.get("latest") or row.get("year")
+        if at and row["key"] != "ebitda_margin_quarter":
+            said[row["label"]] = f"{at['value']:g}{'%' if row['unit'] == '%' else ' ' + str(row['unit'])} ({at['period']})"
+    return said or None
 
 
 def build(db: Session, company_id: str, peers: dict | None, now: datetime | None = None) -> tuple[dict, list[str]]:
@@ -155,6 +188,8 @@ def build(db: Session, company_id: str, peers: dict | None, now: datetime | None
                      ("latest_quarter", lambda: latest_quarter_block(db, company_id)),
                      ("corporate_events", lambda: corporate_events(db, company_id, now.date())),
                      ("recent_news", lambda: recent_news(db, company_id, now)),
+                     ("management_statements", lambda: management_statements(db, company_id)),
+                     ("company_states", lambda: company_states(db, company_id)),
                      ("peer_position", lambda: peer_position(peers, company_metrics))):
         try:
             with db.begin_nested():

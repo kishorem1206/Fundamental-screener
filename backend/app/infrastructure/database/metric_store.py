@@ -16,12 +16,13 @@ MEDIUM-confidence Screener one silently became "authoritative" and then got
 filtered out entirely by banking_data_bridge.py's confidence gate, turning a
 real value into an N/A. Sorting by confidence before recency fixes this.
 
-Every read/write also takes `statement_type` (STANDALONE default, or
-CONSOLIDATED) — a distinct axis from source/tier. Two genuinely different
-numbers (e.g. Infosys FY2026 total assets: 1,25,701 Cr standalone vs 1,54,288
-Cr consolidated) must never compete as if one superseded the other; callers
-pick which one they want, defaulting to STANDALONE since that's what every
-BSE/NSE-sourced row already is.
+Every read/write also takes `statement_type` — a distinct axis from
+source/tier. Two genuinely different numbers (e.g. Infosys FY2026 total
+assets: 1,25,701 Cr standalone vs 1,54,288 Cr consolidated) must never compete
+as if one superseded the other. A company's Screener statement figures are read
+through app/fundamental/consolidated.py, which decides the side for the whole
+app; the readers here take the side they are given. Only the label of a stored
+row defaults to STANDALONE, as that is what BSE/NSE-sourced rows are.
 """
 import uuid
 from datetime import datetime, timezone
@@ -227,11 +228,13 @@ def get_metric_history(
     company_id: str,
     metric_key: str,
     period: str | None = None,
-    statement_type: str | None = DEFAULT_STATEMENT_TYPE,
+    *,
+    statement_type: str | None,
 ) -> list[MetricDataPoint]:
     """All rows for a (company, metric[, period][, statement_type]), newest
     retrieval first. Pass statement_type=None to see both standalone and
-    consolidated rows together (e.g. for an explicit side-by-side display).
+    consolidated rows together (e.g. for an explicit side-by-side display). It has no default:
+    the default used to be standalone, which nobody had asked for.
 
     Rows stored before 23 Dec 2026 under Screener's raw "Mar 2016 (S)" label (a standalone year shown in the
     consolidated table) are never returned: every reader compares periods as text, and "Mar 2016 (S)" sorts after

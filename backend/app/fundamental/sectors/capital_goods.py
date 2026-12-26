@@ -162,13 +162,13 @@ class CapitalGoodsSector(SectorFramework):
                 condition="order_book_to_revenue < 1.5",
                 severity="HIGH",
                 title="Low Order Book",
-                description="Order book below 1.5x revenue — poor visibility and likely revenue deceleration ahead.",
+                description="Order book below 1.5 times a year's sales: less than 18 months of work in hand at that pace. Machines delivered within months need a smaller book than long projects.",
             ),
             SectorRedFlag(
                 condition="order_inflow_growth < -15",
                 severity="HIGH",
                 title="Sharply Declining Order Inflows",
-                description="Order inflows down >15% signals a capex cycle downturn — revenue will follow in 12-18 months.",
+                description="New orders are down by more than 15%. If they stay down, sales follow as the book is worked off.",
             ),
             SectorRedFlag(
                 condition="ebitda_margin < 8",

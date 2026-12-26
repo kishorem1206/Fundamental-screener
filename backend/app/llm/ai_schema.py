@@ -11,8 +11,14 @@ import re
 
 from app.fundamental.calculations.money import crore
 
-LIST_FIELDS = ("investment_thesis", "bull_case", "bear_case", "key_risks", "key_catalysts", "monitoring_points")
-TEXT_FIELDS = ("executive_summary", "business_quality_assessment", "financial_health_summary", "growth_outlook", "valuation_commentary")
+LIST_FIELDS = ("investment_thesis", "bull_case", "bear_case", "key_risks", "key_catalysts", "monitoring_points", "key_uncertainties", "thesis_breakers")
+TEXT_FIELDS = ("executive_summary", "business_quality_assessment", "financial_health_summary", "cash_flow_assessment", "balance_sheet_assessment",
+               "growth_outlook", "valuation_commentary", "management_execution")
+_LATER = {"key_uncertainties", "thesis_breakers"}      # asked for since 26 Dec 2026: an answer or a stored report without them is not malformed
+
+
+# not after "Ltd." or "Rs.": "Voltas Ltd. shows a 14% CAGR" lost its sentence and kept its first two words
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\bLtd\.)(?<!\bPvt\.)(?<!\bInc\.)(?<!\bCo\.)(?<!\bRs\.)(?<!\bvs\.)(?<!\bNo\.)(?<!\bapprox\.)\s+", re.I)
 
 
 def _texts(items) -> list[str]:
@@ -30,6 +36,8 @@ def normalise(ai: dict | None) -> dict | None:
     out = dict(ai)
     rescued: dict[str, list[str]] = {}
     for field in LIST_FIELDS:
+        if field in _LATER and field not in out:
+            continue
         items = out.get(field)
         if not isinstance(items, list):
             out[field] = _texts(items) if items else []
@@ -76,7 +84,13 @@ def in_words(ai: dict) -> dict:
     """The app's own labels as words, once every check has run: "a debt trend of NET_CASH" reads "net cash"."""
     if not isinstance(ai, dict):
         return ai
-    say = lambda s: _LABEL.sub(lambda m: m.group(0).replace("_", " ").lower(), s) if isinstance(s, str) else s
+    def say(s):
+        if not isinstance(s, str):
+            return s
+        s = _LABEL.sub(lambda m: m.group(0).replace("_", " ").lower(), s)
+        s = re.sub(r"(\bnet[- \u2010-\u2015]cash position)\s+(?:implied|shown|indicated|suggested|reflected) by the net[- \u2010-\u2015]cash trend\b", r"\1", s, flags=re.I)
+        return re.sub(r"\bnet([- \u2010-\u2015])cash trend\b", r"net\1cash position", s, flags=re.I)        # more cash than debt is where it stands, not a direction
+
     return {k: say(v) if k in TEXT_FIELDS else [say(x) for x in v] if k in LIST_FIELDS and isinstance(v, list) else v for k, v in ai.items()}
 
 
@@ -88,7 +102,8 @@ def shape_problems(ai) -> list[str]:
     for f in LIST_FIELDS:
         v = ai.get(f)
         if f not in ai:
-            out.append(f"{f} missing")
+            if f not in _LATER:
+                out.append(f"{f} missing")
         elif not isinstance(v, list) or any(not isinstance(x, str) or x.strip() in LIST_FIELDS or x.strip() == ":" for x in v):
             out.append(f"{f} is not a plain list of sentences")
     for f in TEXT_FIELDS:
@@ -174,7 +189,7 @@ def check_directions(ai: dict, directions: dict[str, str | None]) -> dict:
 
     for f in TEXT_FIELDS:
         if isinstance(out.get(f), str):
-            parts = re.split(r"(?<=[.!?])\s+", out[f].strip())
+            parts = _SENTENCE_END.split(out[f].strip())
             kept = [p for p in parts if not bad(p)]
             out[f] = " ".join(kept) or None
     for f in LIST_FIELDS:
@@ -222,7 +237,7 @@ def _drop_sentences(ai: dict, why, check: str, note: str) -> dict:
 
     for f in TEXT_FIELDS:
         if isinstance(out.get(f), str):
-            kept = [p for p in re.split(r"(?<=[.!?])\s+", out[f].strip()) if not bad(p)]
+            kept = [p for p in _SENTENCE_END.split(out[f].strip()) if not bad(p)]
             out[f] = " ".join(kept) or None
     for f in LIST_FIELDS:
         if isinstance(out.get(f), list):
@@ -466,3 +481,127 @@ def check_facts(ai: dict, facts: dict) -> dict:
         return None
 
     return _drop_sentences(ai, why, "facts", "They contradicted the report's own figures, invented a value, or gave advice.")
+
+
+# ── claims nothing in the inputs can support (user, 26 Dec 2026) ────────────────────────────────────────────
+# Read in 50 stored commentaries: 26 gave the company a moat (from its margins), 20 called growth "sustainable" (from a past rate), and
+# Lohia Corp's praised "attractive multiples relative to peers" beside a FAIR reading and an "expanding order book" beside a HIGH flag
+# for a low one, with HIGH conviction on two years of accounts. The model is given ratios, scores, peers and headlines: no market
+# share, no contract terms, no fair value. Such a claim is taken out. When it only closes a sentence of facts ("..., indicating a robust
+# business model and competitive moat") the facts stay and the claim goes.
+_MOAT = re.compile(r"\bmoat\w*|\bcompetitive (?:advantage|edge|strength|position\w*)|\bdefensible\b|\b(?:leading|dominant) (?:market )?position|\bmarket (?:leader\w*|dominance)|\bstrong market presence|\blimited (?:direct )?competition"
+                   r"|\bbrand (?:strength|equity|power|loyalty|recognition)\b|\b(?:strong|powerful|iconic|trusted) brands?\b|\bpricing power\b", re.I)
+_LASTING = re.compile(r"\b(?:sustainable|durable|lasting|long[- ]term)\s+(?:\w+\s+){0,2}?(?:growth|demand|expansion|compounding|momentum|trajectory)"
+                      r"|\bgrowth\s+(?:\w+\s+){0,3}?(?:is|are|appears?|seems?|looks?|remains?)\s+(?:\w+\s+)?(?:sustainable|durable)|\bsustainability of (?:the |its )?growth", re.I)
+_DOUBTED = re.compile(r"\bnot\b|n[o']t\b|\bno\b|\black\w*|\bdoubt\w*|\bconcern\w*|\bquestion\w*|\bchalleng\w*|\blimited\b|\bunclear\b|\buncertain\w*|\bthreat\w*|\bwhether\b", re.I)
+_VALUE_WORD = re.compile(r"\bmargin of safety\b|\bupside potential\b|\bpotential upside\b|\b(?:offers?|offering|provid\w+|leav\w+|significant|further|material|room for)\s+(?:\w+\s+)?upside\b|\bre-?rating\b|\b(?:under|over)[- ]?valu(?:ed|ation)\b|\b(?:under|over|mis)[- ]?pric(?:ed|ing)\b|\bvaluation\b[^.;,]{0,25}\b(?:un)?justified\b", re.I)
+_APPEALING = re.compile(r"\battractive\w*\b[^.;,]{0,30}\b(?:valu\w+|multiples?|pric\w+|metrics?|levels?)\b|\b(?:valuations?|multiples?|priced?)\b[^.;,]{0,40}\b(?:attractive\w*|compelling)\b|\b(?:cheap|bargain)\b", re.I)
+_BESIDE_PEERS = re.compile(r"\bpeers?\b|\brelative (?:basis|terms|to)\b|\bsector\b|\bindustry\b|\bcompetitors?\b", re.I)
+_PITCH = re.compile(r"\b(?:compelling|strong|solid|attractive\w*|promising)\s+(?:\w+\s+){0,2}?(?:investment|play|case for invest\w*|buy|bet)\b", re.I)
+_ORDERS_GOOD = re.compile(r"\b(?:expand|grow|ris|improv|increas|strengthen)\w*\s+order[- ]?book|\b(?:strong|robust|healthy|solid|large|record)\s+order[- ]?book|\border[- ]?book\s+(?:\w+\s+){0,2}?(?:expan|growth|strength|momentum|visibility)\w*", re.I)
+_UNKNOWN = re.compile(r"\bunclear\b|\bunavailable\b|\bnot (?:given|available|measured|disclosed)\b|\bcannot be\b|\black of (?:an? )?clear\b", re.I)
+_INFERENCE = re.compile(r",?\s*(?:thereby |thus |all )?(?:making it\b|(?:indicat|suggest|imply|support|evidenc|reflect|signal|underscor|underpin|reinforc|demonstrat|point)(?:ing|s to|ing to)\b)[^,;.]*(?:, (?:and|with) [^,;.]*)?", re.I)
+_SHORT_YEARS = 3
+_SCORE_PART = r"(?<!quarterly )(?<!annual )(?P<name>cash[- \u2010-\u2015]flow|balance[- \u2010-\u2015]sheet|profitability|growth|efficiency|valuation|overall)"
+_SCORE_SAID = re.compile(r"(?P<n>\d+(?:\.\d+)?)(?P<pct>%?)\s+" + _SCORE_PART + r"\s+score\b", re.I)
+_SCORE_SAID_AFTER = re.compile(_SCORE_PART + r"\s+score (?:of|is|at|\()\s*(?P<n>\d+(?:\.\d+)?)(?P<pct>%?)", re.I)
+
+
+_WITH = re.compile(r"\s+with (?:an? )?(?:[\w-]+ ){0,3}?(?:moat|competitive (?:advantage|edge|position\w*))\b[^,;.]*", re.I)
+_TAIL = re.compile(r"[,;]\s*(?:but|yet|though|although|while|whereas|and)\b[^;.]*$", re.I)
+
+
+def _trimmed(sentence: str, claim: re.Pattern) -> str | None:
+    """The sentence without the part that holds the claim (a closing inference, "with a solid moat", a last "but ..." clause, one side
+    of a semicolon), or None when the claim is its main point."""
+    whole = sentence.rstrip(" .")
+    spans = [m.span() for p in (_INFERENCE, _WITH) for m in p.finditer(whole) if m.start()] + [m.span() for m in [_TAIL.search(whole)] if m]
+    options = [whole[:a] + whole[b:] for a, b in spans if claim.search(whole[a:b])]
+    options += [side.strip() for side in whole.split(";") if ";" in whole]
+    for rest in options:
+        rest = re.sub(r"\s+([,.;])", r"\1", rest).strip(" ,;")
+        if len(rest.split()) >= 7 and not claim.search(rest) and not re.match(r"(?:but|yet|though|although|while|and|with)\b", rest, re.I):
+            return rest[:1].upper() + rest[1:] + "."
+    return None
+
+
+def _claim_without_ground(sentence: str, facts: dict) -> tuple[re.Pattern, str] | None:
+    s = re.sub("[\u2010-\u2015]", "-", sentence).replace("\u202f", " ").replace("\u00a0", " ")
+    view = facts.get("valuation_view")
+    if (m := _MOAT.search(s)) and not _UNKNOWN.search(s):
+        return _MOAT, f"\"{m.group(0)}\": nothing given to the model measures the company's position against competitors"
+    if (m := _LASTING.search(s)) and not _DOUBTED.search(s):
+        return _LASTING, f"\"{m.group(0)}\": past growth does not show that it will last"
+    if m := _VALUE_WORD.search(s):
+        return _VALUE_WORD, f"\"{m.group(0)}\": the report works out no value for the shares to compare the price with"
+    if m := _PITCH.search(s):
+        return _PITCH, f"\"{m.group(0)}\": this app does not recommend stocks"
+    if (m := _APPEALING.search(s)) and _BESIDE_PEERS.search(s) and not _DOUBTED.search(s):
+        return _APPEALING, f"\"{m.group(0)}\": a multiple below the peers' does not show that the price is low for this company"
+    if view not in ("CHEAP", "ATTRACTIVE") and (m := _APPEALING.search(s)) and not _DOUBTED.search(s):
+        return _APPEALING, f"\"{m.group(0)}\" while the report's own valuation reading is {(view or 'not given').replace('_', ' ').lower()}"
+    if facts.get("order_book_low") and (m := _ORDERS_GOOD.search(s)) and not _DOUBTED.search(s):
+        return _ORDERS_GOOD, f"\"{m.group(0)}\" while the report flags the order book as low"
+    return None
+
+
+def check_claims(ai: dict, facts: dict) -> dict:
+    """`facts`: valuation_view, order_book_low, years (of accounts). Safe to run again on a text it has already been through, so it is
+    also used when a stored report is opened."""
+    if not isinstance(ai, dict) or ai.get("unavailable"):
+        return ai
+    out, removed = dict(ai), []
+
+    def kept(sentence: str) -> str | None:
+        found = _claim_without_ground(sentence, facts)
+        while found:
+            shorter = _trimmed(sentence, found[0])
+            removed.append({"text": sentence, "computed": found[1]})
+            if not shorter:
+                return None
+            sentence, found = shorter, _claim_without_ground(shorter, facts)
+        return sentence
+
+    corrected: list[str] = []
+    own = facts.get("scores") or {}
+
+    def score(m: re.Match) -> str:
+        """The commentary was written before the last step of the score: "a 100% cash-flow score" beside 92.4."""
+        shown = own.get(re.sub(r"[^a-z]+", "_", re.sub("[\u2010-\u2015]", "-", m.group("name")).lower()))
+        if not isinstance(shown, (int, float)) or abs(float(m.group("n")) - shown) < 0.6:
+            return m.group(0)
+        corrected.append(f"{m.group('name').lower()} score {m.group('n')} to {shown:g}")
+        return m.group(0).replace(m.group("n") + (m.group("pct") or ""), f"{shown:g}")
+
+    for f in (*TEXT_FIELDS, *LIST_FIELDS):
+        v = out.get(f)
+        fixed = lambda x: _SCORE_SAID_AFTER.sub(score, _SCORE_SAID.sub(score, x)) if isinstance(x, str) else x
+        out[f] = fixed(v) if isinstance(v, str) else [fixed(x) for x in v] if isinstance(v, list) else v
+        if f not in ai:
+            del out[f]
+    for f in TEXT_FIELDS:
+        if isinstance(out.get(f), str):
+            out[f] = " ".join(k for p in _SENTENCE_END.split(out[f].strip()) if (k := kept(p))) or None
+    for f in LIST_FIELDS:
+        if isinstance(out.get(f), list):
+            out[f] = [k for x in out[f] if (k := kept(x) if isinstance(x, str) else x)]
+    checks = list(out.get("_checks") or [])
+    if corrected:
+        checks.append({"check": "scores", "note": f"Quoted before the last step of the score, corrected to the figure shown: {'; '.join(dict.fromkeys(corrected))}."})
+    if removed:
+        checks.append({"check": "claims", "note": "They claimed something the figures cannot show.", "removed": removed})
+    years = facts.get("years")
+    if isinstance(years, (int, float)) and 0 < years < _SHORT_YEARS:
+        if str(out.get("conviction") or "").upper() in ("HIGH", "MEDIUM") or (out.get("confidence") or 0) > 0.5:
+            out["conviction"], out["confidence"] = "LOW", min(out.get("confidence") or 0.5, 0.5)
+            checks.append({"check": "conviction", "note": f"Conviction set to low: only {years:g} year{'' if years == 1 else 's'} of accounts to judge by."})
+    if checks:
+        out["_checks"] = checks
+    return out
+
+
+def claim_facts(metrics: dict | None, scores: dict | None, risks: list | None) -> dict:
+    """What check_claims needs, from an analysis's own figures."""
+    low = any(re.search(r"\blow order book\b|\border inflow", str(r.get("title") or ""), re.I) for r in risks or [] if isinstance(r, dict))
+    return {"valuation_view": (scores or {}).get("valuation_view"), "order_book_low": low, "years": (metrics or {}).get("data_years"),
+            "scores": {k: (scores or {}).get(k) for k in ("growth", "profitability", "cash_flow", "balance_sheet", "efficiency", "valuation", "overall")}}

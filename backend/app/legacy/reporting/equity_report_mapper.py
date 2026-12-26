@@ -977,10 +977,10 @@ def _pnl_intelligence(pli: dict) -> dict | None:
     if eq.get("eqi") is not None:
         core = eq["eqi"]
         earnings_quality = {
-            "title": f"Earnings Quality Index {core * 100:.0f}%",
+            "title": f"Core profit share {core * 100:.0f}%",
             "slices": [
-                {"name": "Core operating income", "value": core, "color": "#4fb3a0"},
-                {"name": "Non-core / other income", "value": 1 - core, "color": "#d9694f"},
+                {"name": "Profit from the business", "value": core, "color": "#4fb3a0"},
+                {"name": "Other income and one-off items", "value": 1 - core, "color": "#d9694f"},
             ],
             "note": _readable(eq["classification"]) if eq.get("classification") else None,
         }
@@ -1272,9 +1272,8 @@ def _cash_flow_intelligence(cfi: dict) -> dict | None:
 
 
 def _eps_pe_combo(db: Session, company_id: str) -> dict | None:
-    from app.infrastructure.database.models import ValuationHistory
-    rows = (db.query(ValuationHistory).filter_by(company_id=company_id)
-            .order_by(ValuationHistory.period_end.asc()).all())
+    from app.fundamental.calculations.historical_valuation import past_years
+    rows = past_years(db, company_id)
     rows = [r for r in rows if r.eps is not None][-10:]
     if len(rows) < 2:
         return None
@@ -1290,9 +1289,8 @@ def _valuation_vs_price(db: Session, company_id: str) -> dict | None:
     both?" Price + P/E together, answering a different question from the
     existing EPS/P-E combo above (EPS trend vs. multiple) — this pairs the
     multiple directly against the PRICE that trades on it."""
-    from app.infrastructure.database.models import ValuationHistory
-    rows = (db.query(ValuationHistory).filter_by(company_id=company_id)
-            .order_by(ValuationHistory.period_end.asc()).all())
+    from app.fundamental.calculations.historical_valuation import past_years
+    rows = past_years(db, company_id)
     rows = [r for r in rows if r.price is not None and r.pe is not None][-10:]
     if len(rows) < 2:
         return None

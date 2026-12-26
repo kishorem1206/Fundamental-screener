@@ -93,19 +93,15 @@ NO_AGING_DATA_REASON = (
     "payables) are never estimated from the closing balance alone."
 )
 NO_DEBT_MATURITY_REASON = (
-    "No source gives a debt maturity schedule (<1Y/1-3Y/3-5Y/5-10Y/10Y+), "
-    "and Screener's `borrowings` is one undifferentiated figure with no "
-    "short-term-vs-long-term split at all. Debt-maturity-pressure "
-    "diagnostics are never computed."
+    "Screener splits borrowings into short-term and long-term, but no source "
+    "says how much of the long-term debt falls due in which year, so this is "
+    "not worked out"
 )
 NO_RELATED_PARTY_REASON = (
-    "Related-party loans / inter-corporate deposits require annual-report "
-    "related-party-transaction note disclosures this app doesn't ingest — "
-    "structurally absent, not merely unmapped."
+    "This app does not read loans to group companies from the annual report's related-party note yet."
 )
 NO_CONTINGENT_LIABILITIES_REASON = (
-    "Contingent liabilities require annual-report note disclosures this "
-    "app doesn't ingest — never estimated from the balance sheet alone."
+    "No contingent liabilities note has been read from this company's annual report yet; it is never estimated from the balance sheet."
 )
 NO_GROSS_PPE_REASON = (
     "Screener's `fixed_assets` is net PPE only — no gross block or "
@@ -126,9 +122,7 @@ NO_CREDIT_SALES_PURCHASES_REASON = (
     "the average-balance/credit-sales formula."
 )
 NO_ST_LT_DEBT_SPLIT_REASON = (
-    "Screener's `borrowings` is one undifferentiated figure — no "
-    "short-term-vs-long-term split exists to build separate leverage House "
-    "rows from."
+    "Short-term and long-term borrowings together"
 )
 
 STRUCTURALLY_ABSENT: dict[str, str] = {

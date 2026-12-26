@@ -42,7 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.scoring import VALUATION_SCORE_CONFIG, _score_metric
-from app.fundamental.calculations.statement_type_resolution import choose_basis
+from app.fundamental.consolidated import choose, read_many
 from app.fundamental.framework.screener_series import cagr
 
 _WEIGHTS = {"pe_vs_history": 0.25, "pe_vs_sector": 0.20, "peg": 0.15, "ev_ebitda": 0.10, "fcf_yield": 0.15, "deep_report": 0.15}
@@ -110,7 +110,7 @@ def _universe(end: date) -> dict[str, dict]:
                 continue
             mcap = cap * float(now) / close_then
             by_basis = profits.get(sid, {})
-            basis = choose_basis({b: list(q) for b, q in by_basis.items()}, 4)
+            basis = choose({b: list(q) for b, q in by_basis.items()}, quarterly=True)
             quarters = by_basis.get(basis) or {}
             out[sid] = {"mcap": mcap, "mcap_source": source, "quarters": quarters, "eps": per_share.get(sid, {}).get(basis) or {}, "close": float(now)}
             page = printed.get(sid)
@@ -276,18 +276,11 @@ def compute_valuation(db: Session, stock_id: str, series: dict, metrics: dict, l
 def _pb_vs_sector(db: Session, pb: float | None, sector_ids: list[str], table: dict, sector: str | None) -> dict:
     if pb is None:
         return {"score": None, "reason": "no positive net worth on record"}
-    rows = db.execute(text(
-        "select distinct on (company_id) company_id, value from fa_metric_data_points where metric_key = 'reserves' "
-        "and source = 'SCREENER' and company_id = any(:ids) order by company_id, period desc, retrieved_at desc"),
-        {"ids": sector_ids}).all()
-    capital = dict(db.execute(text(
-        "select distinct on (company_id) company_id, value from fa_metric_data_points where metric_key = 'equity_capital' "
-        "and source = 'SCREENER' and company_id = any(:ids) order by company_id, period desc, retrieved_at desc"),
-        {"ids": sector_ids}).all())
     peers = []
-    for sid, reserves in rows:
-        nw = float(reserves) + float(capital.get(sid) or 0)
-        if sid in table and nw > 0:
+    for sid, sheet in read_many(db, sector_ids, ("reserves", "equity_capital")).items():
+        reserves = sheet.latest("reserves")
+        nw = None if reserves is None else reserves + (sheet.latest("equity_capital") or 0)
+        if sid in table and nw is not None and nw > 0:
             peers.append(table[sid]["mcap"] / nw)
     return _vs_sector("PB", pb, peers, sector)
 

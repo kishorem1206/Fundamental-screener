@@ -118,20 +118,11 @@ def dividend_sustainability(financial_data: dict, metrics: dict, lender: bool = 
 
 
 def _stored_quarterly_profit(db: Session, company_id: str) -> tuple[dict[str, float], str | None]:
-    from app.infrastructure.database.metric_store import get_metric_history
+    from app.fundamental.consolidated import read
 
-    from app.fundamental.calculations.statement_type_resolution import basis_of
-
-    first = basis_of(db, company_id, "qtr_net_profit", 5)
-    for basis in (first, "STANDALONE" if first == "CONSOLIDATED" else "CONSOLIDATED"):
-        rows = get_metric_history(db, company_id, "qtr_net_profit", statement_type=basis)
-        series: dict[str, float] = {}
-        for r in rows:  # newest retrieval first: the first value seen for a period wins
-            if r.value is not None and r.period not in series and r.period != "TTM":
-                series[r.period] = float(r.value)
-        if len(series) >= 5:
-            return series, f"Screener quarterly results ({basis.title()})"
-    return {}, None
+    got = read(db, company_id, "qtr_net_profit")
+    series = {p: v for p, v in got.values.get("qtr_net_profit", {}).items() if p != "TTM"}
+    return (series, f"Screener quarterly results ({got.basis.title()})") if len(series) >= 5 else ({}, None)
 
 
 def earnings_consistency(metrics: dict, financial_data: dict, db: Session | None = None, company_id: str | None = None) -> dict:
