@@ -1,9 +1,10 @@
 // The records that explain a figure, drawn once for the report and the analysis tabs, which differ only in colours.
 // Every number is the backend's; nothing is worked out here.
+import type { ReactNode } from "react";
 import type { CashFlowIntelligence, CoverageCounts, PlIntelligence, RoceBridge } from "../../../types/intelligence";
 import type { ConsistencyAudit, DataQualityDetail, SectorMetric } from "../../../types/analysis";
 
-export interface NoteLook { text: string; muted: string; line: string; good: string; watch: string; bad: string }
+export interface NoteLook { text: string; muted: string; line: string; good: string; watch: string; bad: string; keep?: (text: string) => ReactNode }
 export const APP_LOOK: NoteLook = { text: "var(--text-primary)", muted: "var(--text-secondary)", line: "var(--border-subtle)", good: "var(--accent-green)", watch: "var(--accent-yellow)", bad: "var(--accent-red)" };
 
 export const inr = (v: number | null | undefined, digits = 0): string =>
@@ -171,7 +172,7 @@ export function ConsistencyNote({ c, l }: { c: ConsistencyAudit; l: NoteLook }) 
     <div>
       <p style={{ fontSize: 12, color: l.text, margin: 0 }}>{c.compared} figures appear in more than one place. {c.different.length === 0 ? "No figure has two values for the same thing." : `${c.different.length} ${c.different.length === 1 ? "has" : "have"} two values for the same thing: ${c.different.join(", ")}.`}</p>
       {other.map((r) => (
-        <Small key={r.figure} l={l}><b style={{ color: l.text }}>{r.figure}</b>: {[...new Set(r.places.map((p) => `${r.unit.startsWith("₹") ? "₹" : ""}${p.value.toLocaleString("en-IN", { minimumFractionDigits: r.unit === "x" ? 2 : 0, maximumFractionDigits: r.unit === "₹ Cr" ? 0 : 2 })}${r.unit === "%" ? "%" : r.unit === "x" ? "x" : r.unit === "₹ Cr" ? " Cr" : r.unit === "₹" ? "" : ` ${r.unit}`}${p.period ? ` (${fy(p.period)}${p.formula ? `, ${p.formula}` : ""})` : ""}`))].join(" · ")}. {notSame(r.why)}.</Small>
+        <Small key={r.figure} l={l}><b style={{ color: l.text }}>{r.figure}</b>: {(l.keep ?? String)([...new Set(r.places.map((p) => `${r.unit.startsWith("₹") ? "₹" : ""}${p.value.toLocaleString("en-IN", { minimumFractionDigits: r.unit === "x" ? 2 : 0, maximumFractionDigits: r.unit === "₹ Cr" ? 0 : 2 })}${r.unit === "%" ? "%" : r.unit === "x" ? "x" : r.unit === "₹ Cr" ? " Cr" : r.unit === "₹" ? "" : ` ${r.unit}`}${p.period ? ` (${fy(p.period)}${p.formula ? `, ${p.formula}` : ""})` : ""}`))].join(" · "))}. {notSame(r.why)}.</Small>
       ))}
     </div>
   );

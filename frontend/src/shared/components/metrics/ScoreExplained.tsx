@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import type { ScoreBreakdown, ScorePart, ScoreRow, ScoreStep } from "../../../types/analysis";
 
 /** How the overall score comes about, part by part (backend score_breakdown.py). One component for the report and the dashboard tab,
  *  which differ only in colours and card class. Every number is the backend's; nothing is added up here. */
-export interface ScoreLook { card: string; text: string; muted: string; line: string; good: string; bad: string; soft: string; strong: string; weak: string; track: string; band: string; serif: string; dashed?: string }
+export interface ScoreLook { card: string; text: string; muted: string; line: string; good: string; bad: string; soft: string; strong: string; weak: string; track: string; band: string; serif: string; dashed?: string; keep?: (text: string) => ReactNode }
 
 const signed = (v: number): string => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
 const share = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
@@ -48,7 +49,7 @@ function StepRow({ step, l }: { step: ScoreStep; l: ScoreLook }) {
     ? step.parts.map((p) => `${p.label} ${p.value} (${signed(p.score)})`).join(", ")
     : step.parts.map((p) => `${p.label}${p.value ? `: ${p.value}` : ""} ${p.score.toFixed(0)} at ${share(p.share)}`).join("; ");
   return (
-    <tr>
+    <tr className="se-step">
       <td colSpan={4} style={cell(l)}>
         {step.label}
         <div style={{ fontSize: 10.5, fontWeight: 400, color: l.muted }}>
@@ -64,7 +65,7 @@ function StepRow({ step, l }: { step: ScoreStep; l: ScoreLook }) {
 
 function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
   const total = (label: string, value: string, strong = false) => (
-    <tr><td colSpan={4} style={{ ...cell(l), fontWeight: strong ? 700 : 600, background: l.soft, paddingLeft: 8 }}>{label}</td><td style={{ ...cell(l, true), fontWeight: strong ? 700 : 600, background: l.soft, paddingRight: 8 }}>{value}</td></tr>
+    <tr className={strong ? "se-final" : "se-avg"}><td colSpan={4} style={{ ...cell(l), fontWeight: strong ? 700 : 600, background: l.soft, paddingLeft: 8 }}>{label}</td><td style={{ ...cell(l, true), fontWeight: strong ? 700 : 600, background: l.soft, paddingRight: 8 }}>{value}</td></tr>
   );
   return (
     <div className={row.score == null && l.dashed ? l.dashed : l.card} style={{ breakInside: row.parts.some((p) => p.parts?.length) ? "auto" : "avoid" }}>
@@ -118,7 +119,7 @@ export default function ScoreExplained({ data, look: l }: { data: ScoreBreakdown
               ))}
               {d.checked && (
                 <tr>
-                  <td colSpan={3} style={{ ...wide(l), fontWeight: 400, borderBottom: 0 }}>Promoter pledge and holding{d.flags.length > 0 && <div style={{ fontSize: 10.5, color: l.muted }}>{d.flags.map((f) => f.description).join("; ")}</div>}</td>
+                  <td colSpan={3} style={{ ...wide(l), fontWeight: 400, borderBottom: 0 }}>Promoter pledge and holding{d.flags.length > 0 && <div style={{ fontSize: 10.5, color: l.muted }}>{(l.keep ?? String)(d.flags.map((f) => f.description).join("; "))}</div>}</td>
                   <td colSpan={2} style={{ ...wide(l, true), borderBottom: 0, color: d.points > 0 ? l.bad : l.text }}>{d.points > 0 ? signed(-d.points) : "nothing taken off"}</td>
                 </tr>
               )}

@@ -15,7 +15,12 @@ const CATEGORIES: { key: keyof Scores; label: string }[] = [
 
 /** The scale's figures between two arms and level, for paper: turned on their side they could not be read. */
 const UprightTick = ({ x, y, payload }: { x: number; y: number; payload: { value: number } }) => (
-  <text x={x} y={y} dy={3.5} textAnchor="middle" fontSize={10} fill="var(--text-dim)" stroke="var(--bg-card)" strokeWidth={3} paintOrder="stroke">{payload.value}</text>
+  <g><rect x={x - 10} y={y - 6} width={20} height={12} fill="var(--bg-card)" fillOpacity={0.85} /><text x={x} y={y} dy={3.5} textAnchor="middle" fontSize={10} fill="var(--text-dim)">{payload.value}</text></g>
+);
+
+/** A part's name; the one straight under the drawing stands clear of its corner. */
+const NameTick = ({ x, y, cx, cy, textAnchor, payload }: { x: number; y: number; cx: number; cy: number; textAnchor: "start" | "middle" | "end"; payload: { value: string } }) => (
+  <text x={x} y={y + (Math.abs(x - cx) < 5 ? (y > cy ? 7 : -2) : 0)} textAnchor={textAnchor} fontSize={15} fill="var(--text-secondary)">{payload.value}</text>
 );
 
 /** Between which two arms the scale's figures stand clearest of the drawn line. Halfway between arms of a and b the line is at 2ab·cos(half)/(a + b). */
@@ -43,9 +48,9 @@ export default function RadarScoreChart({ scores, height = 420, upright = false 
   return (
     <>
     <ResponsiveContainer width="100%" height={left.length ? height - 24 : height}>
-      <RadarChart data={known} outerRadius="78%">
+      <RadarChart data={known} outerRadius={upright ? "70%" : "78%"}>
         <PolarGrid stroke="rgba(var(--overlay-rgb),0.08)" />
-        <PolarAngleAxis dataKey="category" tick={{ fill: "var(--text-secondary)", fontSize: 15 }} />
+        <PolarAngleAxis dataKey="category" tick={upright ? NameTick : { fill: "var(--text-secondary)", fontSize: 15 }} />
         <PolarRadiusAxis angle={upright ? 90 - (360 / known.length) * (clearestGap(known.map((d) => d.score as number)) + 0.5) : 0} domain={[0, 100]} tick={upright ? UprightTick : { fill: "var(--text-dim)", fontSize: 12 }} axisLine={false} tickCount={5} />
         <Radar
           dataKey="score"
@@ -53,7 +58,7 @@ export default function RadarScoreChart({ scores, height = 420, upright = false 
           strokeWidth={2.5}
           fill="var(--accent-gold)"
           fillOpacity={0.22}
-          dot={{ r: 4, fill: "var(--accent-gold)", strokeWidth: 0 }}
+          dot={{ r: 4, fill: "var(--accent-gold)", strokeWidth: 0, ...(upright ? { fillOpacity: 1 } : {}) }}
         />
         <Tooltip
           {...chartTooltipStyle}

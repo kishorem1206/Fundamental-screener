@@ -43,3 +43,6 @@ Also found: the first copies in this folder were made while the deep report coul
 - Some pages end with a quarter to 40% free, where the next chart or card did not fit whole.
 - On a phone-width screen the smaller growth measures are narrow and scroll sideways, as before.
 - Saved PDFs take the new look the next time they are downloaded.
+
+## Third pass: the premium PDF specification (26 December 2026)
+Work, checks and open points: `docs/pdf-ui-redesign-progress.md`. Files here: `premium-LCL.pdf`, `premium-HDFCBANK.pdf`, `premium-TANLA.pdf`, each with its `-baseline.pdf` and contact sheet.

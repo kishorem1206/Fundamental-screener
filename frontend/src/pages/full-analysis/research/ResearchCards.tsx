@@ -1,12 +1,13 @@
 // Research cards shared by the Editorial Report and the analysis tabs (Mindful gaps, 15 Nov 2026).
 // Data: GET /api/bie/{symbol}/research-context (backend app/reporting/research_context.py, research_more.py,
 // governance.py). Each card is written once; `variant` only changes the frame, so the screen and the PDF agree.
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { api } from "../../../api";
 import type { ResearchContext, SalesMarginPoint } from "../../../types";
 import type { StatedValue } from "../../../types/research";
 import { inr } from "../../../shared/components/metrics/FigureNotes";
 import { ordinal } from "../words";
+import { keep } from "../report/parts";
 
 export type Variant = "editorial" | "app" | "panel";   // panel (R2): the chart's narrow Research panel
 const VariantCtx = createContext<Variant>("app");
@@ -95,18 +96,19 @@ function Table({ head, rows, right = [] }: { head: string[]; rows: ReactNode[][]
       <thead><tr style={v === "app" ? { color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" } : undefined}>{head.map((h, i) => <th key={h} className={th(i)}>{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, j) => (
         <tr key={j} style={v === "app" ? { borderBottom: "1px solid var(--border-subtle)", color: "var(--text-primary)" } : undefined}>
-          {r.map((c, i) => <td key={i} className={td(i)}>{c}</td>)}
+          {r.map((c, i) => <td key={i} className={td(i)}>{v === "editorial" ? keep(c) : c}</td>)}
         </tr>))}</tbody>
     </table>
   );
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p style={{ fontSize: 11.5, marginTop: 8, color: MUTED }}>{children}</p>;
+  return <p style={{ fontSize: 11.5, marginTop: 8, color: MUTED }}>{useContext(VariantCtx) === "editorial" ? keep(children) : children}</p>;
 }
 
-function Bullets({ items }: { items: ReactNode[] }) {
-  return <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: MUTED }}>{items.map((x, i) => <li key={i} style={{ marginBottom: 4 }}>{x}</li>)}</ul>;
+function Bullets({ items, dated }: { items: ReactNode[]; dated?: boolean }) {
+  const report = useContext(VariantCtx) === "editorial";
+  return <ul className={!report ? undefined : dated ? "er-dated" : "er-points"} style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: MUTED }}>{items.map((x, i) => <li key={i} style={{ marginBottom: 4 }}>{report ? keep(x) : x}</li>)}</ul>;
 }
 
 // "subsidiary" → "subsidiaries", "joint venture" → "joint ventures", "holding" stays as it is for one
@@ -227,9 +229,12 @@ export function ValueChainCard({ ctx }: { ctx: ResearchContext | null }) {
   }
   const arrow = <div style={{ alignSelf: "center", fontSize: 18, color: MUTED }}>→</div>;
   const fp = Object.entries(vc.footprint).filter(([, n]) => n);
+  // the report gives each box the width its text needs, so that the three end at about the same height
+  const made = [...vc.sells.activities, ...vc.sells.products].slice(0, 4).reduce((n, a) => n + Math.min(110, a.name.length) + 32, 20 * fp.length);
+  const makes = Math.min(2.1, Math.max(1.1, (3.3 * made) / (made + (vc.customers.text?.length ?? 0) + 110)));
   return (
     <Box title="Value chain" sub={`What the company buys, makes and sells, and to whom · ${vc.source}${vc.period ? `, FY${vc.period.slice(2, 4)}` : ""}`} tag="reported" wide>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch", "--vc-makes": makes.toFixed(2), "--vc-sells": (3.3 - makes).toFixed(2) } as CSSProperties}>
         {col("Buys", <>
           {vc.buying.trading_house_pct != null && <div>{vc.buying.trading_house_pct}% of purchases through trading houses{vc.buying.trading_houses ? ` (${vc.buying.trading_houses})` : ""}{vc.buying.top10_trading_pct ? `; top ten ${vc.buying.top10_trading_pct}% of that` : ""}</div>}
           {vc.buying.related_purchases_pct != null && <div>{vc.buying.related_purchases_pct}% of purchases from related parties</div>}
@@ -348,7 +353,7 @@ export function AcquisitionsCard({ ctx, part }: { ctx: ResearchContext | null; p
   const deals = ctx.deals ?? [];
   const list = deals.length > 0 && (<>
     <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Deals filed with NSE, last five years</h4>
-    <Bullets items={deals.slice(0, 6).map((d) => <><strong style={{ color: STRONG }}>{d.date} · {d.kind}</strong>: {d.text}</>)} />
+    <Bullets dated items={deals.slice(0, 6).map((d) => <><strong style={{ color: STRONG }}>{d.date} · {d.kind}</strong>: {d.text}</>)} />
   </>);
   if (part === "deals") return list ? <div className="er-card er-deals">{list}</div> : null;
   const gm = ctx.growth_mix;
@@ -432,11 +437,11 @@ export function ManagementCard({ ctx }: { ctx: ResearchContext | null }) {
       </>) : <Empty>No governance filing could be read from NSE for this company.</Empty>}
       {g?.changes && g.changes.length > 0 && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Board and management changes, last three years (NSE announcements)</h4>
-        <Bullets items={g.changes.slice(0, 8).map((c) => <><strong style={{ color: STRONG }}>{c.date}</strong> · {c.text.startsWith(c.kind) ? c.text.split(`${c.kind}: ${c.kind}`).join(c.kind) : `${c.kind}: ${c.text}`}</>)} />
+        <Bullets dated items={g.changes.slice(0, 8).map((c) => <><strong style={{ color: STRONG }}>{c.date}</strong> · {c.text.startsWith(c.kind) ? c.text.split(`${c.kind}: ${c.kind}`).join(c.kind) : `${c.kind}: ${c.text}`}</>)} />
       </>)}
       {g?.events && g.events.length > 0 && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>Governance events on record</h4>
-        <Bullets items={g.events.slice(0, 8).map((e) => <><strong style={{ color: STRONG }}>{e.date} · {e.kind}{e.severity ? ` (${e.severity.toLowerCase()})` : ""}</strong>: {e.text} <em>({e.source})</em></>)} />
+        <Bullets dated items={g.events.slice(0, 8).map((e) => <><strong style={{ color: STRONG }}>{e.date} · {e.kind}{e.severity ? ` (${e.severity.toLowerCase()})` : ""}</strong>: {e.text} <em>({e.source})</em></>)} />
       </>)}
     </Box>
   );
@@ -530,7 +535,7 @@ export function FairValuesCard({ ctx }: { ctx: ResearchContext | null }) {
 export function TrendTableCard({ ctx, wide }: { ctx: ResearchContext | null; wide?: boolean }) {
   const tt = ctx?.trend_table;
   if (!tt) return null;
-  const tone = (s: string | null) => (s === "Up" ? "var(--er-good, #286d5d)" : s === "Down" ? "var(--er-risk, #b5462f)" : "var(--er-gold-ink, #795b1d)");
+  const tone = (s: string | null) => (s === "Up" ? "var(--er-good, #286d5d)" : s === "Down" ? "var(--er-risk, #b5462f)" : s == null ? "var(--er-faint, #795b1d)" : "var(--er-gold-ink, #795b1d)");
   return (
     <Box title="Trend by timeframe, and what the app's screens say" sub="NSE prices · price against its two moving averages and the faster one's slope" tag="calculated" wide={wide}>
       <Table head={["Timeframe", "Averages", "Trend", "Price · fast · slow"]} right={[3]}
