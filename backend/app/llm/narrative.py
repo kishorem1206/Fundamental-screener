@@ -182,9 +182,11 @@ def assemble(answer: dict | None, facts: list[Fact], scores: dict | None = None,
         reading = readings.get(part)
         if isinstance(reading, str) and reading.strip() and ids:
             reading = reading.strip()
-            reading = reading if reading.endswith((".", "!", "?")) else reading + "."
+            reading = reading[:1].upper() + (reading[1:] if reading.endswith((".", "!", "?")) else reading[1:] + ".")
             beside = [have[i] for i in dict.fromkeys([*ids, *(i for i in allowed(part, facts))])]
             why = "it holds a figure" if re.search(r"\d", re.sub(r"\bFY\d{2}\b|\bQ[1-4]\b", "", reading)) else claims.check(reading, beside, scores, names=_names(company))[0]
+            if not why and (twice := claims.says_twice(reading)):
+                why = f"it says the same of \"{twice}\" twice"
             audit.append({"field": part, "text": reading, "result": "REJECTED" if why else "ACCEPTED", "by": "MODEL", "reason": why, "facts": ids, "form": "READING"})
             if not why:
                 told_as[part] = reading

@@ -648,7 +648,7 @@ export default function EditorialReport({ analysis }: Props) {
             <div className="er-verdict er-card">
               <div className="er-accent-line" />
               <h3>Bottom line</h3>
-              <p>{ai?.financial_health_summary || ai?.executive_summary || `Overall score ${fixed(analysis.overall_score, 1) ?? "—"}/100 (${band}). See section ${no("valuation")} for the full score breakdown.`} {ai?.financial_health_summary ? <Tag kind="ai" /> : <Tag kind="calculated" />}</p>
+              <p>{ai?.financial_health_summary || ai?.executive_summary || `Overall score ${fixed(analysis.overall_score, 1) ?? "—"}/100 (${band}). See section ${no("valuation")} for the full score breakdown.`} <Tag kind={ai?.financial_health_summary ? wroteIt(ai, "financial_health_summary") : ai?.executive_summary ? wroteIt(ai, "executive_summary") : "calculated"} /></p>
             </div>
           </section>
 

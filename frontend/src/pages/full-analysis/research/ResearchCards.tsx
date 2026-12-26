@@ -488,7 +488,7 @@ export function LensesCards({ ctx, symbol }: { ctx: ResearchContext | null; symb
       : !deep || deep.deep_report_status === "failed" ? "The deep report could not be read when this report was made, so its values are missing here. Open or download the report again."
       : "No deep report has been built for this company yet, so no DCF or sum-of-the-parts value is shown."}</Empty></Box>;
   }
-  if (!v) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>The deep report did not value this company{deep.valuation_skipped ? `: ${deep.valuation_skipped}` : "."}</Empty></Box>;
+  if (!v) return <Box title="Deep report's valuation lenses" tag="unavailable"><Empty>The deep report did not value this company{deep.valuation_skipped ? `: ${deep.valuation_skipped.replace(/[.\s]+$/, "")}.` : "."}</Empty></Box>;
   const lenses = [
     { label: "Discounted cash flow (FCFF)", value: v.base.dcf, w: v.weights?.dcf },
     { label: "Sum of the parts", value: v.base.sotp, w: v.weights?.sotp },
@@ -561,7 +561,7 @@ export function TrendTableCard({ ctx, wide }: { ctx: ResearchContext | null; wid
           r.close != null ? `${rupee(r.close)} · ${rupee(r.fast)} · ${rupee(r.slow)}` : <span style={{ fontSize: 11, color: MUTED }}>{r.why ?? "—"}</span>])} />
       {tt.screens.length > 0 && (<>
         <h4 style={{ fontSize: 12.5, margin: "12px 0 4px", color: STRONG }}>The app's own screens</h4>
-        <Table head={["Screen", "Reading", "Detail"]} rows={tt.screens.map((s) => [s.screen, String(s.reading), s.detail ?? ""])} />
+        <Table head={["Screen", "Reading", "Detail"]} rows={tt.screens.map((s) => [s.screen, String(s.reading), screenDetail(s.detail)])} />
       </>)}
       <Note>Up: price above a rising fast average above the slow one; Down: the reverse; otherwise Sideways. Display only; no screen feeds another.</Note>
     </Box>
@@ -593,6 +593,12 @@ const SCREEN_WORDS: Record<string, string> = {
   "High Priority": "rising price stage, every check of the screen met", "Strong Candidate": "rising price stage, with the screen's score and reward-to-risk checks met", "Early Opportunity": "price stage just turning up",
   "Watchlist": "some of the screen's checks not met", "Caution": "price stage topping or falling", "Low Priority": "below the screen's quality check, or a red flag", "Not Rated": "not enough data for the screen",
 };
+
+/** A screen's detail as the report says it: a class of the Combined Score screen in the words above. */
+function screenDetail(said: string | null | undefined): string {
+  const name = Object.keys(SCREEN_WORDS).find((k) => said?.startsWith(k));
+  return name ? SCREEN_WORDS[name] + said!.slice(name.length).replace(/, (\w+) confidence\b/, " · $1 confidence in the data") : said ?? "";
+}
 
 export function TechnicalPositionCard({ ctx }: { ctx: ResearchContext | null }) {
   const variant = useContext(VariantCtx);

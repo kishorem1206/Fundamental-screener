@@ -240,6 +240,19 @@ def test_the_prompt_gives_statements_and_no_loose_figures():
     assert "No digits" in user and len(user) < 9000
 
 
+@pytest.mark.parametrize("sentence", ["ROCE rose above the peers' median.", "The EBITDA margin fell below the peers' median.", "Interest cover climbed well above the peers' median."])
+def test_a_crossing_of_the_peers_is_not_read_into_a_rise_and_a_place(sentence):
+    assert "other side" in why(sentence)
+    assert why("ROCE rose, and is above the peers' median.") is None
+
+
+@pytest.mark.parametrize("reading, stands", [("Sales rose and grew.", False), ("Free cash flow rose, and free cash flow was high.", False), ("sales and net profit rose", True), ("Sales rose, and quarterly sales rose.", True)])
+def test_a_reading_that_repeats_itself_is_left_out(reading, stands):
+    part = "cash_flow_assessment" if "cash" in reading else "growth_outlook"
+    out = narrative.assemble({"choose": {}, "reading": {part: reading}}, FACTS, SCORES, narrative.company_of(COMPANY))
+    assert (part in out["readings"]) is stands and (not stands or out["readings"][part][0].isupper())
+
+
 # ── the run hands the facts over on both paths ──
 def _run(monkeypatch, primary, answer):
     from app.llm import client as llm

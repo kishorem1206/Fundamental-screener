@@ -23,7 +23,7 @@ from app.fundamental.calculations.display import half_up
 from app.llm.ai_evidence import _figures, _plain, _unit_said
 from app.reporting.facts import EQUAL, HIGHER, LOWER, MEASURES, SAME_AS_PRINTED, Fact
 
-VERSION = "2026-12-26.1"
+VERSION = "2026-12-27.1"
 
 GOOD_FROM, BAD_BELOW = 65.0, 50.0       # the bands of the report's own rating: "Good" from 65, "Weak" under 50
 
@@ -58,6 +58,8 @@ _BETTER, _WORSE = r"improv\w*|better|strengthen\w*", r"deteriorat\w*|worse\w*|we
 _WAY = re.compile(rf"(?<![\w-])(?:(?P<up>{_UP})|(?P<down>{_DOWN})|(?P<same>{_SAME})|(?P<better>{_BETTER})|(?P<worse>{_WORSE})|(?P<dear>(?:a |at a )?premium)|(?P<cheap>(?:a |at a )?discount))(?![\w-])", re.I)
 _GOOD = r"strong(?:ly|er|est)?|robust|solid|healthy|excellent|superior|comfortabl[ey]|impressive|good|high(?:ly)?|efficient|ample"
 _BAD = r"weak|poor|thin|low|soft|fragile|stretched|modest|limited|elevated|heavy"
+# "ROCE rose above the peers' median" says it stood below them before; the facts give the rise and today's place, never the crossing
+_CROSSED = re.compile(r"\b(?:rose|risen|rising|rises|fell|fallen|falling|falls|grew|grown|climbed|dropped|declined|improved|moved|came|went|expanded|increased|decreased)\s+(?:to\s+)?(?:well\s+|far\s+|just\s+)?(?:above|below|over|under|past|beyond)\b", re.I)
 _JUDGED = re.compile(rf"(?<![\w-])(?:(?P<good>{_GOOD})|(?P<bad>{_BAD}))(?![\w-])", re.I)
 _NOT = re.compile(r"\b(?:not|no|never|neither|nor|without|hardly|cannot)\b|n['’]t\b", re.I)
 _PEERS = re.compile(r"\b(?:peers?['’]?|peer group|medians?|aggregate|benchmarks?|sector(?:['’]s)?|industry(?:['’]s)?|rivals?|competitors?)\b", re.I)
@@ -351,6 +353,21 @@ def _judgement_faults(s: _Said, facts: list[Fact], scores: dict, used: set[str])
     return None
 
 
+def says_twice(sentence: str) -> str | None:
+    """The measure a short reading names twice, or a doubled verb: "free cash flow rose, and free cash flow was high", "sales rose and grew"."""
+    s = _Said(sentence)
+    if m := re.search(rf"\b(?:{_UP})\s+and\s+(?:{_UP})\b|\b(?:{_DOWN})\s+and\s+(?:{_DOWN})\b", s.masked, re.I):
+        return m.group(0)
+    seen: set[str] = set()
+    for a, b, keys in s.spans:
+        near = s.text[slice(*s.clause(a))].lower()
+        key = f"{_KIN.get(keys[0], keys[0])}{'/quarter' if 'quarter' in near else ''}"
+        if key in seen:
+            return s.text[a:b]
+        seen.add(key)
+    return None
+
+
 def check(sentence: str, facts: list[Fact], scores: dict | None = None, *, watch: bool = False, names: Iterable[str] = ()) -> tuple[str | None, list[str]]:
     """(why the sentence is not let through, or None; the ids of the facts it rests on). `watch`: a line of what to watch, which may speak of
     what is not known yet but states no figure or level that is not a fact. `names`: the company's own name and line of business."""
@@ -362,6 +379,8 @@ def check(sentence: str, facts: list[Fact], scores: dict | None = None, *, watch
         return "\"respectively\": which figure belongs to which measure is left to the reader", []
     if not s.spans:
         return "it names no measure of the report", []
+    if m := _CROSSED.search(s.masked):
+        return f"\"{m.group(0)}\": no fact shows it on the other side before", []
     if reason := _figure_faults(s, facts, used, watch):
         return reason, []
     if watch:

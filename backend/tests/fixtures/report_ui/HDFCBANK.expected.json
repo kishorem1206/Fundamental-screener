@@ -30,6 +30,8 @@
  "added: er-position | Technical position | 56.1 neutral · MACD below its signal line",
  "gone:  er-position | Technical position | 65.9 · Early Opportunity · reward:risk 1.31",
  "added: er-position | Technical position | 65.9 of 100 · price stage just turning up · reward:risk 1.31",
+ "gone:  er-position | Trend by timeframe, and what the app's screens say | The app's own screens | table 21 row 5 col 2 | Early Opportunity, high confidence",
+ "added: er-position | Trend by timeframe, and what the app's screens say | The app's own screens | table 21 row 5 col 2 | price stage just turning up · high confidence in the data",
  "gone:  er-concall | What management said about the business ahead | Read from the call by a language model; each label, figure and kind is then checked against the words around it. Only what the company itself calls guidance is guidance: an expectation, a target of its own, what capacity could support, orders in hand and inquiries are each named as such, and none is a forecast of this report. One target said more than once is one row",
  "added: er-concall | What management said about the business ahead | Read from the call by a language model; each label, figure and kind is then checked against the words around it. Only what the company itself calls guidance is guidance: an expectation, a target of its own, what capacity could support, orders in hand and inquiries are each named as such, and none is a forecast of this report. One target said more than once is one row.",
  "gone:  er-ai | Recent news | A language model's commentary on the figures above.",

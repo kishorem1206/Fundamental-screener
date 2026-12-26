@@ -37,6 +37,8 @@
  "added: er-position | Technical position | 29.8 oversold · MACD below its signal line",
  "gone:  er-position | Technical position | 53.5 · Watchlist · reward:risk 0.55",
  "added: er-position | Technical position | 53.5 of 100 · some of the screen's checks not met · reward:risk 0.55",
+ "gone:  er-position | Trend by timeframe, and what the app's screens say | The app's own screens | table 23 row 5 col 2 | Watchlist, high confidence",
+ "added: er-position | Trend by timeframe, and what the app's screens say | The app's own screens | table 23 row 5 col 2 | some of the screen's checks not met · high confidence in the data",
  "gone:  er-ai | Recent news | A language model's commentary on the figures above.",
  "gone:  er-ai | Recent news | Written by claude-opus-5-5. Its rating and its calculations are not used; sentences the figures do not support are removed. Each line is marked a fact, a reading of the facts, or not certain. Platform AI",
  "gone:  er-ai | Recent news | 2 AI sentence(s) removed. They claimed something the figures cannot show. (\"margin of safety\": the report works out no value for the shares to compare the price with; \"re-rating\": the report works out no value for the shares to compare the price with)Calculated",
