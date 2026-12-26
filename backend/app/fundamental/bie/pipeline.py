@@ -50,7 +50,7 @@ def _quote_day(stamp) -> date | None:
         return None
 
 
-_PRICE_KEYS = ("last_price", "market_cap", "free_float_market_cap")
+_PRICE_KEYS = ("last_price", "official_close", "exchange_pe", "market_cap", "free_float_market_cap")
 
 
 def _json_raw(raw: str, key: str) -> str | None:
@@ -161,6 +161,7 @@ class Build:
             period_end=price_day, published_at=now)
         if data_doc is not None and entry:
             sec, trade = entry.get("secInfo") or {}, entry.get("tradeInfo") or {}
+            over = str(entry.get("lastUpdateTime") or "")[12:17] >= "16:00"      # NSE has the day's closing price from then on
             facts(data_doc, data_raw.decode("utf-8", "replace"), [
                 ("basic_industry", "basicIndustry", None, sec.get("basicIndustry")),
                 ("listing_date", "listingDate", None, (sec.get("listingDate") or "")[:11]),
@@ -168,6 +169,8 @@ class Build:
                 ("shares_outstanding", "issuedSize", "shares", trade.get("issuedSize")),
                 ("face_value", "faceValue", "INR", trade.get("faceValue")),
                 ("last_price", "lastPrice", "INR", trade.get("lastPrice")),
+                ("official_close", "closePrice", "INR", ((entry.get("metaData") or {}).get("closePrice") or None) if over else None),
+                ("exchange_pe", "pdSymbolPe", "x", sec.get("pdSymbolPe")),
                 ("market_cap", "totalMarketCap", "INR", trade.get("totalMarketCap")),
                 ("free_float_market_cap", "ffmc", "INR", trade.get("ffmc")),
             ])

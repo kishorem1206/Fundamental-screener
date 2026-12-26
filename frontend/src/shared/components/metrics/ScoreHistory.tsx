@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
+import { fixed } from "../../lib/display";
 
 interface Row { month: string; quality: number | null; fundamental: number | null; business_quality: number | null; latest_year: string | null;
   pe_z: number | null; pb_z: number | null; stage: number | null; close: number | null }
@@ -50,7 +51,7 @@ export function ScoreHistory({ stockId, height = 180 }: { stockId: string; heigh
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
             <XAxis dataKey="month" tick={tick} tickFormatter={(m: string) => m.slice(0, 7)} minTickGap={36} />
             <YAxis tick={tick} width={40} domain={[0, 100]} />
-            <Tooltip contentStyle={tip} formatter={(v: number, n: string) => [v == null ? "—" : v.toFixed(1), ({ quality: "Quality", fundamental: "Fundamental", business_quality: "Business quality" } as Record<string, string>)[n] ?? n]} />
+            <Tooltip contentStyle={tip} formatter={(v: number, n: string) => [v == null ? "—" : fixed(v, 1), ({ quality: "Quality", fundamental: "Fundamental", business_quality: "Business quality" } as Record<string, string>)[n] ?? n]} />
             <Line dataKey="quality" stroke="var(--accent-gold-bright)" dot={false} strokeWidth={1.8} isAnimationActive={false} />
             <Line dataKey="fundamental" stroke="var(--accent-sky)" dot={false} strokeWidth={1} isAnimationActive={false} />
             <Line dataKey="business_quality" stroke="var(--accent-green)" dot={false} strokeWidth={1} isAnimationActive={false} />
@@ -67,7 +68,7 @@ export function ScoreHistory({ stockId, height = 180 }: { stockId: string; heigh
             <ReferenceLine y={0} stroke="var(--text-dim)" />
             <ReferenceLine y={-1} stroke="var(--accent-green)" strokeDasharray="4 4" />
             <ReferenceLine y={1} stroke="var(--accent-red)" strokeDasharray="4 4" />
-            <Tooltip contentStyle={tip} formatter={(v: number, n: string) => [v == null ? "—" : v.toFixed(2), n === "pe_z" ? "P/E Z" : "P/B Z"]} />
+            <Tooltip contentStyle={tip} formatter={(v: number, n: string) => [v == null ? "—" : fixed(v, 2), n === "pe_z" ? "P/E Z" : "P/B Z"]} />
             <Line dataKey="pe_z" stroke="var(--accent-gold-bright)" dot={false} strokeWidth={1.4} isAnimationActive={false} />
             <Line dataKey="pb_z" stroke="#a78bfa" dot={false} strokeWidth={1.1} isAnimationActive={false} />
           </LineChart>
@@ -81,8 +82,8 @@ export function ScoreHistory({ stockId, height = 180 }: { stockId: string; heigh
       <p className="text-[10.5px] mt-1" style={{ color: dim }}>Weinstein stage at each month-end: {Object.entries(STAGE).map(([k, [l, c]]) => <span key={k} className="mr-2"><span style={{ color: c }}>■</span> {k} {l}</span>)}</p>
       <p className="metric-def mt-2">
         Each month replays the framework on what was known then: annual results from 60 days after the year end, quarterly results from 45 days after the quarter.
-        The replay leaves out inputs with no history (Yahoo-only figures, pledge events, concall tracking), so its latest Quality ({last.quality?.toFixed(1) ?? "—"}) can differ from today's live score
-        ({d.live_quality?.toFixed(1) ?? "—"}); the changes over time are like for like. Display only.
+        The replay leaves out inputs with no history (Yahoo-only figures, pledge events, concall tracking), so its latest Quality ({fixed(last.quality, 1) ?? "—"}) can differ from today's live score
+        ({fixed(d.live_quality, 1) ?? "—"}); the changes over time are like for like. Display only.
       </p>
     </div>
   );

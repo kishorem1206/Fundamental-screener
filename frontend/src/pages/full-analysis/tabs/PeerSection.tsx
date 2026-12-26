@@ -10,6 +10,7 @@ import RebasedPerformanceChart from "../../../shared/charts/RebasedPerformanceCh
 import PercentileBar from "../../../shared/charts/PercentileBar";
 import { MetricHead, MetricRow } from "../../../shared/components/metrics/MetricRow";
 import { IndustryStats } from "../../../shared/components/metrics/IndustryStats";
+import { fixed } from "../../../shared/lib/display";
 
 // R0: a one-line definition under each ratio in the percentile view. These describe what the figure is; they do not
 // change how it is computed.
@@ -29,7 +30,7 @@ const DEFINITIONS: Record<string, string> = {
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 // Same unit-formatting convention as SectorSection/EditorialReport — a
@@ -39,10 +40,10 @@ function fmt(v: number | null | undefined, suffix = "", d = 1) {
 function fmtSectorVal(v: number | null | undefined, unit?: string) {
   if (v === null || v === undefined) return "—";
   const u = (unit || "").toLowerCase();
-  if (u === "%") return `${v.toFixed(1)}%`;
-  if (u === "x") return `${v.toFixed(2)}x`;
+  if (u === "%") return `${fixed(v, 1)}%`;
+  if (u === "x") return `${fixed(v, 2)}x`;
   if (u === "inr" || u === "inr cr" || u === "cr") return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}${u === "inr" ? "" : " Cr"}`;
-  if (u === "days") return `${v.toFixed(1)} days`;
+  if (u === "days") return `${fixed(v, 1)} days`;
   if (u === "count") return v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
   return unit ? `${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })} ${unit}` : v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
@@ -117,7 +118,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
     _isSubject: true,
     company_name: subject?.company_name || "Subject",
     symbol: subject?.symbol || "",
-    market_cap_b: subject?.market_cap ? +(subject.market_cap / 1e9).toFixed(1) : null,
+    market_cap_b: subject?.market_cap ? +fixed(subject.market_cap / 1e9, 1) : null,
     revenue_cagr_3y: metrics?.revenue_cagr_3y ?? null,
     ebitda_margin: metrics?.ebitda_margin ?? null,
     roce: metrics?.roce ?? null,
@@ -133,7 +134,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
     _isSubject: false,
     company_name: p.company_name,
     symbol: p.symbol,
-    market_cap_b: p.market_cap ? +(p.market_cap / 1e9).toFixed(1) : null,
+    market_cap_b: p.market_cap ? +fixed(p.market_cap / 1e9, 1) : null,
     revenue_cagr_3y: p.revenue_cagr_3y ?? null,
     ebitda_margin: p.ebitda_margin ?? null,
     roce: p.roce ?? null,
@@ -368,7 +369,7 @@ export default function PeerSection({ analysis }: { analysis: FullAnalysis }) {
                             fontVariantNumeric: "tabular-nums",
                           }}>
                             {val !== null && val !== undefined
-                              ? `${(val as number).toFixed(c.digits ?? 1)}${c.suffix ?? ""}`
+                              ? `${fixed(val as number, c.digits ?? 1)}${c.suffix ?? ""}`
                               : "—"}
                           </td>
                         );

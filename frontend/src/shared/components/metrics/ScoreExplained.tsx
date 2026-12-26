@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
 import type { ScoreBreakdown, ScorePart, ScoreRow, ScoreStep } from "../../../types/analysis";
+import { fixed } from "../../lib/display";
 
 /** How the overall score comes about, part by part (backend score_breakdown.py). One component for the report and the dashboard tab,
  *  which differ only in colours and card class. Every number is the backend's; nothing is added up here. */
 export interface ScoreLook { card: string; text: string; muted: string; line: string; good: string; bad: string; soft: string; strong: string; weak: string; track: string; band: string; serif: string; dashed?: string; keep?: (text: string) => ReactNode }
 
-const signed = (v: number): string => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
-const share = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+const signed = (v: number): string => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fixed(Math.abs(v), 1)}`;
+const share = (v: number): string => `${Number.isInteger(v) ? v : fixed(v, 1)}%`;
 
 /** A part of 65 or more is what the app calls good (scoring.py): green. Below that: amber. No score: the empty track. */
 function Bar({ score, l }: { score: number | null; l: ScoreLook }) {
   return (
-    <div role="img" aria-label={score == null ? "not measured" : `${score.toFixed(1)} of 100`} style={{ height: 8, borderRadius: 4, background: l.track, overflow: "hidden", minWidth: 60 }}>
+    <div role="img" aria-label={score == null ? "not measured" : `${fixed(score, 1)} of 100`} style={{ height: 8, borderRadius: 4, background: l.track, overflow: "hidden", minWidth: 60 }}>
       {score != null && <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, score))}%`, background: score >= 65 ? l.strong : l.weak }} />}
     </div>
   );
@@ -35,9 +36,9 @@ function PartRows({ parts, l, indent = 0 }: { parts: ScorePart[]; l: ScoreLook; 
             )}
           </td>
           <td style={cell(l, true)}>{p.value ?? "—"}</td>
-          <td style={{ ...cell(l, true), fontWeight: 600 }}>{p.score.toFixed(1)}</td>
+          <td style={{ ...cell(l, true), fontWeight: 600 }}>{fixed(p.score, 1)}</td>
           <td style={cell(l, true)}>{share(p.share)}</td>
-          <td style={cell(l, true)}>{p.points.toFixed(1)}</td>
+          <td style={cell(l, true)}>{fixed(p.points, 1)}</td>
         </tr>
       ))}
     </>
@@ -47,7 +48,7 @@ function PartRows({ parts, l, indent = 0 }: { parts: ScorePart[]; l: ScoreLook; 
 function StepRow({ step, l }: { step: ScoreStep; l: ScoreLook }) {
   const made = step.key === "direction"
     ? step.parts.map((p) => `${p.label} ${p.value} (${signed(p.score)})`).join(", ")
-    : step.parts.map((p) => `${p.label}${p.value ? `: ${p.value}` : ""} ${p.score.toFixed(0)} at ${share(p.share)}`).join("; ");
+    : step.parts.map((p) => `${p.label}${p.value ? `: ${p.value}` : ""} ${fixed(p.score, 0)} at ${share(p.share)}`).join("; ");
   return (
     <tr className="se-step">
       <td colSpan={4} style={cell(l)}>
@@ -70,7 +71,7 @@ function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
   const title = (<>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", marginBottom: 6 }}>
       <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: l.text }}>{row.label}</h3>
-      <span style={{ fontSize: 12.5, color: l.muted, whiteSpace: "nowrap" }}>{row.score == null ? "not measured" : <><b style={{ color: l.text, fontSize: 15 }}>{row.score.toFixed(1)}</b> of 100</>}</span>
+      <span style={{ fontSize: 12.5, color: l.muted, whiteSpace: "nowrap" }}>{row.score == null ? "not measured" : <><b style={{ color: l.text, fontSize: 15 }}>{fixed(row.score, 1)}</b> of 100</>}</span>
     </div>
     {row.note && <p style={{ fontSize: 11.5, color: l.muted, margin: "0 0 6px" }}>{row.note}</p>}
   </>);
@@ -88,9 +89,9 @@ function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
             <tbody>
               <PartRows parts={row.parts} l={l} />
               {row.parts.length === 0 && total("None of its measures is on file: it starts at a neutral 50", "50.0")}
-              {row.parts.length > 0 && row.average != null && total(row.steps.length ? "Average by share" : "Average by share = the score", row.average.toFixed(1), !row.steps.length)}
+              {row.parts.length > 0 && row.average != null && total(row.steps.length ? "Average by share" : "Average by share = the score", fixed(row.average, 1), !row.steps.length)}
               {row.steps.map((s) => <StepRow key={s.key} step={s} l={l} />)}
-              {row.steps.length > 0 && total(`${row.label} score${row.capped ? " (kept within 0 and 100)" : ""}`, score.toFixed(1), true)}
+              {row.steps.length > 0 && total(`${row.label} score${row.capped ? " (kept within 0 and 100)" : ""}`, fixed(score, 1), true)}
             </tbody>
           </table>
         </div>
@@ -119,9 +120,9 @@ export default function ScoreExplained({ data, look: l, head: heading }: { data:
               <tr key={r.key}>
                 <td style={{ ...wide(l), fontWeight: 600, whiteSpace: "nowrap" }}>{r.label}</td>
                 <td style={{ ...wide(l), verticalAlign: "middle" }}><Bar score={r.score} l={l} /></td>
-                <td style={{ ...wide(l, true), fontWeight: 600, whiteSpace: "nowrap" }}>{r.score == null ? "not measured" : r.score.toFixed(1)}</td>
+                <td style={{ ...wide(l, true), fontWeight: 600, whiteSpace: "nowrap" }}>{r.score == null ? "not measured" : fixed(r.score, 1)}</td>
                 <td style={wide(l, true)}>{r.score == null ? "left out" : share(r.share)}{r.score != null && Math.abs(r.share - r.weight) > 0.05 && <span style={{ color: l.muted }}> (set at {share(r.weight)})</span>}</td>
-                <td style={{ ...wide(l, true), fontWeight: 600 }}>{r.score == null ? "—" : r.points.toFixed(1)}</td>
+                <td style={{ ...wide(l, true), fontWeight: 600 }}>{r.score == null ? "—" : fixed(r.points, 1)}</td>
               </tr>
             ))}
             {d.checked && (
@@ -135,11 +136,11 @@ export default function ScoreExplained({ data, look: l, head: heading }: { data:
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: l.band, color: "#fff", borderRadius: 10, padding: "12px 20px", marginTop: 6 }}>
         <span style={{ fontWeight: 600, fontSize: 13 }}>Overall score</span>
-        <span style={{ fontFamily: l.serif, fontWeight: 600, fontSize: 28, lineHeight: 1.1 }}>{data.overall.toFixed(1)}</span>
+        <span style={{ fontFamily: l.serif, fontWeight: 600, fontSize: 28, lineHeight: 1.1 }}>{fixed(data.overall, 1)}</span>
       </div>
       <p style={{ fontSize: 11.5, color: l.muted, margin: "8px 0 0" }}>
         Score × share = points, rounded to add up to the total, so one can differ by 0.1. The shares are set for the company's sector. A part that cannot be measured is left out and the others share its weight.
-        {data.adds_up ? " Added up again here, the parts give the overall score." : ` Added up again here, the parts give ${data.total.toFixed(1)}: see the note on the part that differs.`}
+        {data.adds_up ? " Added up again here, the parts give the overall score." : ` Added up again here, the parts give ${fixed(data.total, 1)}: see the note on the part that differs.`}
       </p>
       {aside.map((r) => <p key={r.key} style={{ fontSize: 11.5, color: l.muted, margin: "4px 0 0" }}><b style={{ color: l.text }}>{r.label}</b>. {r.note}</p>)}
     </div>

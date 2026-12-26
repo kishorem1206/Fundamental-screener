@@ -6,6 +6,7 @@ import type { FullAnalysis, EarningsCalendarResponse, CorporateActionItem, Forwa
 import KpiCard from "../../../shared/charts/KpiCard";
 import ChartCard from "../../../shared/charts/ChartCard";
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../../../shared/charts/ChartCard";
+import { fixed } from "../../../shared/lib/display";
 
 // Prefer IndianAPI's rating distribution (has real buy/hold/sell %) over
 // Yahoo's (mean target only, no distribution) when both are on file —
@@ -38,13 +39,13 @@ function AnalystRatingCard({ bySource }: { bySource: Record<string, AnalystConse
       )}
       {entry.target_price_mean !== null && (
         <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Target price: <span className="font-semibold tabular-nums" style={{ color: "var(--text-primary)" }}>₹{entry.target_price_mean.toFixed(0)}</span>
+          Target price: <span className="font-semibold tabular-nums" style={{ color: "var(--text-primary)" }}>₹{fixed(entry.target_price_mean, 0)}</span>
           {entry.target_price_low !== null && entry.target_price_high !== null && (
-            <span style={{ color: "var(--text-dim)" }}> (₹{entry.target_price_low.toFixed(0)}–₹{entry.target_price_high.toFixed(0)})</span>
+            <span style={{ color: "var(--text-dim)" }}> (₹{fixed(entry.target_price_low, 0)}–₹{fixed(entry.target_price_high, 0)})</span>
           )}
           {entry.implied_upside_pct !== null && (
             <span className="ml-2" style={{ color: entry.implied_upside_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
-              {entry.implied_upside_pct >= 0 ? "+" : ""}{entry.implied_upside_pct.toFixed(1)}% upside
+              {entry.implied_upside_pct >= 0 ? "+" : ""}{fixed(entry.implied_upside_pct, 1)}% upside
             </span>
           )}
         </p>
@@ -96,13 +97,13 @@ function BrokerReportsTable({ reports }: { reports: BrokerReportItem[] }) {
                   )}
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>
-                  {r.target_price !== null ? `₹${r.target_price.toFixed(0)}` : "—"}
+                  {r.target_price !== null ? `₹${fixed(r.target_price, 0)}` : "—"}
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
-                  {r.price_at_reco !== null ? `₹${r.price_at_reco.toFixed(0)}` : "—"}
+                  {r.price_at_reco !== null ? `₹${fixed(r.price_at_reco, 0)}` : "—"}
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 12, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.upside_pct ?? 0) >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
-                  {r.upside_pct !== null ? `${r.upside_pct >= 0 ? "+" : ""}${r.upside_pct.toFixed(1)}%` : "—"}
+                  {r.upside_pct !== null ? `${r.upside_pct >= 0 ? "+" : ""}${fixed(r.upside_pct, 1)}%` : "—"}
                 </td>
                 <td style={{ padding: "8px 12px", textAlign: "right" }}>
                   {r.reco_changed && (
@@ -176,7 +177,7 @@ function EstimateTable({ title, rows, formatter }: {
                   {r.num_analysts ?? "—"}
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums", color: (r.growth_pct ?? 0) >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
-                  {r.growth_pct !== null ? `${r.growth_pct >= 0 ? "+" : ""}${r.growth_pct.toFixed(1)}%` : "—"}
+                  {r.growth_pct !== null ? `${r.growth_pct >= 0 ? "+" : ""}${fixed(r.growth_pct, 1)}%` : "—"}
                 </td>
               </tr>
             ))}
@@ -254,7 +255,7 @@ export default function CalendarSection({ analysis }: { analysis: FullAnalysis }
     return <div className="py-12 flex items-center justify-center"><div className="spinner" /></div>;
   }
 
-  const crFmt = (v: number) => `₹${(v / 1e7).toFixed(0)}Cr`;
+  const crFmt = (v: number) => `₹${fixed(v / 1e7, 0)}Cr`;
   const epsRows = (estimates.eps || []).map((r) => ({ ...r }));
   const revenueRows = (estimates.revenue || []).map((r) => ({ ...r }));
 
@@ -276,9 +277,9 @@ export default function CalendarSection({ analysis }: { analysis: FullAnalysis }
           <KpiCard label="Next Earnings" value={fmtDate(calendar.next_earnings_date)} icon={CalendarClock} accent="var(--accent-gold)" />
           <KpiCard label="Ex-Dividend Date" value={fmtDate(calendar.ex_dividend_date)} icon={TrendingDown} accent="var(--accent-yellow)" />
           {calendar.expected_eps_avg !== null && (
-            <KpiCard label="Expected EPS (Qtr)" value={`₹${calendar.expected_eps_avg.toFixed(2)}`}
+            <KpiCard label="Expected EPS (Qtr)" value={`₹${fixed(calendar.expected_eps_avg, 2)}`}
                      sub={calendar.expected_eps_low !== null && calendar.expected_eps_high !== null
-                       ? `₹${calendar.expected_eps_low.toFixed(2)}–₹${calendar.expected_eps_high.toFixed(2)}` : undefined}
+                       ? `₹${fixed(calendar.expected_eps_low, 2)}–₹${fixed(calendar.expected_eps_high, 2)}` : undefined}
                      icon={Target} accent="var(--accent-gold-bright)" />
           )}
           {calendar.expected_revenue_avg !== null && (
@@ -295,7 +296,7 @@ export default function CalendarSection({ analysis }: { analysis: FullAnalysis }
       <BrokerReportsTable reports={brokerReports} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <EstimateTable title="Consensus EPS (₹)" rows={epsRows} formatter={(v) => `₹${v.toFixed(2)}`} />
+        <EstimateTable title="Consensus EPS (₹)" rows={epsRows} formatter={(v) => `₹${fixed(v, 2)}`} />
         <EstimateTable title="Consensus Revenue" rows={revenueRows} formatter={crFmt} />
       </div>
 

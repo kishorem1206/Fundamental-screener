@@ -8,6 +8,7 @@ import ChartCard from "../../shared/charts/ChartCard";
 import IndustryTreemap from "../../shared/charts/IndustryTreemap";
 import SectorCounts from "./SectorCounts";
 import ScoreScreener from "../../shared/components/ScoreScreener";
+import { fixed } from "../../shared/lib/display";
 
 interface Props {
   onAnalysisStarted: (analysisId: string) => void;
@@ -149,7 +150,7 @@ export default function ExploreView({ onAnalysisStarted, recentAnalyses, onViewA
     : 0;
   const analyzableCount = filteredStocks.filter((s) => s.analyzable).length;
 
-  const fmtCr = (v: number) => v >= 1000 ? `₹${(v / 1000).toFixed(1)}k Cr` : `₹${v.toFixed(0)} Cr`;
+  const fmtCr = (v: number) => v >= 1000 ? `₹${fixed(v / 1000, 1)}k Cr` : `₹${fixed(v, 0)} Cr`;
 
   return (
     <div className="space-y-6 fade-in">
@@ -349,7 +350,7 @@ function RecentCard({ analysis, onClick }: { analysis: FullAnalysis; onClick: ()
         </div>
         {score !== null && score !== undefined && (
           <div className="flex-shrink-0 text-center">
-            <div className="text-2xl font-bold tabular-nums" style={{ color: "var(--accent-blue)" }}>{score.toFixed(0)}</div>
+            <div className="text-2xl font-bold tabular-nums" style={{ color: "var(--accent-blue)" }}>{fixed(score, 0)}</div>
             <div className="text-xs" style={{ color: "var(--text-dim)" }}>/100</div>
           </div>
         )}

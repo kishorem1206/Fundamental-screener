@@ -71,7 +71,15 @@ def get_analyst_consensus(company_id: str):
     db = get_db()
     try:
         rows = db.query(AnalystConsensus).filter_by(company_id=company_id).all()
-        by_source = {row.source: _row_to_dict(row) for row in rows}
+        from app.fundamental.pipeline.analysis_in_hand import latest
+        from app.reporting import against_close
+
+        run = latest(db, company_id)      # the price of the report the target is printed in
+        close = ((run.company_info or {}).get("current_price") if run is not None else None) or None
+        if close and not close.get("price_kind"):
+            from app.prices import official_close
+            close = official_close.for_report(db, company_id, run.started_at or run.created_at, close)
+        by_source = {row.source: against_close.consensus(_row_to_dict(row), close) for row in rows}
         return {"company_id": company_id, "by_source": by_source}
     finally:
         db.close()

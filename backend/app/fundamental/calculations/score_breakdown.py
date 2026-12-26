@@ -14,6 +14,7 @@ from app.fundamental.calculations.scoring import (
     _DIRECTION_POINTS, _QUARTERLY_GROWTH_WEIGHT, ANNUAL_GROWTH_PARTS, UNIVERSAL_WEIGHTS, _clamp, _mean, _parts, component_parts, direction_weights, kind_of,
     printed_points, profitability_direction,
 )
+from app.fundamental.calculations.display import shown
 
 NAMES = {"growth": "Growth", "profitability": "Profitability", "cash_flow": "Cash flow", "balance_sheet": "Balance sheet", "efficiency": "Efficiency", "valuation": "Valuation"}
 
@@ -34,7 +35,7 @@ _TREND = {"STRONGLY_IMPROVING": "rising strongly", "IMPROVING": "rising", "STABL
 _LOOK_NAMES = {
     "profitability": "Second look: the profit and loss score", "balance_sheet": "Second look: the balance sheet's pattern and warning flags", "cash_flow": "Second look: the cash flow's pattern and warning flags"}
 _LOOK_PARTS = {"M1": "Net margin against the sector's companies", "M2": "Room for the margin to rise, with sales growth", "M3": "Years for sales to double at the 3-year rate",
-               "M4": "Share of profit from the main business", "M5": "The parent company's own share of the group", "conversion": "Cash flow against operating profit", "archetype": "Pattern", "volatility": "Steadiness of cash flow"}
+               "M4": "Share of profit from the main business", "M5": "The parent company's own share of the group", "conversion": "Cash flow against profit before working-capital changes", "archetype": "Pattern", "volatility": "Steadiness of cash flow"}
 _LOOK_VALUES = {
     "STRONG": "strong", "TRANSFORMING": "changing for the better", "MIDDLE": "neither strong nor weak", "WEAK": "weak",
     "CASH_COMPOUNDER": "steady cash, reinvested", "CASH_HARVEST": "good cash, little reinvestment needed", "GROWTH_REINVESTMENT": "cash going into growth", "ASSET_LIQUIDATION_SUPPORTED": "helped by selling assets",
@@ -44,7 +45,7 @@ _FLAG_NAMES = {
     "ACCOUNTING_IMBALANCE": "assets and liabilities do not match", "HIGH_LEVERAGE": "high debt against equity", "HIGH_LEVERAGE_INVESTIGATION": "very high debt", "LOW_CASH_EARNINGS_CONVERSION": "cash well below profit for three years",
     "WORKING_CAPITAL_DRAG": "customers' dues and stock growing faster than sales", "EXTERNAL_FUNDING_DEPENDENCE": "new shares issued while cash flow is weak", "RELATED_PARTY_EXPOSURE": "loans to related parties",
     "CONTINGENT_LIABILITY_RISK": "contingent liabilities", "UNPRODUCTIVE_CAPEX_INVESTIGATION": "new assets while cash flow is negative", "WORKING_CAPITAL_STRESS": "a longer cash cycle with less cash",
-    "LIQUIDITY_PRESSURE": "short of cash for the near term", "MATURITY_LIQUIDITY_RISK": "debt due within a year", "LOW_CFO_CONVERSION": "cash flow low against operating profit", "UNALLOCATED_CAPITAL_DRAG": "large unexplained investing items",
+    "LIQUIDITY_PRESSURE": "short of cash for the near term", "MATURITY_LIQUIDITY_RISK": "debt due within a year", "LOW_CFO_CONVERSION": "cash flow low against profit before working-capital changes", "UNALLOCATED_CAPITAL_DRAG": "large unexplained investing items",
     "CFO_NEGATIVE_MULTIPLE_PERIODS": "several years of negative cash flow", "FCF_NEGATIVE_MULTIPLE_PERIODS": "several years of negative free cash flow", "CASH_RECONCILIATION_MISMATCH": "cash flow and cash balance do not match"}
 _CLOSE = 0.15          # both sides are rounded to one decimal place
 
@@ -105,7 +106,7 @@ def _growth(metrics: dict, scores: dict) -> tuple[list[dict], float | None]:
             table = points_of(key)
             score = (metrics.get("quarterly_growth_scores") or {}).get(key)
             label, unit = _QUARTERLY[key]
-            sub.append({"key": key, "label": label, "value": f"{pct:+.1f}{unit}", "score": score if score is not None else _parts({key: pct}, [(key, table, 1.0)])[0]["score"],
+            sub.append({"key": key, "label": label, "value": f"{shown(pct, 1, signed=True)}{unit}", "score": score if score is not None else _parts({key: pct}, [(key, table, 1.0)])[0]["score"],
                         "weight": METRIC_WEIGHTS[key], "rule": rule_text(pct, table, unit)})
         groups.append({"key": "quarterly", "label": "By quarter: the latest four quarters count most", "value": None, "score": quarterly, "weight": _QUARTERLY_GROWTH_WEIGHT, "rule": None, "parts": _shares(sub)})
     if not groups:
@@ -136,7 +137,7 @@ def _look_step(component: str, found: dict, look: dict | None) -> dict | None:
     parts = _shares([{"key": p["key"], "label": _LOOK_PARTS.get(p["key"], p["key"]), "value": _LOOK_VALUES.get(p["value"], p["value"]) if p.get("value") else None,
                       "score": p["score"], "weight": p["weight"] or 0.0} for p in look["parts"]]) if look else []
     step = {"key": "second_look", "label": _LOOK_NAMES[component], "points": round(found["refined_score"] - found["base_score"], 1), "look_score": round(found["proxy_score"], 1),
-            "why": f"The second look gives {found['proxy_score']:.1f}. The score moves half of the way toward it, by 10 points at most.",
+            "why": f"The second look gives {shown(found['proxy_score'], 1)}. The score moves half of the way toward it, by 10 points at most.",
             "parts": parts, "flags": [_FLAG_NAMES.get(f, f.replace("_", " ").lower()) for f in look["flags"]] if look else [], "flag_points": look["flag_points"] if look else 0.0}
     if not look:
         step["parts_missing"] = "What the second look was made of was not kept with this report, and today's figures give another result. Run the analysis again to see it."
@@ -183,7 +184,7 @@ def build(scores: dict | None, metrics: dict | None, sector: str, looks: dict | 
         rows.append({**row, "share": round(weight / used * 100, 1), "points": 0.0, "parts": parts,
                      "average": None if average is None else round(average, 1), "steps": steps + ([look] if look else []),
                      "capped": bool(steps) and base in (0.0, 100.0), "left_out": _left_out(metrics, kind, component, raw), "adds_up": abs(base - stored_base) <= _CLOSE,
-                     **({} if abs(base - stored_base) <= _CLOSE else {"mismatch": f"The figures kept with this report add up to {base:.1f} today; the report was scored {stored_base:.1f} by the rules of its day."})})
+                     **({} if abs(base - stored_base) <= _CLOSE else {"mismatch": f"The figures kept with this report add up to {shown(base, 1)} today; the report was scored {shown(stored_base, 1)} by the rules of its day."})})
         given.append((rows[-1], (exact.get(component) if exact.get(component) is not None else final) * weight / used))
     governance = refinement.get("governance") or {}
     penalty = governance.get("penalty") or 0.0

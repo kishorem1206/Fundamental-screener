@@ -10,10 +10,11 @@ import PercentileBar from "../../../shared/charts/PercentileBar";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, directionWords, readable } from "../words";
 import { useExplain } from "../../../insights/useExplain";
+import { fixed } from "../../../shared/lib/display";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function fmtCr(v: number | null | undefined) {
@@ -58,7 +59,7 @@ function PlScoreTile({ label, value, color }: { label: string; value: number | n
     <div className="rounded-xl p-3 text-center" style={{ background: `color-mix(in srgb, ${color} 7.1%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 18.8%, transparent)` }}>
       <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: "var(--text-dim)" }}>{label}</div>
       <div className="text-xl font-bold" style={{ color: value !== null ? color : "var(--text-dim)" }}>
-        {value !== null ? value.toFixed(0) : "—"}
+        {value !== null ? fixed(value, 0) : "—"}
       </div>
     </div>
   );
@@ -67,10 +68,10 @@ function PlScoreTile({ label, value, color }: { label: string; value: number | n
 function doublingLabel(d: PlDoublingResult): string {
   if (d.doubling_years === null) return d.method === "TOO_FEW_YEARS" ? "Too few years on file" : "Not doubling";
   if (d.method === "EMPIRICAL" && d.start_year && d.end_year) {
-    return `${d.doubling_years.toFixed(0)}y (FY${d.start_year}→FY${d.end_year})`;
+    return `${fixed(d.doubling_years, 0)}y (FY${d.start_year}→FY${d.end_year})`;
   }
   const method = d.method === "CAGR_THEORETICAL" ? " (est. from historical CAGR)" : "";
-  return `${d.doubling_years.toFixed(1)}y${method}`;
+  return `${fixed(d.doubling_years, 1)}y${method}`;
 }
 
 function velocityInterpretation(v: PlIntelligence["doubling"]["velocity_comparison"]): string {
@@ -175,7 +176,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
             <p className="eyebrow">P&L Master Score</p>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-4xl font-bold" style={{ color: scoreColor(score.master_pl_score), fontFamily: "var(--font-display)" }}>
-                {score.master_pl_score !== null ? score.master_pl_score.toFixed(0) : "—"}
+                {score.master_pl_score !== null ? fixed(score.master_pl_score, 0) : "—"}
               </span>
               <span className="text-lg" style={{ color: "var(--text-dim)" }}>/100</span>
             </div>
@@ -281,7 +282,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
           <div className="grid grid-cols-2 gap-4">
             <StatBlock label="Standalone Revenue" value={fmtCr(pli.structure.standalone_revenue)} />
             <StatBlock label="Consolidated Revenue" value={fmtCr(pli.structure.consolidated_revenue)} />
-            <StatBlock label="Parent's own share of group sales" value={pli.structure.csr !== null ? `${(pli.structure.csr * 100).toFixed(0)}%` : "—"} sub={CSR_WORDS[pli.structure.csr_band ?? ""] ?? readable(pli.structure.csr_band)} />
+            <StatBlock label="Parent's own share of group sales" value={pli.structure.csr !== null ? `${fixed(pli.structure.csr * 100, 0)}%` : "—"} sub={CSR_WORDS[pli.structure.csr_band ?? ""] ?? readable(pli.structure.csr_band)} />
             <StatBlock label="Structure" value={pli.structure.sotp_required ? "SOTP required" : "Single business"}
                        sub={pli.structure.segment_count > 0 ? `${pli.structure.segment_count} material segment(s)` : undefined} />
           </div>
@@ -290,7 +291,7 @@ export default function PlIntelligenceSection({ analysis }: { analysis: FullAnal
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 8. Earnings quality */}
-        {!financial && <ChartCard eyebrow="Core Profit Share" title={eqi !== null ? `${(eqi * 100).toFixed(0)}% of profit before tax is from the business` : "Not measured"}>
+        {!financial && <ChartCard eyebrow="Core Profit Share" title={eqi !== null ? `${fixed(eqi * 100, 0)}% of profit before tax is from the business` : "Not measured"}>
           <CoreProfitShare eq={pli.earnings_quality} l={APP_LOOK} />
         </ChartCard>}
 

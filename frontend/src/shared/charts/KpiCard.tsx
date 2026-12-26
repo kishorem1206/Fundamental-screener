@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { TrendingUp, TrendingDown } from "lucide-react";
+import { fixed } from "../lib/display";
 
 interface Props {
   label: string;
@@ -44,7 +45,7 @@ export default function KpiCard({
             style={{ color: positive ? "var(--accent-green)" : "var(--accent-red)" }}
           >
             {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-            {Math.abs(trend.value).toFixed(2)}%
+            {fixed(Math.abs(trend.value), 2)}%
           </span>
         )}
         {sub && <span className="text-xs" style={{ color: "var(--text-dim)" }}>{sub}</span>}

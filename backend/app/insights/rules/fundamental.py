@@ -559,6 +559,8 @@ _STATUS = {"UPGRADED": "RAISED", "DOWNGRADED": "LOWERED", "REITERATED": "REPEATE
 
 
 def _figure(g: dict) -> str | None:
+    if "target" in g:       # as the words give it (said_amounts.py); None when they do not say the unit
+        return g["target"].replace("–", " to ") if g["target"] else None
     unit = str(g.get("unit") or "")
     tail = _UNIT.get(unit.lower(), f" {unit.replace('_', ' ')}" if unit else "")
     one = lambda v: f"{v:,.2f}".rstrip("0").rstrip(".")  # noqa: E731

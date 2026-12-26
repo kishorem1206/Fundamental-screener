@@ -6,6 +6,7 @@ no LLM, no external data.
 from __future__ import annotations
 
 import statistics
+from app.fundamental.calculations.display import half_up, shown
 
 _MARGIN_INFLECTION_PP = 3.0  # QoQ OPM swing beyond this = "inflection"
 _OTHER_INCOME_DEPENDENCY_RATIO = 0.25  # other_income/PBT beyond this = flagged
@@ -52,7 +53,7 @@ def other_income_dependency_flags(other_income: dict[str, float], pbt: dict[str,
             flags.append({
                 "flag": "other_income_dependency",
                 "period": period,
-                "detail": f"Other income was {round(ratio * 100, 1)}% of PBT — earnings quality signal, not core-business strength",
+                "detail": f"Other income was {half_up(ratio * 100, 1)}% of PBT — earnings quality signal, not core-business strength",
             })
     return flags
 
@@ -73,7 +74,7 @@ def tax_rate_anomaly_flags(tax_pct: dict[str, float], pbt: dict[str, float] | No
             flags.append({
                 "flag": "tax_rate_anomaly",
                 "period": period,
-                "detail": f"Tax rate {tax_pct[period]:.0f}% against a usual {avg:.0f}% (median of the previous {len(trailing)} profitable quarters): "
+                "detail": f"Tax rate {shown(tax_pct[period], 0)}% against a usual {shown(avg, 0)}% (median of the previous {len(trailing)} profitable quarters): "
                           f"profit after tax is {'lifted' if delta < 0 else 'reduced'} by the tax line this quarter",
             })
     return flags

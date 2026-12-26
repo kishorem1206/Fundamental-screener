@@ -8,10 +8,11 @@ import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, readable } from "../words";
 import { useExplain } from "../../../insights/useExplain";
+import { fixed } from "../../../shared/lib/display";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function fmtCr(v: number | null | undefined) {
@@ -307,7 +308,7 @@ export default function BalanceSheetIntelligenceSection({ analysis }: { analysis
                 {Object.entries(bsi.common_size).map(([field, pct]) => (
                   <tr key={field}>
                     <td className="py-1.5" style={{ color: "var(--text-muted)" }}>{readable(field)}</td>
-                    <td className="py-1.5 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>{pct.toFixed(1)}%</td>
+                    <td className="py-1.5 text-right tabular-nums" style={{ color: "var(--text-secondary)" }}>{fixed(pct, 1)}%</td>
                   </tr>
                 ))}
               </tbody>

@@ -4,6 +4,7 @@ import {
 } from "recharts";
 import { axisTick, gridStroke, ChartEmptyState } from "./ChartCard";
 import type { PeerEntry } from "../../types";
+import { fixed } from "../lib/display";
 
 // Short display name for on-chart labels — full name still shows in the
 // hover tooltip. Strips the common corporate suffixes so labels stay
@@ -256,7 +257,7 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
       // Unit baked in here (not passed separately to the label renderer)
       // since the collision-avoidance overlay below reads labels off the
       // chart's own computed points, not a per-point React prop.
-      label: yVal !== null ? `${shortName(p.company_name)}|${yVal.toFixed(1)}${yUnit}` : shortName(p.company_name),
+      label: yVal !== null ? `${shortName(p.company_name)}|${fixed(yVal, 1)}${yUnit}` : shortName(p.company_name),
     };
   };
 
@@ -304,7 +305,7 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
                 borderRadius: 10, color: "var(--text-primary)", fontSize: 12,
               }}
               formatter={(value: number, name: string) => [
-                name === "Market Cap" ? `₹${value.toFixed(1)}B` : `${value.toFixed(1)}${name.includes("CAGR") ? "%" : ""}`,
+                name === "Market Cap" ? `₹${fixed(value, 1)}B` : `${fixed(value, 1)}${name.includes("CAGR") ? "%" : ""}`,
                 name,
               ]}
               labelFormatter={() => ""}
@@ -317,9 +318,9 @@ export default function PeerScatterChart({ peers, subject, fixedMetric, height =
                     borderRadius: 10, padding: "8px 10px", fontSize: 12,
                   }}>
                     <p style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: 4 }}>{p.name}</p>
-                    <p style={{ color: "var(--text-secondary)" }}>Rev CAGR 3Y: {p.x.toFixed(1)}%</p>
-                    <p style={{ color: "var(--text-secondary)" }}>{Y_OPTIONS.find((o) => o.key === yKey)!.label}: {p.y.toFixed(1)}</p>
-                    <p style={{ color: "var(--text-dim)" }}>Mkt Cap: ₹{p.z.toFixed(1)}B</p>
+                    <p style={{ color: "var(--text-secondary)" }}>Rev CAGR 3Y: {fixed(p.x, 1)}%</p>
+                    <p style={{ color: "var(--text-secondary)" }}>{Y_OPTIONS.find((o) => o.key === yKey)!.label}: {fixed(p.y, 1)}</p>
+                    <p style={{ color: "var(--text-dim)" }}>Mkt Cap: ₹{fixed(p.z, 1)}B</p>
                   </div>
                 );
               }}

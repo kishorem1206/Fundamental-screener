@@ -50,6 +50,7 @@ from app.infrastructure.redis.client import cache_get, cache_set as _cache_set_n
 from app.logger import logger
 from app.orchestration.tasks import PipelineContext, PipelineStop
 from app.orchestration.deadline import current_cancel
+from app.fundamental.calculations.display import shown
 
 
 def cache_set(key: str, value: str, ttl_seconds: int = 3600) -> None:
@@ -299,7 +300,10 @@ def _task_company_identification(ctx: PipelineContext) -> None:
             # app/ingestion/live_price.py's module docstring for why this is
             # Yahoo Finance, not Dhan/Kite, despite both being connected.
             try:
-                company_info["current_price"] = fetch_live_price(stock.symbol, stock.exchange)
+                from app.prices import official_close
+                live = fetch_live_price(stock.symbol, stock.exchange)
+                # an end-of-day report goes by NSE's official close, not by the last trade (user, 26 Dec 2026)
+                company_info["current_price"] = official_close.for_report(db, stock.id, analysis.started_at or _now(), live)
             except Exception as e:
                 logger.warning("Live price fetch failed", stock_id=stock.id, error=str(e))
                 company_info["current_price"] = None
@@ -336,6 +340,7 @@ def _task_financial_data_collection(ctx: PipelineContext) -> None:
             # NSE first (15 Nov 2026): price, market cap and 52-week range as NSE publishes them (the P/E is Screener's)
             nse_q = (company_info.get("current_price") or {}).get("nse_quote") if isinstance(company_info.get("current_price"), dict) else None
             if nse_q:
+                nse_q = _at_the_close(nse_q, company_info["current_price"])
                 financial_data["market"] = apply_to_market(financial_data.get("market") or {}, nse_q)
                 if nse_q.get("market_cap"):
                     company_info["market_cap"] = nse_q["market_cap"]
@@ -355,6 +360,17 @@ def _task_financial_data_collection(ctx: PipelineContext) -> None:
             raise PipelineStop
     finally:
         ctx.export(locals(), ('financial_data',))
+
+
+def _at_the_close(quote: dict, price: dict) -> dict:
+    """NSE's quote with the report's own price in it. NSE's market value is already the close times the issued shares; it is worked out
+    again only where the report goes by an earlier session than the quote."""
+    if price.get("price") is None or price.get("price_kind") not in ("OFFICIAL_CLOSE", "PRIOR_CLOSE"):
+        return quote
+    out = {**quote, "last_price": price["price"], "previous_close": price.get("previous_close"), "change_pct": price.get("change_pct")}
+    if quote.get("issued_shares"):
+        out["market_cap"] = price["price"] * quote["issued_shares"]
+    return out
 
 
 def _has_screener_statements(db, stock_id: str) -> bool:
@@ -2177,6 +2193,13 @@ def _mark_nse_sources(metrics: dict, financial_data: dict) -> dict:
     return metrics
 
 
+def _pe_source(metrics: dict, financial_data: dict) -> str | None:
+    """Who printed this P/E: SCREENER, or NSE where Screener's page has not been read. None when there is none, or nobody known printed it."""
+    if metrics.get("pe_ratio") is None:
+        return None
+    return (metrics.get("_metric_sources") or {}).get("pe_ratio") or ((financial_data.get("market") or {}).get("sources") or {}).get("trailing_pe")
+
+
 def _rebase_on_screener(db, analysis, stock_id: str, sector_name: str | None, financial_data: dict, metrics: dict) -> None:
     """Puts Screener's statements under the analysis and works its metrics out again. Both dicts are changed in place: the
     later stages hold the same objects."""
@@ -2192,6 +2215,8 @@ def _rebase_on_screener(db, analysis, stock_id: str, sector_name: str | None, fi
         metrics.update(fresh)
     apply_screener_primary_overrides(metrics, db, stock_id, sector_name=sector_name)
     market = financial_data.setdefault("market", {})
+    if source := _pe_source(metrics, financial_data):
+        metrics.setdefault("_metric_sources", {})["pe_ratio"] = source
     market["trailing_pe"] = metrics.get("pe_ratio")
     market["sources"] = {**(market.get("sources") or {}), "trailing_pe": (metrics.get("_metric_sources") or {}).get("pe_ratio", "NSE")}
     _update_analysis(db, analysis, metrics=metrics, metric_validations=_validate_metrics(metrics, financial_data),
@@ -2313,6 +2338,7 @@ def _find_peers(db, stock_id: str, sector: str, metrics: dict, framework=None) -
                 "exchange": p.exchange,
                 "market_cap": peer_mc,
                 **{k: _comparable(k, peer_m.get(k)) for k in PEER_METRICS},
+                "pe_source": _pe_source(peer_m, fin_data),
                 "sector_metrics": peer_sector_metrics,
             })
         except Exception as exc:
@@ -2728,7 +2754,7 @@ def _growth_said(metrics: dict) -> str:
     """What the model is told where there are too few years of accounts for a growth rate."""
     said = "Too few years of accounts for a 3-year growth rate, so growth is not scored."
     seen = metrics.get("growth_on_record") or {}
-    moves = [f"{name} {seen[key]:+.1f}%" for name, key in (("sales", "revenue"), ("net profit", "pat")) if isinstance(seen.get(key), (int, float))]
+    moves = [f"{name} {shown(seen[key], 1, signed=True)}%" for name, key in (("sales", "revenue"), ("net profit", "pat")) if isinstance(seen.get(key), (int, float))]
     if not moves:
         return said
     return f"{said} From {seen['from']} to {seen['to']}: {', '.join(moves)}" + (" a year." if seen["years"] > 1 else ", one year only.")

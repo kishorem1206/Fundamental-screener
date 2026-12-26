@@ -10,7 +10,7 @@ PACKET = {
     "key_metrics": {"ebitda_margin": 18.7, "pat_margin": 11.24, "roce": 43.8, "roe": 44.6, "fcf_to_pat": 152.33, "debt_to_equity": 0.2021, "pe_ratio": 22.2, "ev_to_ebitda": 15.15, "pb_ratio": 7.4311},
     "borrowings": {"latest_year_cr": 175.0, "year_before_cr": 237.0},
     "growth_not_measured": "From FY2025 to FY2026: sales +24.7%, net profit +63.6%, one year only.",
-    "income": {"revenue": 1717.0}, "cash_flow": {"cfo": 325.0, "cfo_prior_year": 141.0, "cfo_yoy_pct": 130.5, "operating_profit": 321.0, "cfo_to_operating_profit_pct": 101.2},
+    "income": {"revenue": 1717.0}, "cash_flow": {"cfo": 325.0, "cfo_prior_year": 141.0, "cfo_yoy_pct": 130.5, "profit_before_working_capital_changes": 321.0, "cfo_to_profit_before_working_capital_changes_pct": 101.2},
     "latest_quarter": {"quarter_end": "2026-09-30", "sales": 594.0, "sales_yoy_pct": 42.1, "net_profit": 78.0, "tax_pct": 12.0, "net_profit_yoy_pct": 50.0},
     "recent_news": [{"headline": "Order book surges 93%"}],
     "peer_position": {"metrics": {"ebitda_margin": {"value": 18.7, "peer_median": 14.98, "percentile": 67}, "pe_ratio": {"value": 22.2, "peer_median": 93.43, "peer_aggregate": 99.58}}},

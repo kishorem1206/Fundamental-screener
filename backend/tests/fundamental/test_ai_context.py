@@ -66,8 +66,8 @@ def news(d, headline, provider="Mint"):
 
 def test_cash_flow_matches_the_report(ledger):
     b = ac.cash_flow_block(None, "TANLA")
-    assert (b["cfo_yoy_pct"], b["operating_profit_yoy_pct"]) == (-10.6, 11.0)
-    assert (b["cfo_to_operating_profit_pct"], b["cfo_to_operating_profit_prior_year_pct"]) == (73.9, 91.7)
+    assert (b["cfo_yoy_pct"], b["profit_before_working_capital_changes_yoy_pct"]) == (-10.6, 11.0)
+    assert (b["cfo_to_profit_before_working_capital_changes_pct"], b["cfo_to_profit_before_working_capital_changes_prior_year_pct"]) == (73.9, 91.7)
     assert b["fiscal_year_end"] == "2026-03-31" and "consolidated" in b["basis"]
 
 

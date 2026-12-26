@@ -94,7 +94,7 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
               return (
                 <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-primary)" }}>
-                    {readable(g.metric)}
+                    {readable(g.metric)}{g.entity ? ` of ${g.entity.name}` : ""}
                     {g.scope && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{g.scope}</div>}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>{g.period || "—"}</td>
@@ -102,15 +102,16 @@ function GuidanceTable({ guidance }: { guidance: ConcallIntelligenceResponse["gu
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--text-secondary)" }}>
                     {target && <b style={{ color: "var(--text-primary)" }}>{target} </b>}
                     {said && <span>"{said.length > 260 ? `${said.slice(0, 260)}…` : said}"</span>}
-                    {(g.speaker || g.refers_to || (g.times_said ?? 1) > 1) && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                      {[g.speaker ? `${g.speaker}${g.speaker_role ? `, ${g.speaker_role}` : ""}` : null, g.refers_to ? `about: ${g.refers_to}` : null, (g.times_said ?? 1) > 1 ? `said ${g.times_said} times` : null].filter(Boolean).join(" · ")}</div>}
+                    {(g.speaker || g.refers_to || g.figure_note || (g.times_said ?? 1) > 1) && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                      {[g.figure_note, g.speaker ? `${g.speaker}${g.speaker_role ? `, ${g.speaker_role}` : ""}` : null, g.refers_to ? `about: ${g.refers_to}` : null, (g.times_said ?? 1) > 1 ? `said ${g.times_said} times` : null].filter(Boolean).join(" · ")}</div>}
                   </td>
                   <td style={{ padding: "8px 12px", fontSize: 12.5, color: TONE_COLOR[g.tone || ""] || "var(--text-dim)" }}>{g.tone || "—"}</td>
                   <td style={{ padding: "8px 12px" }}>
                     <span className="badge" style={{
                       color: STATUS_COLOR[g.status] || "var(--text-dim)", background: `color-mix(in srgb, ${STATUS_COLOR[g.status] || "var(--text-secondary)"} 9.4%, transparent)`,
                       border: `1px solid color-mix(in srgb, ${STATUS_COLOR[g.status] || "var(--text-secondary)"} 20.8%, transparent)`, fontSize: 10,
-                    }}>{g.status}</span>
+                    }}>{g.comparison_label ?? g.status}</span>
+                    {g.compared_with && <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{g.compared_with} before</div>}
                   </td>
                 </tr>
               );

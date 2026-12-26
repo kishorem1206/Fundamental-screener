@@ -41,6 +41,7 @@ import ComboTrendChart from "../../../shared/charts/ComboTrendChart";
 import WaterfallChart from "../../../shared/charts/WaterfallChart";
 import type { WaterfallStep } from "../../../shared/charts/WaterfallChart";
 import PriceHistoryChart from "../../../shared/charts/PriceHistoryChart";
+import { fixed } from "../../../shared/lib/display";
 
 function ChangeLogCallout({ changeLog }: { changeLog: ChangeLogData | null }) {
   if (!changeLog || !changeLog.has_material_change) return null;
@@ -73,7 +74,7 @@ function ChangeLogCallout({ changeLog }: { changeLog: ChangeLogData | null }) {
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function TrendBadge({ trend }: { trend: string | null | undefined }) {
@@ -168,7 +169,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
     { label: "EV/EBITDA", value: fmt(m?.ev_to_ebitda, "x"), trend: null },
   ];
 
-  const crFmt = (v: number) => `₹${(v / 1e7).toFixed(0)}Cr`;
+  const crFmt = (v: number) => `₹${fixed(v / 1e7, 0)}Cr`;
   const bridge = latestPnlBridge(m);
 
   return (
@@ -208,7 +209,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
                 barData={m.revenue_series} lineData={m.ebitda_margin_series || {}}
                 barLabel="Revenue" lineLabel="EBITDA %"
                 barColor="var(--accent-gold)" lineColor="var(--accent-yellow)"
-                barFormatter={crFmt} lineFormatter={(v) => `${v.toFixed(0)}%`}
+                barFormatter={crFmt} lineFormatter={(v) => `${fixed(v, 0)}%`}
                 height={220}
               />
             </ChartCard>
@@ -245,7 +246,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
               lineData2={toSeries(ranged, "npm")}
               barLabel="Sales" lineLabel="OPM %" line2Label="NPM %"
               barColor="var(--accent-gold)" lineColor="var(--accent-yellow)" line2Color="var(--accent-green)"
-              barFormatter={(v) => `₹${v.toFixed(0)}Cr`} lineFormatter={(v) => `${v.toFixed(0)}%`}
+              barFormatter={(v) => `₹${fixed(v, 0)}Cr`} lineFormatter={(v) => `${fixed(v, 0)}%`}
               height={240}
             />
             <p className="text-[11px] mt-2" style={{ color: "var(--text-dim)" }}>
@@ -276,7 +277,7 @@ export default function OverviewSection({ analysis }: { analysis: FullAnalysis }
               lineData={toSeries(ranged, "pe")}
               barLabel="EPS" lineLabel="P/E"
               barColor="var(--accent-gold)" lineColor="var(--accent-yellow)"
-              barFormatter={(v) => `₹${v.toFixed(1)}`} lineFormatter={(v) => `${v.toFixed(1)}x`}
+              barFormatter={(v) => `₹${fixed(v, 1)}`} lineFormatter={(v) => `${fixed(v, 1)}x`}
               height={240}
             />
           </ChartCard>

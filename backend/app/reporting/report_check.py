@@ -86,7 +86,7 @@ def run(db: Session, analysis) -> dict:
         scr = {}
 
     checks = [
-        _compare("Share price", {"cover": cp.get("price"), "market data": market.get("current_price")}, rel=0.001),
+        _compare("Share price", {"cover": cp.get("price"), "market data": market.get("current_price")}, abs_=0.005),
         _compare("Market cap", {"cover": ci.get("market_cap"), "quote": cp.get("market_cap"), "metrics": m.get("market_cap"),
                                 "market data": market.get("market_cap"), "peer table": pc.get("market_cap")}, rel=0.005),
         _compare("P/E", {"Screener": _screener_pe(db, analysis.stock_id, _num(m.get("market_cap"))), "metrics": m.get("pe_ratio"),

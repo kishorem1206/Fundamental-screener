@@ -104,4 +104,4 @@ def test_deals_are_plain_text_and_listed_once():
     rows = [("ACQUISITION", date(2026, 11, 23), "X Limited has informed the Exchange about Acquisition of equity stake in APL"),
             ("ACQUISITION", date(2026, 11, 23), "X Limited has informed the Exchange about acquisition of equity stake in APL"), ("ACQUISITION", date(2026, 11, 7), long)]
     got = _deals(SimpleNamespace(execute=lambda *a: SimpleNamespace(all=lambda: rows)), "NSE:X")
-    assert len(got) == 2 and "₹10/- each" in got[1]["text"] and got[1]["text"].endswith("Development …")
+    assert len(got) == 2 and "₹10/- each" in got[1]["text"] and got[1]["text"].count("Development") == 20      # whole: the cut at 240 letters is gone

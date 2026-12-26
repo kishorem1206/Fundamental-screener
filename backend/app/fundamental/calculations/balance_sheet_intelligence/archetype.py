@@ -10,6 +10,7 @@ the same documented-invented-threshold discipline
 `pl_intelligence/scoring.py` already established for M2/M5's weights.
 """
 from __future__ import annotations
+from app.fundamental.calculations.display import shown
 
 ARCHETYPE_RULESET_VERSION = "BS_ENGINE_V1.0"
 
@@ -59,10 +60,10 @@ def classify_archetype(
 
     is_transforming = debt_dir == "DOWN" and cash_dir == "UP" and ccc_dir in ("DOWN", "FLAT")
     if is_transforming:
-        evidence.append(f"Debt declined {abs(debt_pct_change_3y):.1f}% over 3Y")
-        evidence.append(f"Cash grew {cash_pct_change_3y:.1f}% over 3Y")
+        evidence.append(f"Debt declined {shown(abs(debt_pct_change_3y), 1)}% over 3Y")
+        evidence.append(f"Cash grew {shown(cash_pct_change_3y, 1)}% over 3Y")
         if ccc_dir == "DOWN":
-            evidence.append(f"Cash conversion cycle shortened {abs(ccc_pct_change_3y):.1f}% over 3Y")
+            evidence.append(f"Cash conversion cycle shortened {shown(abs(ccc_pct_change_3y), 1)}% over 3Y")
         return {
             "classification": "TRANSFORMING",
             "evidence": evidence,
@@ -75,8 +76,8 @@ def classify_archetype(
         and debt_to_equity is not None and debt_to_equity <= t["strong_max_debt_to_equity"]
     )
     if is_strong:
-        evidence.append(f"Cash + investments are {cash_investments_pct_assets:.1f}% of assets (>= {t['strong_cash_investments_pct_of_assets']:.0f}% threshold)")
-        evidence.append(f"Debt/Equity is {debt_to_equity:.2f}x (<= {t['strong_max_debt_to_equity']:.2f}x threshold)")
+        evidence.append(f"Cash + investments are {shown(cash_investments_pct_assets, 1)}% of assets (>= {shown(t['strong_cash_investments_pct_of_assets'], 0)}% threshold)")
+        evidence.append(f"Debt/Equity is {shown(debt_to_equity, 2)}x (<= {shown(t['strong_max_debt_to_equity'], 2)}x threshold)")
         return {
             "classification": "STRONG",
             "evidence": evidence,
@@ -90,9 +91,9 @@ def classify_archetype(
     )
     if is_weak:
         if debt_to_equity is not None and debt_to_equity >= t["weak_min_debt_to_equity"]:
-            evidence.append(f"Debt/Equity is {debt_to_equity:.2f}x (>= {t['weak_min_debt_to_equity']:.2f}x threshold)")
+            evidence.append(f"Debt/Equity is {shown(debt_to_equity, 2)}x (>= {shown(t['weak_min_debt_to_equity'], 2)}x threshold)")
         if working_capital_pct_revenue is not None and working_capital_pct_revenue >= t["weak_min_working_capital_pct_revenue"]:
-            evidence.append(f"Working capital is {working_capital_pct_revenue:.1f}% of revenue (>= {t['weak_min_working_capital_pct_revenue']:.0f}% threshold)")
+            evidence.append(f"Working capital is {shown(working_capital_pct_revenue, 1)}% of revenue (>= {shown(t['weak_min_working_capital_pct_revenue'], 0)}% threshold)")
         return {
             "classification": "WEAK",
             "evidence": evidence,

@@ -6,6 +6,7 @@ as `balance_sheet_intelligence/red_flags.py`.
 from __future__ import annotations
 
 from app.fundamental.calculations.money import crore
+from app.fundamental.calculations.display import shown
 
 _WEAK_CFO_CONVERSION_PCT = 50.0
 _MATERIAL_PAYABLES_GROWTH_PCT = 15.0
@@ -15,12 +16,12 @@ def _move(name: str, pct: float, pair: tuple[float, float] | None) -> str:
     """"rose 13.3% (₹422 Cr to ₹478 Cr)". The amounts alone when a loss is on either side: a percentage of a negative base
     means nothing (CreditAccess: "CFO fell 346%")."""
     if not pair:
-        return f"{name} {'rose' if pct >= 0 else 'fell'} {abs(pct):.1f}%"
+        return f"{name} {'rose' if pct >= 0 else 'fell'} {shown(abs(pct), 1)}%"
     a, b = pair
     amounts = f"{crore(a)} to {crore(b)}"
     if a <= 0 or b < 0:
         return f"{name} went from {amounts}"
-    return f"{name} {'rose' if b >= a else 'fell'} {abs(pct):.1f}% ({amounts})"
+    return f"{name} {'rose' if b >= a else 'fell'} {shown(abs(pct), 1)}% ({amounts})"
 
 
 def _result(pattern_id: str, triggered: bool, evidence: list[str]) -> dict:
@@ -44,7 +45,7 @@ def pattern_b_receivable_driven_weakness(receivables_growth_pct: float | None, r
     if None in (receivables_growth_pct, revenue_growth_pct, cfo_growth_pct):
         return _result("RECEIVABLE_CASH_DRAG", False, [])
     triggered = receivables_growth_pct > revenue_growth_pct and cfo_growth_pct < 0
-    evidence = [f"Debtor days rose {receivables_growth_pct:.1f}% against revenue growth of {revenue_growth_pct:.1f}%, and "
+    evidence = [f"Debtor days rose {shown(receivables_growth_pct, 1)}% against revenue growth of {shown(revenue_growth_pct, 1)}%, and "
                 f"{_move('operating cash flow', cfo_growth_pct, cfo)}"] if triggered else []
     return _result("RECEIVABLE_CASH_DRAG", triggered, evidence)
 
@@ -54,7 +55,7 @@ def pattern_c_inventory_driven_weakness(inventory_growth_pct: float | None, cfo_
     if inventory_growth_pct is None or cfo_growth_pct is None:
         return _result("INVENTORY_CASH_DRAG", False, [])
     triggered = inventory_growth_pct > 0 and cfo_growth_pct < 0 and inventory_turnover_declining
-    evidence = [f"Inventory days rose {inventory_growth_pct:.1f}%, and {_move('operating cash flow', cfo_growth_pct, cfo)}"] if triggered else []
+    evidence = [f"Inventory days rose {shown(inventory_growth_pct, 1)}%, and {_move('operating cash flow', cfo_growth_pct, cfo)}"] if triggered else []
     return _result("INVENTORY_CASH_DRAG", triggered, evidence)
 
 
@@ -65,7 +66,7 @@ def pattern_d_supplier_financed_cfo(payables_growth_pct: float | None, cfo_growt
     if payables_growth_pct is None or cfo_growth_pct is None:
         return {"pattern_id": "PAYABLE_SUPPORTED_CFO", "status": "NOT_OBSERVED", "evidence": []}
     observed = payables_growth_pct > _MATERIAL_PAYABLES_GROWTH_PCT and cfo_growth_pct > 0
-    evidence = [f"Payable days rose {payables_growth_pct:.1f}% while operating cash flow grew {cfo_growth_pct:.1f}%"] if observed else []
+    evidence = [f"Payable days rose {shown(payables_growth_pct, 1)}% while operating cash flow grew {shown(cfo_growth_pct, 1)}%"] if observed else []
     return {"pattern_id": "PAYABLE_SUPPORTED_CFO", "status": "OBSERVED" if observed else "NOT_OBSERVED", "evidence": evidence}
 
 
@@ -79,11 +80,11 @@ def pattern_e_capex_funding_gap(cfo: float | None, capex_abs: float | None,
         if cfo <= 0:
             evidence.append(f"Operating cash flow was negative ({crore(cfo)}), so the {crore(capex_abs)} of capex was paid for from outside the operations")
         else:
-            evidence.append(f"Operating cash flow of {crore(cfo)} covers {cfo / capex_abs * 100:.0f}% of the {crore(capex_abs)} of capex, a gap of {crore(capex_abs - cfo)}")
+            evidence.append(f"Operating cash flow of {crore(cfo)} covers {shown(cfo / capex_abs * 100, 0)}% of the {crore(capex_abs)} of capex, a gap of {crore(capex_abs - cfo)}")
         if borrowings_raised:
             evidence.append(f"Debt raised in the year: {crore(borrowings_raised)}")
         if equity_raised:
-            evidence.append(f"Equity raised: {equity_raised:.0f}")
+            evidence.append(f"Equity raised: {shown(equity_raised, 0)}")
     return _result("CAPEX_FUNDING_DEPENDENCE", triggered, evidence)
 
 

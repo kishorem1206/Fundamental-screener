@@ -354,7 +354,7 @@ html,body{background:${P.paper}!important}
 .er-score-ring span{font-size:9pt}
 .er-score-label{font-size:11pt}
 .er-score-note{font-size:9pt}
-.er-cover-body{padding:9mm ${PT.side}mm 0}
+.er-cover-body{padding:7.5mm ${PT.side}mm 0}
 .er-root .er-headline{font-size:${PT.coverHeadline}pt;line-height:1.18}
 .er-headline-sub{font-size:11pt;line-height:1.45;margin-top:7pt!important}
 /* the rating and the score stand in the ring above; here they are a quiet line of record */
@@ -364,11 +364,11 @@ html,body{background:${P.paper}!important}
 .er-cover-pair>div+div{padding-left:14pt}.er-cover-pair>div:first-child{padding-right:14pt}
 .er-cover-pair span,.er-cover-pair .er-prov{font-size:8pt}
 .er-cover-pair strong{font-size:12.5pt;white-space:nowrap}
-.er-metrics .er-metric{padding:11pt 12pt 11pt 0}
+.er-metrics .er-metric{padding:9.5pt 12pt 9.5pt 0}
 .er-metrics .er-metric:not(:nth-child(3n+1)){padding-left:14pt}
 .er-cover .er-metric-label{font-size:9pt}
 .er-cover .er-metric-value{font-size:18pt;line-height:1.25}.er-cover .er-metric-long{font-size:14pt;line-height:1.6}.er-cover .er-metric-pair{font-size:12.5pt;line-height:1.7}
-.er-cover-thesis{margin-top:7mm;gap:9mm;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr)}
+.er-cover-thesis{margin-top:6mm;gap:9mm;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr)}
 .er-cover-thesis p{font-size:11pt;line-height:1.5}
 .er-cover-stamp{font-size:9pt;padding-left:11pt}.er-cover-stamp strong{font-size:8pt}
 .er-cover-bottom{margin:auto ${PT.side}mm 0;padding-bottom:3mm;font-size:8pt;break-inside:avoid}

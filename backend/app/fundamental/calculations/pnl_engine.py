@@ -26,6 +26,7 @@ from app.fundamental.calculations.engine import average_of_last, calculate_cagr,
 from app.fundamental.calculations.financial_companies import FINANCIAL
 from app.fundamental.consolidated import basis_of
 from app.infrastructure.database import metric_store
+from app.fundamental.calculations.display import shown
 
 # ── Configurable thresholds (doc explicitly asks for these to be
 # configurable, not hardcoded inline throughout the module) ────────────────
@@ -334,7 +335,7 @@ def _inflection_points(sales_yoy: dict, opm_series: dict) -> list[dict]:
                 "year": curr_p,
                 "type": "revenue_growth_acceleration" if delta > 0 else "revenue_growth_deceleration",
                 "metric": "sales_growth",
-                "observation": f"YoY sales growth moved from {prev_g}% to {curr_g}% ({delta:+.1f}pp)",
+                "observation": f"YoY sales growth moved from {prev_g}% to {curr_g}% ({shown(delta, 1, signed=True)}pp)",
                 "severity": "high" if abs(delta) >= _GROWTH_INFLECTION_PP * 1.5 else "medium",
             })
     opm_items = sorted(_fiscal_only(opm_series).items())
@@ -345,7 +346,7 @@ def _inflection_points(sales_yoy: dict, opm_series: dict) -> list[dict]:
                 "year": curr_p,
                 "type": "margin_expansion" if delta > 0 else "margin_compression",
                 "metric": "OPM",
-                "observation": f"OPM moved from {prev_m}% to {curr_m}% ({delta:+.1f}pp)",
+                "observation": f"OPM moved from {prev_m}% to {curr_m}% ({shown(delta, 1, signed=True)}pp)",
                 "severity": "high" if abs(delta) >= _MARGIN_INFLECTION_PP * 2 else "medium",
             })
     return sorted(points, key=lambda p: p["year"])

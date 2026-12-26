@@ -66,7 +66,7 @@ def test_the_second_look_says_what_it_is_made_of_or_that_it_was_not_kept():
     m = {"cfo_to_pat": 168.0, "fcf_to_pat": 152.0, "fcf_margin": 17.0}
     scores = apply_score_refinement(compute_scores(m, ""), None, None, CF, None)
     step = next(r for r in build(scores, m, "")["rows"] if r["key"] == "cash_flow")["steps"][0]
-    assert step["parts"][1]["value"] == "good cash, little reinvestment needed" and step["flags"] == ["cash flow low against operating profit"] and step["flag_points"] == 5.0
+    assert step["parts"][1]["value"] == "good cash, little reinvestment needed" and step["flags"] == ["cash flow low against profit before working-capital changes"] and step["flag_points"] == 5.0
     old = {**scores, "refinement": {k: ({a: b for a, b in v.items() if a != "look"} if isinstance(v, dict) else v) for k, v in scores["refinement"].items()}}
     same = lambda: {"score": scores["refinement"]["cash_flow"]["proxy_score"], "parts": [], "flags": [], "flag_points": 0.0}
     other = lambda: {"score": 10.0, "parts": [], "flags": [], "flag_points": 0.0}

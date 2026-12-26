@@ -1,4 +1,5 @@
 import { RadialBarChart, RadialBar, PolarAngleAxis } from "recharts";
+import { fixed } from "../lib/display";
 
 interface Props {
   value: number | null | undefined;
@@ -42,7 +43,7 @@ export default function ScoreGauge({ value, label = "Overall Score", size = 148 
           style={{ pointerEvents: "none" }}
         >
           <span className="text-3xl font-bold tabular-nums" style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>
-            {value !== null && value !== undefined ? value.toFixed(0) : "—"}
+            {value !== null && value !== undefined ? fixed(value, 0) : "—"}
           </span>
           <span className="text-[10px]" style={{ color: "var(--text-dim)" }}>/ 100</span>
         </div>

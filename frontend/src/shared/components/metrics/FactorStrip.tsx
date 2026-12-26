@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
+import { fixed } from "../../lib/display";
 
 type F = { value: number | null; percentile: number | null; n: number };
 interface Data { as_of: string | null; momentum_12_1: F; vol_adjusted: F; residual: F }
 const ROWS: [keyof Omit<Data, "as_of">, string, string, (v: number) => string][] = [
-  ["momentum_12_1", "12-1 month momentum", "Return from 12 months ago to last month-end (the latest month skipped)", (v) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`],
-  ["residual", "Residual momentum", "The part of that move neither the market nor its industry explains (36-month regression), in standard deviations", (v) => v.toFixed(2)],
-  ["vol_adjusted", "Volatility-adjusted momentum", "12-1 momentum ÷ its annualised volatility: return per unit of risk", (v) => v.toFixed(2)],
+  ["momentum_12_1", "12-1 month momentum", "Return from 12 months ago to last month-end (the latest month skipped)", (v) => `${v > 0 ? "+" : ""}${fixed(v * 100, 1)}%`],
+  ["residual", "Residual momentum", "The part of that move neither the market nor its industry explains (36-month regression), in standard deviations", (v) => fixed(v, 2)],
+  ["vol_adjusted", "Volatility-adjusted momentum", "12-1 momentum ÷ its annualised volatility: return per unit of risk", (v) => fixed(v, 2)],
 ];
 const tone = (p: number | null) => (p == null ? "var(--text-dim)" : p >= 70 ? "var(--accent-green)" : p >= 40 ? "var(--text-primary)" : "var(--accent-red)");
 

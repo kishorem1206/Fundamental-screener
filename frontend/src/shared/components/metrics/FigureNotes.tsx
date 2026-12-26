@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { CashFlowIntelligence, CoverageCounts, PlIntelligence, RoceBridge } from "../../../types/intelligence";
 import type { ConsistencyAudit, DataQualityDetail, SectorMetric } from "../../../types/analysis";
+import { fixed } from "../../lib/display";
 
 export interface NoteLook { text: string; muted: string; line: string; good: string; watch: string; bad: string; keep?: (text: string) => ReactNode }
 export const APP_LOOK: NoteLook = { text: "var(--text-primary)", muted: "var(--text-secondary)", line: "var(--border-subtle)", good: "var(--accent-green)", watch: "var(--accent-yellow)", bad: "var(--accent-red)" };
@@ -11,7 +12,7 @@ export const inr = (v: number | null | undefined, digits = 0): string =>
   v == null ? "—" : `${v < 0 ? "−" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: digits })} Cr`;
 /** For a chart whose heading says "₹ Cr": −₹1,396, never ₹-1396Cr. */
 export const inrAxis = (v: number): string => inr(v).replace(" Cr", "");
-const pct = (v: number | null | undefined, digits = 1): string => (v == null ? "—" : `${v.toFixed(digits)}%`);
+const pct = (v: number | null | undefined, digits = 1): string => (v == null ? "—" : `${fixed(v, digits)}%`);
 const fy = (p: string | null | undefined): string => p === "now" ? "when this report was made" : (p && /^\d{4}-03-31/.test(p) ? `FY${p.slice(2, 4)}` : p ?? "—");
 const month = (p: string | null | undefined): string => (p ? new Date(p).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "—");
 
@@ -31,7 +32,7 @@ export function CoreProfitShare({ eq, l }: { eq: PlIntelligence["earnings_qualit
   const known = eq.eqi != null;
   return (
     <div>
-      <Row l={l} strong name="Profit before tax that comes from the business itself" value={known ? `${(eq.eqi! * 100).toFixed(0)}%` : "not measured"} />
+      <Row l={l} strong name="Profit before tax that comes from the business itself" value={known ? `${fixed(eq.eqi! * 100, 0)}%` : "not measured"} />
       {known && <Row l={l} name="Reading" value={SHARE_WORDS[eq.classification ?? ""] ?? (eq.classification ?? "—").replace(/_/g, " ").toLowerCase()} />}
       <Row l={l} name="Operating profit less depreciation and interest" value={inr(eq.core_profit)} />
       <Row l={l} name="Other income (interest, investments, one-off items)" value={inr(eq.other_income)} />
@@ -80,11 +81,13 @@ export function FreeCashFlowNote({ fcf, l }: { fcf: CashFlowIntelligence["free_c
 
 /** Said when a good part of the year's cash is other dues going up, which are owed back. */
 export function OtherDuesNote({ d, l }: { d: { amount: number; share_of_cfo_pct: number } | null | undefined; l: NoteLook }) {
-  return d ? <Small l={l}><b style={{ color: l.text }}>{inr(d.amount)} of the year's operating cash ({d.share_of_cfo_pct.toFixed(0)}%)</b> came from other dues going up, such as customers' advances and costs not yet paid. That money is owed back in goods or cash, so it may not come again.</Small> : null;
+  return d ? <Small l={l}><b style={{ color: l.text }}>{inr(d.amount)} of the year's operating cash ({fixed(d.share_of_cfo_pct, 0)}%)</b> came from other dues going up, such as customers' advances and costs not yet paid. That money is owed back in goods or cash, so it may not come again.</Small> : null;
 }
 
 // ── What management said: one way of writing a target ───────────────────────────────────────────────────────────
-export function targetText(g: { guidance_type: string; target_low: number | null; target_high: number | null; target_value: number | null; unit: string | null }): string {
+/** The figure in the unit its own words give (backend said_amounts.py). A row of an older report has no `target` and is written from its stored unit. */
+export function targetText(g: { target?: string | null; guidance_type: string; target_low: number | null; target_high: number | null; target_value: number | null; unit: string | null }): string {
+  if (g.target !== undefined) return g.target ?? "";
   if (g.guidance_type !== "quantitative") return "";
   const [a, b] = g.target_low !== null && g.target_high !== null ? [g.target_low, g.target_high] : [g.target_value, g.target_value];
   if (a === null || b === null) return "";
@@ -167,12 +170,13 @@ const notSame = (why: string | null | undefined) => {
 };
 
 export function ConsistencyNote({ c, l }: { c: ConsistencyAudit; l: NoteLook }) {
-  const other = c.rows.filter((r) => r.status === "NOT_COMPARABLE");
+  const other = c.rows.filter((r) => (r.groups ?? []).length > 1);
   return (
     <div>
-      <p style={{ fontSize: 12, color: l.text, margin: 0 }}>{c.compared} figures appear in more than one place. {c.different.length === 0 ? "No figure has two values for the same thing." : `${c.different.length} ${c.different.length === 1 ? "has" : "have"} two values for the same thing: ${c.different.join(", ")}.`}</p>
+      <p style={{ fontSize: 12, color: l.text, margin: 0 }}>{c.repeated} figures are printed in two places or more. {c.discrepancies === 0 ? "Each has one value everywhere." : `${c.matches} have one value everywhere; ${c.discrepancies === 1 ? "one has" : `${c.discrepancies} have`} two: ${c.different.join(", ")}.`}
+        {c.single.length > 0 && ` ${c.single.length} more ${c.single.length === 1 ? "is" : "are"} printed once.`}{other.length > 0 && ` ${other.length} ${other.length === 1 ? "name stands" : "names stand"} for more than one measure, which are not compared with each other:`}</p>
       {other.map((r) => (
-        <Small key={r.figure} l={l}><b style={{ color: l.text }}>{r.figure}</b>: {(l.keep ?? String)([...new Set(r.places.map((p) => `${r.unit.startsWith("₹") ? "₹" : ""}${p.value.toLocaleString("en-IN", { minimumFractionDigits: r.unit === "x" ? 2 : 0, maximumFractionDigits: r.unit === "₹ Cr" ? 0 : 2 })}${r.unit === "%" ? "%" : r.unit === "x" ? "x" : r.unit === "₹ Cr" ? " Cr" : r.unit === "₹" ? "" : ` ${r.unit}`}${p.period ? ` (${fy(p.period)}${p.formula ? `, ${p.formula}` : ""})` : ""}`))].join(" · "))}. {notSame(r.why)}.</Small>
+        <Small key={r.figure} l={l}><b style={{ color: l.text }}>{r.figure}</b>: {(l.keep ?? String)([...new Set(r.places.map((p) => `${p.shown ? p.shown : `${r.unit.startsWith("₹") ? "₹" : ""}${p.value.toLocaleString("en-IN", { minimumFractionDigits: r.unit === "x" ? 2 : 0, maximumFractionDigits: r.unit === "₹ Cr" ? 0 : 2 })}${r.unit === "%" ? "%" : r.unit === "x" ? "x" : r.unit === "₹ Cr" ? " Cr" : r.unit === "₹" ? "" : ` ${r.unit}`}`}${p.period ? ` (${fy(p.period)}${p.formula ? `, ${p.formula}` : ""})` : ""}`))].join(" · "))}. {notSame(r.why)}.</Small>
       ))}
     </div>
   );

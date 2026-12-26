@@ -180,6 +180,7 @@ def test_the_summary_of_a_call_gives_only_figures_somebody_stated(monkeypatch):
     from types import SimpleNamespace
     from app.fundamental.interpretation import concall_highlights_fallback as f
     monkeypatch.setattr(f, "_company_figures", lambda *_: {})
+    monkeypatch.setattr(f, "_group", lambda *_: {"company": "", "group": {}})
 
     rows = [_said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),
             _said(metric="roa", target_low=5.2, target_high=5.8, unit="percent", period="FY27", statement="We guide for ROA of 5.2% to 5.8% in FY27."),
@@ -194,18 +195,18 @@ def test_the_summary_of_a_call_gives_only_figures_somebody_stated(monkeypatch):
         def first(self): return self.rows[0] if self.rows else None
 
     db = SimpleNamespace(query=lambda *m: Query(m[0]))
-    bullets = [b for s in f.generate_highlights_fallback(db, "t") or [] if s["heading"] == "Management Guidance" for b in s["bullets"]]
-    assert bullets == ["ROA: 5.2–5.8% (FY27)."]
+    bullets = [b for s in f.generate_highlights_fallback(db, "t") or [] if s["heading"] == "What management said, with a figure" for b in s["bullets"]]
+    assert bullets == ["ROA: 5.2–5.8% (FY27); guidance."]
     # a copy stored before the correction is worked out again; the exchange's or a model's own text is left alone
     old = SimpleNamespace(source="GENERATED", transcript_id="t", sections=[{"heading": "Management Guidance", "bullets": ["Other guidance reiterated for the guided period."]}])
     assert "reiterated" not in str(f.sections_of(db, old))
     assert f.sections_of(db, SimpleNamespace(source="SCREENER", transcript_id="t", sections=["as it was"])) == ["as it was"]
 
 
-@pytest.mark.parametrize("unit, said", [("crore INR", "₹20,000 crore"), ("INR crores", "₹20,000 crore"), ("count", "20,000"), ("bps", "20,000 bps"), ("USD million", "20,000 USD million")])
-def test_units_are_written_the_way_people_write_them(unit, said):
-    from app.fundamental.interpretation.concall_highlights_fallback import _fmt_guidance_target
-    assert _fmt_guidance_target(_said(target_value=20000.0, unit=unit)) == said
+@pytest.mark.parametrize("words, said", [("INR20,000 crores", "₹20,000 Cr"), ("Rs. 20,000 crore", "₹20,000 Cr"), ("20,000 stores", "20,000 stores"), ("20,000 bps", "20,000 bps"), ("USD20,000 million", "$20,000 million")])
+def test_units_are_written_the_way_people_write_them(words, said):
+    from app.fundamental.interpretation.said_amounts import read_amount, shown
+    assert shown(read_amount(f"We expect {words} by FY28.", [20000.0])) == said
 
 
 def test_only_what_looks_ahead_is_quoted_from_the_call():

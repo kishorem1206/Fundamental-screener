@@ -80,6 +80,24 @@ def _data_quality(analysis, db) -> dict | None:
         return None
 
 
+def _on_the_close(db, analysis, result: dict, market: dict) -> dict:
+    """A report made before 27 Dec 2026 holds the last trade as its price: it opens on NSE's official close of the session it was made on."""
+    from app.prices import official_close
+    from app.reporting import against_close
+
+    info = result.get("company_info") or {}
+    live = info.get("current_price")
+    if analysis.status != "COMPLETED" or not isinstance(live, dict) or live.get("price_kind"):
+        return result
+    try:
+        with db.begin_nested():
+            close = official_close.for_report(db, analysis.stock_id, analysis.started_at or analysis.created_at, live)
+        return against_close.put_in(result, close, market)
+    except Exception as e:  # noqa: BLE001 — opens with the price it was saved with, which names its own source
+        logger.warning("Official close not read for a saved report", analysis_id=analysis.id, error=str(e))
+        return result
+
+
 def _commentary(db, analysis, peers: dict | None) -> dict | None:
     """The saved commentary under today's rules (26 Dec 2026), which hold for reports written before them too. The stored text is not changed."""
     from app.fundamental.pipeline import ai_context
@@ -125,5 +143,6 @@ def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     result["catalysts"] = analysis.catalysts or []
     result["ai_analysis"] = _commentary(db, analysis, result["peers"])
     result["metric_validations"] = analysis.metric_validations
+    result = _on_the_close(db, analysis, result, market_snapshot)
     result["report_blueprint"] = None   # the local model's "Deep research" text, removed 15 Nov 2026; stored rows are not read
     return result

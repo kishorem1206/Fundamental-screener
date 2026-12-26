@@ -3,6 +3,7 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianG
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
 import { dayIST } from "../lib/when";
 import type { PricePoint } from "../../types";
+import { fixed } from "../lib/display";
 
 function fmtDate(d: string, window: "1y" | "5y") {
   return dayIST(d, window === "1y" ? { month: "short", day: "2-digit" } : { month: "short", year: "2-digit" }) ?? d;
@@ -24,7 +25,7 @@ export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: Pric
           <p className="eyebrow">Price History</p>
           {changePct !== null && (
             <p className="text-xs mt-0.5" style={{ color: changePct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
-              {changePct >= 0 ? "+" : ""}{changePct.toFixed(1)}% over {window === "1y" ? "1 year" : "5 years"}
+              {changePct >= 0 ? "+" : ""}{fixed(changePct, 1)}% over {window === "1y" ? "1 year" : "5 years"}
             </p>
           )}
         </div>
@@ -59,7 +60,7 @@ export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: Pric
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
             <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} minTickGap={40} />
             <YAxis tick={axisTick} axisLine={false} tickLine={false} width={52} domain={["auto", "auto"]} tickFormatter={(v) => `₹${v}`} />
-            <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`₹${v.toFixed(2)}`, "Close"]} />
+            <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`₹${fixed(v, 2)}`, "Close"]} />
             <Area type="monotone" dataKey="close" stroke="var(--accent-gold)" strokeWidth={2} fill="url(#priceFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>

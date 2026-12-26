@@ -42,6 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.fundamental.consolidated import choose
+from app.fundamental.calculations.display import shown
 
 KEYS = ["bs_ratio_roce_percent", "pnl_sales", "pnl_opm", "pnl_net_profit", "pnl_pbt", "pnl_interest", "pnl_tax_pct", "pnl_depreciation",
         "cf_free_cash_flow", "cf_operating_cash_flow", "capital_work_in_progress", "fixed_assets", "borrowings", "equity_capital", "reserves", "qtr_opm"]
@@ -70,33 +71,33 @@ def moat(series: dict, industry_opm_median: float | None, cap_rank: int | None) 
     if len(roce) >= 5:
         hi = sum(1 for v in roce if v >= 15)
         add("returns", "ROCE at or above 15% (counts double)", hi >= 0.8 * len(roce),
-            f"ROCE ≥ 15% in {hi} of {len(roce)} years (median {statistics.median(roce):.0f}%)", 2)
-        add("worst_year", "Returns held up in the worst year", min(roce) >= 10, f"Worst year {min(roce):.0f}%")
+            f"ROCE ≥ 15% in {hi} of {len(roce)} years (median {shown(statistics.median(roce), 0)}%)", 2)
+        add("worst_year", "Returns held up in the worst year", min(roce) >= 10, f"Worst year {shown(min(roce), 0)}%")
     else:
         add("returns", "ROCE at or above 15% (counts double)", None, f"Only {len(roce)} years of ROCE on record", 2)
         add("worst_year", "Returns held up in the worst year", None, "Too few years")
     if len(opm) >= 5:
         sd = statistics.pstdev(opm)
-        add("stable_margins", "Stable margins", sd <= 3, f"Operating margin {statistics.median(opm):.0f}% ± {sd:.1f} pts over {len(opm)} years")
+        add("stable_margins", "Stable margins", sd <= 3, f"Operating margin {shown(statistics.median(opm), 0)}% ± {shown(sd, 1)} pts over {len(opm)} years")
     else:
         add("stable_margins", "Stable margins", None, "Too few years")
     med5 = statistics.median(opm[-5:]) if len(opm) >= 5 else None
     if med5 is not None and industry_opm_median is not None:
         add("margin_premium", "Margin premium over its industry", med5 - industry_opm_median >= 3,
-            f"5-year median operating margin {med5:.0f}% vs industry median {industry_opm_median:.0f}%")
+            f"5-year median operating margin {shown(med5, 0)}% vs industry median {shown(industry_opm_median, 0)}%")
     else:
         add("margin_premium", "Margin premium over its industry", None, "No industry median or too few years")
     g5 = _cagr(sales[-6], sales[-1], 5) if len(sales) >= 6 else None
     r5 = statistics.mean(roce[-5:]) if len(roce) >= 5 else None
     if g5 is not None and r5 is not None:
         add("growth_with_returns", "Grows while keeping returns high", g5 >= 0.08 and r5 >= 15,
-            f"Revenue {g5 * 100:.0f}% a year over 5 years with ROCE averaging {r5:.0f}%")
+            f"Revenue {shown(g5 * 100, 0)}% a year over 5 years with ROCE averaging {shown(r5, 0)}%")
     else:
         add("growth_with_returns", "Grows while keeping returns high", None, "Too few years")
     common = sorted(set(fcf) & set(pat))[-5:]
     if len(common) >= 3 and sum(pat[p] for p in common) > 0:
         ratio = sum(fcf[p] for p in common) / sum(pat[p] for p in common)
-        add("cash", "Profits turn into free cash", ratio >= 0.8, f"Free cash flow {ratio * 100:.0f}% of profit over {len(common)} years")
+        add("cash", "Profits turn into free cash", ratio >= 0.8, f"Free cash flow {shown(ratio * 100, 0)}% of profit over {len(common)} years")
     else:
         add("cash", "Profits turn into free cash", None, "Too few years, or losses")
     if cap_rank is not None:

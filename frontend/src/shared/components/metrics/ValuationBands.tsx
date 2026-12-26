@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
+import { fixed } from "../../lib/display";
 
 interface Row { week: string; value: number | null; mean: number | null; sd: number | null; z: number | null; fy: string | null }
 interface Summary { week: string; value: number; mean: number; sd: number; z: number | null; weeks_in_window: number; fiscal_years: number; coarse: boolean }
 interface Bands { window_weeks: number; min_prior_weeks: number; lag_days: number; pe: { summary: Summary | null; series: Row[] }; pb: { summary: Summary | null; series: Row[] } }
 
 const dim = "var(--text-dim)";
-const zWords = (z: number | null) => (z == null ? "—" : `${Math.abs(z).toFixed(2)} σ ${z < 0 ? "below" : "above"} its three-year average`);
+const zWords = (z: number | null) => (z == null ? "—" : `${fixed(Math.abs(z), 2)} σ ${z < 0 ? "below" : "above"} its three-year average`);
 
 export function ValuationBands({ stockId, height = 220 }: { stockId: string; height?: number }) {
   const [d, setD] = useState<Bands | null>(null);
@@ -42,8 +43,8 @@ export function ValuationBands({ stockId, height = 220 }: { stockId: string; hei
       </div>
       {!s ? <p className="text-xs" style={{ color: dim }}>Too little history: the bands need {d.min_prior_weeks} prior weeks with a positive {which === "pe" ? "EPS" : "book value"}.</p> : <>
         <p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>
-          <b className="num" style={{ color: "var(--text-primary)" }}>{s.value.toFixed(2)}x</b> in the week to {s.week} · average <span className="num">{s.mean.toFixed(2)}x</span>, σ <span className="num">{s.sd.toFixed(2)}</span> over the prior {s.weeks_in_window} weeks ·{" "}
-          <b className="num" style={{ color: s.z != null && s.z <= -1 ? "var(--accent-green)" : s.z != null && s.z >= 1 ? "var(--accent-red)" : "var(--text-primary)" }}>Z {s.z?.toFixed(2) ?? "—"}</b> ({zWords(s.z)})
+          <b className="num" style={{ color: "var(--text-primary)" }}>{fixed(s.value, 2)}x</b> in the week to {s.week} · average <span className="num">{fixed(s.mean, 2)}x</span>, σ <span className="num">{fixed(s.sd, 2)}</span> over the prior {s.weeks_in_window} weeks ·{" "}
+          <b className="num" style={{ color: s.z != null && s.z <= -1 ? "var(--accent-green)" : s.z != null && s.z >= 1 ? "var(--accent-red)" : "var(--text-primary)" }}>Z {fixed(s.z, 2) ?? "—"}</b> ({zWords(s.z)})
         </p>
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%">
@@ -52,7 +53,7 @@ export function ValuationBands({ stockId, height = 220 }: { stockId: string; hei
               <XAxis dataKey="week" tick={{ fontSize: 10, fill: "var(--text-dim)" }} tickFormatter={(w: string) => w.slice(0, 4)} minTickGap={40} />
               <YAxis tick={{ fontSize: 10, fill: "var(--text-dim)" }} width={44} domain={["auto", "auto"]} />
               <Tooltip contentStyle={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", fontSize: 11 }}
-                       formatter={(v: number, n: string) => [v == null ? "—" : `${v.toFixed(2)}x`, ({ value: label, mean: "Average", p1: "+1σ", m1: "−1σ", p2: "+2σ", m2: "−2σ" } as Record<string, string>)[n] ?? n]} />
+                       formatter={(v: number, n: string) => [v == null ? "—" : `${fixed(v, 2)}x`, ({ value: label, mean: "Average", p1: "+1σ", m1: "−1σ", p2: "+2σ", m2: "−2σ" } as Record<string, string>)[n] ?? n]} />
               <Line dataKey="p2" stroke="var(--accent-red)" strokeDasharray="2 3" dot={false} strokeWidth={1} isAnimationActive={false} />
               <Line dataKey="p1" stroke="var(--accent-red)" strokeDasharray="5 4" dot={false} strokeWidth={1} isAnimationActive={false} />
               <Line dataKey="mean" stroke="var(--text-dim)" dot={false} strokeWidth={1} isAnimationActive={false} />

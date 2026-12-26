@@ -63,7 +63,7 @@ def quote(symbol: str, series: str = "EQ", client=None) -> dict | None:
         prev = _num(meta.get("previousClose"))
         return {
             "symbol": symbol, "series": s, "as_of": entry.get("lastUpdateTime"),
-            "last_price": last, "previous_close": prev, "change_pct": _num(meta.get("pChange")),
+            "last_price": last, "close_price": _num(meta.get("closePrice")), "previous_close": prev, "change_pct": _num(meta.get("pChange")),
             "open": _num(meta.get("open")), "high": _num(meta.get("dayHigh")), "low": _num(meta.get("dayLow")),
             "week52_high": _num(price.get("yearHigh")), "week52_high_date": _day(price.get("yearHightDt")),
             "week52_low": _num(price.get("yearLow")), "week52_low_date": _day(price.get("yearLowDt")),

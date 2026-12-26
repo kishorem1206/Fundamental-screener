@@ -3,6 +3,7 @@ import { api } from "../../../api";
 import type { FullAnalysis } from "../../../types";
 import DeepReportButton from "../../../shared/components/DeepReportButton";
 import { useExplain } from "../../../insights/useExplain";
+import { fixed } from "../../../shared/lib/display";
 
 type Lens = { dcf: number | null; sotp: number | null; relative: number | null; average: number | null; gap: number | null };
 export interface DeepReportSummary {
@@ -29,13 +30,13 @@ export interface DeepReportSummary {
 
 const num = (v: number | null | undefined, digits = 0) =>
   v === null || v === undefined ? "–" : v.toLocaleString("en-IN", { maximumFractionDigits: digits, minimumFractionDigits: digits });
-const pct = (v: number | null | undefined, digits = 1) => (v === null || v === undefined ? "–" : `${(v * 100).toFixed(digits)}%`);
-const signed = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
+const pct = (v: number | null | undefined, digits = 1) => (v === null || v === undefined ? "–" : `${fixed(v * 100, digits)}%`);
+const signed = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${v >= 0 ? "+" : ""}${fixed(v * 100, 1)}%`);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 function measure(value: number, unit: string): string {
   if (unit === "INR crore") return `₹${num(value)} crore`;
-  if (unit === "%") return `${value.toFixed(1)}%`;
+  if (unit === "%") return `${fixed(value, 1)}%`;
   if (unit === "INR") return `₹${num(value, value < 100 ? 2 : 0)}`;
   if (unit === "count" || unit === "units") return num(value);
   return `${num(value, value % 1 ? 2 : 0)} ${unit}`;

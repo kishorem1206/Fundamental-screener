@@ -1,5 +1,6 @@
 // Small phrases shared by the report and the dashboard tabs, so both say the same thing (23 Dec 2026).
 import type { MarginWindow } from "../../types";
+import { fixed } from "../../shared/lib/display";
 
 export { ordinal } from "../../shared/ordinal";
 
@@ -15,7 +16,7 @@ export function basisWords(basis: string | null | undefined, onlyOne?: boolean):
 export function directionWords(direction: string | null | undefined, window: MarginWindow | null | undefined): string {
   if (!direction || direction === "INSUFFICIENT_DATA") return "too few years to say";
   const word = direction.charAt(0) + direction.slice(1).toLowerCase().replace(/_/g, " ");
-  return window ? `${word}, ${fyOf(window.from)} to ${fyOf(window.to)} (${window.from_value.toFixed(1)}% → ${window.to_value.toFixed(1)}%)` : word;
+  return window ? `${word}, ${fyOf(window.from)} to ${fyOf(window.to)} (${fixed(window.from_value, 1)}% → ${fixed(window.to_value, 1)}%)` : word;
 }
 
 // Growth between a loss and a profit has no meaning: BPCL was shown +359.6%.

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
 import { RangeBar } from "./RangeBar";
+import { fixed } from "../../lib/display";
 
 type Part = "moat" | "margin" | "roiic" | "capex" | "gap";
 interface Test { key: string; label: string; passed: boolean | null; evidence: string; points: number }
@@ -83,11 +84,11 @@ function Margin({ m }: { m: Data["margin_position"] }) {
     <Card title="Operating margin in its own history"
       note={<>Trailing 12 months against the {m.years} fiscal years on record (Screener OPM). {dir ? `Quarterly margin ${dir}.` : ""}</>}>
       <div className="flex items-center gap-3 flex-wrap">
-        <span className="num text-[14px] font-semibold" style={{ color: "var(--text-primary)" }}>{m.ttm.toFixed(1)}%</span>
-        <RangeBar lo={m.low} hi={m.high} value={m.ttm} width={220} loLabel={`${m.low.toFixed(0)}%`} hiLabel={`${m.high.toFixed(0)}%`} title={`Median ${m.median.toFixed(1)}%`} />
-        <span className="num">{ordinal(m.percentile)} percentile · median {m.median.toFixed(1)}%</span>
+        <span className="num text-[14px] font-semibold" style={{ color: "var(--text-primary)" }}>{fixed(m.ttm, 1)}%</span>
+        <RangeBar lo={m.low} hi={m.high} value={m.ttm} width={220} loLabel={`${fixed(m.low, 0)}%`} hiLabel={`${fixed(m.high, 0)}%`} title={`Median ${fixed(m.median, 1)}%`} />
+        <span className="num">{ordinal(m.percentile)} percentile · median {fixed(m.median, 1)}%</span>
       </div>
-      <div className="flex gap-2 mt-2 num flex-wrap" style={{ color: dim }}>{m.quarters.map((q) => <span key={q.quarter} title={q.quarter}>{q.quarter.slice(2, 7)} {q.opm.toFixed(0)}%</span>)}</div>
+      <div className="flex gap-2 mt-2 num flex-wrap" style={{ color: dim }}>{m.quarters.map((q) => <span key={q.quarter} title={q.quarter}>{q.quarter.slice(2, 7)} {fixed(q.opm, 0)}%</span>)}</div>
     </Card>
   );
 }
@@ -101,8 +102,8 @@ function Roiic({ rows }: { rows: NonNullable<Data["roiic"]> }) {
         <tbody>{rows.map((r) => (
           <tr key={r.to} style={{ borderTop: "1px solid var(--border-subtle)" }}>
             <td className="py-0.5">FY{r.from.slice(2)}→FY{r.to.slice(2)}</td>
-            <td className="text-right" style={{ color: r.roiic_pct == null ? dim : r.roce_pct != null && r.roiic_pct >= r.roce_pct ? "var(--accent-green)" : "var(--text-primary)" }}>{r.n_m ? "n/m" : `${r.roiic_pct!.toFixed(0)}%`}</td>
-            <td className="text-right">{r.roce_pct == null ? "—" : `${r.roce_pct.toFixed(0)}%`}</td>
+            <td className="text-right" style={{ color: r.roiic_pct == null ? dim : r.roce_pct != null && r.roiic_pct >= r.roce_pct ? "var(--accent-green)" : "var(--text-primary)" }}>{r.n_m ? "n/m" : `${fixed(r.roiic_pct!, 0)}%`}</td>
+            <td className="text-right">{r.roce_pct == null ? "—" : `${fixed(r.roce_pct, 0)}%`}</td>
             <td className="text-right" style={{ color: dim }}>{cr(r.added_nopat)} · {cr(r.added_capital)}</td>
           </tr>))}</tbody>
       </table>
@@ -119,8 +120,8 @@ function Capex({ rows }: { rows: NonNullable<Data["capex"]> }) {
         <tbody>{rows.map((r) => (
           <tr key={r.year} style={{ borderTop: "1px solid var(--border-subtle)" }}>
             <td className="py-0.5">FY{r.year.slice(2)}</td><td className="text-right">{cr(r.capex)}</td><td className="text-right">{cr(r.depreciation)}</td>
-            <td className="text-right" style={{ color: "var(--text-primary)" }}>{r.capex_to_dep == null ? "—" : `${r.capex_to_dep.toFixed(2)}x`}</td>
-            <td className="text-right">{r.cwip_to_block == null ? "—" : `${(r.cwip_to_block * 100).toFixed(1)}%`}</td>
+            <td className="text-right" style={{ color: "var(--text-primary)" }}>{r.capex_to_dep == null ? "—" : `${fixed(r.capex_to_dep, 2)}x`}</td>
+            <td className="text-right">{r.cwip_to_block == null ? "—" : `${fixed(r.cwip_to_block * 100, 1)}%`}</td>
           </tr>))}</tbody>
       </table>
     </Card>
@@ -133,7 +134,7 @@ function Gap({ g }: { g: Data["earnings_gap"] }) {
   return (
     <Card title="Profit against cash (5 years)"
       note={<>Σ(net profit − cash from operations) ÷ Σ net profit, FY{g.from.slice(2)}–FY{g.to.slice(2)}. Positive: profit ran ahead of cash (receivables, inventory or non-cash gains); negative: cash ran ahead of profit (often depreciation-heavy businesses). A growing business that builds working capital reads positive; compare within the industry. The framework's one-year Sloan accruals sit beside this on the Scores tab.</>}>
-      <p className="num text-[14px] font-semibold" style={{ color: pct > 20 ? "var(--accent-red)" : "var(--text-primary)" }}>{pct > 0 ? "+" : ""}{pct.toFixed(1)}%</p>
+      <p className="num text-[14px] font-semibold" style={{ color: pct > 20 ? "var(--accent-red)" : "var(--text-primary)" }}>{pct > 0 ? "+" : ""}{fixed(pct, 1)}%</p>
       <div className="flex gap-3 mt-1 num flex-wrap" style={{ color: dim }}>{g.by_year.map((y) => <span key={y.year}>FY{y.year.slice(2)} {cr(y.profit)} · CFO {cr(y.cfo)}</span>)}</div>
     </Card>
   );

@@ -3,6 +3,7 @@ import {
 } from "recharts";
 import { axisTick, gridStroke, ChartEmptyState } from "./ChartCard";
 import type { BusinessSegmentItem } from "../../types";
+import { fixed } from "../lib/display";
 
 const PALETTE = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-yellow)", "var(--accent-gold-bright)", "var(--accent-sky)", "var(--accent-red)", "var(--accent-green)", "var(--accent-yellow)"];
 
@@ -34,13 +35,13 @@ export default function SegmentRevenueChart({ segments }: { segments: BusinessSe
         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
         <XAxis dataKey="fy" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false}
-               tickFormatter={(v) => v >= 1000 ? `₹${(v / 1000).toFixed(0)}kCr` : `₹${v.toFixed(0)}Cr`} width={56} />
+               tickFormatter={(v) => v >= 1000 ? `₹${fixed(v / 1000, 0)}kCr` : `₹${fixed(v, 0)}Cr`} width={56} />
         <Tooltip
           contentStyle={{
             background: "var(--bg-card)", border: "1px solid var(--border-subtle)",
             borderRadius: 10, color: "var(--text-primary)", fontSize: 12,
           }}
-          formatter={(v: number) => `₹${v.toFixed(0)} Cr`}
+          formatter={(v: number) => `₹${fixed(v, 0)} Cr`}
         />
         <Legend wrapperStyle={{ fontSize: 11, color: "var(--text-dim)" }} />
         {segmentNames.map((name) => (

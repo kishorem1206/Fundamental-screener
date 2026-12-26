@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.fundamental.calculations.quarterly_intelligence.series import quarter_series
 from app.fundamental.consolidated import basis_of
+from app.fundamental.calculations.display import half_up, shown
 
 _EVENT_LABELS = {"ACQUISITION": "Acquisition", "RESTRUCTURING": "Restructuring", "SCHEME_OF_ARRANGEMENT": "Scheme of arrangement",
                  "LITIGATION": "Litigation", "REGULATORY_ORDER": "Regulatory order"}
@@ -31,7 +32,7 @@ _PEER_KEYS = ("revenue_cagr_3y", "ebitda_margin", "pat_margin", "roce", "roe", "
 def _pct(new: float | None, old: float | None) -> float | None:
     if new is None or old is None or old == 0:
         return None
-    return round((new - old) / abs(old) * 100, 1)
+    return half_up((new - old) / abs(old) * 100, 1)
 
 
 def _annual_pair(db: Session, company_id: str, key: str, basis: str = "CONSOLIDATED") -> tuple[str, float, float] | None:
@@ -44,7 +45,7 @@ def _annual_pair(db: Session, company_id: str, key: str, basis: str = "CONSOLIDA
 
 
 def cash_flow_block(db: Session, company_id: str) -> dict | None:
-    """CFO and operating profit (before working-capital changes) for the last two fiscal years, from the same Screener
+    """CFO and the cash-flow statement's own profit before working-capital changes (not the P&L's operating profit) for the last two fiscal years, from the same Screener
     cash-flow rows the report's Cash Flow Intelligence section uses."""
     basis = basis_of(db, company_id, "cf_operating_cash_flow")
     cfo = _annual_pair(db, company_id, "cf_operating_cash_flow", basis)
@@ -55,10 +56,10 @@ def cash_flow_block(db: Session, company_id: str) -> dict | None:
     _, op_now, op_prev = op
     out = {"fiscal_year_end": period, "basis": f"Screener cash-flow statement, {basis.lower()}, ₹ crore",
            "cfo": cfo_now, "cfo_prior_year": cfo_prev, "cfo_yoy_pct": _pct(cfo_now, cfo_prev),
-           "operating_profit": op_now, "operating_profit_prior_year": op_prev, "operating_profit_yoy_pct": _pct(op_now, op_prev)}
+           "profit_before_working_capital_changes": op_now, "profit_before_working_capital_changes_prior_year": op_prev, "profit_before_working_capital_changes_yoy_pct": _pct(op_now, op_prev)}
     if op_now and op_prev:
-        out["cfo_to_operating_profit_pct"] = round(cfo_now / op_now * 100, 1)
-        out["cfo_to_operating_profit_prior_year_pct"] = round(cfo_prev / op_prev * 100, 1)
+        out["cfo_to_profit_before_working_capital_changes_pct"] = half_up(cfo_now / op_now * 100, 1)
+        out["cfo_to_profit_before_working_capital_changes_prior_year_pct"] = half_up(cfo_prev / op_prev * 100, 1)
     return out
 
 
@@ -129,7 +130,7 @@ def printed(key: str, value, of_peers: bool = False):
     26 Dec 2026)."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return value
-    return round(value, 1 if key in _PERCENTAGES or key == "interest_coverage" or key == "pe_ratio" and of_peers else 2)
+    return half_up(value, 1 if key in _PERCENTAGES or key == "interest_coverage" or key == "pe_ratio" and of_peers else 2)
 
 
 def as_printed(ai: dict | None, peers: dict | None) -> dict | None:
@@ -139,7 +140,7 @@ def as_printed(ai: dict | None, peers: dict | None) -> dict | None:
         return ai
     given = {k: v for k, v in ((peers or {}).get("sector_medians") or {}).items() if k in _PEER_KEYS}
     pairs = [(k, v) for k, v in given.items()] + [("pe_ratio", ((peers or {}).get("pe_benchmark") or {}).get("aggregate"))]
-    swap = {f"{v:g}": f"{printed(k, v, of_peers=True):.1f}" for k, v in pairs if isinstance(v, (int, float)) and f"{printed(k, v, of_peers=True):g}" != f"{v:g}"}
+    swap = {f"{v:g}": f"{shown(printed(k, v, of_peers=True), 1)}" for k, v in pairs if isinstance(v, (int, float)) and f"{printed(k, v, of_peers=True):g}" != f"{v:g}"}
     if not swap:
         return ai
     rx = re.compile(r"(?<![\d.,₹])(" + "|".join(map(re.escape, swap)) + r")(?![\d]|\s*(?:cr\b|crore))", re.I)
@@ -185,9 +186,9 @@ def management_statements(db: Session, company_id: str) -> list[dict] | None:
     out = []
     for g in build_concall_report_data(db, company_id).get("guidance") or []:
         figures = [x for x in dict.fromkeys((g["target_low"], g["target_high"], g["target_value"])) if x is not None]
-        if not figures or g["kind"] in _SKIPPED_KINDS or g["metric"] == "other":      # a figure nobody can name is no evidence
+        if not figures or g["kind"] in _SKIPPED_KINDS or g["metric"] == "other" or not g["target"]:      # a figure nobody can name is no evidence
             continue
-        out.append({"about": g["metric"].replace("_", " "), "figures": figures, "unit": g["unit"], "period": g["period"], "type": g["kind"], "type_meaning": g["kind_label"],
+        out.append({"about": g["metric"].replace("_", " "), "figures": figures, "unit": g["unit"], "said": g["target"], "of": (g["entity"] or {}).get("name"), "period": g["period"], "type": g["kind"], "type_meaning": g["kind_label"],
                     "scope": g["scope"], "words": (g["excerpt"] or "")[:180]})
     return out[:_MAX_STATEMENTS] or None
 

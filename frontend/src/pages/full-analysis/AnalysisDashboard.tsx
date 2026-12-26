@@ -29,12 +29,14 @@ import CashFlowIntelligenceSection from "./tabs/CashFlowIntelligenceSection";
 import QuarterlySection from "./tabs/QuarterlySection";
 import BankRoeSection from "./tabs/BankRoeSection";
 import EditorialReport from "./EditorialReport";
+import { lastTrade, peName, priceName } from "./priceLabel";
 import { StockDetail as FrameworkDetail } from "../combined-score/CombinedScore";
 import { ResearchPanel } from "./research/ResearchCards";
 import { CapitalQuality } from "../../shared/components/metrics/CapitalQuality";
 import { ResultsMoves } from "../../shared/components/metrics/ResultsMoves";
 import { ResultsOdds } from "../../shared/components/metrics/ResultsOdds";
 import { YourRatios } from "../../shared/components/metrics/YourRatios";
+import { fixed } from "../../shared/lib/display";
 
 type Tab = "overview" | "company_kpis" | "stock_quality" | "editorial" | "deep_report" | "summary" | "financials" | "quarterly" | "bank_roe" | "pl_intelligence" | "balance_sheet_intelligence" | "cash_flow_intelligence" | "scores" | "sector" | "peers" | "risks" | "news" | "calendar" | "concall" | "ai";
 
@@ -146,13 +148,11 @@ export default function AnalysisDashboard({ analysis }: Props) {
                   <span className="text-sm font-semibold tabular-nums"
                         style={{ color: company.current_price.change_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)" }}>
                     {company.current_price.change_pct >= 0 ? "+" : ""}
-                    {company.current_price.change_pct.toFixed(2)}%
+                    {fixed(company.current_price.change_pct, 2)}%
                   </span>
                 )}
                 <span className="text-xs" style={{ color: "var(--text-dim)" }}>
-                  Yahoo Finance · {new Date(company.current_price.as_of).toLocaleString("en-IN", {
-                    hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short",
-                  })}
+                  {[priceName(company.current_price), lastTrade(company.current_price)].filter(Boolean).join(" · ")}
                 </span>
               </div>
             )}
@@ -173,7 +173,7 @@ export default function AnalysisDashboard({ analysis }: Props) {
         <div className="flex flex-wrap gap-3 mt-5">
           <KpiCard label="Price"
                    value={company?.current_price?.price != null ? `₹${company.current_price.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}
-                   sub={company?.current_price?.change_pct != null ? `${company.current_price.change_pct >= 0 ? "+" : ""}${company.current_price.change_pct.toFixed(2)}% today` : undefined}
+                   sub={company?.current_price?.change_pct != null ? `${company.current_price.change_pct >= 0 ? "+" : ""}${fixed(company.current_price.change_pct, 2)}% from the close before` : undefined}
                    icon={IndianRupee} accent={company?.current_price?.change_pct != null && company.current_price.change_pct >= 0 ? "var(--accent-green)" : "var(--accent-red)"} />
           <KpiCard label="Market Cap"
                    value={(() => {
@@ -183,19 +183,19 @@ export default function AnalysisDashboard({ analysis }: Props) {
                    sub={company?.market_cap_category?.replace(/_/g, " ") || undefined}
                    icon={Landmark} accent="var(--accent-gold)" />
           <KpiCard label="P/E (TTM)"
-                   value={analysis.metrics?.pe_ratio != null ? `${analysis.metrics.pe_ratio.toFixed(1)}x` : "—"}
-                   sub="trailing twelve months" icon={Percent} accent="var(--accent-yellow)" />
+                   value={analysis.metrics?.pe_ratio != null ? `${fixed(analysis.metrics.pe_ratio, 1)}x` : "—"}
+                   sub={peName(analysis.metrics)} icon={Percent} accent="var(--accent-yellow)" />
           <KpiCard label="52-Week Range"
                    value={company?.week52_low != null && company?.week52_high != null
-                     ? `₹${company.week52_low.toFixed(0)}–₹${company.week52_high.toFixed(0)}` : "—"}
-                   sub="Yahoo Finance" icon={ArrowLeftRight} accent="var(--accent-sky)" />
+                     ? `₹${fixed(company.week52_low, 0)}–₹${fixed(company.week52_high, 0)}` : "—"}
+                   sub="NSE" icon={ArrowLeftRight} accent="var(--accent-sky)" />
         </div>
 
         {/* KPI row */}
         <div className="flex flex-wrap gap-3 mt-3">
-          <KpiCard label="Confidence" value={confidence !== null ? `${confidence.toFixed(0)} of 100` : "—"}
+          <KpiCard label="Confidence" value={confidence !== null ? `${fixed(confidence, 0)} of 100` : "—"}
                    sub="analysis confidence" icon={ShieldCheck} accent="var(--accent-gold-bright)" />
-          <KpiCard label="Data Quality" value={dq !== null ? `${dq.toFixed(0)} of 100` : "—"}
+          <KpiCard label="Data Quality" value={dq !== null ? `${fixed(dq, 0)} of 100` : "—"}
                    sub="data completeness" icon={Database} accent="var(--accent-sky)" />
           <KpiCard label="AI Rating" value={aiRating || "—"} sub={valRating || undefined}
                    icon={Sparkles} accent={ratingColor[aiRating || ""] || "var(--text-secondary)"} />

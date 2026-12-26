@@ -101,6 +101,24 @@ PATH_METRICS = {"revenue_growth", "margin"}  # per unit, per forecast year, per 
 UNIT_METRICS = {"ev_ebit_multiple"}  # per segment
 
 
+def peer_pe_on_four_quarters(db: Session, stock_id: str, market_cap: float | None, exchange_pe: BieFact | None = None) -> dict:
+    """{"pe", "source", "period", "reason"} of one peer. `pe` None with the reason, never a figure on another period in its place."""
+    from app.fundamental.calculations import screener_statements
+
+    shown = screener_pe.for_stock(db, stock_id)
+    if shown["as_of"]:
+        return {"pe": shown["pe"], "source": "Screener", "period": "last four quarters", "reason": "loss over the last four quarters"}
+    if exchange_pe is not None and (_v(exchange_pe) or 0) > 0:
+        return {"pe": _v(exchange_pe), "source": "NSE", "period": "last four quarters", "reason": None}
+    stmts = screener_statements.load(db, stock_id)
+    earned = ((stmts or {}).get("ttm") or {}).get("net_profit")
+    if market_cap and earned and earned > 0:
+        return {"pe": market_cap / 1e7 / earned, "source": "worked out: market value ÷ net profit", "period": "last four quarters", "reason": None}
+    why = ("loss over the last four quarters" if earned is not None and earned <= 0 else "no market value on file" if not market_cap
+           else "no profit for the last four quarters on file; a full year's is not comparable")
+    return {"pe": None, "source": None, "period": "last four quarters", "reason": why}
+
+
 def _how_chosen(stock: Stock, used: list[dict]) -> str | None:
     """Where the peers behind the multiple come from. The report said they "share the company's NSE basic industry" even where
     they did not (Bajaj Finance for L&T, Container Corporation for JSW Infrastructure)."""
@@ -212,10 +230,18 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
     tax_f, profit_f = get("TaxExpense"), book.first(PROFIT_KEYS, "FY", fy, basis)
     shares_f = max((f for f in book.of_type("identity") if f.key == "shares_outstanding"), key=lambda f: f.created_at, default=None)
     price_f = max((f for f in book.of_type("identity") if f.key == "last_price"), key=lambda f: f.created_at, default=None)
+    closed_f = max((f for f in book.of_type("identity") if f.key == "official_close"), key=lambda f: f.created_at, default=None)
+    if closed_f is not None and (price_f is None or closed_f.period_end >= price_f.period_end):
+        price_f = closed_f      # NSE's closing price, not its last trade (user, 26 Dec 2026)
     mcap_f = max((f for f in book.of_type("identity") if f.key == "market_cap"), key=lambda f: f.created_at, default=None)
     if not all((revenue_f, pbt_f, shares_f, price_f)) or not _v(revenue_f):
         return {"skipped": "revenue, profit before tax, share count or price missing"}
     revenue0, shares, price = _v(revenue_f), _v(shares_f), _v(price_f)
+    if price_f.key == "last_price":      # read before the close was kept: NSE's daily file has it
+        from app.prices import official_close
+        closed = official_close.from_file(db, company_id, price_f.period_end) if price_f.period_end else None
+        if closed and closed["session"] == price_f.period_end:
+            price = closed["price"]
 
     macro = db.query(BieFact).filter(BieFact.scope == "MACRO").order_by(BieFact.created_at).all()
     latest = {}
@@ -673,20 +699,16 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
         pends = pb.period_ends("FY", pbasis) if pbasis else []
         cap = max((f for f in pb.of_type("identity") if f.key == "market_cap"), key=lambda f: f.created_at, default=None)
         earn = pb.first(PROFIT_KEYS, "FY", pends[0], pbasis) if pends else None
-        # The peer's P/E is Screener's, like every P/E in the app (user, 23 Dec 2026): market value ÷ the owners' profit of the
-        # last four quarters. The filed full-year profit after tax is used only for a peer Screener has not been read for.
-        shown = screener_pe.for_stock(db, peer.id)
-        if shown["as_of"]:
-            multiple, missing = shown["pe"], "loss over the last four quarters"
-        else:
-            multiple = _v(cap) / _v(earn) if cap is not None and earn is not None and (_v(earn) or 0) > 0 else None
-            missing = "no market value on file" if cap is None else "no full-year statements on file" if earn is None else "loss in the latest year"
+        # Every peer's P/E is on the last four quarters: Screener's, or NSE's where Screener's page has not been read, or worked out here on the
+        # same four quarters. A full year's profit is another period and is not mixed in (Garden Reach 33.0x on FY26 beside 30.2x, 26 Dec 2026).
+        found = peer_pe_on_four_quarters(db, peer.id, _v(cap), max((f for f in pb.of_type("identity") if f.key == "exchange_pe"), key=lambda f: f.created_at, default=None))
+        multiple, missing = found["pe"], found["reason"]
         # A multiple above 60 reflects depressed earnings, not a price the market pays for a rupee of profit.
         if multiple is not None and multiple <= 60:
             peer_pes.append(multiple)
             peer_inputs += [f for f in (cap, earn) if f is not None]
-            peers_used.append({"symbol": peer.symbol, "name": peer.company_name, "pe": round(multiple, 1), "basic_industry": peer.basic_industry,
-                               "segment": peer_segment})
+            peers_used.append({"symbol": peer.symbol, "name": peer.company_name, "pe": round(multiple, 2), "basic_industry": peer.basic_industry,
+                               "segment": peer_segment, "period": found["period"], "source": found["source"]})
             if peer_segment:
                 pe_by_segment.setdefault(peer_segment, []).append(multiple)
         else:
@@ -707,7 +729,7 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
             peer_pe = sum(part["weight"] * part["multiple"] for part in pe_parts)
     if peer_pe:
         peer_pe = scalar("peer_price_to_earnings", peer_pe)
-    pe_f = calc("valuation", "peer_price_to_earnings_median", peer_pe, "x", "peers' price-to-earnings as Screener shows it at the last close: the median, or where segments have their own peers the "
+    pe_f = calc("valuation", "peer_price_to_earnings_median", peer_pe, "x", "peers' price-to-earnings on the last four quarters, as Screener shows it (NSE's, or worked out on the same quarters, where Screener has not been read): the median, or where segments have their own peers the "
                 "profit-weighted mean of each segment's multiple",
                 inputs=peer_inputs, attributes={"peers": len(peer_pes)}) if peer_pe else None
 
@@ -873,7 +895,8 @@ def value_company(db: Session, company_id: str, *, use_overrides: bool = True, e
     out.update({
         "price": price, "price_date": price_f.period_end, "fy": fy, "basis": basis, "net_liquid": net_liquid, "shares": shares,
         "sotp_unallocated": unallocated, "sheet0": sheet0, "associates": associates, "pe_parts": pe_parts,
-        "peer_multiple": {"multiple": peer_pe, "used": peers_used, "left_out": peers_left_out, "chosen": _how_chosen(stock, peers_used)},
+        "peer_multiple": {"multiple": peer_pe, "used": peers_used, "left_out": peers_left_out, "chosen": _how_chosen(stock, peers_used),
+                          "period": "last four quarters", "enough": bool(peer_pe)},
         "payout": payout, "liquid0": liquid0, "roc": locals().get("roc"),
         "equity_bridge": {"items": bridge_items, "added": added, "minority": minority, "fact_ids": [f.id for f in bridge_facts]},
         "deals": {k: [{**{x: y for x, y in d.items() if x != "facts"}, "fact_ids": [f.id for f in d["facts"]]} for d in v] for k, v in deals.items()},

@@ -1175,7 +1175,7 @@ def _cash_flow_intelligence(cfi: dict) -> dict | None:
     bridge_steps = [
         {"label": label, "value": cfo_bridge.get(field)}
         for field, label in (
-            ("operating_profit", "Operating Profit"), ("receivables_change", "Receivables"),
+            ("operating_profit", "Profit before WC changes"), ("receivables_change", "Receivables"),
             ("inventory_change", "Inventory"), ("payables_change", "Payables"),
             ("loans_advances_change", "Loans & Advances"), ("other_wc_change", "Other WC Items"),
             ("taxes_paid", "Taxes Paid"),
@@ -1191,7 +1191,7 @@ def _cash_flow_intelligence(cfi: dict) -> dict | None:
     conversion_latest = conversion.get("latest") or {}
     conversion_metrics = []
     if conversion_latest.get("ratio_pct") is not None:
-        conversion_metrics.append({"label": "CFO / Operating Profit", "value": conversion_latest["ratio_pct"], "unit": "%"})
+        conversion_metrics.append({"label": "CFO ÷ profit before WC changes", "value": conversion_latest["ratio_pct"], "unit": "%"})
     if conversion.get("cumulative_3y", {}).get("cumulative_cfo_to_operating_profit_pct") is not None:
         conversion_metrics.append({"label": "3Y Cumulative Conversion", "value": conversion["cumulative_3y"]["cumulative_cfo_to_operating_profit_pct"], "unit": "%"})
 
@@ -1590,6 +1590,8 @@ def _concall(db: Session, company_id: str, extras: dict) -> dict | None:
     guidance = data.get("guidance") or []
     if guidance:
         def _target(g: dict) -> str:
+            if "target" in g:       # the figure in the unit its own words give
+                return g["target"] or ("in words only" if g["guidance_type"] == "quantitative" else "qualitative")
             if g["guidance_type"] == "quantitative":
                 if g.get("target_low") is not None and g.get("target_high") is not None:
                     return f"{g['target_low']:g}-{g['target_high']:g} {g.get('unit') or ''}".strip()
@@ -1601,7 +1603,7 @@ def _concall(db: Session, company_id: str, extras: dict) -> dict | None:
             "title": "Management guidance",
             "columns": ["Period", "Target", "Tone", "Status"],
             "rows": [
-                {"label": g["metric"].replace("_", " ").title(), "values": [g.get("period") or "—", _target(g), g.get("tone") or "—", g["status"]]}
+                {"label": g["metric"].replace("_", " ").title(), "values": [g.get("period") or "—", _target(g), g.get("tone") or "—", g.get("comparison_label") or g["status"]]}
                 for g in guidance[:15]
             ],
         }
@@ -1618,7 +1620,7 @@ def _concall(db: Session, company_id: str, extras: dict) -> dict | None:
             {
                 "metric": g["metric"].replace("_", " ").title(),
                 "target": _target(g),
-                "status": _GUIDANCE_STATUS_LABEL.get(g["status"], g["status"].replace("_", " ").title()),
+                "status": g.get("comparison_label") or _GUIDANCE_STATUS_LABEL.get(g["status"], g["status"].replace("_", " ").title()),
                 "statusTone": _GUIDANCE_STATUS_TONE.get(g["status"], "neutral"),
             }
             for g in guidance[:15]

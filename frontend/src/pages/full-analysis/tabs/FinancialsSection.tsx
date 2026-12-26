@@ -5,10 +5,11 @@ import type { FullAnalysis } from "../../../types";
 import TrendChart from "../TrendChart";
 import ChartCard, { LegendDot, axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "../../../shared/charts/ChartCard";
 import ComboTrendChart from "../../../shared/charts/ComboTrendChart";
+import { fixed } from "../../../shared/lib/display";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function trendArrow(trend: string | null | undefined) {
@@ -241,7 +242,7 @@ function CagrBarChart({ m }: { m: FullAnalysis["metrics"] }) {
         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
         <XAxis dataKey="metric" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} width={48} />
-        <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`${v.toFixed(1)}%`, ""]} />
+        <Tooltip {...chartTooltipStyle} formatter={(v: number) => [`${fixed(v, 1)}%`, ""]} />
         <Legend wrapperStyle={{ fontSize: 11, color: "var(--text-dim)" }} />
         <Bar dataKey="3Y" fill="var(--accent-gold)" radius={[4, 4, 0, 0]} maxBarSize={26} />
         <Bar dataKey="5Y" fill="var(--accent-gold-bright)" radius={[4, 4, 0, 0]} maxBarSize={26} />
@@ -254,7 +255,7 @@ function CagrBarChart({ m }: { m: FullAnalysis["metrics"] }) {
 export default function FinancialsSection({ analysis }: { analysis: FullAnalysis }) {
   const m = analysis.metrics;
   const sectorMedians = analysis.peers?.sector_medians;
-  const crFmt = (v: number) => `₹${(v / 1e7).toFixed(0)}Cr`;
+  const crFmt = (v: number) => `₹${fixed(v / 1e7, 0)}Cr`;
 
   return (
     <div className="space-y-4">
@@ -286,22 +287,22 @@ export default function FinancialsSection({ analysis }: { analysis: FullAnalysis
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {m?.pat_series && (
           <ChartCard eyebrow="Earnings" title="Net Income / PAT (₹)">
-            <TrendChart data={m.pat_series} color="var(--accent-green)" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
+            <TrendChart data={m.pat_series} color="var(--accent-green)" formatter={(v) => `₹${fixed(v / 1e7, 0)}Cr`} />
           </ChartCard>
         )}
         {m?.roce_series && (
           <ChartCard eyebrow="Returns" title="Return on Capital Employed (ROCE %)">
-            <TrendChart data={m.roce_series} color="var(--accent-gold-bright)" formatter={(v) => `${v.toFixed(1)}%`} />
+            <TrendChart data={m.roce_series} color="var(--accent-gold-bright)" formatter={(v) => `${fixed(v, 1)}%`} />
           </ChartCard>
         )}
         {m?.fcf_series && (
           <ChartCard eyebrow="Cash Flow" title="Free Cash Flow (₹)">
-            <TrendChart data={m.fcf_series} color="var(--accent-yellow)" formatter={(v) => `₹${(v / 1e7).toFixed(0)}Cr`} />
+            <TrendChart data={m.fcf_series} color="var(--accent-yellow)" formatter={(v) => `₹${fixed(v / 1e7, 0)}Cr`} />
           </ChartCard>
         )}
         {m?.roe_series && (
           <ChartCard eyebrow="Returns" title="Return on Equity (ROE %)">
-            <TrendChart data={m.roe_series} color="var(--accent-sky)" formatter={(v) => `${v.toFixed(1)}%`} />
+            <TrendChart data={m.roe_series} color="var(--accent-sky)" formatter={(v) => `${fixed(v, 1)}%`} />
           </ChartCard>
         )}
       </div>

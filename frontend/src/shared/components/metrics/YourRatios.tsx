@@ -4,12 +4,13 @@
 // this feeds a score.
 import { useCallback, useEffect, useState } from "react";
 import { req } from "../../../api/client";
+import { fixed } from "../../lib/display";
 
 interface Catalogue { ratios: Record<string, string>; fields: { name: string; about: string }[]; examples: { name: string; formula: string }[]; max: number }
 interface Values { years: string[]; basis: string; ratios: { name: string; formula: string; values: (number | null)[]; error: string | null }[] }
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const dim = "var(--text-dim)";
-const fmt = (v: number | null) => (v == null ? "—" : Math.abs(v) >= 1000 ? v.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : v.toFixed(Math.abs(v) >= 10 ? 1 : 2));
+const fmt = (v: number | null) => (v == null ? "—" : Math.abs(v) >= 1000 ? v.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : fixed(v, Math.abs(v) >= 10 ? 1 : 2));
 
 export function YourRatios({ stockId, years: showYears = 8 }: { stockId: string; years?: number }) {
   const [cat, setCat] = useState<Catalogue | null>(null);

@@ -6,28 +6,29 @@ import ComboTrendChart from "../../../shared/charts/ComboTrendChart";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, readable } from "../words";
 import { useExplain } from "../../../insights/useExplain";
+import { fixed } from "../../../shared/lib/display";
 
 function fmtSectorKpiValue(value: number | null | undefined, unit: string): string {
   if (value === null || value === undefined) return "—";
   switch (unit) {
     case "%":
-      return `${value.toFixed(1)}%`;
+      return `${fixed(value, 1)}%`;
     case "MT":
-      return `${value.toFixed(2)} MT`;
+      return `${fixed(value, 2)} MT`;
     case "tonnes":
       return `${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })} t`;
     case "units":
       return value.toLocaleString("en-IN", { maximumFractionDigits: 0 });
     case "days":
-      return `${value.toFixed(2)} days`;
+      return `${fixed(value, 2)} days`;
     case "USD/bbl":
-      return `$${value.toFixed(2)}/bbl`;
+      return `$${fixed(value, 2)}/bbl`;
     case "INR Cr":
       return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`;
     case "INR":
       return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 })}`;
     case "x":
-      return `${value.toFixed(2)}x`;
+      return `${fixed(value, 2)}x`;
     case "kt":
       return `${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })} kt`;
     case "Mn sq ft":
@@ -77,11 +78,11 @@ function fmtSectorKpiValue(value: number | null | undefined, unit: string): stri
     case "USD/day":
       return `US$${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}/day`;
     case "USD Bn":
-      return `US$${value.toFixed(2)} Bn`;
+      return `US$${fixed(value, 2)} Bn`;
     case "USD Mn":
       return `US$${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Mn`;
     case "USD k":
-      return `US$${value.toFixed(1)}k`;
+      return `US$${fixed(value, 1)}k`;
     default:
       return value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   }
@@ -89,7 +90,7 @@ function fmtSectorKpiValue(value: number | null | undefined, unit: string): stri
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function fmtCr(v: number | null | undefined) {

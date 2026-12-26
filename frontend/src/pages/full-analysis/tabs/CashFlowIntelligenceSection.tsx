@@ -1,16 +1,17 @@
 import { APP_LOOK, FreeCashFlowNote, OtherDuesNote, coverageText } from "../../../shared/components/metrics/FigureNotes";
 import { useState, useEffect } from "react";
-import { cumulativeLabel } from "../statedFigures";
+import { CASH_RATIO_NAME, cashRatioYear, cumulativeLabel } from "../statedFigures";
 import { api } from "../../../api";
 import type { FullAnalysis, CashFlowIntelligence, CfRiskFlag, CfForensicPattern } from "../../../types";
 import ChartCard, { ChartEmptyState } from "../../../shared/charts/ChartCard";
 import StatementTypeToggle, { type StatementType } from "../StatementTypeToggle";
 import { basisWords, readable } from "../words";
 import { useExplain } from "../../../insights/useExplain";
+import { fixed } from "../../../shared/lib/display";
 
 function fmt(v: number | null | undefined, suffix = "", d = 1) {
   if (v === null || v === undefined) return "—";
-  return `${v.toFixed(d)}${suffix}`;
+  return `${fixed(v, d)}${suffix}`;
 }
 
 function fmtCr(v: number | null | undefined) {
@@ -280,10 +281,10 @@ export default function CashFlowIntelligenceSection({ analysis }: { analysis: Fu
         </ChartCard>
 
         {/* 3. Conversion */}
-        <ChartCard eyebrow="Cash Conversion" title={`${cfi.period} · ${basis}`}>
+        <ChartCard eyebrow="Cash Conversion" title={`${CASH_RATIO_NAME} · ${basis}`}>
           <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="CFO / Operating Profit" value={fmt(cfi.conversion.latest.ratio_pct, "%")} sub={cfi.conversion.latest.band} />
-            <StatBlock label="Prior Period" value={fmt(cfi.conversion.prior_ratio_pct, "%")} />
+            <StatBlock label={cashRatioYear(cfi.period)} value={fmt(cfi.conversion.latest.ratio_pct, "%")} sub={cfi.conversion.latest.band} />
+            <StatBlock label="The year before" value={fmt(cfi.conversion.prior_ratio_pct, "%")} />
             <StatBlock label="Against the year before" value={readable(cfi.conversion.trend)} />
             <StatBlock label={cumulativeLabel(cfi.conversion.cumulative_3y?.periods_used)} value={fmt(cfi.conversion.cumulative_3y?.cumulative_cfo_to_operating_profit_pct, "%")} />
           </div>

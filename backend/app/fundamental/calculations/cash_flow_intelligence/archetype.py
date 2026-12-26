@@ -4,6 +4,7 @@ Configurable thresholds, versioned for future tuning traceability, same
 discipline as `balance_sheet_intelligence/archetype.py`.
 """
 from __future__ import annotations
+from app.fundamental.calculations.display import shown
 
 CF_ARCHETYPE_RULESET_VERSION = "CF_ENGINE_V1.0"
 
@@ -50,13 +51,13 @@ def classify_cash_flow_archetype(
 
     # Type C — Working Capital Trap
     if weak_conversion and not weak_cfo:
-        evidence.append(f"CFO conversion of {latest_conversion_pct:.0f}% is below the {t['weak_conversion_pct']:.0f}% threshold despite positive operating profit")
+        evidence.append(f"Operating cash flow was {shown(latest_conversion_pct, 0)}% of the profit before working-capital changes, below the {shown(t['weak_conversion_pct'], 0)}% threshold, although that profit was positive")
         return {"classification": "WORKING_CAPITAL_TRAP", "evidence": evidence,
                 "ruleset_version": CF_ARCHETYPE_RULESET_VERSION, "confidence": "MEDIUM"}
 
     # Type A — Cash Compounder
     if cfo_consistent and fcf_consistent_positive and healthy_conversion:
-        evidence.append(f"CFO stable, FCF consistently positive, conversion at {latest_conversion_pct:.0f}%")
+        evidence.append(f"Operating cash flow stable, free cash flow positive every year, and {shown(latest_conversion_pct, 0)}% of the profit before working-capital changes came in as cash")
         return {"classification": "CASH_COMPOUNDER", "evidence": evidence,
                 "ruleset_version": CF_ARCHETYPE_RULESET_VERSION, "confidence": "MEDIUM"}
 
@@ -68,7 +69,7 @@ def classify_cash_flow_archetype(
 
     # Type B — Growth Reinvestment
     if not weak_cfo and high_capex:
-        evidence.append(f"Positive CFO with high reinvestment (capex is {capex_to_cfo_pct:.0f}% of CFO)")
+        evidence.append(f"Positive CFO with high reinvestment (capex is {shown(capex_to_cfo_pct, 0)}% of CFO)")
         return {"classification": "GROWTH_REINVESTMENT", "evidence": evidence,
                 "ruleset_version": CF_ARCHETYPE_RULESET_VERSION, "confidence": "MEDIUM"}
 

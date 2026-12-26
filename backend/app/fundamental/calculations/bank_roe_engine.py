@@ -27,6 +27,7 @@ labelled as calculations/heuristics, never as reported figures.
 Units: shares in crore, money in INR crore, per-share in INR (mentor's units).
 """
 from __future__ import annotations
+from app.fundamental.calculations.display import shown
 
 # Mentor's own preset cases, used as the ROE -> exit-P/B anchor curve so the
 # multiple a target ROE "earns" matches how he priced it: bear 7% -> 1.0x,
@@ -301,21 +302,21 @@ def compute_bank_roe_analysis(inp: dict) -> dict:
     gap = growth_setting - self_g
     if gap > 0:
         insights.append(
-            f"At {roe_run:.1f}% ROE and {payout_pct:.0f}% payout the {who} funds about {self_g:.1f}% growth from "
-            f"retained profit against ~{growth_setting:.0f}% balance-sheet growth — a {gap:.1f}-point gap that has "
-            f"to come from new shares. It needs ~{crossover_roe(growth_setting, payout_pct):.1f}% ROE to stop asking.")
+            f"At {shown(roe_run, 1)}% ROE and {shown(payout_pct, 0)}% payout the {who} funds about {shown(self_g, 1)}% growth from "
+            f"retained profit against ~{shown(growth_setting, 0)}% balance-sheet growth — a {shown(gap, 1)}-point gap that has "
+            f"to come from new shares. It needs ~{shown(crossover_roe(growth_setting, payout_pct), 1)}% ROE to stop asking.")
     else:
         insights.append(
-            f"At {roe_run:.1f}% ROE the {who} funds ~{self_g:.1f}% growth from retained profit, covering the "
-            f"~{growth_setting:.0f}% balance-sheet growth without new equity.")
+            f"At {shown(roe_run, 1)}% ROE the {who} funds ~{shown(self_g, 1)}% growth from retained profit, covering the "
+            f"~{shown(growth_setting, 0)}% balance-sheet growth without new equity.")
     if imp_roe is not None:
         insights.append(
-            f"P/B of {pb:.2f}x prices in ~{imp_roe:.1f}% sustainable ROE (COE {coe:.0f}%, long-run growth {g_lt:.0f}%) "
-            f"versus a {roe_run:.1f}% run-rate — the market is paying for improvement, not current earnings."
+            f"P/B of {shown(pb, 2)}x prices in ~{shown(imp_roe, 1)}% sustainable ROE (COE {shown(coe, 0)}%, long-run growth {shown(g_lt, 0)}%) "
+            f"versus a {shown(roe_run, 1)}% run-rate — the market is paying for improvement, not current earnings."
             if imp_roe > roe_run + 1 else
-            f"P/B of {pb:.2f}x prices in ~{imp_roe:.1f}% sustainable ROE, at or below the {roe_run:.1f}% run-rate.")
+            f"P/B of {shown(pb, 2)}x prices in ~{shown(imp_roe, 1)}% sustainable ROE, at or below the {shown(roe_run, 1)}% run-rate.")
     if shares_hist and shares_hist[-1]["yoy_pct"] is not None and shares_hist[-1]["yoy_pct"] > 5:
-        insights.append(f"Implied share count rose {shares_hist[-1]['yoy_pct']:.0f}% in {shares_hist[-1]['fy']}, bonus and split shares left out: new shares have been taking part of the growth.")
+        insights.append(f"Implied share count rose {shown(shares_hist[-1]['yoy_pct'], 0)}% in {shares_hist[-1]['fy']}, bonus and split shares left out: new shares have been taking part of the growth.")
 
     return {
         "available": True,

@@ -33,7 +33,7 @@ from fastapi import HTTPException
 from app.config import config
 from app.logger import logger
 from app.fundamental.pipeline.full_analysis_service import get_full_analysis_dict
-from app.reporting import consistency
+from app.reporting import against_close, consistency
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "export_dashboard_template.html"
 _PREVIOUS_PATH = _TEMPLATE_PATH.with_name("export_dashboard_template.previous.html.gz")
@@ -108,8 +108,10 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
 
     with reporting_on(analysis_id):      # every section reads this analysis, also while it is still running
         bundle = _bundle_for(cid)
+    ctx = next((v for k, v in bundle.items() if k.endswith("/research-context") and isinstance(v, dict)), {})
+    against_close.deep_methods((ctx.get("deep") or {}).get("valuation"), (full_analysis.get("company_info") or {}).get("current_price"))
     full_analysis["exported_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    full_analysis["consistency"] = _safe(consistency.audit, full_analysis, bundle)     # before anything is drawn from the two
+    full_analysis = _safe(consistency.put_in, full_analysis, bundle) or full_analysis     # before anything is drawn from the two
     return full_analysis, bundle
 
 

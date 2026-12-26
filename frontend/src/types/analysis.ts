@@ -1,11 +1,28 @@
 import type { ReportBlueprint } from "./company";
 
+// backend app/prices/official_close.py: the price an end-of-day report goes by
+export interface ReportPrice {
+  price: number;
+  price_kind?: "OFFICIAL_CLOSE" | "PRIOR_CLOSE" | "UNOFFICIAL";
+  session?: string;                // the trading day of the close
+  wanted_session?: string;         // PRIOR_CLOSE: the later day whose close is not on file
+  previous_close: number | null;
+  change_pct: number | null;
+  change_note?: string | null;
+  nse_quote?: Record<string, unknown> | null;
+  last_trade?: { price: number; at: string | null; source: string | null } | null;
+  currency: string;
+  as_of: string;
+  source: string;
+}
+
 // Growth a year between the years on file, for a company with too few of them for a 3-year rate
 export interface GrowthOnRecord { from: string; to: string; years: number; revenue: number | null; pat: number | null }
 
 export interface Metrics {
   pe_note?: string | null;      // why there is no P/E (a loss over the last four quarters)
   pe_as_of?: string | null;
+  _metric_sources?: Record<string, string>;
   roce_basis?: string | null;
   // backend app/reporting/report_check.py: figures printed in more than one place, compared after every build
   _report_check?: { status: "OK" | "MISMATCH"; checks: { figure: string; status: "OK" | "MISMATCH" | "SKIPPED"; values: Record<string, number> }[]; consistency?: ConsistencyAudit | null };
@@ -318,6 +335,7 @@ export interface PeerEntry {
   debt_to_equity?: number | null;
   net_debt_to_ebitda?: number | null;
   fcf_to_pat?: number | null;
+  pe_source?: string | null;       // who printed it: SCREENER or NSE
   pe_ratio?: number | null;
   pb_ratio?: number | null;
   ev_to_ebitda?: number | null;
@@ -344,9 +362,11 @@ export interface DataQualityDetail {
 
 /** Every figure the report prints more than once, compared (backend reporting/consistency.py). */
 export interface ConsistencyAudit {
-  status: "OK" | "DIFFERENT"; compared: number; same: number; different: string[]; not_comparable: string[];
+  version?: number;                // 2 since 27 Dec 2026: counted from what is printed; an earlier count is not shown
+  status: "OK" | "DIFFERENT"; repeated: number; matches: number; discrepancies: number; different: string[]; incomparable: string[]; single: string[];
   rows: { figure: string; unit: string; status: "SAME" | "DIFFERENT" | "NOT_COMPARABLE" | "ONE_PLACE"; why: string | null;
-    places: { place: string; value: number; unit: string; period: string | null; basis: string | null; source: string | null; formula: string | null }[] }[];
+    groups?: { period: string | null; basis: string | null; formula: string | null; places: number; agree: boolean | null }[];
+    places: { block?: string; place: string; shown?: string | null; value: number; unit: string; period: string | null; basis: string | null; source: string | null; formula: string | null }[] }[];
 }
 
 export interface PeersData {
@@ -400,16 +420,8 @@ export interface FullAnalysis {
     basic_industry?: string | null;
     market_cap: number | null;
     market_cap_category: string | null;
-    current_price?: {
-      price: number;
-      previous_close: number | null;
-      change_pct: number | null;
-      day_high: number | null;
-      day_low: number | null;
-      currency: string;
-      as_of: string;
-      source: string;
-    } | null;
+    current_price?: ReportPrice | null;
+    multiples_at?: { market_cap: number; price: number | null; at: string | null } | null;     // a report made while the market was open
     week52_high?: number | null;
     week52_low?: number | null;
   } | null;

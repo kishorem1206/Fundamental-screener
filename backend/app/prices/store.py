@@ -99,7 +99,8 @@ def nse_daily_closes(symbol: str, exchange: str = "NSE", days: int = 365, weekly
     db = get_db()
     try:
         rows = db.query(PriceBar.bar_date, PriceBar.close).filter(
-            PriceBar.stock_id == f"NSE:{symbol.upper()}", PriceBar.bar_date >= date.today() - timedelta(days=days)).order_by(PriceBar.bar_date).all()
+            PriceBar.stock_id == f"NSE:{symbol.upper()}", PriceBar.bar_date >= date.today() - timedelta(days=days),
+            PriceBar.source.notin_(LIVE)).order_by(PriceBar.bar_date).all()     # closes only: a live candle is the last trade of an unfinished day
     except Exception:  # noqa: BLE001
         return []
     finally:

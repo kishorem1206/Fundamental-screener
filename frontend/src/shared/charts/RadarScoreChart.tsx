@@ -3,6 +3,7 @@ import {
 } from "recharts";
 import { chartTooltipStyle, ChartEmptyState } from "./ChartCard";
 import type { Scores } from "../../types";
+import { fixed } from "../lib/display";
 
 const CATEGORIES: { key: keyof Scores; label: string }[] = [
   { key: "growth", label: "Growth" },
@@ -62,7 +63,7 @@ export default function RadarScoreChart({ scores, height = 420, upright = false 
         />
         <Tooltip
           {...chartTooltipStyle}
-          formatter={(v: number) => [v.toFixed(1), "Score"]}
+          formatter={(v: number) => [fixed(v, 1), "Score"]}
         />
       </RadarChart>
     </ResponsiveContainer>

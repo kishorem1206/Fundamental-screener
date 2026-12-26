@@ -6,6 +6,7 @@ every rule ID, matching the same "never silently omit a rule" discipline
 as `balance_sheet_intelligence/red_flags.py`.
 """
 from __future__ import annotations
+from app.fundamental.calculations.display import shown
 
 _LOW_CONVERSION_THRESHOLD_PCT = 50.0
 _UNALLOCATED_CAPITAL_DRAG_THRESHOLD_PCT = 25.0
@@ -32,10 +33,10 @@ def rule_1_low_cfo_conversion(current_ratio_pct: float | None, prior_ratio_pct: 
 
     if current_low and prior_low:
         severity, status, persistence = "RED", "TRIGGERED", 2
-        evidence = [f"CFO conversion was {current_ratio_pct:.0f}% this period and {prior_ratio_pct:.0f}% the prior period, both below {_LOW_CONVERSION_THRESHOLD_PCT:.0f}%"]
+        evidence = [f"Operating cash flow was {shown(current_ratio_pct, 0)}% of the profit before working-capital changes this year and {shown(prior_ratio_pct, 0)}% the year before, both below {shown(_LOW_CONVERSION_THRESHOLD_PCT, 0)}%"]
     elif current_low:
         severity, status, persistence = "WATCH", "TRIGGERED", 1
-        evidence = [f"CFO conversion was {current_ratio_pct:.0f}%, below {_LOW_CONVERSION_THRESHOLD_PCT:.0f}% — single period, not yet a persistent pattern"]
+        evidence = [f"Operating cash flow was {shown(current_ratio_pct, 0)}% of the profit before working-capital changes, below {shown(_LOW_CONVERSION_THRESHOLD_PCT, 0)}% — single period, not yet a persistent pattern"]
     else:
         severity, status, persistence, evidence = "WATCH", "NOT_TRIGGERED", 0, []
 
@@ -53,7 +54,7 @@ def rule_2_unallocated_capital_drag(other_investing: float | None, annual_cfo: f
                      None, _UNALLOCATED_CAPITAL_DRAG_THRESHOLD_PCT, period, 0, [], ["SCREENER"], "UNAVAILABLE")
     ratio_pct = abs(other_investing) / abs(annual_cfo) * 100
     triggered = ratio_pct > _UNALLOCATED_CAPITAL_DRAG_THRESHOLD_PCT
-    evidence = [f"Other investing items are {ratio_pct:.0f}% of annual CFO — disclosure quality not independently verifiable"] if triggered else []
+    evidence = [f"Other investing items are {shown(ratio_pct, 0)}% of annual CFO — disclosure quality not independently verifiable"] if triggered else []
     return _flag("UNALLOCATED_CAPITAL_DRAG", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
                  "Other Investing Items / Annual CFO", round(ratio_pct, 2), _UNALLOCATED_CAPITAL_DRAG_THRESHOLD_PCT,
                  period, 0, evidence, ["SCREENER"], "LOW" if triggered else "MEDIUM")
@@ -79,7 +80,7 @@ def rule_4_fcf_negative_multiple_periods(fcf_quality_classification: str | None,
 
 def rule_5_cash_reconciliation_mismatch(reconciliation_status: str | None, difference_pct: float | None, period: str | None) -> dict:
     triggered = reconciliation_status == "CASH_FLOW_RECONCILIATION_ERROR"
-    evidence = [f"Cash bridge residual is {difference_pct:.1f}% of the closing balance, beyond the rounding-noise tolerance"] if triggered and difference_pct is not None else []
+    evidence = [f"Cash bridge residual is {shown(difference_pct, 1)}% of the closing balance, beyond the rounding-noise tolerance"] if triggered and difference_pct is not None else []
     return _flag("CASH_RECONCILIATION_MISMATCH", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
                  "Cash bridge reconciliation", reconciliation_status, "VALID", period, 0, evidence,
                  ["SCREENER"], "HIGH" if reconciliation_status else "UNAVAILABLE")

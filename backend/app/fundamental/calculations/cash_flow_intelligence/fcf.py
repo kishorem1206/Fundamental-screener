@@ -11,6 +11,7 @@ from __future__ import annotations
 
 _DIVERGENCE_TOLERANCE_PCT = 5.0
 _ROUNDING_CR = 2.0      # four lines, each rounded to a crore
+from app.fundamental.calculations.display import half_up
 
 DEFINITION = "Cash from operations − fixed assets bought + fixed assets sold"
 SIMPLE_DEFINITION = "Cash from operations − fixed assets bought"
@@ -52,7 +53,7 @@ def _ratio(name: str, top: float | None, below: float | None, top_name: str, bel
     """One cash ratio with what it is made of. No percentage of a loss or of nothing."""
     why = (f"{top_name} not on file" if top is None else f"{below_name} not on file" if below is None
            else f"{below_name} is not above zero" if below <= 0 else None)
-    return {"name": name, "value_pct": None if why else round(top / below * 100, 1), "numerator": top, "denominator": below,
+    return {"name": name, "value_pct": None if why else half_up(top / below * 100, 1), "numerator": top, "denominator": below,
             "formula": f"{top_name} ÷ {below_name}", "period": period, "reason": why}
 
 
@@ -103,4 +104,4 @@ def other_dues_in_cash(other_working_capital: float | None, cfo: float | None) -
     if other_working_capital is None or not cfo or cfo <= 0 or other_working_capital <= 0:
         return None
     share = other_working_capital / cfo * 100
-    return {"amount": round(other_working_capital, 1), "share_of_cfo_pct": round(share, 1)} if share >= OTHER_DUES_SHARE_PCT else None
+    return {"amount": half_up(other_working_capital, 1), "share_of_cfo_pct": half_up(share, 1)} if share >= OTHER_DUES_SHARE_PCT else None

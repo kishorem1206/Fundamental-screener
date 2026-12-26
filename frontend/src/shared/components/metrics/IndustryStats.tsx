@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { MetricHead, MetricRow } from "./MetricRow";
 import { RangeBar } from "./RangeBar";
+import { fixed } from "../../lib/display";
 
 interface Ratio { key: string; label: string; definition: string; higher_is_better: boolean; value: number | null; p25: number | null; median: number | null;
   p75: number | null; n: number; percentile: number | null; too_few: boolean }
@@ -18,10 +19,10 @@ const PCT = new Set(["roce", "roe", "opm", "revenue_cagr_3y"]);
 /** One format per ratio, used for the value and its peer figures alike. */
 export function fmtRatio(key: string, v: number | null): string {
   if (v == null) return "—";
-  if (PCT.has(key)) return `${v.toFixed(1)}%`;
-  if (key === "fcf_to_pat") return `${(v * 100).toFixed(0)}%`;
-  if (key === "debtor_days") return `${v.toFixed(0)} d`;
-  return `${v.toFixed(2)}x`;
+  if (PCT.has(key)) return `${fixed(v, 1)}%`;
+  if (key === "fcf_to_pat") return `${fixed(v * 100, 0)}%`;
+  if (key === "debtor_days") return `${fixed(v, 0)} d`;
+  return `${fixed(v, 2)}x`;
 }
 const pctColor = (p: number | null) => (p == null ? "var(--text-dim)" : p >= 75 ? "var(--accent-green)" : p >= 50 ? "var(--accent-gold-bright)" : p >= 25 ? "var(--accent-yellow)" : "var(--accent-red)");
 

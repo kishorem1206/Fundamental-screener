@@ -9,6 +9,7 @@ import type { DonutSlice } from "../../../shared/charts/DonutChart";
 import { ValuationExtras } from "../../../shared/components/metrics/ValuationExtras";
 import ScoreExplained from "../../../shared/components/metrics/ScoreExplained";
 import { ScoreHistory } from "../../../shared/components/metrics/ScoreHistory";
+import { fixed } from "../../../shared/lib/display";
 
 const TIER_COLOR: Record<number, string> = { 1: "var(--accent-green)", 2: "var(--accent-gold)", 3: "var(--text-secondary)" };
 
@@ -165,19 +166,19 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <ScoreTile
           label="Composite Score"
-          value={overallScore !== null && overallScore !== undefined ? `${overallScore.toFixed(0)}` : "—"}
+          value={overallScore !== null && overallScore !== undefined ? `${fixed(overallScore, 0)}` : "—"}
           sub={s?.overall_rating || undefined}
           color={scoreColor(overallScore)}
         />
         <ScoreTile
           label="Confidence"
-          value={confidence !== null && confidence !== undefined ? `${confidence.toFixed(0)} of 100` : "—"}
+          value={confidence !== null && confidence !== undefined ? `${fixed(confidence, 0)} of 100` : "—"}
           sub="analysis quality"
           color="var(--accent-gold-bright)"
         />
         <ScoreTile
           label="Data Quality"
-          value={dq !== null && dq !== undefined ? `${dq.toFixed(0)} of 100` : "—"}
+          value={dq !== null && dq !== undefined ? `${fixed(dq, 0)} of 100` : "—"}
           sub="data completeness"
           color="var(--accent-sky)"
         />
@@ -203,7 +204,7 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
               <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
                 Profitability includes{" "}
                 <b style={{ color: s.profitability_direction.adjustment < 0 ? "var(--accent-red)" : "var(--accent-green)" }}>
-                  {s.profitability_direction.adjustment > 0 ? "+" : ""}{s.profitability_direction.adjustment.toFixed(1)} points
+                  {s.profitability_direction.adjustment > 0 ? "+" : ""}{fixed(s.profitability_direction.adjustment, 1)} points
                 </b>{" "}
                 for direction: {Object.entries(s.profitability_direction.signals)
                   .map(([k, v]) => `${k.replace(/_/g, " ").replace("roce", "ROCE").replace("roe", "ROE").replace("roa", "ROA").replace("ebitda", "EBITDA").replace("pat", "PAT")} ${v.toLowerCase().replace(/_/g, " ")}`).join(", ")}.
@@ -217,15 +218,15 @@ export default function ScoresSection({ analysis }: { analysis: FullAnalysis }) 
             ))}
             {!!s?.refinement?.governance?.penalty && (
               <p className="text-xs mt-2" style={{ color: "var(--text-secondary)" }}>
-                <b style={{ color: "var(--accent-red)" }}>−{s.refinement.governance.penalty.toFixed(1)} points</b> off the overall score for the promoters:{" "}
-                {s.refinement.governance.flags.map((f) => f.points == null ? f.description.replace(/\.$/, "") : `${f.description} (−${f.points.toFixed(1)})`).join("; ")}.
+                <b style={{ color: "var(--accent-red)" }}>−{fixed(s.refinement.governance.penalty, 1)} points</b> off the overall score for the promoters:{" "}
+                {s.refinement.governance.flags.map((f) => f.points == null ? f.description.replace(/\.$/, "") : `${f.description} (−${fixed(f.points, 1)})`).join("; ")}.
               </p>
             )}
           </ChartCard>
         </div>
         <div className="lg:col-span-2">
           <ChartCard eyebrow="Composite Weighting" title="How the score is built">
-            <DonutChart data={weightSlices} formatter={(v) => `${(v * 100).toFixed(0)}%`} />
+            <DonutChart data={weightSlices} formatter={(v) => `${fixed(v * 100, 0)}%`} />
           </ChartCard>
         </div>
       </div>

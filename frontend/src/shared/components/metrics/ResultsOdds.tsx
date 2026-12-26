@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
+import { fixed } from "../../lib/display";
 
 interface Fifth { fifth: number; train_events: number; train_beat: number | null; test_events: number; test_predicted: number | null; test_beat: number | null }
 interface Odds {
@@ -17,11 +18,11 @@ interface Odds {
 }
 
 const dim = "var(--text-dim)";
-const pct = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
+const pct = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${fixed(v * 100, d)}%`);
 const FMT: Record<string, (v: number) => string> = {
-  rsi14: (v) => v.toFixed(0), vol_ratio: (v) => `×${Math.exp(v).toFixed(2)}`,
+  rsi14: (v) => fixed(v, 0), vol_ratio: (v) => `×${fixed(Math.exp(v), 2)}`,
 };
-const fact = (k: string, v: number) => (FMT[k] ? FMT[k](v) : `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
+const fact = (k: string, v: number) => (FMT[k] ? FMT[k](v) : `${v > 0 ? "+" : ""}${fixed(v * 100, 1)}%`);
 const NAMES = ["lowest", "second", "middle", "fourth", "highest"];
 
 export function ResultsOdds({ stockId }: { stockId: string }) {
@@ -78,7 +79,7 @@ export function ResultsOdds({ stockId }: { stockId: string }) {
         </table>
       </div>
       <p className="metric-def mt-2">
-        Test year {d.test.from} to {d.test.to}, never seen by the fit ({d.train.from} to {d.train.to}). Ranking skill AUC <span className="num">{d.test.auc?.toFixed(3) ?? "—"}</span> (0.5 = none);
+        Test year {d.test.from} to {d.test.to}, never seen by the fit ({d.train.from} to {d.train.to}). Ranking skill AUC <span className="num">{fixed(d.test.auc, 3) ?? "—"}</span> (0.5 = none);
         Brier score <span className="num">{d.test.brier_model ?? "—"}</span> vs <span className="num">{d.test.brier_base ?? "—"}</span> for the base rate alone (lower is better). The edge is small: read it as a tilt across many
         results days, not about one company.
       </p>
@@ -87,7 +88,7 @@ export function ResultsOdds({ stockId }: { stockId: string }) {
         <p className="mt-1">{d.events_total.toLocaleString("en-IN")} results days of {d.stocks.toLocaleString("en-IN")} NSE stocks since 2021: the earliest broadcast per quarter (NSE's results feeds). The reaction session
           follows the broadcast (at or after 15:30 IST: the next session). "Beat" = the stock's move that session above the equal-weight average move of every NSE stock. Eight facts read at the close
           before: {Object.values(d.about).join("; ")}. A logistic regression on these (standardised, a small ridge penalty) is fitted on the earlier years and tested on the last year.
-          Weights: {d.coefficients.map((c) => `${c.feature} ${c.weight > 0 ? "+" : ""}${c.weight.toFixed(2)}`).join(", ")}. Built {d.built}; display only, feeds no score.</p>
+          Weights: {d.coefficients.map((c) => `${c.feature} ${c.weight > 0 ? "+" : ""}${fixed(c.weight, 2)}`).join(", ")}. Built {d.built}; display only, feeds no score.</p>
       </details>
     </div>
   );

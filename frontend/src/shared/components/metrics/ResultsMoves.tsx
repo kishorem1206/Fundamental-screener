@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
+import { fixed } from "../../lib/display";
 
 interface Ev { quarter: string; broadcast: string; before: string; on: string; move: number; nifty: number | null; relative: number | null }
 interface Data { events: Ev[]; all_events?: number; note?: string;
@@ -11,7 +12,7 @@ interface Data { events: Ev[]; all_events?: number; note?: string;
   next_results: { date: string; purpose: string } | null; source?: string }
 
 const dim = "var(--text-dim)";
-const pc = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
+const pc = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${fixed(v * 100, 1)}%`);
 const tone = (v: number | null | undefined) => (v == null ? dim : v > 0 ? "var(--accent-green)" : v < 0 ? "var(--accent-red)" : "var(--text-secondary)");
 const qLabel = (q: string) => { const d = new Date(`${q}T00:00:00Z`); return `${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} ${String(d.getUTCFullYear()).slice(2)}`; };
 
@@ -36,7 +37,7 @@ export function ResultsMoves({ stockId }: { stockId: string }) {
       {d.note && <p className="text-xs" style={{ color: dim }}>{d.note}</p>}
       {s ? (
         <p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>
-          Typical move against the Nifty: <b className="num" style={{ color: "var(--text-primary)" }}>±{(s.typical_relative * 100).toFixed(1)}%</b> (median size over the last {s.events} results; the stock alone ±{(s.typical_move * 100).toFixed(1)}%) ·
+          Typical move against the Nifty: <b className="num" style={{ color: "var(--text-primary)" }}>±{fixed(s.typical_relative * 100, 1)}%</b> (median size over the last {s.events} results; the stock alone ±{fixed(s.typical_move * 100, 1)}%) ·
           beat the Nifty <b className="num">{s.beat}</b>, lagged <b className="num">{s.lagged}</b> · range <span className="num" style={{ color: tone(s.largest_down) }}>{pc(s.largest_down)}</span> to <span className="num" style={{ color: tone(s.largest_up) }}>{pc(s.largest_up)}</span>
           {d.next_results ? <> · next results <b className="num">{d.next_results.date}</b></> : null}
         </p>

@@ -7,7 +7,7 @@ export interface ResearchContext {
       left_out?: Record<string, number>;    // methods that gave a value of nothing or less, kept out of the blend
       base: { dcf: number | null; sotp: number | null; relative: number | null; average: number | null; gap: number | null };
       range: Record<string, number | null>; assumptions: { key: string; for: string; value: number; unit: string | null; why: string | null }[];
-      peer_multiple?: { multiple: number | null; used: { symbol: string; name: string; pe: number }[]; left_out: { symbol: string; name: string; why: string }[]; chosen?: string | null } | null };
+      peer_multiple?: { multiple: number | null; used: { symbol: string; name: string; pe: number; segment?: string | null; source?: string | null }[]; left_out: { symbol: string; name: string; why: string }[]; chosen?: string | null; period?: string | null } | null };
     segments?: { name: string; revenue: number | null; result: number | null; margin: number | null; revenue_share: number | null; result_share: number | null;
       assets: number | null; growth?: number | null }[];
     segments_period?: string | null;

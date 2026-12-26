@@ -14,6 +14,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import Shareholding, ShareholdingScreener
+from app.fundamental.calculations.display import shown
 
 SOURCE_LABEL = "Screener.in (shareholding pattern)"
 DECLINE_EVENT = "PROMOTER_HOLDING_DECLINE"
@@ -46,8 +47,8 @@ def declines(rows: list) -> list[dict]:
             continue
         out.append({
             "event_type": DECLINE_EVENT, "severity": "HIGH" if fall >= SEVERE_POINTS else "MEDIUM", "event_date": str(curr.period_end),
-            "description": f"Promoter holding fell from {before:.2f}% ({_month(prev.period_end)}) to {now:.2f}% ({_month(curr.period_end)}), "
-                           f"{fall:.2f} percentage points in one quarter.",
+            "description": f"Promoter holding fell from {shown(before, 2)}% ({_month(prev.period_end)}) to {shown(now, 2)}% ({_month(curr.period_end)}), "
+                           f"{shown(fall, 2)} percentage points in one quarter.",
             "evidence": {"prior_period": str(prev.period_end), "prior_promoter_pct": before, "current_period": str(curr.period_end),
                          "current_promoter_pct": now, "change_pct_points": round(-fall, 3), "source": SOURCE_LABEL},
         })

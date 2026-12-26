@@ -5,6 +5,7 @@ import type { SectorCount, SectorMemberStock } from "../../types";
 import { MAIN_SECTORS, mainSectorFor } from "./sectorTaxonomy";
 import { Slot } from "../../daylight/AppFrame";
 import { Card } from "../../daylight/components";
+import { fixed } from "../../shared/lib/display";
 
 const CATEGORY_LABEL: Record<string, string> = {
   LARGE_CAP: "Large Cap",
@@ -38,7 +39,7 @@ function CategoryBadge({ category }: { category: string | null }) {
 
 function fmtCr(v: number | null) {
   if (v === null) return "—";
-  return v >= 1000 ? `₹${(v / 1000).toFixed(1)}k Cr` : `₹${v.toFixed(0)} Cr`;
+  return v >= 1000 ? `₹${fixed(v / 1000, 1)}k Cr` : `₹${fixed(v, 0)} Cr`;
 }
 
 interface Division {

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import time
 from datetime import date, timedelta
+from app.fundamental.calculations.display import half_up
 
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
@@ -78,6 +79,7 @@ def _valuation_and_segments(db: Session, stock: Stock, start_deep: bool = True) 
     v = r.get("valuation") or {}
     if v and "skipped" not in v:
         sc = v["scenarios"]
+        v = {**v, "price": _close_on(db, stock.id, v["price_date"]) or v["price"]}      # NSE's close of that day; a deep report built before 27 Dec 2026 holds the last trade
         out["valuation"] = {
             "price": v["price"], "price_date": v["price_date"].isoformat() if hasattr(v["price_date"], "isoformat") else v["price_date"],
             "weights": sc["Base"].get("weights"), "left_out": sc["Base"].get("left_out") or {}, "is_lender": v.get("is_lender"),
@@ -100,6 +102,12 @@ def _valuation_and_segments(db: Session, stock: Stock, start_deep: bool = True) 
     return out
 
 
+def _close_on(db: Session, stock_id: str, day) -> float | None:
+    from app.prices import official_close
+    found = official_close.from_file(db, stock_id, day) if day else None
+    return found["price"] if found and str(found["session"]) == str(day)[:10] else None
+
+
 def _goodwill(db: Session, stock_id: str) -> list[dict]:
     rows = db.execute(text(
         "select distinct on (period_end, key) key, period_end, value_num from bie_facts where company_id = :c and statement_type = 'CONSOLIDATED' "
@@ -117,9 +125,14 @@ def _goodwill(db: Session, stock_id: str) -> list[dict]:
             continue
         both = gw + (other or 0)
         out.append({"period": end.isoformat(), "goodwill_cr": round(gw / 1e7, 0), "intangibles_cr": round((other or 0) / 1e7, 0),
-                    "pct_of_equity": round(both / equity * 100, 1) if equity else None,
-                    "goodwill_pct_of_assets": round(gw / p["Assets"] * 100, 1) if p.get("Assets") else None})
+                    "pct_of_equity": half_up(both / equity * 100, 1) if equity else None,
+                    "goodwill_pct_of_assets": half_up(gw / p["Assets"] * 100, 1) if p.get("Assets") else None})
     return out
+
+
+def deal_text(filed: str | None) -> str:
+    """A filing line as the report prints it, whole."""
+    return plain((filed or "").replace("has informed the Exchange", "informed NSE"))
 
 
 def _deals(db: Session, stock_id: str, years: int = 5) -> list[dict]:
@@ -129,11 +142,11 @@ def _deals(db: Session, stock_id: str, years: int = 5) -> list[dict]:
         "order by period_end desc limit 12"), {"c": stock_id, "s": date.today() - timedelta(days=365 * years)}).all()
     seen, out = set(), []
     for key, end, txt in rows:
-        t = plain((txt or "").replace("has informed the Exchange", "informed NSE"))
+        t = deal_text(txt)
         if (end, t[:60].lower()) in seen:
             continue
         seen.add((end, t[:60].lower()))
-        out.append({"date": end.isoformat(), "kind": key.replace("_", " ").title(), "text": t if len(t) <= 240 else t[:240].rsplit(" ", 1)[0] + " …"})
+        out.append({"date": end.isoformat(), "kind": key.replace("_", " ").title(), "text": t})      # the whole filing line: a cut at 240 letters lost what Krishna Defence asked readers to do (26 Mar 2025)
     return out
 
 
@@ -172,7 +185,8 @@ def _ownership(db: Session, stock_id: str) -> dict:
 
 def _returns(db: Session, stock_id: str, index_name: str | None) -> dict:
     """Price-only returns of the stock (NSE prices) and the benchmarks (NSE index files) over the same days."""
-    stock = dict(db.execute(text("select bar_date, close from price_bars_daily where stock_id = :s and bar_date >= :d order by bar_date"),
+    # a live candle is the last trade of a day whose close is not in yet: the report's prices are closes
+    stock = dict(db.execute(text("select bar_date, close from price_bars_daily where stock_id = :s and bar_date >= :d and source not like 'live%' order by bar_date"),
                             {"s": stock_id, "d": date.today() - timedelta(days=400)}).all())
     if not stock:
         return {}
@@ -192,7 +206,7 @@ def _returns(db: Session, stock_id: str, index_name: str | None) -> dict:
             return None
         start = last - timedelta(days=round(months * 30.44))
         base = max((d for d in days if d <= start), default=None)
-        return round((float(s[days[-1]]) / float(s[base]) - 1) * 100, 1) if base else None
+        return half_up((float(s[days[-1]]) / float(s[base]) - 1) * 100, 1) if base else None
 
     rows = []
     for m in (1, 3, 6, 12):

@@ -88,6 +88,12 @@ def _ahead_on(metric: str, sentence: str) -> bool:
     return bool(len(sentence) > 30 and _AHEAD.search(sentence) and not _HOUSEKEEPING.search(sentence) and (name is None or name.search(sentence)))
 
 
+def spoken_of(metric: str, words: str) -> bool:
+    """Is the measure named at all in what management said?"""
+    name = _NAME.get(metric)
+    return name is None or bool(name.search(words))
+
+
 def _sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.?!])\s+(?=[A-Z“\"'])", re.sub(r"\s+", " ", text or "").strip())
 

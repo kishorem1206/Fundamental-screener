@@ -4,6 +4,7 @@ import type {
   BankRoeAnalysis, BankRoeSimParams, BankRoeSimulation, BankRoeYearRow, FullAnalysis,
 } from "../../../types";
 import ChartCard, { ChartEmptyState, LegendDot } from "../../../shared/charts/ChartCard";
+import { fixed } from "../../../shared/lib/display";
 
 /* ── Client-side port of `simulate()` in backend/app/fundamental/calculations/bank_roe_engine.py
    (itself a line-for-line port of the mentor's IDFC FIRST ROE simulator).
@@ -54,7 +55,7 @@ function verdictOf(x: number): { text: string; color: string } {
 
 const fmtRs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const fmtCr = (n: number | null | undefined) => (n == null ? "—" : `₹${Math.round(n).toLocaleString("en-IN")} Cr`);
-const pct = (n: number | null | undefined, d = 1) => (n == null ? "—" : `${n.toFixed(d)}%`);
+const pct = (n: number | null | undefined, d = 1) => (n == null ? "—" : `${fixed(n, d)}%`);
 const CHART_TEXT = "var(--text-dim)";
 const GRID = "rgba(var(--overlay-rgb),0.07)";
 
@@ -69,11 +70,11 @@ function StatBlock({ label, value, sub, color }: { label: string; value: string;
 }
 
 const SLIDERS: { key: keyof BankRoeSimParams; label: string; min: number; max: number; step: number; fmt: (v: number) => string; help: string }[] = [
-  { key: "roe", label: "Terminal ROE", min: 4, max: 22, step: 0.5, fmt: (v) => `${v.toFixed(1)}%`, help: "Where ROE ends up. Mature private banks sit at 15–18%." },
+  { key: "roe", label: "Terminal ROE", min: 4, max: 22, step: 0.5, fmt: (v) => `${fixed(v, 1)}%`, help: "Where ROE ends up. Mature private banks sit at 15–18%." },
   { key: "yrs", label: "Years to get there", min: 1, max: 10, step: 1, fmt: (v) => `${v}`, help: "ROE ramps in a straight line, then holds flat." },
   { key: "g", label: "Balance sheet growth", min: 5, max: 25, step: 1, fmt: (v) => `${v}%`, help: "Equity must grow roughly in step to hold capital adequacy." },
   { key: "pay", label: "Dividend payout", min: 0, max: 35, step: 1, fmt: (v) => `${v}%`, help: "Every rupee paid out is a rupee not retained for growth." },
-  { key: "pb", label: "Exit price-to-book", min: 0.6, max: 4, step: 0.1, fmt: (v) => `${v.toFixed(1)}x`, help: "The multiple re-rates gradually, in step with ROE progress." },
+  { key: "pb", label: "Exit price-to-book", min: 0.6, max: 4, step: 0.1, fmt: (v) => `${fixed(v, 1)}x`, help: "The multiple re-rates gradually, in step with ROE progress." },
   { key: "disc", label: "Placement discount", min: 0, max: 25, step: 1, fmt: (v) => `${v}%`, help: "Fresh equity is issued at a discount to market." },
 ];
 
@@ -85,7 +86,7 @@ function PriceChart({ rows, start }: { rows: BankRoeYearRow[]; start: Start }) {
   const mx = Math.max(...rows.map((r) => r.price), start.px0 * 1.15);
   const X = (i: number) => L + (i / 10) * iw;
   const Y = (v: number) => T + ih - (v / mx) * ih;
-  const path = (pts: number[][]) => pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  const path = (pts: number[][]) => pts.map((p, i) => `${i ? "L" : "M"}${fixed(p[0], 1)} ${fixed(p[1], 1)}`).join(" ");
   const px = [[X(0), Y(start.px0)], ...rows.map((r, i) => [X(i + 1), Y(r.price)])];
   const bv = [[X(0), Y(start.bv0)], ...rows.map((r, i) => [X(i + 1), Y(r.bvps)])];
   return (
@@ -102,7 +103,7 @@ function PriceChart({ rows, start }: { rows: BankRoeYearRow[]; start: Start }) {
       {[2, 4, 6, 8, 10].map((y) => (
         <g key={y}>
           <circle cx={X(y)} cy={Y(rows[y - 1].price)} r="5" fill="var(--accent-gold)" />
-          <text x={X(y)} y={Y(rows[y - 1].price) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{rows[y - 1].multiple.toFixed(1)}x</text>
+          <text x={X(y)} y={Y(rows[y - 1].price) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{fixed(rows[y - 1].multiple, 1)}x</text>
         </g>
       ))}
       {[0, 2, 4, 6, 8, 10].map((y) => (
@@ -159,7 +160,7 @@ function CrossChart({ p, roe0 }: { p: BankRoeSimParams; roe0: number }) {
       {cross >= rMin && cross <= rMax && (
         <g>
           <circle cx={X(cross)} cy={Y(p.g)} r="6" fill="var(--accent-red)" />
-          <text x={X(cross)} y={Y(p.g) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{cross.toFixed(1)}% ROE</text>
+          <text x={X(cross)} y={Y(p.g) - 12} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-primary)">{fixed(cross, 1)}% ROE</text>
         </g>
       )}
       {[[roe0, "Today"], [p.roe, "Your target"]].map(([r, lab]) =>
@@ -241,13 +242,13 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5">
           <StatBlock label="Run-rate ROE" value={pct(s.run_rate_roe)} sub={s.run_rate_source} color="var(--accent-gold)" />
-          <StatBlock label="Price / Book" value={`${s.pb.toFixed(2)}x`} sub={`₹${s.price.toFixed(2)} on BV ₹${s.bvps.toFixed(1)}`} />
+          <StatBlock label="Price / Book" value={`${fixed(s.pb, 2)}x`} sub={`₹${fixed(s.price, 2)} on BV ₹${fixed(s.bvps, 1)}`} />
           <StatBlock label="Market-implied ROE" value={pct(vc?.market_implied_roe)} sub={vc ? `at COE ${vc.coe}% / growth ${vc.long_run_growth}%` : null} />
           <StatBlock label="Payout ratio" value={pct(s.payout_pct)} />
-          <StatBlock label="Book value / share" value={`₹${s.bvps.toFixed(1)}`} sub={`Net worth ${fmtCr(s.equity_cr)}`} />
+          <StatBlock label="Book value / share" value={`₹${fixed(s.bvps, 1)}`} sub={`Net worth ${fmtCr(s.equity_cr)}`} />
           <StatBlock label="Shares outstanding" value={`${Math.round(s.shares_cr).toLocaleString("en-IN")} Cr`} />
-          <StatBlock label="ROA / leverage (last FY)" value={latestDupont ? `${latestDupont.roa.toFixed(2)}% × ${latestDupont.leverage.toFixed(1)}x` : "—"} sub={latestDupont ? `= ROE ${latestDupont.roe.toFixed(1)}% (${latestDupont.fy}, avg balances)` : null} />
-          <StatBlock label="Trailing P/E" value={s.ttm_pe != null ? `${s.ttm_pe.toFixed(1)}x` : "—"} sub={s.ttm_pat_cr != null ? `TTM PAT ${fmtCr(s.ttm_pat_cr)}` : null} />
+          <StatBlock label="ROA / leverage (last FY)" value={latestDupont ? `${fixed(latestDupont.roa, 2)}% × ${fixed(latestDupont.leverage, 1)}x` : "—"} sub={latestDupont ? `= ROE ${fixed(latestDupont.roe, 1)}% (${latestDupont.fy}, avg balances)` : null} />
+          <StatBlock label="Trailing P/E" value={s.ttm_pe != null ? `${fixed(s.ttm_pe, 1)}x` : "—"} sub={s.ttm_pat_cr != null ? `TTM PAT ${fmtCr(s.ttm_pat_cr)}` : null} />
         </div>
         {data.insights && data.insights.length > 0 && (
           <ul className="space-y-2 mt-5">
@@ -297,8 +298,8 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
             </div>
           ))}
           <p className="text-[11px]" style={{ color: "var(--text-dim)" }}>
-            Today: ROE {s.run_rate_roe.toFixed(1)}%, P/B {s.pb.toFixed(2)}x, payout {s.payout_pct.toFixed(0)}%
-            {s.balance_sheet_growth_pct != null ? `, balance sheet grew ${s.balance_sheet_growth_pct.toFixed(0)}% last year` : ""}.
+            Today: ROE {fixed(s.run_rate_roe, 1)}%, P/B {fixed(s.pb, 2)}x, payout {fixed(s.payout_pct, 0)}%
+            {s.balance_sheet_growth_pct != null ? `, balance sheet grew ${fixed(s.balance_sheet_growth_pct, 0)}% last year` : ""}.
           </p>
         </div>
 
@@ -308,12 +309,12 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
               <div>
                 <p className="text-xs" style={{ color: "var(--text-dim)" }}>Price multiple in 10 years</p>
                 <p className="font-bold" style={{ fontSize: 56, lineHeight: 1, fontFamily: "var(--font-display)", color: "var(--text-primary)" }}>
-                  {last.multiple.toFixed(1)}<span style={{ fontSize: 24 }}>x</span>
+                  {fixed(last.multiple, 1)}<span style={{ fontSize: 24 }}>x</span>
                 </p>
               </div>
               <StatBlock label="Price in 10 yrs" value={fmtRs(last.price)} />
               <StatBlock label="Price CAGR" value={pct(last.cagr * 100)} />
-              <StatBlock label="With dividends" value={`${last.total_return_multiple.toFixed(1)}x`} />
+              <StatBlock label="With dividends" value={`${fixed(last.total_return_multiple, 1)}x`} />
             </div>
             <span className="inline-block mt-4 rounded-full px-4 py-1.5 text-sm font-semibold" style={{ background: "rgba(var(--overlay-rgb),0.06)", color: verdict.color }}>
               {verdict.text}
@@ -325,7 +326,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                   <div key={y} className="rounded-xl p-3" style={{ background: "rgba(var(--overlay-rgb),0.03)", border: "1px solid rgba(var(--overlay-rgb),0.06)" }}>
                     <p className="text-[11px] uppercase" style={{ color: "var(--text-dim)" }}>Year {y}</p>
                     <p className="text-lg font-semibold" style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>{fmtRs(r.price)}</p>
-                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>{r.multiple.toFixed(2)}x · {pct(r.cagr * 100)} p.a.</p>
+                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>{fixed(r.multiple, 2)}x · {pct(r.cagr * 100)} p.a.</p>
                   </div>
                 );
               })}
@@ -344,14 +345,14 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                 <span className="h-3 rounded-full overflow-hidden" style={{ background: "rgba(var(--overlay-rgb),0.08)" }}>
                   <span className="block h-full rounded-full" style={{ width: `${((v as number) / attrMax) * 100}%`, background: col as string }} />
                 </span>
-                <span className="text-right font-semibold" style={{ color: "var(--text-primary)" }}>{(v as number).toFixed(2)}x</span>
+                <span className="text-right font-semibold" style={{ color: "var(--text-primary)" }}>{fixed(v as number, 2)}x</span>
               </div>
             ))}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5">
               <StatBlock label="Fresh equity raised" value={`${fmtRs(sim.raised / 1000)}k Cr`} sub="over 10 years" />
-              <StatBlock label="Share count" value={`+${(sim.dilution * 100).toFixed(0)}%`} sub={`${Math.round(sim.endShares).toLocaleString("en-IN")} Cr shares`} />
-              <StatBlock label="EPS in year 10" value={`₹${last.eps.toFixed(1)}`} sub={s.eps_ttm != null ? `from ₹${s.eps_ttm.toFixed(2)} trailing` : null} />
-              <StatBlock label="Book value year 10" value={`₹${Math.round(last.bvps)}`} sub={`from ₹${s.bvps.toFixed(1)} today`} />
+              <StatBlock label="Share count" value={`+${fixed(sim.dilution * 100, 0)}%`} sub={`${Math.round(sim.endShares).toLocaleString("en-IN")} Cr shares`} />
+              <StatBlock label="EPS in year 10" value={`₹${fixed(last.eps, 1)}`} sub={s.eps_ttm != null ? `from ₹${fixed(s.eps_ttm, 2)} trailing` : null} />
+              <StatBlock label="Book value year 10" value={`₹${Math.round(last.bvps)}`} sub={`from ₹${fixed(s.bvps, 1)} today`} />
             </div>
           </ChartCard>
 
@@ -374,9 +375,9 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                       <td className="text-right tabular-nums">{Math.round(r.pat).toLocaleString("en-IN")}</td>
                       <td className="text-right tabular-nums" style={{ color: r.raise > s.equity_cr * 0.1 ? "var(--accent-red)" : undefined }}>{r.raise < 1 ? "—" : Math.round(r.raise).toLocaleString("en-IN")}</td>
                       <td className="text-right tabular-nums">{Math.round(r.shares)}</td>
-                      <td className="text-right tabular-nums">{r.bvps.toFixed(1)}</td>
-                      <td className="text-right tabular-nums">{r.eps.toFixed(1)}</td>
-                      <td className="text-right tabular-nums">{r.pb.toFixed(2)}x</td>
+                      <td className="text-right tabular-nums">{fixed(r.bvps, 1)}</td>
+                      <td className="text-right tabular-nums">{fixed(r.eps, 1)}</td>
+                      <td className="text-right tabular-nums">{fixed(r.pb, 2)}x</td>
                       <td className="text-right tabular-nums" style={{ color: "var(--text-primary)" }}>{Math.round(r.price)}</td>
                     </tr>
                   ))}
@@ -393,15 +394,15 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
           <p className="eyebrow">The crossover that decides everything</p>
           <p className="text-sm font-semibold mt-1" style={{ color: "var(--text-primary)" }}>Self-funded growth = ROE × (1 − payout)</p>
           <p className="text-sm mt-3" style={{ color: "var(--text-muted)" }}>
-            A bank can fund its own growth only out of retained profit. At <strong>{s.run_rate_roe.toFixed(1)}% ROE</strong> and a {s.payout_pct.toFixed(0)}% payout it
-            funds about <strong>{data.sustainability?.self_funded_growth.toFixed(1)}%</strong> growth
-            {s.balance_sheet_growth_pct != null ? <> against a balance sheet that grew <strong>{s.balance_sheet_growth_pct.toFixed(0)}%</strong></> : null}.
+            A bank can fund its own growth only out of retained profit. At <strong>{fixed(s.run_rate_roe, 1)}% ROE</strong> and a {fixed(s.payout_pct, 0)}% payout it
+            funds about <strong>{fixed(data.sustainability?.self_funded_growth, 1)}%</strong> growth
+            {s.balance_sheet_growth_pct != null ? <> against a balance sheet that grew <strong>{fixed(s.balance_sheet_growth_pct, 0)}%</strong></> : null}.
             The gap has to come from new shares — which is why ROE, not profit, is the number worth watching.
           </p>
           <p className="text-sm mt-3" style={{ color: "var(--text-muted)" }}>
             {selfG >= params.g
-              ? <>At your <strong>{params.roe}% ROE</strong> setting it funds <strong>{selfG.toFixed(1)}%</strong> — more than the <strong>{params.g}%</strong> growth you set. No dilution needed.</>
-              : <>At your <strong>{params.roe}% ROE</strong> setting it funds only <strong>{selfG.toFixed(1)}%</strong> against <strong>{params.g}%</strong> — a <strong>{(params.g - selfG).toFixed(1)}-point gap</strong> paid for in new shares every year{cross != null ? <>; it needs <strong>{cross.toFixed(1)}% ROE</strong> to stop asking</> : null}.</>}
+              ? <>At your <strong>{params.roe}% ROE</strong> setting it funds <strong>{fixed(selfG, 1)}%</strong> — more than the <strong>{params.g}%</strong> growth you set. No dilution needed.</>
+              : <>At your <strong>{params.roe}% ROE</strong> setting it funds only <strong>{fixed(selfG, 1)}%</strong> against <strong>{params.g}%</strong> — a <strong>{fixed(params.g - selfG, 1)}-point gap</strong> paid for in new shares every year{cross != null ? <>; it needs <strong>{fixed(cross, 1)}% ROE</strong> to stop asking</> : null}.</>}
           </p>
         </div>
         <ChartCard eyebrow="Move ROE, watch the gap close" title="Self-funded growth vs your growth setting"
@@ -422,7 +423,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
                     <td className="py-1.5">{d.fy}</td>
                     <td className="text-right tabular-nums" style={{ color: "var(--text-primary)" }}>{pct(d.roe)}</td>
                     <td className="text-right tabular-nums">{pct(d.roa, 2)}</td>
-                    <td className="text-right tabular-nums">{d.leverage.toFixed(1)}x</td>
+                    <td className="text-right tabular-nums">{fixed(d.leverage, 1)}x</td>
                     <td className="text-right tabular-nums">{pct(d.equity_growth)}</td>
                   </tr>
                 ))}
@@ -436,10 +437,10 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
 
         <ChartCard eyebrow="Valuation cross-check" title="What ROE does the market price in?">
           <div className="grid grid-cols-2 gap-4">
-            <StatBlock label="Current P/B" value={`${s.pb.toFixed(2)}x`} />
+            <StatBlock label="Current P/B" value={`${fixed(s.pb, 2)}x`} />
             <StatBlock label="Market-implied ROE" value={pct(vc?.market_implied_roe)} sub="(P/B × (COE − g)) + g" />
-            <StatBlock label="Justified P/B at run-rate ROE" value={vc?.justified_pb_at_run_rate != null ? `${vc.justified_pb_at_run_rate.toFixed(2)}x` : "—"} sub="(ROE − g) / (COE − g)" />
-            <StatBlock label="Mentor's P/B for this ROE" value={vc ? `${vc.pb_anchor_for_run_rate_roe.toFixed(2)}x` : "—"} sub="anchor curve used for presets" />
+            <StatBlock label="Justified P/B at run-rate ROE" value={vc?.justified_pb_at_run_rate != null ? `${fixed(vc.justified_pb_at_run_rate, 2)}x` : "—"} sub="(ROE − g) / (COE − g)" />
+            <StatBlock label="Mentor's P/B for this ROE" value={vc ? `${fixed(vc.pb_anchor_for_run_rate_roe, 2)}x` : "—"} sub="anchor curve used for presets" />
           </div>
           <p className="text-[11px] mt-3" style={{ color: "var(--text-dim)" }}>
             COE {vc?.coe}% and long-run growth {vc?.long_run_growth}% are fixed assumptions for this cross-check only; the simulator's exit P/B is always your own input.
@@ -449,7 +450,7 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
               <p className="text-xs font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Implied share count (equity ÷ BVPS)</p>
               {data.share_history.map((h) => (
                 <p key={h.fy} className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {h.fy}: {Math.round(h.shares_cr).toLocaleString("en-IN")} Cr {h.yoy_pct != null ? `(${h.yoy_pct >= 0 ? "+" : ""}${h.yoy_pct.toFixed(1)}% YoY)` : ""}
+                  {h.fy}: {Math.round(h.shares_cr).toLocaleString("en-IN")} Cr {h.yoy_pct != null ? `(${h.yoy_pct >= 0 ? "+" : ""}${fixed(h.yoy_pct, 1)}% YoY)` : ""}
                 </p>
               ))}
             </div>
@@ -470,12 +471,12 @@ export default function BankRoeSection({ analysis }: { analysis: FullAnalysis })
               <div>
                 <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                   {c.title}
-                  {c.value != null && <span className="ml-2" style={{ color: "var(--accent-gold-bright)" }}>{c.value.toFixed(1)} {c.unit}</span>}
+                  {c.value != null && <span className="ml-2" style={{ color: "var(--accent-gold-bright)" }}>{fixed(c.value, 1)} {c.unit}</span>}
                 </p>
                 <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{c.why}</p>
                 {c.series && c.series.length > 1 && (
                   <p className="text-[11px] mt-1 tabular-nums" style={{ color: "var(--text-dim)" }}>
-                    {c.series.map((x) => x.annualised_roe.toFixed(1)).join(" → ")}% (annualised, last {c.series.length} quarters)
+                    {c.series.map((x) => fixed(x.annualised_roe, 1)).join(" → ")}% (annualised, last {c.series.length} quarters)
                   </p>
                 )}
                 {c.value == null && <p className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>Not yet sourced for this company.</p>}

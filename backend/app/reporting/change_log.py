@@ -12,6 +12,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.models import FundamentalAnalysis
+from app.fundamental.calculations.display import shown
 
 _SCORE_LABELS = {
     "growth": "Growth", "profitability": "Profitability", "cash_flow": "Cash Flow",
@@ -55,7 +56,7 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
         delta = float(current.overall_score) - float(previous.overall_score)
         if abs(delta) >= _MATERIAL_SCORE_DELTA:
             changes.append(f"Overall score {'improved' if delta > 0 else 'declined'} "
-                            f"{previous.overall_score:.0f} → {current.overall_score:.0f}")
+                            f"{shown(previous.overall_score, 0)} → {shown(current.overall_score, 0)}")
 
     cur_scores, prev_scores = current.scores or {}, previous.scores or {}
     for key, label in _SCORE_LABELS.items():
@@ -64,7 +65,7 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
             continue
         delta = float(c) - float(p)
         if abs(delta) >= _MATERIAL_SCORE_DELTA:
-            changes.append(f"{label} score {'improved' if delta > 0 else 'declined'} {p:.0f} → {c:.0f}")
+            changes.append(f"{label} score {'improved' if delta > 0 else 'declined'} {shown(p, 0)} → {shown(c, 0)}")
 
     if current.ai_rating and previous.ai_rating and current.ai_rating != previous.ai_rating:
         changes.append(f"Rating changed: {previous.ai_rating} → {current.ai_rating}")
@@ -78,7 +79,7 @@ def build_change_log(db: Session, current: FundamentalAnalysis) -> dict | None:
             continue
         rel_delta_pct = abs(c - p) / abs(p) * 100
         if rel_delta_pct >= _MATERIAL_METRIC_DELTA_PCT:
-            changes.append(f"{label}: {p:.1f}{unit} → {c:.1f}{unit}")
+            changes.append(f"{label}: {shown(p, 1)}{unit} → {shown(c, 1)}{unit}")
 
     cur_risks = {_risk_key(r): r for r in (current.risks or []) if _risk_key(r)}
     prev_risks = {_risk_key(r): r for r in (previous.risks or []) if _risk_key(r)}

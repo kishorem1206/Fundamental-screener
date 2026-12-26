@@ -12,6 +12,7 @@ from the stored analysis; nothing is worked out by a language model and none of 
 """
 from __future__ import annotations
 
+from app.reporting import consistency
 from app.fundamental.calculations.scoring import DEEP_ENOUGH_YEARS, data_quality_checks
 
 DATA_QUALITY_FORMULA = "checks passed ÷ checks made, less 15 if the accounts are old and 5 for each key field missing (at most 20)"
@@ -32,6 +33,7 @@ def detail(analysis, years_on_file: int | None = None) -> dict | None:
     checks = data_quality_checks(fd, m, sector)
     years = sum(v is not None for v in ((fd.get("income") or {}).get("revenue") or {}).values())
     short = [c["name"] for c in checks if not c["ok"] and c["needs_years"] and years < c["needs_years"]]
+    first_year = min((str(k) for k, v in ((fd.get("income") or {}).get("revenue") or {}).items() if v is not None), default="no year")
     held = max(years, years_on_file or 0)
     late = held > years and years < DEEP_ENOUGH_YEARS
     asked = [c for c in checks if c["name"] not in short]
@@ -42,13 +44,12 @@ def detail(analysis, years_on_file: int | None = None) -> dict | None:
     first = sum(any(s.startswith(f) for f in _FIRST_HAND) for s in sources)
     check = m.get("_report_check") or {}
     audit = check.get("consistency") or {}         # the wider audit when this run has it, else the eight checks of before
-    done = [c for c in audit.get("rows") or check.get("checks") or [] if c.get("status") in ("OK", "MISMATCH", "SAME", "DIFFERENT")]
-    agree = sum(c["status"] in ("OK", "SAME") for c in done)
+    counted = consistency.said(audit)
     matched = bool((analysis.sector_analysis or {}).get("sector_matched"))
     parts = [
         {"key": "fields", "label": "Figures the score needs", "said": f"{len(asked) - len(missing)} of {len(asked)} on file" + (f"; missing: {', '.join(missing)}" if missing else ""),
          "level": _level(not missing, len(missing) <= 2)},
-        {"key": "history", "label": "Years of accounts", "said": f"{years} of the {DEEP_ENOUGH_YEARS} wanted" + (f" when this report was made; {held} are on file now, so run the analysis again" if late else f". A short record, not a gap, so these cannot be there yet: {'; '.join(short)}" if short else ""),
+        {"key": "history", "label": "Years of accounts", "said": f"{years} of the {DEEP_ENOUGH_YEARS} wanted" + (f" when this report was made; {held} are on file now, so run the analysis again" if late else f". The yearly accounts used begin with {first_year}, so these need more years than there are: {'; '.join(short)}" if short else ""),
          "level": _level(years >= DEEP_ENOUGH_YEARS, years >= 3)},
         {"key": "freshness", "label": "How recent", "said": (f"accounts to {newest}" if newest else "no accounts") + ("; older than they should be" if diag.get("is_stale") else ""),
          "level": "LOW" if diag.get("is_stale") or not newest else "GOOD"},
@@ -57,8 +58,8 @@ def detail(analysis, years_on_file: int | None = None) -> dict | None:
     if sources:
         parts.insert(3, {"key": "source", "label": "Where figures come from", "said": f"{first} of {len(sources)} from filings, NSE or Screener" + ("; the rest from Yahoo" if first < len(sources) else ""),
                          "level": _level(first >= 0.9 * len(sources), first >= 0.6 * len(sources))})
-    if done:
-        parts.append({"key": "formulas", "label": "Repeated figures", "said": f"{agree} of {len(done)} agree wherever they are printed", "level": _level(agree == len(done), False)})
+    if counted and audit["repeated"]:      # the same count as the cross-check's own panel; an analysis of before 27 Dec 2026 counted by another rule and shows none
+        parts.append({"key": "formulas", "label": "Repeated figures", "said": counted, "level": _level(not audit["discrepancies"], False)})
     return {"parts": parts, "data_quality": round(analysis.data_quality_score) if analysis.data_quality_score is not None else None,
             "confidence": round(analysis.confidence_score) if analysis.confidence_score is not None else None,
             "data_quality_formula": DATA_QUALITY_FORMULA, "confidence_formula": CONFIDENCE_FORMULA}

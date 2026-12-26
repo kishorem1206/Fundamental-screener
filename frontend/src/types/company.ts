@@ -224,6 +224,10 @@ export interface ConcallGuidanceItem {
   statement?: string | null;
   speaker?: string | null; speaker_role?: string | null;
   refers_to?: string | null;  // what "that" stands for, from the sentence before
+  target?: string | null;     // the figure in the unit its own words give; null when they do not say one
+  figure_note?: string | null;
+  comparison?: string; comparison_label?: string; compared_with?: string | null;   // beside the call before (concall_report_data.COMPARISONS)
+  entity?: { name: string; relation: string | null; basis: string | null } | null;  // another company of the group the figure is of
   times_said?: number;        // the same target given more than once on the call
   excerpt?: string | null;    // the sentence that carries the figure, or the first one that looks ahead
 }

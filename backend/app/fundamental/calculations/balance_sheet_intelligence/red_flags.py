@@ -12,6 +12,7 @@ does no DB access, matching every calc module here except `snapshot.py`.
 from __future__ import annotations
 
 from app.fundamental.calculations.balance_sheet_intelligence.canonical_fields import NO_CONTINGENT_LIABILITIES_REASON, NO_DEBT_MATURITY_REASON, NO_GROSS_PPE_REASON, NO_RELATED_PARTY_REASON, NO_ST_LT_DEBT_SPLIT_REASON
+from app.fundamental.calculations.display import shown
 
 _DE_HIGH_THRESHOLD = 0.75
 _DE_VERY_HIGH_THRESHOLD = 3.0
@@ -46,7 +47,7 @@ def rule_2_high_leverage(debt_to_equity: float | None, period: str | None) -> di
     return _flag(
         "HIGH_LEVERAGE", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Debt/Equity", f"> {_DE_HIGH_THRESHOLD}x", debt_to_equity, _DE_HIGH_THRESHOLD,
-        period, [f"D/E of {debt_to_equity:.2f}x exceeds {_DE_HIGH_THRESHOLD}x"] if triggered else [],
+        period, [f"D/E of {shown(debt_to_equity, 2)}x exceeds {_DE_HIGH_THRESHOLD}x"] if triggered else [],
         ["SCREENER"], "HIGH" if debt_to_equity is not None else "UNAVAILABLE",
     )
 
@@ -56,7 +57,7 @@ def rule_3_very_high_leverage(debt_to_equity: float | None, period: str | None) 
     return _flag(
         "HIGH_LEVERAGE_INVESTIGATION", "RED", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Debt/Equity", f"> {_DE_VERY_HIGH_THRESHOLD}x", debt_to_equity, _DE_VERY_HIGH_THRESHOLD,
-        period, [f"D/E of {debt_to_equity:.2f}x exceeds {_DE_VERY_HIGH_THRESHOLD}x — analytical guardrail, not a prediction"] if triggered else [],
+        period, [f"D/E of {shown(debt_to_equity, 2)}x exceeds {_DE_VERY_HIGH_THRESHOLD}x — analytical guardrail, not a prediction"] if triggered else [],
         ["SCREENER"], "HIGH" if debt_to_equity is not None else "UNAVAILABLE",
     )
 
@@ -70,7 +71,7 @@ def rule_4_cfo_divergence(cumulative_3y_cfo: float | None, cumulative_3y_pat: fl
     return _flag(
         "LOW_CASH_EARNINGS_CONVERSION", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "3Y CFO / 3Y PAT", f"< {_CFO_PAT_MIN_CONVERSION_PCT}%", round(conversion_pct, 1), _CFO_PAT_MIN_CONVERSION_PCT,
-        period, [f"3Y cumulative CFO is {conversion_pct:.0f}% of 3Y cumulative PAT"] if triggered else [],
+        period, [f"3Y cumulative CFO is {shown(conversion_pct, 0)}% of 3Y cumulative PAT"] if triggered else [],
         ["SCREENER_CASH_FLOW", "PNL_LEDGER"], "MEDIUM",
     )
 
@@ -85,10 +86,10 @@ def rule_5_receivables_inventory_spike(receivables_growth_pct: float | None, inv
     threshold_growth = revenue_growth_pct * _WC_GROWTH_MULTIPLE if revenue_growth_pct > 0 else None
     if receivables_growth_pct is not None and threshold_growth is not None and receivables_growth_pct > threshold_growth:
         triggered = True
-        evidence.append(f"Receivables grew {receivables_growth_pct:.1f}% vs revenue's {revenue_growth_pct:.1f}%")
+        evidence.append(f"Receivables grew {shown(receivables_growth_pct, 1)}% vs revenue's {shown(revenue_growth_pct, 1)}%")
     if inventory_growth_pct is not None and threshold_growth is not None and inventory_growth_pct > threshold_growth:
         triggered = True
-        evidence.append(f"Inventory grew {inventory_growth_pct:.1f}% vs revenue's {revenue_growth_pct:.1f}%")
+        evidence.append(f"Inventory grew {shown(inventory_growth_pct, 1)}% vs revenue's {shown(revenue_growth_pct, 1)}%")
     return _flag(
         "WORKING_CAPITAL_DRAG", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Receivables/Inventory growth vs Revenue growth", f"> {_WC_GROWTH_MULTIPLE}x revenue growth",
@@ -104,7 +105,7 @@ def rule_6_equity_dilution(equity_capital_growth_pct: float | None, cfo_latest: 
         "EXTERNAL_FUNDING_DEPENDENCE", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Share Capital growth + CFO", "Capital growth with weak/zero CFO",
         {"equity_capital_growth_pct": equity_capital_growth_pct, "cfo_latest": cfo_latest}, None,
-        period, [f"Share capital grew {equity_capital_growth_pct:.1f}% while CFO was {cfo_latest}"] if triggered else [],
+        period, [f"Share capital grew {shown(equity_capital_growth_pct, 1)}% while CFO was {cfo_latest}"] if triggered else [],
         ["SCREENER", "SCREENER_CASH_FLOW"], "MEDIUM" if equity_capital_growth_pct is not None and cfo_latest is not None else "UNAVAILABLE",
     )
 
@@ -123,7 +124,7 @@ def rule_8_contingent_liabilities(total: float | None = None, net_worth: float |
     triggered = share > _CONTINGENT_PCT_NET_WORTH
     return _flag("CONTINGENT_LIABILITY_RISK", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED", "Contingent Liabilities / Net Worth",
                  f"> {_CONTINGENT_PCT_NET_WORTH}%", {"contingent_liabilities_cr": round(total, 1), "net_worth_cr": round(net_worth, 1), "pct_of_net_worth": share}, None, as_of,
-                 [f"Claims and guarantees of ₹{total:,.0f} Cr are {share:.0f}% of net worth"] if triggered else [], ["ANNUAL_REPORT"], "HIGH")
+                 [f"Claims and guarantees of ₹{total:,.0f} Cr are {shown(share, 0)}% of net worth"] if triggered else [], ["ANNUAL_REPORT"], "HIGH")
 
 
 def rule_9_capex_without_cash_generation(fixed_assets_growth_pct: float | None, cfo_latest: float | None, period: str | None) -> dict:
@@ -136,14 +137,14 @@ def rule_9_capex_without_cash_generation(fixed_assets_growth_pct: float | None, 
         "UNPRODUCTIVE_CAPEX_INVESTIGATION", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Net Fixed Assets growth + CFO", f"> {_GROSS_BLOCK_GROWTH_PCT}% growth with negative CFO",
         {"fixed_assets_growth_pct": fixed_assets_growth_pct, "cfo_latest": cfo_latest}, None,
-        period, [f"Net fixed assets grew {fixed_assets_growth_pct:.1f}% while CFO was negative ({cfo_latest})"] if triggered else [],
+        period, [f"Net fixed assets grew {shown(fixed_assets_growth_pct, 1)}% while CFO was negative ({cfo_latest})"] if triggered else [],
         ["SCREENER", "SCREENER_CASH_FLOW"], "LOW",
     )
 
 
 def _days(name: str, pair: tuple[float, float] | None, pct: float) -> str:
     """The two readings, not a percentage of them: a cash cycle going from −7 to −1 days is six days, not "+85.7%"."""
-    return f"{name} went from {pair[0]:,.0f} to {pair[1]:,.0f} days" if pair else f"{name} changed {pct:+.1f}%"
+    return f"{name} went from {pair[0]:,.0f} to {pair[1]:,.0f} days" if pair else f"{name} changed {shown(pct, 1, signed=True)}%"
 
 
 def rule_10_working_capital_stress(dso_pct_change: float | None, inventory_days_pct_change: float | None,
@@ -162,7 +163,7 @@ def rule_10_working_capital_stress(dso_pct_change: float | None, inventory_days_
         if dso_pct_change: evidence.append(_days("Debtor days", dso_days, dso_pct_change))
         if inventory_days_pct_change: evidence.append(_days("Inventory days", inventory_days, inventory_days_pct_change))
         if ccc_pct_change: evidence.append(_days("The cash conversion cycle", ccc_days, ccc_pct_change))
-        if cfo_pct_change: evidence.append(f"CFO changed {cfo_pct_change:+.1f}%")
+        if cfo_pct_change: evidence.append(f"CFO changed {shown(cfo_pct_change, 1, signed=True)}%")
     return _flag(
         "WORKING_CAPITAL_STRESS", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "DSO↑ + Inventory Days↑ + CCC↑ + CFO↓", "all four signals present", None, None,
@@ -184,9 +185,9 @@ def rule_11_liquidity_pressure(cash_pct_change: float | None, current_liabilitie
     triggered = len(known_signals) >= 2 and all(known_signals)
     evidence = []
     if triggered:
-        if cash_pct_change: evidence.append(f"Cash changed {cash_pct_change:+.1f}%")
-        if current_liabilities_pct_change: evidence.append(f"Current liabilities changed {current_liabilities_pct_change:+.1f}%")
-        if borrowings_pct_change: evidence.append(f"Borrowings changed {borrowings_pct_change:+.1f}% (short-term and long-term together)")
+        if cash_pct_change: evidence.append(f"Cash changed {shown(cash_pct_change, 1, signed=True)}%")
+        if current_liabilities_pct_change: evidence.append(f"Current liabilities changed {shown(current_liabilities_pct_change, 1, signed=True)}%")
+        if borrowings_pct_change: evidence.append(f"Borrowings changed {shown(borrowings_pct_change, 1, signed=True)}% (short-term and long-term together)")
     return _flag(
         "LIQUIDITY_PRESSURE", "AMBER", "TRIGGERED" if triggered else "NOT_TRIGGERED",
         "Cash↓ + Current Liabilities↑ + Borrowings↑", "all signals present", None, None,

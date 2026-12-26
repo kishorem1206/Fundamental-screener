@@ -54,7 +54,7 @@ def test_years_the_app_holds_are_not_a_short_record():
     a = SimpleNamespace(financial_data={"income": {"revenue": {f"FY{y}": 1.0 for y in (2023, 2024, 2025, 2026)}}}, metrics={"_metric_sources": {}}, sector_analysis={"sector_name": "Banks"}, data_quality_score=68.0, confidence_score=61.0)
     history = lambda *more: next(p["said"] for p in detail(a, *more)["parts"] if p["key"] == "history")
     assert "12 are on file now" in history(12) and "short record" not in history(12)
-    assert "short record" in history(4)
+    assert "begin with FY2023" in history(4)
 
 
 def test_a_multiple_gives_no_margin_of_safety():

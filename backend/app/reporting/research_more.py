@@ -37,6 +37,8 @@ from app.fundamental.calculations.financial_companies import FINANCIAL, framewor
 from app.fundamental.calculations.money import crore
 from app.infrastructure.database.models import Stock
 from app.logger import logger
+from app.fundamental.calculations.display import half_up, shown
+from app.reporting import against_close
 
 LENDERS = FINANCIAL      # lenders and insurers
 
@@ -60,10 +62,10 @@ def value_chain(db: Session, stock_id: str) -> dict | None:
 
     def pct(key):
         v = conc.get(key)
-        return None if v is None else round(v * 100, 1)
+        return None if v is None else half_up(v * 100, 1)
 
     def share_rows(kind):
-        return sorted(({"name": r.dimension, "share": round(float(r.value_num) * 100, 1)} for r in rows
+        return sorted(({"name": r.dimension, "share": half_up(float(r.value_num) * 100, 1)} for r in rows
                        if r.fact_type == kind and r.value_num is not None), key=lambda x: -x["share"])[:6]
 
     groups: dict[str, list[str]] = {}
@@ -83,7 +85,7 @@ def value_chain(db: Session, stock_id: str) -> dict | None:
         "customers": {"text": customers[:600] + ("…" if len(customers) > 600 else "") or None,
                       "states": _f(prof.get("NumberOfStatesWhereMarketServedByTheEntity", (None,))[0], 0),
                       "countries": _f(prof.get("NumberOfCountriesWhereMarketServedByTheEntity", (None,))[0], 0),
-                      "exports_pct": round(float(exports) * 100, 1) if exports is not None else None},
+                      "exports_pct": half_up(float(exports) * 100, 1) if exports is not None else None},
         "selling": {"dealer_sales_pct": pct("PercentageOfSalesToDealersOrDistributorsInTotalSales"),
                     "dealers": _f(conc.get("NumberOfDealersOrDistributorsToWhomSalesAreMade"), 0),
                     "top10_dealers_pct": pct("PercentageOfSalesToTopTenDealersOrDistributorsInTotalSalesToDealersOrDistributors"),
@@ -235,7 +237,7 @@ def growth_mix(db: Session, stock_id: str, sales: dict[str, float] | None = None
         if a.get("status") != "completed":
             continue
         deals.append({"date": when.isoformat(), "what": re.sub(r"^.*?informed the exchange (?:about|regarding|that)\s*", "", plain(txt) or "", flags=re.I)[:160],
-                      "turnover_cr": round(a["target_turnover"] / 1e7, 1) if a.get("target_turnover") is not None else None,
+                      "turnover_cr": half_up(a["target_turnover"] / 1e7, 1) if a.get("target_turnover") is not None else None,
                       "turnover_fy": a.get("turnover_fy"), "quote": a.get("turnover_quote")})
     growth = sales[y1] - sales[y0]
     known = [d["turnover_cr"] for d in deals if d["turnover_cr"] is not None]
@@ -259,9 +261,9 @@ def growth_mix(db: Session, stock_id: str, sales: dict[str, float] | None = None
                   "acquisition feed for it: part of the growth may be acquired, so the organic figure is an upper bound.")
     return {"year": y1, "previous": y0, "revenue_cr": sales[y1], "previous_cr": sales[y0],
             "goodwill_change_cr": gw_change, "signal": signal,
-            "growth_pct": round(growth / sales[y0] * 100, 1),
-            "acquired_cr": round(acquired, 1), "acquired_pct": round(acquired / sales[y0] * 100, 1),
-            "organic_pct": round((growth - acquired) / sales[y0] * 100, 1),
+            "growth_pct": half_up(growth / sales[y0] * 100, 1),
+            "acquired_cr": half_up(acquired, 1), "acquired_pct": half_up(acquired / sales[y0] * 100, 1),
+            "organic_pct": half_up((growth - acquired) / sales[y0] * 100, 1),
             "deals": deals, "unpriced_deals": sum(d["turnover_cr"] is None for d in deals),
             "method": "Acquired = the last annual turnover stated in each completed deal's SEBI disclosure, for deals completed in the year; "
                       "a part-year of consolidation is not adjusted for."}
@@ -313,13 +315,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     out: dict = {"price": price, "methods": []}
 
     def add(name, value, basis, note=None):
-        row = {"method": name, "value": _f(value), "basis": basis, "note": note}
-        if value and price:
-            row["upside_pct"] = round((value / price - 1) * 100, 1)
-            # margin of safety: how far below the value the price is; none when the price is above it
-            row["margin_of_safety_pct"] = round((1 - price / value) * 100, 1) if value > price else None
-            row["price_above_value_pct"] = round((price / value - 1) * 100, 1) if price > value else None
-        out["methods"].append(row)
+        out["methods"] += against_close.methods([{"method": name, "value": _f(value), "basis": basis, "note": note}], price)
 
     # historical multiples: month-end NSE closes over five years ÷ the EPS and book value on record at the time
     # (each fiscal year's figures from two months after the year ends, when its results are out)
@@ -349,7 +345,7 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
     for name, series, base, label in (("Historical P/E", pes, eps, "EPS"), ("Historical P/B", pbs, bvps, "book value per share")) if annual else ():
         if len(series) >= 24 and base and base > 0:
             med, q = statistics.median(series), statistics.quantiles(series, n=4)
-            add(name, med * base, f"Median {name[-3:]} {med:.1f}× over {len(series)} month-ends × FY{str(fy)[2:]} {label} ₹{base:,.2f}",
+            add(name, med * base, f"Median {name[-3:]} {shown(med, 1)}× over {len(series)} month-ends × FY{str(fy)[2:]} {label} ₹{base:,.2f}",
                 f"At the 25th–75th percentile multiple: ₹{q[0] * base:,.0f}–₹{q[2] * base:,.0f}")
         else:
             out["methods"].append({"method": name, "value": None, "basis": f"Fewer than 24 month-ends with a positive {label} on record", "note": None})
@@ -384,8 +380,8 @@ def fair_values(db: Session, stock: Stock, price: float | None, deep_valuation: 
                                         f"{crore(-net_liquid / 1e7)}" + (" (a lending subsidiary's borrowings are included)" if finance_arm.find(db, stock.id) else "")})
         return out
     add("Earnings Power Value", epv_equity / shares,
-        f"Average operating margin {margin * 100:.1f}% over {len(years)} years × revenue {crore(years[-1]['revenue'])}, after {tax * 100:.0f}% tax, "
-        f"÷ cost of capital {wacc * 100:.1f}%, plus net liquid assets {crore(net_liquid / 1e7)} (cash, bank balances and current "
+        f"Average operating margin {shown(margin * 100, 1)}% over {len(years)} years × revenue {crore(years[-1]['revenue'])}, after {shown(tax * 100, 0)}% tax, "
+        f"÷ cost of capital {shown(wacc * 100, 1)}%, plus net liquid assets {crore(net_liquid / 1e7)} (cash, bank balances and current "
         f"investments less borrowings, latest filed year-end balance sheet; wider than the balance-sheet section's net debt)",
         "What today's profit is worth with no growth at all; the gap to the price is what the market pays for growth.")
     return out
@@ -415,8 +411,8 @@ def _stage_detail(st: dict) -> str | None:
         return st.get("sub_stage")
     dist = st.get("high_distance_pct")
     if st.get("last_breakout"):
-        return f"recent breakout ({st['last_breakout']})" + (f" · {dist:+.1f}% from 52-week high" if dist is not None else "")
-    return f"near 52-week high ({dist:+.1f}%)" if dist is not None else "near 52-week high"
+        return f"recent breakout ({st['last_breakout']})" + (f" · {shown(dist, 1, signed=True)}% from 52-week high" if dist is not None else "")
+    return f"near 52-week high ({shown(dist, 1, signed=True)}%)" if dist is not None else "near 52-week high"
 
 
 _STRENGTH = {"vs_market": "the market", "vs_sector": "its sector", "sector_percentile": "its place among peers", "resilience": "how it held in the market's fall",

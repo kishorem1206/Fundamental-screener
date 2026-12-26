@@ -66,6 +66,11 @@ def snapshots(db: Session, ids: list[str] | None = None) -> dict[str, dict]:
     return out
 
 
+def first_read(db: Session, ids: list[str]) -> dict[str, object]:
+    """When Screener's page of each company was first read with a P/E: a report made before then printed another source's."""
+    return dict(db.execute(text("select company_id, min(retrieved_at) from fa_metric_data_points where source = 'SCREENER' and metric_key = 'sr_pe_ratio' and company_id = any(:ids) group by company_id"), {"ids": ids}).all())
+
+
 def current(db: Session, stock_id: str, market_cap_cr: float | None = None, snapshot: dict | None = None) -> dict:
     """{"pe", "as_of", "earnings", "reason"}; `pe` None with the reason when Screener has none."""
     snap = snapshot or snapshots(db, [stock_id]).get(stock_id)

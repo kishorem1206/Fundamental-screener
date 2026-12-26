@@ -1,10 +1,13 @@
 """Rupee amounts in the Indian grouping the screens use: ₹1,37,993 Cr, not ₹137,993 Cr."""
 from __future__ import annotations
 
+from app.fundamental.calculations.display import half_up
+
 
 def grouped(value: float, decimals: int = 0) -> str:
     """12345678.9 -> "1,23,45,679"."""
-    sign, text = ("−" if value < 0 and round(abs(value), decimals) else ""), f"{abs(value):.{decimals}f}"
+    value = half_up(value, decimals)
+    sign, text = ("−" if value < 0 else ""), f"{abs(value):.{decimals}f}"
     whole, _, frac = text.partition(".")
     if len(whole) > 3:
         head, tail = whole[:-3], whole[-3:]

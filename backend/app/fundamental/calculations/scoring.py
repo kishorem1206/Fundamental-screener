@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from app.fundamental.calculations.display import shown
 
 
 def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
@@ -728,14 +729,14 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
         # Banks: flag above 20x (natural leverage via deposits); NBFCs above 10x; others above 2x
         de_threshold = 20.0 if is_bank else (10.0 if is_nbfc else 2.0)
         if de > de_threshold:
-            red_flags.append(f"High Debt-to-Equity ({de:.1f}x)")
+            red_flags.append(f"High Debt-to-Equity ({shown(de, 1)}x)")
 
     ic = metrics.get("interest_coverage")
     if ic is not None:
         # NBFCs/banks have lower coverage ratios by nature; threshold 1.2x vs 2.0x
         ic_threshold = 1.2 if (is_bank or is_nbfc) else 2.0
         if ic < ic_threshold:
-            red_flags.append(f"Weak Interest Coverage ({ic:.1f}x)")
+            red_flags.append(f"Weak Interest Coverage ({shown(ic, 1)}x)")
 
     # FCF/PAT not applicable for banks/NBFCs/insurance
     if not (is_bank or is_nbfc or is_insurance):
@@ -744,16 +745,16 @@ def compute_scores(metrics: dict, sector: str = "") -> dict:
             red_flags.append("Very Low Cash Conversion")
         roce = metrics.get("roce")
         if roce is not None and roce < 5:
-            red_flags.append(f"Very Low ROCE ({roce:.1f}%)")
+            red_flags.append(f"Very Low ROCE ({shown(roce, 1)}%)")
 
     # Bank/NBFC specific
     if is_bank or is_nbfc:
         roa = metrics.get("roa")
         if roa is not None and roa < 0.5:
-            red_flags.append(f"Very Low ROA ({roa:.2f}%)")
+            red_flags.append(f"Very Low ROA ({shown(roa, 2)}%)")
         roe = metrics.get("roe")
         if roe is not None and roe < 8:
-            red_flags.append(f"Low ROE ({roe:.1f}%)")
+            red_flags.append(f"Low ROE ({shown(roe, 1)}%)")
 
     return {
         "overall": overall,

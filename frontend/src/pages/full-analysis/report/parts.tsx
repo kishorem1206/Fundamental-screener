@@ -3,6 +3,7 @@ import { Children, Fragment, cloneElement, isValidElement, type ReactNode } from
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { dayIST } from "../../../shared/lib/when";
 import { CHART, P, PROV_LABEL, type Provenance } from "./design";
+import { fixed } from "../../../shared/lib/display";
 
 export function SectionHead({ n, name, title, children }: { n: string; name: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
@@ -95,7 +96,7 @@ export function EditorialPriceChart({ points, height = 210 }: { points: { date: 
         <CartesianGrid stroke={P.lineSoft} vertical={false} />
         <XAxis dataKey="date" tick={{ fill: P.grey, fontSize: 10 }} axisLine={{ stroke: P.lineStrong }} tickLine={false} minTickGap={34} />
         <YAxis tick={{ fill: P.grey, fontSize: 10 }} axisLine={false} tickLine={false} width={54} domain={["auto", "auto"]} tickFormatter={(v) => `₹${v}`} />
-        <Tooltip formatter={(v: number) => [`₹${v.toFixed(2)}`, "Close"]} contentStyle={{ background: P.plate, border: `1px solid ${P.line}`, borderRadius: 6, fontSize: 12 }} />
+        <Tooltip formatter={(v: number) => [`₹${fixed(v, 2)}`, "Close"]} contentStyle={{ background: P.plate, border: `1px solid ${P.line}`, borderRadius: 6, fontSize: 12 }} />
         <Area type="linear" dataKey="close" stroke={P.green} strokeWidth={1.6} fill={P.green2} fillOpacity={0.07} isAnimationActive={false}
               dot={(p: { cx?: number; cy?: number; index?: number }) => p.index === rows.length - 1 ? <circle key="last" cx={p.cx} cy={p.cy} r={3.4} fill={P.green} stroke={P.plate} strokeWidth={1.4} /> : <g key={p.index} />} />
       </AreaChart>

@@ -995,13 +995,13 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
     ),
     "cf_conversion_ratio_pct": MetricDefinition(
         id="cf_conversion_ratio_pct",
-        label="CFO / Operating Profit Conversion",
+        label="CFO ÷ profit before working-capital changes",
         unit="%",
         category="cash_flow_intelligence",
         applicable_sectors=_ALL_SECTORS,
-        description="CFO / Operating Profit at the latest period — Screener-schedule-sourced, the Cash Flow "
+        description="Cash from operations ÷ profit before working-capital changes, both from the cash-flow statement, at the latest period — Screener-schedule-sourced, the Cash Flow "
                     "Engine's own mandatory headline conversion metric (distinct from the existing yfinance-"
-                    "sourced 'cfo_to_pat' metric, which uses PAT rather than Operating Profit as the denominator)",
+                    "sourced 'cfo_to_pat' metric, which uses PAT as the denominator; the profit & loss account's operating profit is a third measure and is not used here)",
     ),
     "cf_cumulative_3y_conversion_pct": MetricDefinition(
         id="cf_cumulative_3y_conversion_pct",
@@ -1009,7 +1009,7 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
         unit="%",
         category="cash_flow_intelligence",
         applicable_sectors=_ALL_SECTORS,
-        description="Cumulative CFO / Cumulative Operating Profit over the most recent 3 periods — a straight "
+        description="Cumulative CFO ÷ cumulative profit before working-capital changes (cash-flow statement) over the most recent 3 periods — a straight "
                     "sum-then-ratio, never a CAGR (cash-flow figures can cross zero)",
     ),
     "cf_capex_to_cfo_pct": MetricDefinition(

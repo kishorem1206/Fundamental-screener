@@ -10,6 +10,7 @@ import { req } from "../../../api/client";
 import { useResearch } from "../../../pages/full-analysis/research/ResearchCards";
 import { HonestyChip } from "./MetricRow";
 import { ValuationBands } from "./ValuationBands";
+import { fixed } from "../../lib/display";
 
 interface Valuation {
   price: number | null; price_date: string | null;
@@ -23,8 +24,8 @@ interface Valuation {
 const dim = "var(--text-dim)";
 const rupee = (v: number | null | undefined) => (v == null ? "—" : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`);
 const cr = (v: number | null | undefined) => (v == null ? "—" : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr`);
-const pc = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
-const pp = (v: number | null | undefined) => (v == null ? "—" : `${v.toFixed(0)}%`);
+const pc = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${fixed(v * 100, d)}%`);
+const pp = (v: number | null | undefined) => (v == null ? "—" : `${fixed(v, 0)}%`);
 
 export function ValuationExtras({ stockId, narrow = false }: { stockId: string; narrow?: boolean }) {
   const [v, setV] = useState<Valuation | null>(null);
@@ -78,7 +79,7 @@ function Strip({ methods, price, priceDate }: { methods: { label: string; value:
   return (
     <Card title="Every method against the price" chips={<HonestyChip kind="estimate" label="Model values" />}
       note={<>Each bar is a method's value per share with ±10% around it; the line is the last NSE close{priceDate ? ` (${priceDate})` : ""}. The values are the ones the deep report and the fair-value card show.
-        {spread > 2 ? ` The methods disagree widely (the highest is ${spread.toFixed(1)}× the lowest), so no single fair value should be read from them.` : ""}</>}>
+        {spread > 2 ? ` The methods disagree widely (the highest is ${fixed(spread, 1)}× the lowest), so no single fair value should be read from them.` : ""}</>}>
       <div className="relative" aria-label="Valuation range">
         {methods.map((m) => (
           <div key={m.label} className="grid items-center gap-2 py-1" style={{ gridTemplateColumns: "minmax(0, 11rem) 1fr 5.5rem" }}>
@@ -125,14 +126,14 @@ function Bridge({ n }: { n: Valuation["normalized"] }) {
   return (
     <Card title="Reported → normalized profit" chips={<HonestyChip kind="notRated" />}
       note={<>Trailing 12 months, {n.basis}, Screener figures. Other income above 1.5× its own {n.years}-year median ({cr(n.other_income_median_5y)}) is taken out after tax at
-        {` ${n.tax_rate_pct.toFixed(0)}%`}. That flags unusual size, not a proven one-off; other income rising with a growing cash pile can be flagged too. One-offs inside operating lines are not caught here.</>}>
+        {` ${fixed(n.tax_rate_pct, 0)}%`}. That flags unusual size, not a proven one-off; other income rising with a growing cash pile can be flagged too. One-offs inside operating lines are not caught here.</>}>
       <table className="w-full num">
         <tbody>
           <tr><td className="py-0.5">Reported net profit</td><td className="text-right">{cr(n.reported_profit)}</td></tr>
           <tr><td className="py-0.5">Other income (TTM) · threshold</td><td className="text-right">{cr(n.other_income_ttm)} · {cr(n.threshold)}</td></tr>
           <tr><td className="py-0.5">Less: other income above the threshold, after tax</td><td className="text-right">{n.one_off_after_tax > 0 ? `−${cr(n.one_off_after_tax)}` : "none"}</td></tr>
           <tr style={{ borderTop: "1px solid var(--border-subtle)" }}><td className="py-0.5 font-semibold">Normalized net profit</td><td className="text-right font-semibold" style={{ color: "var(--text-primary)" }}>{cr(n.normalized_profit)}</td></tr>
-          <tr><td className="py-0.5">P/E: reported · normalized</td><td className="text-right">{n.reported_pe?.toFixed(1) ?? "—"}x · {n.normalized_pe?.toFixed(1) ?? "—"}x</td></tr>
+          <tr><td className="py-0.5">P/E: reported · normalized</td><td className="text-right">{fixed(n.reported_pe, 1) ?? "—"}x · {fixed(n.normalized_pe, 1) ?? "—"}x</td></tr>
         </tbody>
       </table>
     </Card>

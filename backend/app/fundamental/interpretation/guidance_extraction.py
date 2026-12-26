@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.fundamental.interpretation.guidance_sense import period_for
+from app.fundamental.interpretation.said_amounts import read_amount, whose
 from app.infrastructure.database.models import (
     ConcallTopicSentiment, ConcallTranscript, ConcallUtterance, ManagementGuidance,
 )
@@ -111,8 +112,10 @@ STRICT RULES:
 9. `metric` MUST be exactly one value from this fixed list — never invent a new word, never combine two, never use a synonym or a more specific phrase: {metric_list}. Pick the closest match; if truly nothing fits, use "other".
 10. `period` must be null or a short token like "FY27" or "Q2 FY27" — never a sentence, never a list, never placeholder text.
 11. `category` must be exactly one of: Financial, Operating, Capital Allocation, Business — never anything else.
-12. `utterance_index` must be the exact number of the utterance the item was drawn from.
-13. Return ONLY a JSON object matching the exact schema. Never copy any instruction or example text from this prompt into your output — every field must be a real value drawn from the utterance, or null."""
+12. `unit` must hold the currency and the scale exactly as spoken beside the figure: "INR400 crores to INR450 crores" is "INR crore", "Rs. 2,700 million" is "INR million", "4 million to 5 million tons" is "million tons", "20%" is "percent", "15 basis points" is "bps". Never drop a word such as crore, lakh, million or billion. null when no unit is spoken.
+13. A figure said of a subsidiary, an associate or a joint venture is that company's, not this company's. Keep it, with the metric it is of; the app reads from the words whose it is.
+14. `utterance_index` must be the exact number of the utterance the item was drawn from.
+15. Return ONLY a JSON object matching the exact schema. Never copy any instruction or example text from this prompt into your output — every field must be a real value drawn from the utterance, or null."""
 
 _GUIDANCE_SYSTEM_RULES = _GUIDANCE_SYSTEM_RULES.format(metric_list=", ".join(_CANONICAL_METRICS))
 
@@ -356,6 +359,19 @@ def _find_previous_guidance(db: Session, company_id: str, metric: str, period: s
     return query.order_by(ManagementGuidance.retrieved_at.desc()).first()
 
 
+def _one_thing(item: dict, text: str, previous: ManagementGuidance | None) -> bool:
+    """Do the two rows give one company's figure in one unit? ₹400 Cr beside 20%, or an associate's growth beside the parent's, is no change."""
+    if previous is None:
+        return False
+    figures = lambda *x: [float(v) for v in x if isinstance(v, (int, float)) or v is not None]  # noqa: E731
+    mine, theirs = figures(item.get("target_low"), item.get("target_high"), item.get("target_value")), figures(previous.target_low, previous.target_high, previous.target_value)
+    if not mine or not theirs:
+        return True
+    a, b = read_amount(text, mine, item.get("unit")), read_amount(previous.statement or "", theirs, previous.unit)
+    who = lambda x: (x or {}).get("name")  # noqa: E731
+    return bool(a and b and a.unit == b.unit and who(whose(text, mine)) == who(whose(previous.statement or "", theirs)))
+
+
 def extract_guidance_for_transcript(db: Session, transcript_id: str) -> list[ManagementGuidance]:
     """Runs guidance extraction for every relevant management utterance in
     one transcript. Never raises — logs and returns whatever succeeded on
@@ -391,6 +407,9 @@ def extract_guidance_for_transcript(db: Session, transcript_id: str) -> list[Man
                 figures = [float(x) for x in (item.get("target_low"), item.get("target_high"), item.get("target_value")) if isinstance(x, (int, float))]
                 period = period_for(u.text or "", figures, _normalize_period(item.get("period")), transcript.quarter, metric)
                 previous = _find_previous_guidance(db, transcript.company_id, metric, period, transcript_id)
+                if not _one_thing(item, u.text or "", previous):
+                    previous = None
+                amount = read_amount(u.text or "", figures, item.get("unit"))      # the words, not the model, say crore or million
                 status, change_midpoint = _compute_status_and_change(item, previous)
 
                 row = ManagementGuidance(
@@ -399,7 +418,7 @@ def extract_guidance_for_transcript(db: Session, transcript_id: str) -> list[Man
                     metric=metric, category=item.get("category"), period=period,
                     guidance_type=item.get("guidance_type") or "qualitative",
                     target_low=item.get("target_low"), target_high=item.get("target_high"),
-                    target_value=item.get("target_value"), unit=item.get("unit"),
+                    target_value=item.get("target_value"), unit=amount.unit if amount else item.get("unit"),
                     statement=u.text, tone=item.get("tone"), confidence=item.get("confidence"),
                     certainty=item.get("certainty"), conditional=bool(item.get("conditional", False)),
                     status=status, previous_guidance_id=previous.id if previous else None,
