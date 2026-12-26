@@ -67,23 +67,30 @@ function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
   const total = (label: string, value: string, strong = false) => (
     <tr className={strong ? "se-final" : "se-avg"}><td colSpan={4} style={{ ...cell(l), fontWeight: strong ? 700 : 600, background: l.soft, paddingLeft: 8 }}>{label}</td><td style={{ ...cell(l, true), fontWeight: strong ? 700 : 600, background: l.soft, paddingRight: 8 }}>{value}</td></tr>
   );
+  const title = (<>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", marginBottom: 6 }}>
+      <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: l.text }}>{row.label}</h3>
+      <span style={{ fontSize: 12.5, color: l.muted, whiteSpace: "nowrap" }}>{row.score == null ? "not measured" : <><b style={{ color: l.text, fontSize: 15 }}>{row.score.toFixed(1)}</b> of 100</>}</span>
+    </div>
+    {row.note && <p style={{ fontSize: 11.5, color: l.muted, margin: "0 0 6px" }}>{row.note}</p>}
+  </>);
+  const table = (row.parts.length > 0 || row.steps.length > 0);
+  const score = row.score ?? 0;      // the table is drawn only when there is one
+  const inHead = row.score != null && table && !!l.dashed;      // the report: the part's name is repeated with the table's head where its measures go on over a page
   return (
-    <div className={row.score == null && l.dashed ? l.dashed : l.card} style={{ breakInside: row.parts.some((p) => p.parts?.length) ? "auto" : "avoid" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", marginBottom: 6 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: l.text }}>{row.label}</h3>
-        <span style={{ fontSize: 12.5, color: l.muted, whiteSpace: "nowrap" }}>{row.score == null ? "not measured" : <><b style={{ color: l.text, fontSize: 15 }}>{row.score.toFixed(1)}</b> of 100</>}</span>
-      </div>
-      {row.note && <p style={{ fontSize: 11.5, color: l.muted, margin: "0 0 6px" }}>{row.note}</p>}
-      {row.score != null && (row.parts.length > 0 || row.steps.length > 0) && (
+    <div className={row.score == null && l.dashed ? l.dashed : l.card} style={{ breakInside: row.parts.some((p) => p.parts?.length) || (inHead && row.parts.length > 3) ? "auto" : "avoid" }}>
+      {!inHead && title}
+      {row.score != null && table && (
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={head(l)}>Measure and its rule</th><th style={head(l, true)}>Figure</th><th style={head(l, true)}>Score</th><th style={head(l, true)}>Share</th><th style={head(l, true)}>Points</th></tr></thead>
+            {inHead && <colgroup><col style={{ width: "56%" }} /><col style={{ width: "14%" }} /><col /><col /><col /></colgroup>}
+            <thead>{inHead && <tr><th colSpan={5} className="se-title">{title}</th></tr>}<tr><th style={head(l)}>Measure and its rule</th><th style={head(l, true)}>Figure</th><th style={head(l, true)}>Score</th><th style={head(l, true)}>Share</th><th style={head(l, true)}>Points</th></tr></thead>
             <tbody>
               <PartRows parts={row.parts} l={l} />
               {row.parts.length === 0 && total("None of its measures is on file: it starts at a neutral 50", "50.0")}
               {row.parts.length > 0 && row.average != null && total(row.steps.length ? "Average by share" : "Average by share = the score", row.average.toFixed(1), !row.steps.length)}
               {row.steps.map((s) => <StepRow key={s.key} step={s} l={l} />)}
-              {row.steps.length > 0 && total(`${row.label} score${row.capped ? " (kept within 0 and 100)" : ""}`, row.score.toFixed(1), true)}
+              {row.steps.length > 0 && total(`${row.label} score${row.capped ? " (kept within 0 and 100)" : ""}`, score.toFixed(1), true)}
             </tbody>
           </table>
         </div>
@@ -97,45 +104,49 @@ function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
   );
 }
 
-export default function ScoreExplained({ data, look: l }: { data: ScoreBreakdown; look: ScoreLook }) {
+/** `head` (the report): the section's heading, kept with the first table. */
+export default function ScoreExplained({ data, look: l, head: heading }: { data: ScoreBreakdown; look: ScoreLook; head?: ReactNode }) {
   const d = data.deduction;
   // in the report a part without a score is explained under the table that leaves it out, not in a box of its own on the next page
   const aside = l.dashed ? data.rows.filter((r) => r.score == null && r.note) : [];
+  const first = (
+    <div className={l.card} style={{ breakInside: "avoid" }}>
+      <div style={{ overflowX: "auto" }}>
+        <table className="se-sum" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th style={head(l)}>Part</th><th style={{ ...head(l), width: "34%" }} aria-label="Score as a bar" /><th style={head(l, true)}>Score</th><th style={head(l, true)}>Share of the total</th><th style={head(l, true)}>Points it gives</th></tr></thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.key}>
+                <td style={{ ...wide(l), fontWeight: 600, whiteSpace: "nowrap" }}>{r.label}</td>
+                <td style={{ ...wide(l), verticalAlign: "middle" }}><Bar score={r.score} l={l} /></td>
+                <td style={{ ...wide(l, true), fontWeight: 600, whiteSpace: "nowrap" }}>{r.score == null ? "not measured" : r.score.toFixed(1)}</td>
+                <td style={wide(l, true)}>{r.score == null ? "left out" : share(r.share)}{r.score != null && Math.abs(r.share - r.weight) > 0.05 && <span style={{ color: l.muted }}> (set at {share(r.weight)})</span>}</td>
+                <td style={{ ...wide(l, true), fontWeight: 600 }}>{r.score == null ? "—" : r.points.toFixed(1)}</td>
+              </tr>
+            ))}
+            {d.checked && (
+              <tr>
+                <td colSpan={3} style={{ ...wide(l), fontWeight: 400, borderBottom: 0 }}>Promoter pledge and holding{d.flags.length > 0 && <div style={{ fontSize: 10.5, color: l.muted }}>{(l.keep ?? String)(d.flags.map((f) => f.description).join("; "))}</div>}</td>
+                <td colSpan={2} style={{ ...wide(l, true), borderBottom: 0, color: d.points > 0 ? l.bad : l.text }}>{d.points > 0 ? signed(-d.points) : "nothing taken off"}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: l.band, color: "#fff", borderRadius: 10, padding: "12px 20px", marginTop: 6 }}>
+        <span style={{ fontWeight: 600, fontSize: 13 }}>Overall score</span>
+        <span style={{ fontFamily: l.serif, fontWeight: 600, fontSize: 28, lineHeight: 1.1 }}>{data.overall.toFixed(1)}</span>
+      </div>
+      <p style={{ fontSize: 11.5, color: l.muted, margin: "8px 0 0" }}>
+        Score × share = points, rounded to add up to the total, so one can differ by 0.1. The shares are set for the company's sector. A part that cannot be measured is left out and the others share its weight.
+        {data.adds_up ? " Added up again here, the parts give the overall score." : ` Added up again here, the parts give ${data.total.toFixed(1)}: see the note on the part that differs.`}
+      </p>
+      {aside.map((r) => <p key={r.key} style={{ fontSize: 11.5, color: l.muted, margin: "4px 0 0" }}><b style={{ color: l.text }}>{r.label}</b>. {r.note}</p>)}
+    </div>
+  );
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      <div className={l.card} style={{ breakInside: "avoid" }}>
-        <div style={{ overflowX: "auto" }}>
-          <table className="se-sum" style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={head(l)}>Part</th><th style={{ ...head(l), width: "34%" }} aria-label="Score as a bar" /><th style={head(l, true)}>Score</th><th style={head(l, true)}>Share of the total</th><th style={head(l, true)}>Points it gives</th></tr></thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.key}>
-                  <td style={{ ...wide(l), fontWeight: 600, whiteSpace: "nowrap" }}>{r.label}</td>
-                  <td style={{ ...wide(l), verticalAlign: "middle" }}><Bar score={r.score} l={l} /></td>
-                  <td style={{ ...wide(l, true), fontWeight: 600, whiteSpace: "nowrap" }}>{r.score == null ? "not measured" : r.score.toFixed(1)}</td>
-                  <td style={wide(l, true)}>{r.score == null ? "left out" : share(r.share)}{r.score != null && Math.abs(r.share - r.weight) > 0.05 && <span style={{ color: l.muted }}> (set at {share(r.weight)})</span>}</td>
-                  <td style={{ ...wide(l, true), fontWeight: 600 }}>{r.score == null ? "—" : r.points.toFixed(1)}</td>
-                </tr>
-              ))}
-              {d.checked && (
-                <tr>
-                  <td colSpan={3} style={{ ...wide(l), fontWeight: 400, borderBottom: 0 }}>Promoter pledge and holding{d.flags.length > 0 && <div style={{ fontSize: 10.5, color: l.muted }}>{(l.keep ?? String)(d.flags.map((f) => f.description).join("; "))}</div>}</td>
-                  <td colSpan={2} style={{ ...wide(l, true), borderBottom: 0, color: d.points > 0 ? l.bad : l.text }}>{d.points > 0 ? signed(-d.points) : "nothing taken off"}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: l.band, color: "#fff", borderRadius: 10, padding: "12px 20px", marginTop: 6 }}>
-          <span style={{ fontWeight: 600, fontSize: 13 }}>Overall score</span>
-          <span style={{ fontFamily: l.serif, fontWeight: 600, fontSize: 28, lineHeight: 1.1 }}>{data.overall.toFixed(1)}</span>
-        </div>
-        <p style={{ fontSize: 11.5, color: l.muted, margin: "8px 0 0" }}>
-          Score × share = points, rounded to add up to the total, so one can differ by 0.1. The shares are set for the company's sector. A part that cannot be measured is left out and the others share its weight.
-          {data.adds_up ? " Added up again here, the parts give the overall score." : ` Added up again here, the parts give ${data.total.toFixed(1)}: see the note on the part that differs.`}
-        </p>
-        {aside.map((r) => <p key={r.key} style={{ fontSize: 11.5, color: l.muted, margin: "4px 0 0" }}><b style={{ color: l.text }}>{r.label}</b>. {r.note}</p>)}
-      </div>
+      {heading ? <div className="er-open">{heading}{first}</div> : first}
       <div style={{ display: "grid", gap: "14px 28px", alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))" }}>
         {data.rows.filter((r) => !aside.includes(r)).map((r) => <RowCard key={r.key} row={r} l={l} />)}
       </div>

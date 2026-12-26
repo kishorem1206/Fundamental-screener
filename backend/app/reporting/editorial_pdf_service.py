@@ -58,6 +58,23 @@ def editorial_pdf_is_current(pdf_path: Path, html_path: Path) -> bool:
     return _newer_than(pdf_path, _TEMPLATE_PATH, html_path)
 
 
+def _print(page, pdf_path: Path) -> None:
+    """The report as a PDF, with bookmarks and the names of sections that go on over a page (pdf_outline.py)."""
+    from app.reporting import pdf_outline
+    sections = page.evaluate(pdf_outline.SECTIONS_JS)
+    page.pdf(path=str(pdf_path), **pdf_outline.PRINT)
+    feet = pdf_path.with_suffix(".feet")
+    try:
+        found = pdf_outline.places(pdf_path, sections)
+        page.evaluate(pdf_outline.FEET_JS, pdf_outline.by_page(found, pdf_path))
+        page.pdf(path=str(feet), prefer_css_page_size=True, print_background=False)
+        pdf_outline.finish(pdf_path, found, feet)
+    except Exception as e:      # the report itself is printed and whole: it goes out without them
+        logger.warning("Editorial PDF without its bookmarks", path=str(pdf_path), error=str(e))
+    finally:
+        feet.unlink(missing_ok=True)
+
+
 def generate_editorial_pdf(analysis_id: str, db) -> str:
     """Ensures the export HTML bundle exists for this analysis and was built
     from the current template (rebuilding it otherwise, same as the "Download
@@ -96,11 +113,7 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
             # chance, so this settle wait must outlast both before printing,
             # or a chart can be captured mid-animation or at a stale width.
             page.wait_for_timeout(1200)
-            page.pdf(
-                path=str(pdf_path),
-                prefer_css_page_size=True,
-                print_background=True,
-            )
+            _print(page, pdf_path)
         finally:
             browser.close()
 

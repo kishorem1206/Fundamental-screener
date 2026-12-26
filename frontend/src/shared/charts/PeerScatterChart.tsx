@@ -33,8 +33,8 @@ interface LabelBox {
 
 // Rough monospace-independent width estimate for a proportional sans-serif
 // font — accurate enough for collision math, not for pixel-perfect layout.
-function estimateTextWidth(text: string, fontSize: number, bold: boolean): number {
-  return text.length * fontSize * (bold ? 0.62 : 0.54);
+function estimateTextWidth(text: string, fontSize: number, bold: boolean, paper = false): number {
+  return text.length * fontSize * (paper ? (bold ? 0.56 : 0.54) : bold ? 0.62 : 0.54);   // paper: closer to the letters, so that a line ends at its label
 }
 
 /** A long name on lines of about 30 letters, cut between words. */
@@ -71,7 +71,7 @@ function crosses(x1: number, y1: number, x2: number, y2: number, x: number, y: n
   return from < to;
 }
 
-const LEADER = 9;       // a label further than this from its bubble gets a line to it (paper)
+const LEADER = 7;       // a label further than this from its bubble gets a line to it (paper); the nearest places stand 4 to 6 away
 
 /** Paper: a label that could be read as another company's is worse than one a little further off. Nearer to its own bubble than to any other, or
  *  clear of all others with a line to its own; and no such line runs through a label or a bubble. */
@@ -166,7 +166,7 @@ function PeerLabelsOverlay(props: Record<string, unknown>) {
       const tall = LABEL_BLOCK_HEIGHT + LINE * (lines.length - 1);
       const initialCy = cy - Math.max(radius, 6) - (tall / 2 + 4);
       const width = Math.max(
-        ...lines.map((l) => estimateTextWidth(l, 13, true)),
+        ...lines.map((l) => estimateTextWidth(l, 13, true, !!props.outlined)),
         estimateTextWidth(valueText ?? "", 12, false),
       ) + 4;
       boxes.push({
@@ -193,7 +193,7 @@ function PeerLabelsOverlay(props: Record<string, unknown>) {
             {displaced && (
               <line
                 x1={b.anchorX} y1={b.anchorY} x2={end.ex} y2={end.ey}
-                stroke="var(--text-dim)" strokeWidth={0.75} strokeDasharray="2 2" opacity={props.outlined ? 0.9 : 0.55}
+                {...(props.outlined ? { stroke: "var(--text-secondary)", strokeWidth: 0.9 } : { stroke: "var(--text-dim)", strokeWidth: 0.75, strokeDasharray: "2 2", opacity: 0.55 })}
               />
             )}
             <text x={b.cx} y={b.cy - 2 - (LINE * (b.lines.length - 1)) / 2} textAnchor="middle" fontSize={13} fontWeight={600} fill="var(--text-secondary)">

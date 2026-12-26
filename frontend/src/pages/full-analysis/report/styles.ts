@@ -8,17 +8,26 @@ import { P, PT } from "./design";
 
 const cssText = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\n<]/g, " ")}"`;
 
+/** The cover title gets smaller as the name gets longer, so that the cover stays one page. */
+export const nameClass = (name?: string | null): string | undefined => {
+  const n = (name || "").length;
+  return n > 80 ? "er-long-name er-longest-name" : n > 48 ? "er-long-name er-longer-name" : n > 24 ? "er-long-name" : undefined;
+};
+
 /** The line at the head and foot of every printed page. Its words are the report's own: the company's name, the cover's line, the old footer. */
-export const pageFurniture = (company: string): string => `
+export const pageFurniture = (company: string): string => {
+  const alone = company.length > 52;      // too long to share the line: the name stands there alone, on one line
+  return `
 @media print{
 @page{size:A4;margin:21mm 0 17mm;background:${P.paper};
-@top-left{content:${cssText(company)};font:600 9.5pt "Source Serif 4",Georgia,serif;color:${P.green};margin:0 0 6mm ${PT.side}mm;padding-bottom:2mm;border-bottom:.6pt solid ${P.lineStrong};vertical-align:bottom}
-@top-right{content:"Institutional research · editorial edition";font:600 8pt Inter,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:${P.goldInk};margin:0 ${PT.side}mm 6mm 0;padding-bottom:2.2mm;border-bottom:.6pt solid ${P.lineStrong};vertical-align:bottom}
+@top-left{content:${cssText(company)};font:600 ${alone ? 8 : 9.5}pt "Source Serif 4",Georgia,serif;white-space:nowrap;color:${P.green};margin:0 ${alone ? PT.side : 0}mm 6mm ${PT.side}mm;padding-bottom:2mm;border-bottom:.6pt solid ${P.lineStrong};vertical-align:bottom}
+@top-right{content:${alone ? "none" : '"Institutional research · editorial edition"'};font:600 8pt Inter,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:${P.goldInk};margin:0 ${PT.side}mm 6mm 0;padding-bottom:2.2mm;border-bottom:.6pt solid ${P.lineStrong};vertical-align:bottom}
 @bottom-left{content:"Kishore Stock Screener · Editorial report";font:400 8pt Inter,sans-serif;color:${P.faint};margin:4.5mm 0 0 ${PT.side}mm;padding-top:2mm;border-top:.6pt solid ${P.lineStrong};vertical-align:top}
 @bottom-right{content:counter(page) " / " counter(pages);font:600 8pt Inter,sans-serif;color:${P.faint};margin:4.5mm ${PT.side}mm 0 0;padding-top:2mm;border-top:.6pt solid ${P.lineStrong};vertical-align:top}
 }
 @page :first{margin-top:0;@top-left{content:none;border:0}@top-right{content:none;border:0}}
 }`;
+};
 
 export const EDITORIAL_CSS = `
 /* the fonts travel with the report (SIL Open Font License): from the web they sometimes came too late for the PDF, or not at all offline */
@@ -131,6 +140,8 @@ export const EDITORIAL_CSS = `
 .er-grid{display:grid;gap:26px 34px}
 .er-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .er-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* two figures use the width of two, one the whole of it */
+.er-grid-3:not(:has(>*:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr))}.er-grid-3:not(:has(>*:nth-child(2))){grid-template-columns:minmax(0,1fr)}
 .er-grid-2{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}
 .er-grid-2>.er-card:only-child,.er-grid-2>.er-card:last-child:nth-child(odd){grid-column:1/-1}
 .er-stack{display:grid;gap:22px}
@@ -161,6 +172,8 @@ export const EDITORIAL_CSS = `
 .er-metric-long{font-size:18px;line-height:1.35}
 .er-metric-pair{font-size:16px;letter-spacing:-.02em}
 .er-whole{white-space:nowrap}
+.er-sep{color:var(--er-paper);user-select:text}
+.er-said>span{display:block}.er-said>span+span{margin-top:5px}
 /* the points of a list: the same short stroke wherever they are printed */
 .er-points{list-style:none;padding:0!important}.er-points>li{position:relative;padding-left:13px}.er-points>li+li{margin-top:4px}
 .er-points>li:before{content:"";position:absolute;left:0;top:.62em;width:5px;height:1.5px;background:var(--er-gold)}
@@ -205,8 +218,11 @@ export const EDITORIAL_CSS = `
 .er-master>.er-mini-stat,.er-master>table{grid-column:1}
 .er-master>p{grid-column:2;grid-row:2/6;align-self:start;margin-top:0!important}
 .er-dated{list-style:none!important;padding:0!important}
-.er-dated>li{padding:4px 0 4px 92px;text-indent:-92px;border-bottom:1px solid var(--er-line);margin:0!important}
-.er-dated>li>strong:first-child{display:inline-block;min-width:82px;text-indent:0}
+.er-dated>li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 14px;padding:5px 0;border-bottom:1px solid var(--er-line);margin:0!important}
+.er-date{color:var(--er-deep);white-space:nowrap}
+/* what to look at next: the date and the list to watch, then the better and the worse side by side */
+.er-monitor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}.er-monitor>*{margin-bottom:0!important}
+.er-cross p+p{border-top:1px solid var(--er-line);padding-top:6px}
 
 /* ── charts ── */
 .er-key{display:flex;gap:6px 20px;margin-top:10px;padding-top:9px;border-top:1px solid ${P.lineSoft};flex-wrap:wrap;font-size:11px;color:var(--er-muted)}
@@ -226,6 +242,8 @@ export const EDITORIAL_CSS = `
 /* ── how the score is made ── */
 .er-score>div>.er-card:first-child{border-top:0;padding-top:0}
 .er-score th{white-space:normal!important}
+.er-root .er-score th.se-title{background:none!important;border:0!important;padding:0!important;text-transform:none;letter-spacing:0;font-weight:400}
+.er-score tr:has(>.se-title)+tr>th{border-top:1.5px solid var(--er-deep)}
 .er-score th:first-child,.er-score td:first-child:not([style*="background"]){padding-left:8px!important}
 .er-score th:last-child,.er-score td:last-child{padding-right:8px!important}
 .er-score [style*="border-radius: 10px"]{border-radius:4px!important}
@@ -236,10 +254,12 @@ export const EDITORIAL_CSS = `
 /* the smaller measures inside a measure stand in the same columns as the rest */
 @media print,(min-width:701px){
 .er-score table:not(.se-sum){table-layout:fixed}
-.er-score table:not(.se-sum)>thead>tr>th:first-child{width:56%}.er-score table:not(.se-sum)>thead>tr>th:nth-child(2){width:14%}
 .er-score td>table{table-layout:fixed;width:calc((100% + 20px)/.56)!important;margin-left:-8px}
 .er-score td>table td:first-child:not([style*="background"]){width:56%;padding-left:22px!important}.er-score td>table td:nth-child(2){width:14%}
 .er-score td>table tr:last-child td{border-bottom:0!important}
+/* the smaller measures: behind a rule of their own, their shares and points quiet, so that a share of the blend is not read as a share of the part */
+.er-score td>table td:first-child:not([style*="background"]){box-shadow:inset 9px 0 0 var(--er-paper),inset 11px 0 0 var(--er-sage)}
+.er-score td>table td:nth-child(n+4){color:var(--er-muted)!important}
 }
 .er-deals{border-top:0!important;padding-top:0!important}.er-deals h4{margin-top:0!important}
 
@@ -260,6 +280,7 @@ export const EDITORIAL_CSS = `
 
 /* ── calls, news ── */
 .er-halves{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:26px;align-items:start}
+.er-pairing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 34px;align-items:start}
 .er-highlight-topic{margin-bottom:14px}
 .er-highlight-topic ul{list-style:none;padding:0!important}
 .er-highlight-topic li{position:relative;padding-left:13px}
@@ -273,7 +294,7 @@ export const EDITORIAL_CSS = `
 .er-ai .er-section-head{border-top-color:${P.ai}}
 .er-ai .er-num{color:${P.ai}}
 .er-ai .er-eyebrow{color:${P.ai}}
-.er-ai .er-checks{border-top:1px solid var(--er-line);border-bottom:1px solid var(--er-line);padding:9px 0;margin-bottom:16px}.er-ai .er-checks p+p{margin-top:6px!important}
+.er-ai .er-checks{border:1px dashed #C9A99A;border-radius:var(--er-radius);background:var(--er-card);padding:9px 14px 10px;margin-bottom:16px}.er-ai .er-checks p+p{margin-top:6px!important}
 .er-ai .er-verdict{border-left-color:${P.ai};background:#F5ECE5}
 .er-ai .er-card{border-top-color:#D8C9BE}
 /* its points: one line each, marked by a stroke, not printed in colour */
@@ -297,7 +318,7 @@ export const EDITORIAL_CSS = `
 .er-peer-note{font-size:11.5px;color:var(--er-faint);margin-top:9px!important}
 
 @media screen and (max-width:1050px){.er-shell{grid-template-columns:minmax(0,1fr)}.er-rail{position:relative;height:auto;padding:18px 22px}.er-rail-title,.er-toc{display:none}.er-main{padding:20px}.er-cover{margin:0 -20px 8px}.er-band{padding:26px 20px}.er-cover-body{padding:28px 20px 0}.er-cover-bottom{margin:28px 20px 0}.er-strip,.er-grid-4{grid-template-columns:repeat(2,1fr)}}
-@media screen and (max-width:700px){.er-card{overflow-x:auto}.er-grid-3,.er-grid-2,.er-grid-4,.er-cover-thesis,.er-pair,.er-chart-table{grid-template-columns:minmax(0,1fr)}.er-cols,.er-news{columns:1}.er-metrics{grid-template-columns:1fr 1fr}.er-band-main{flex-direction:column;align-items:flex-start}.er-num{display:none}.er-register>.er-risk{grid-template-columns:minmax(0,1fr)}}
+@media screen and (max-width:700px){.er-card{overflow-x:auto}.er-pairing,.er-grid-3,.er-grid-2,.er-grid-4,.er-cover-thesis,.er-pair,.er-chart-table{grid-template-columns:minmax(0,1fr)}.er-cols,.er-news{columns:1}.er-metrics{grid-template-columns:1fr 1fr}.er-band-main{flex-direction:column;align-items:flex-start}.er-num{display:none}.er-register>.er-risk{grid-template-columns:minmax(0,1fr)}}
 
 @media print{
 /* The page has no side margin: the content keeps its own (PT.side), so the cover's band can reach the edges and a rule that ends at the
@@ -323,6 +344,8 @@ html,body{background:${P.paper}!important}
 .er-band-main{margin-top:10mm;gap:10mm}
 .er-root .er-band h1{font-size:${PT.company}pt;line-height:1.06}
 .er-root .er-band h1.er-long-name{font-size:28pt}
+.er-root .er-band h1.er-longer-name{font-size:21pt;line-height:1.12}
+.er-root .er-band h1.er-longest-name{font-size:16pt;line-height:1.16}
 .er-band-sector{font-size:12.5pt;margin-top:10pt!important}
 .er-band-facts{font-size:9pt;margin-top:9pt!important}
 .er-score-ring{width:43mm;height:43mm;margin-bottom:9pt}
@@ -365,18 +388,21 @@ html,body{background:${P.paper}!important}
 .er-chart-card:not(:has(table)){break-inside:avoid}
 .er-highlight-topic,tr,.er-card li,.er-case li,.er-compare p,.er-section>p,.er-card p:has(+table){break-inside:avoid}
 /* a card of one short table goes over whole: split, it leaves its top line or its first sentence behind */
-.er-master,.er-card:has(>table:only-of-type):not(:has(>table>tbody>tr:nth-child(7)),:has(li:nth-child(4)),:has(ul~ul)){break-inside:avoid!important}
+.er-master,.er-card:has(>table:only-of-type):not(:has(>table>tbody>tr:nth-child(7)),:has(li:nth-child(4)),:has(ul~ul),:has(.er-quote)){break-inside:avoid!important}
 .er-card table+p{break-before:avoid}
 .er-card p:has(+table){margin-bottom:4pt}
 .er-fcf>div>div>strong{white-space:normal!important;flex-shrink:0;max-width:64%;text-align:right}
 .er-cover+.er-alert{margin-top:0!important}
 /* a short table, and a card of two or three topics, stay whole; a line that leads into a table stays with it */
 .er-root table:not(:has(>tbody>tr:nth-child(6)),:has(table),:has(.er-quote)),.er-card-flowing:has(.er-highlight-topic):not(:has(.er-highlight-topic:nth-child(4))){break-inside:avoid}
-.er-section-head+.er-keep,.er-card p:has(+table),.er-score-part>div:first-child{break-after:avoid}
+.er-section-head+.er-keep,.er-card p:has(+table),.er-score-part>div:first-child:not(:has(table)){break-after:avoid}
 /* no page ends on a table's first row or begins on its last */
 .er-root table:not(:has(table))>tbody>tr:is(:first-child,:nth-last-child(2)){break-after:avoid}
 .er-with-last,.er-register>.er-risk:first-child,.er-appendix>.er-callout{break-before:avoid}
-.er-cols:not(:has(>*:nth-child(2)))>.er-highlight-topic ul{columns:2;column-gap:6mm}
+.er-cols:not(:has(>*:nth-child(2)))>.er-highlight-topic ul,.er-topics>.er-highlight-topic:last-child:nth-child(odd) ul{columns:2;column-gap:6mm}
+/* the topics of a call in pairs, the last odd one across the page: down two columns, a page could begin with all that is left in one of them */
+.er-cols.er-topics:has(>*:nth-child(2)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6.5mm}.er-topics>.er-highlight-topic:last-child:nth-child(odd){grid-column:1/-1}
+.er-pairing{column-gap:6.5mm;break-inside:avoid}
 thead{display:table-header-group;break-after:avoid}
 .er-chart-title,.er-card h4,.er-lead{break-after:avoid;break-inside:avoid}
 .er-card p{orphans:3;widows:3}
@@ -410,14 +436,10 @@ table+.er-legend,.er-legend+.er-peer-note,table+.er-peer-note,.er-peer-note+.er-
 .er-root td{padding:4.6pt 6pt;line-height:1.38;overflow-wrap:break-word}
 .er-root th{font-size:${PT.tableHead}pt!important;padding:5pt 6pt;letter-spacing:.015em;word-break:normal;overflow-wrap:normal;hyphens:none}
 .er-card td.er-right:has(>span[style*="nowrap"]){white-space:nowrap}
-.er-table-wide{table-layout:fixed}
-.er-root .er-table-wide th,.er-root .er-table-wide td{overflow-wrap:anywhere;padding-left:2pt;padding-right:3pt;font-size:8.5pt!important}
-.er-root .er-table-wide td{overflow-wrap:normal}
-.er-root .er-table-wide th{letter-spacing:0;font-size:${PT.mark}pt!important}.er-table-wide th:first-child{width:17%}
-.er-table-wide.er-dense th:first-child{width:14%}.er-root .er-table-wide.er-dense td{font-size:${PT.mark}pt!important;padding-left:1pt;padding-right:2pt}
-/* where a company's code is wider than its column, the codes stand upright: none is cut in two */
-.er-root .er-upright th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);text-align:left;white-space:nowrap;overflow-wrap:normal;padding:4pt 0 5pt 3pt;vertical-align:bottom;line-height:1;background:none}
-.er-root .er-upright thead tr{background:var(--er-soft)}.er-root .er-upright th{border-top:0;border-bottom:0}.er-root .er-upright thead{border-top:1.2pt solid var(--er-deep);border-bottom:1px solid var(--er-line)}
+.er-root .er-table-wide td{padding-left:2pt;padding-right:3pt;font-size:8.5pt!important}
+.er-root .er-table-wide th{letter-spacing:0;font-size:${PT.mark}pt!important;padding-left:2pt;padding-right:3pt;white-space:nowrap}.er-table-wide th:first-child{width:24%}
+.er-table-wide+.er-table-wide{margin-top:9pt}
+.er-methods{table-layout:fixed}.er-methods th:first-child{width:15%}.er-methods th:nth-child(2){width:14.5%}.er-methods th:nth-child(3){width:10.5%}.er-methods th:nth-child(4){width:14%}
 /* a period, a year or a quarter stays on one line */
 :is(.er-grid,.er-chart-table) table:has(>tbody>tr:nth-child(4)):not(:has(>tbody>tr:nth-child(5)))>tbody>tr>td:first-child:not(:has(*)),.er-tight td:not(:last-child),.er-peer-table td:not(:first-child){white-space:nowrap}
 .er-mark-letter{font-size:${PT.mark}pt;font-weight:600}
@@ -475,12 +497,36 @@ table+.er-legend,.er-legend+.er-peer-note,table+.er-peer-note,.er-peer-note+.er-
 .er-score .se-sum th:nth-child(2){width:27%!important}.er-score .se-sum td,.er-score .se-sum th{white-space:nowrap!important}.er-score .se-sum td[colspan]{white-space:normal!important}
 .er-score .se-sum td{padding-top:5pt!important;padding-bottom:5pt!important}
 .er-score .se-step>td{padding-top:5pt!important;padding-bottom:5pt!important}
+/* the average, what moves it and the score it ends on are one reckoning: no page comes between them */
+.er-score tr:is(.se-avg:has(+.se-step),.se-step,:has(+.se-avg)){break-after:avoid}
+.er-score .se-step>td>div{line-height:1.5!important;margin-top:1.5pt}
+.er-score .se-title h3{font-size:${PT.sub}pt!important}.er-score .se-title span{font-size:${PT.table}pt!important}.er-score .se-title b{font-size:11pt!important;font-weight:600}
 /* a measure made of smaller ones stays with them */
 .er-score tr:has(table){break-inside:avoid}
 /* stacked, not a grid: a grid lays its rows before the head of a table is repeated on the next page, and the two then overlap */
 .er-score>div,.er-score>div>div:last-child{display:block!important}
 .er-score .er-card,.er-score .er-dashed{margin-bottom:14pt}
 
+/* the tables under the charts: with a little less room between the parts, all of the section stands on one page */
+.er-section>.er-under-charts{margin-top:10pt!important}
+.er-section>.er-under-charts .er-mini-stat{padding:3.6pt 0}
+/* the score's rule stands under the heading already */
+.er-score .er-open>.er-card{border-top:0;padding-top:0}
+/* a section that opens with drawings, and the score with its sum: heading and first block go to the next page as one. Drawn as one line's content, which the browser
+   never cuts; "avoid" alone it did not follow here, and left the section's rule or the cards' names behind */
+.er-open{display:inline-block;width:100%;vertical-align:top}.er-open>.er-section-head{break-after:auto}
+.er-pair>.er-chart-card:has(>.er-radar){display:flex;flex-direction:column}.er-pair .er-radar{margin-block:auto}
+.er-tech{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}.er-tech>:first-child :is(th,td){padding-left:5px;padding-right:5px}
+.er-few{break-inside:avoid}.er-tech>:last-child .er-mini-stat strong{max-width:67%}
+.er-dated>li{grid-template-columns:66pt minmax(0,1fr);gap:0 8pt;padding:4pt 0}.er-card h4+.er-dated>li:first-child{break-after:avoid}
+/* the deals stay under their heading, and no page begins with the last line of a dated list */
+.er-deals{break-inside:avoid!important}.er-dated>li:is(:first-child,:nth-last-child(2)){break-after:avoid}
+/* a card with no other to stand beside takes the page's width: in a column of its own it leaves the other half empty */
+.er-cols:has(>.er-span):not(:has(>.er-card:not(.er-span)~.er-card:not(.er-span)))>.er-card:not(.er-span){column-span:all}
+.er-monitor{gap:8pt 6.5mm;break-inside:avoid}
+.er-said>span+span{margin-top:4pt}
+/* its separator takes no room, so it never makes a line of its own */
+.er-said .er-sep{display:inline-block;width:0;white-space:nowrap}
 /* registers, calls, news */
 .er-risk h3{font-size:11.5pt}
 .er-risk p{font-size:9.5pt}
@@ -499,10 +545,12 @@ table+.er-legend,.er-legend+.er-peer-note,table+.er-peer-note,.er-peer-note+.er-
 .er-case{padding:10pt 13pt}
 
 /* the closing appendix */
+.er-together{break-inside:avoid}
+.er-cross p{line-height:1.5!important;margin-top:5pt!important}.er-cross p+p{padding-top:5pt}
 .er-appendix{font-size:9.5pt}
 .er-appendix h3{font-size:12pt}
 .er-appendix .er-grid>.er-card{break-inside:avoid!important}
-.er-appendix .er-eyebrow,.er-appendix h3{break-after:avoid}
+.er-appendix .er-eyebrow,.er-appendix h3{break-after:avoid}.er-appendix .er-source-list li{padding:2.8pt 0}.er-appendix .er-source-list{margin-top:5pt!important;line-height:1.36}
 a[href]{color:inherit;text-decoration:none}
 .er-footer{margin-top:14pt;padding-top:8pt;font-size:8pt;break-before:avoid}
 }

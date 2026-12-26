@@ -39,6 +39,9 @@ export function Amounts({ text }: { text: string }) {
   return <>{parts.map((x, i) => (i % 2 ? <span key={i} className="er-whole">{space(i + 1) ? x + parts[i + 1] : x}</span> : space(i) ? null : x))}</>;
 }
 
+/** The same text, with "₹1,367–₹2,516" kept on one line. */
+export const ranges = (text: string): ReactNode => text.split(/(₹[\d,.]*\d–₹[\d,.]*\d)/).map((x, i) => (i % 2 ? <span key={i} className="er-whole">{x}</span> : x));
+
 /** `Amounts` for anything drawn: every text inside plain elements, however deep. */
 export function keep(node: ReactNode): ReactNode {
   return Children.map(node, (x) => typeof x === "string" ? <Amounts text={x} />
@@ -56,6 +59,9 @@ export function MetricCard({ label, value, foot, kind, down }: { label: string; 
     </div>
   );
 }
+
+/** A mark that parts two things set on lines of their own: kept in the text for whoever copies or searches it, in the colour of the paper. */
+export const Sep = ({ children }: { children: string }) => <span className="er-sep">{children}</span>;
 
 /** How the report asks the shared charts for their paper look. */
 export const PAPER_COMBO = { barEdge: CHART.barEdge, axis: P.lineStrong, dot: P.plate, zero: P.grey };

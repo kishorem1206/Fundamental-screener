@@ -46,8 +46,8 @@ import {
   ReturnsCard, SegmentsCard, TechnicalPositionCard, TrendTableCard, StatedFiguresCard, ValueChainCard, VariantProvider,
 } from "./research/ResearchCards";
 import { CATEGORY_COLORS, CHART, PEER_COLORS, PEER_DASHES, P, REPORT_LOOK, SCORE_LOOK, type Provenance } from "./report/design";
-import { EDITORIAL_CSS, pageFurniture } from "./report/styles";
-import { ChartLegend, PAPER_BRIDGE, PAPER_COMBO, Amounts, keep, EditorialPriceChart, Mark, TableKey, LETTER, MetricCard, SectionHead, Tag } from "./report/parts";
+import { EDITORIAL_CSS, nameClass, pageFurniture } from "./report/styles";
+import { ChartLegend, PAPER_BRIDGE, PAPER_COMBO, Amounts, keep, EditorialPriceChart, Mark, TableKey, LETTER, MetricCard, SectionHead, Sep, Tag } from "./report/parts";
 
 // Same "FY26" style axis labels + year->series conversion
 // OverviewSection.tsx's own toSeries()/fyLabel() already use for the live
@@ -525,7 +525,7 @@ export default function EditorialReport({ analysis }: Props) {
               </div>
               <div className="er-band-main">
                 <div>
-                  <h1 className={(company?.company_name || "").length > 24 ? "er-long-name" : undefined}>{company?.company_name || analysis.stock_id}</h1>
+                  <h1 className={nameClass(company?.company_name)}>{company?.company_name || analysis.stock_id}</h1>
                   <p className="er-band-sector">{[company?.sector || "—", company?.industry, company?.basic_industry].filter(Boolean).join(" · ")}</p>
                   <p className="er-band-facts">
                     {[`${company?.exchange} · ${company?.symbol}`, company?.sector, company?.market_cap_category?.replace(/_/g, " "),
@@ -1007,12 +1007,12 @@ export default function EditorialReport({ analysis }: Props) {
                         ))}
                       </tbody>
                     </table>
-                    <p className="er-muted" style={{ fontSize: 10.5, marginTop: 10, lineHeight: 1.5 }}>
-                      <strong>M1</strong> where PAT margin ranks vs. sector peers (percentile) · {" "}
-                      <strong>M2</strong> room for margins to expand, combined with the growth trend · {" "}
-                      <strong>M3</strong> how fast revenue is compounding (years to double) · {" "}
-                      <strong>M4</strong> how much of profit before tax comes from the business itself, not from other income or one-off items · {" "}
-                      <strong>M5</strong> how much of consolidated revenue is the parent vs. subsidiaries (a missing component's weight is redistributed across the rest, never scored as zero). <Tag kind="calculated" />
+                    <p className="er-muted er-said" style={{ fontSize: 10.5, marginTop: 10, lineHeight: 1.5 }}>
+                      <span><strong>M1</strong> where PAT margin ranks vs. sector peers (percentile)<Sep> · </Sep></span>
+                      <span><strong>M2</strong> room for margins to expand, combined with the growth trend<Sep> · </Sep></span>
+                      <span><strong>M3</strong> how fast revenue is compounding (years to double)<Sep> · </Sep></span>
+                      <span><strong>M4</strong> how much of profit before tax comes from the business itself, not from other income or one-off items<Sep> · </Sep></span>
+                      <span><strong>M5</strong> how much of consolidated revenue is the parent vs. subsidiaries (a missing component's weight is redistributed across the rest, never scored as zero). <Tag kind="calculated" /></span>
                     </p>
                   </div>}
                   <div className="er-card">
@@ -1149,7 +1149,7 @@ export default function EditorialReport({ analysis }: Props) {
                         <div className="er-mini-stat"><span>Net debt / EBITDA{latestYear ? ` (${latestYear})` : ""}</span><strong>{fmtNum(metrics?.net_debt_to_ebitda ?? null, "x")}</strong></div>
                       </>)}
                       <div className="er-mini-stat er-key-fig"><span>ROCE (Screener)</span><strong>{fmtNum(roceLatest, "%")}</strong></div>
-                      {bsi.finance_arm && <p className="er-muted" style={{ fontSize: 11.5, marginTop: 8 }}>{bsi.finance_arm.sentence}</p>}
+                      {bsi.finance_arm && <p className="er-muted" style={{ fontSize: 11.5, marginTop: 8 }}>{keep(bsi.finance_arm.sentence)}</p>}
                       <div className="er-mini-stat"><span>What drives it: EBIT margin × capital turnover</span><strong>{pairText(fmtNum(bsi.derived_metrics.ebit_margin, "%"), fmtNum(bsi.derived_metrics.capital_employed_turnover, "x"), " × ")}</strong></div>
                       </div>
                       <div className="er-compare er-compare-run"><RoceNote b={bsi.derived_metrics.roce_bridge} l={REPORT_LOOK} /></div>
@@ -1356,15 +1356,18 @@ export default function EditorialReport({ analysis }: Props) {
           {/* How the score is made: its own section (user, 26 Dec 2026) */}
           {analysis.score_breakdown && (
             <section className="er-section" id="er-score">
-              <SectionHead n={no("score")} name={<>How the score is made</>} title={<>Every part of the {analysis.score_breakdown.overall.toFixed(1)}, with its own measures.</>}>
-              Each measure gets a score from 0 to 100 by a fixed rule, printed under its name. <Tag kind="calculated" />
-            </SectionHead>
-              <div className="er-score"><ScoreExplained data={analysis.score_breakdown} look={{ ...SCORE_LOOK, keep }} /></div>
+              <div className="er-score">
+                <ScoreExplained data={analysis.score_breakdown} look={{ ...SCORE_LOOK, keep }} head={
+                  <SectionHead n={no("score")} name={<>How the score is made</>} title={<>Every part of the {analysis.score_breakdown.overall.toFixed(1)}, with its own measures.</>}>
+                    Each measure gets a score from 0 to 100 by a fixed rule, printed under its name. <Tag kind="calculated" />
+                  </SectionHead>} />
+              </div>
             </section>
           )}
 
           {/* 09 Scoring & multiples */}
           <section className="er-section" id="er-valuation">
+            <div className="er-open">
             <SectionHead n={no("valuation")} name={<>Scoring &amp; multiples</>} title={<>Score composition and multiples in context.</>}>
               Every sub-score below feeds the overall {analysis.overall_score?.toFixed(1) ?? "—"}/100 at its stated weight. <Tag kind="calculated" />
             </SectionHead>
@@ -1382,7 +1385,8 @@ export default function EditorialReport({ analysis }: Props) {
                 )}
               </div>
             )}
-            <div className="er-grid er-grid-2" style={{ marginTop: 18 }}>
+            </div>
+            <div className="er-grid er-grid-2 er-under-charts" style={{ marginTop: 18 }}>
               <div className="er-card">
                 <div className="er-chart-title"><div><h3>Score composition</h3><p>Shares over the measured parts; section {no("score")} shows how each score is made</p></div></div>
                 {dimEntries.map((d) => (
@@ -1521,32 +1525,34 @@ export default function EditorialReport({ analysis }: Props) {
                 <div className="er-chart-title"><div><h3>{sector?.sector_name || "Sector"}-specific metrics vs. peers</h3><p>Operating KPIs unique to this sector — not generic financial ratios</p></div></div>
                 {hasAnySectorMetricValue ? (
                   <>
-                    <table className={`er-table-wide${namedPeers.length > 6 ? " er-dense" : ""}${upright(namedPeers.length, [company?.symbol, ...namedPeers.map((p) => p.symbol)]) ? " er-upright" : ""}`}>
-                      <thead>
-                        <tr>
-                          <th>Metric</th>
-                          <th className="er-right">{company?.symbol || "This company"}</th>
-                          {namedPeers.map((p) => <th key={p.stock_id || p.symbol} className="er-right">{p.symbol}</th>)}
-                          <th className="er-right">Median</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sectorMetricRows.filter(hasValue).map((m) => {
-                          const companyVal = peers?.company_metrics?.[m.name] as number ?? null;
-                          const medianVal = sectorMedians[m.name] as number ?? null;
-                          return (
-                            <tr key={m.name}>
-                              <td>{m.label || m.name}</td>
-                              <td className="er-right"><ValueTag value={fmtDense(companyVal, m.unit)} kind={companyVal != null ? "reported" : null} /></td>
-                              {namedPeers.map((p) => (
-                                <td key={p.stock_id || p.symbol} className="er-right">{fmtDense(p.sector_metrics?.[m.name] ?? null, m.unit)}</td>
-                              ))}
-                              <td className="er-right"><ValueTag value={fmtDense(medianVal, m.unit)} kind={medianVal != null ? "benchmark" : null} /></td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                    {/* one table where the companies' codes fit side by side; else two of the same rows, each with the measures' names */}
+                    {columnGroups([company?.symbol || "This company", ...namedPeers.map((p) => p.symbol), "Median"]).map(([from, to], part) => (
+                      <table key={from} className="er-table-wide" data-more={part ? "" : undefined}>
+                        <thead>
+                          <tr>
+                            <th data-again={part ? "" : undefined}>Metric</th>
+                            {[company?.symbol || "This company", ...namedPeers.map((p) => p.symbol), "Median"].slice(from, to).map((code, i) => <th key={from + i} data-col={from + i + 1} className="er-right">{code}</th>)}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sectorMetricRows.filter(hasValue).map((m) => {
+                            const own = peers?.company_metrics?.[m.name] as number ?? null;
+                            const median = sectorMedians[m.name] as number ?? null;
+                            const cells = [
+                              <ValueTag value={fmtDense(own, m.unit)} kind={own != null ? "reported" : null} />,
+                              ...namedPeers.map((p) => fmtDense(p.sector_metrics?.[m.name] ?? null, m.unit)),
+                              <ValueTag value={fmtDense(median, m.unit)} kind={median != null ? "benchmark" : null} />,
+                            ];
+                            return (
+                              <tr key={m.name}>
+                                <td data-again={part ? "" : undefined}>{m.label || m.name}</td>
+                                {cells.slice(from, to).map((c, i) => <td key={from + i} data-col={from + i + 1} className="er-right">{c}</td>)}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ))}
                     <TableKey kinds={["reported", "benchmark"]} />
                     <p className="er-peer-note">"—": not on file for that company, or this app has not analysed it yet.{sectorMetricRows.some((m) => !hasValue(m)) ? ` On file for none of them: ${sectorMetricRows.filter((m) => !hasValue(m)).map((m) => m.label || m.name).join(", ")}.` : ""}</p>
                   </>
@@ -1583,7 +1589,7 @@ export default function EditorialReport({ analysis }: Props) {
               </div>
             )}
             {analysis.catalysts.length > 0 && (
-              <div>
+              <div className={analysis.catalysts.length < 6 ? "er-few" : undefined}>
                 <div className="er-chart-title"><div><h3>Catalysts</h3><p>{analysis.catalysts.length} positive signal(s) computed the same way, from the same engines</p></div></div>
                 <div className="er-register er-register-good">
                   {analysis.catalysts.map((c, i) => (
@@ -1618,7 +1624,7 @@ export default function EditorialReport({ analysis }: Props) {
                       <div><h3>Results &amp; concall highlights</h3></div>
                       <Tag kind={concall.highlights.source === "ARTHNEETI" ? "third_party" : "ai"} />
                     </div>
-                    <div className="er-cols">
+                    <div className="er-cols er-topics">
                       {concall.highlights.sections.map((s) => (
                         <div key={s.heading} className="er-highlight-topic">
                           <p style={{ fontSize: 12.5, fontWeight: 700, color: "var(--er-deep)", marginBottom: 6 }}>{s.heading}</p>
@@ -1887,6 +1893,7 @@ export default function EditorialReport({ analysis }: Props) {
                 </ul>
               </div>
             </div>
+            <div className="er-together">
             <div className="er-card" style={{ marginTop: 16 }}>
               <div className="er-eyebrow">This analysis</div>
               <h3>How far the figures can be relied on</h3>
@@ -1897,12 +1904,13 @@ export default function EditorialReport({ analysis }: Props) {
               <div className="er-card" style={{ marginTop: 16 }}>
                 <div className="er-eyebrow">Cross-check</div>
                 <h3>Figures printed in more than one place</h3>
-                <div style={{ marginTop: 10 }}><ConsistencyNote c={audit} l={{ ...REPORT_LOOK, keep }} /></div>
+                <div className="er-cross" style={{ marginTop: 10 }}><ConsistencyNote c={audit} l={{ ...REPORT_LOOK, keep }} /></div>
               </div>
             )}
             <div className="er-callout" style={{ marginTop: 16 }}>
               <div className="er-icon">i</div>
               <div><strong>Not investment advice</strong>This is a generated presentation of the platform's own computed analysis. It is not a recommendation to buy or sell securities. Verify the latest filings, price, share count and company disclosures before making an investment decision.</div>
+            </div>
             </div>
           </section>
 
@@ -1947,8 +1955,12 @@ function AiLines({ lines, kinds }: { lines: string[]; kinds?: ("FACT" | "INFEREN
 /** A long list in two halves, for two tables side by side. */
 const halves = <T,>(rows: T[]): T[][] => (rows.length < 4 ? [rows] : [rows.slice(0, Math.ceil(rows.length / 2)), rows.slice(Math.ceil(rows.length / 2))]);
 
-/** Whether a company's code would be wider than its column of the printed peer table (points: 420 for all of them, 5.7 a capital letter). */
-const upright = (peers: number, codes: (string | undefined)[]): boolean => Math.max(...codes.map((c) => c?.length ?? 0)) * 5.7 + 5 > 420 / (peers + 2);
+/** Which columns of the peer table stand in one table: all of them where their codes fit side by side on paper (in points: 440 beside the
+ *  measures' names; 5.8 a capital letter, and no column narrower than its figures), else two halves. */
+const columnGroups = (codes: string[]): [number, number][] => {
+  const half = Math.ceil(codes.length / 2);
+  return codes.reduce((n, c) => n + Math.max(41, c.length * 5.8 + 5), 0) <= 440 ? [[0, codes.length]] : [[0, half], [half, codes.length]];
+};
 
 const lineList = (v: string[] | string | undefined): string[] => (Array.isArray(v) ? v : v ? [v] : []);
 
@@ -1989,14 +2001,16 @@ function OwnershipSection({ ctx, salesMargins, n, lender }: { ctx: ResearchConte
             </SectionHead>
       <VariantProvider variant="editorial">
         {/* with a full history the cycle and the acquisitions are of a height and stand side by side; a company listed lately has one line
-            in the first, and all are packed down two columns */}
+            in the first, so the short cards are packed down two columns and the acquisitions go across the page, their figures in two
+            halves: alone in one column they left the other empty on the next page. The dated list goes across the page in both */}
         <div className="er-cols">
           <StatedFiguresCard ctx={ctx} />
           <ValueChainCard ctx={ctx} />
           {(!chain || full || manySegments) && <SegmentsCard ctx={ctx} />}
-          {!full && !chain && <>{cycle}<AcquisitionsCard ctx={ctx} /></>}
+          {!full && !chain && cycle}
         </div>
-        {!full && chain && <div className="er-cols">{!manySegments && <SegmentsCard ctx={ctx} />}{cycle}<AcquisitionsCard ctx={ctx} /></div>}
+        {!full && chain && <div className="er-cols">{!manySegments && <SegmentsCard ctx={ctx} />}{cycle}</div>}
+        {!full && <><AcquisitionsCard ctx={ctx} part="across" /><AcquisitionsCard ctx={ctx} part="deals" /></>}
         {full && <><div className="er-grid er-grid-2 er-gap">{cycle}<AcquisitionsCard ctx={ctx} part="figures" /></div><AcquisitionsCard ctx={ctx} part="deals" /></>}
         <div className="er-cols er-gap">
           <ManagementCard ctx={ctx} />
@@ -2018,7 +2032,7 @@ function MarketPositionSection({ ctx, n }: { ctx: ResearchContext | null; n: str
           <IndustryCard ctx={ctx} />
           <MacroCard ctx={ctx} />
         </div>
-        <div className="er-grid er-grid-2 er-gap"><ReturnsCard ctx={ctx} /><TechnicalPositionCard ctx={ctx} /></div>
+        <div className="er-grid er-grid-2 er-gap er-tech"><ReturnsCard ctx={ctx} /><TechnicalPositionCard ctx={ctx} /></div>
         <div className="er-cols er-gap">
           <TrendTableCard ctx={ctx} wide />
         </div>
@@ -2045,9 +2059,9 @@ function DeepRiskRegister({ ctx }: { ctx: ResearchContext | null }) {
         </div>
       )}
       {(tr || res) && (
-        <div className="er-card er-card-flowing">
+        <div className="er-card">
           <div className="er-chart-title"><div><h3>What to monitor</h3><p>The next results, and levels that would change the model's view <Tag kind="calculated" /></p></div></div>
-          <div className={long ? "er-facts" : undefined}>{res && (
+          <div className={long ? "er-monitor" : undefined}>{res && (
             <div style={{ marginBottom: 8 }}>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--er-gold-ink)" }}>Next results</div>
               <p style={{ fontSize: 12, margin: "2px 0 0", color: "var(--er-muted)" }}>

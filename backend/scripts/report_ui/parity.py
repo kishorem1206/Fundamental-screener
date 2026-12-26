@@ -5,7 +5,8 @@
 
 Everything is drawn from a frozen payload with a fixed clock and no network. Compared: every piece of text with its section, heading and,
 inside a table, its row and column; the data given to every chart; and, with --pdf, the text of the printed file against the page.
-`--kept` keeps what the old template drew, so that it is drawn once. Page numbers, the running header and foot, and tick marks are layout and are not compared.
+`--kept` keeps what the old template drew, so that it is drawn once. Page numbers, the running header and foot, the outline, repeated table heads and tick marks
+are layout and are not compared.
 """
 from __future__ import annotations
 
@@ -27,25 +28,33 @@ WIDTH = int(210 * 96 / 25.4)
 EXTRACT = r"""() => {
   const root = document.querySelector('.er-main'), out = [];
   const BLOCK = 'h1,h2,h3,h4,p,li,td,th,button,.er-mini-stat>*,.er-metric>*,.er-key>span,.er-eyebrow,.er-num,.er-tag,.er-cover-pair>div>*,.er-band-top>span,.er-band-facts>span,.er-cover-bottom>span,.er-footer>span,.er-callout strong,.er-score-ring strong,.er-score-ring span,.er-score-label,.er-score-note,div';
-  const all = [...root.querySelectorAll('table')], ids = new Map(all.map((t, i) => [t, i]));
+  // a table laid out in two groups of columns is one table: its columns say their own place, and what is repeated beside the second is not counted
+  const all = [...root.querySelectorAll('table')], ids = new Map(); let count = -1;
+  for (const t of all) ids.set(t, t.hasAttribute('data-more') ? count : ++count);
+  const split = new Set(all.filter(t => t.hasAttribute('data-more')).map(t => ids.get(t)));
   let section = 'cover', h3 = '', h4 = '', last = null;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = walk.nextNode())) {
     const p = n.parentElement;
-    if (!n.textContent.trim() || p.closest('script,style,.recharts-wrapper,.er-topbar') || getComputedStyle(p).display === 'none' || !p.getClientRects().length) continue;
+    if (!n.textContent.trim() || p.closest('script,style,.recharts-wrapper,.er-topbar,[data-again]') || getComputedStyle(p).display === 'none' || !p.getClientRects().length) continue;
     const s = p.closest('section,footer'); section = s ? (s.id || s.className) : section;
-    const b = p.closest(BLOCK), td = p.closest('td,th');
+    const b = p.closest(BLOCK), cell = p.closest('td,th'), td = cell && cell.classList.contains('se-title') ? null : cell;   // a part's name in its table's head is a heading
     if (b.tagName === 'H3' && last !== b) { h3 = b.textContent.trim(); h4 = ''; }
     if (b.tagName === 'H4' && last !== b) h4 = b.textContent.trim();
-    let where = '';
-    if (td) { const tr = td.parentElement, t = td.closest('table'); where = `table ${ids.get(t)} ${tr.parentElement.tagName === 'THEAD' ? 'head' : 'row ' + tr.sectionRowIndex} col ${td.cellIndex}`; }
+    let where = '', at = null;
+    if (td) { const tr = td.parentElement, t = td.closest('table'); const head = tr.parentElement.tagName === 'THEAD', col = +(td.dataset.col ?? td.cellIndex); where = `table ${ids.get(t)} ${head ? 'head' : 'row ' + tr.sectionRowIndex} col ${col}`; if (split.has(ids.get(t))) at = [ids.get(t), head ? -1 : tr.sectionRowIndex, col]; }
     const plain = p.closest('sup') ? '' : n.textContent;      // a raised letter stands on a line of its own in a PDF's text
     if (b === last) { out[out.length - 1].text += n.textContent; out[out.length - 1].plain += plain; }
-    else out.push({ section, heading: h3, sub: h4, where, text: n.textContent, plain });
+    else out.push({ section, heading: h3, sub: h4, where, text: n.textContent, plain, at });
     last = b;
   }
   for (const o of out) for (const k of ['text', 'plain']) o[k] = o[k].replace(/\s+/g, ' ').trim();
+  for (const id of split) {
+    const places = out.flatMap((o, i) => o.at && o.at[0] === id ? [i] : []), blocks = places.map(i => out[i]).sort((x, y) => x.at[1] - y.at[1] || x.at[2] - y.at[2]);
+    places.forEach((i, k) => { out[i] = blocks[k]; });
+  }
+  for (const o of out) delete o.at;
   return out;
 }"""
 
@@ -107,7 +116,14 @@ async def draw(browser, html: str, pdf: Path | None = None) -> dict:
         await page.wait_for_timeout(1500)
         out = {"text": await page.evaluate(EXTRACT), "charts": await page.evaluate(CHARTS)}
         if pdf:
-            await page.pdf(path=str(pdf), prefer_css_page_size=True, print_background=True)
+            from app.reporting import pdf_outline      # as editorial_pdf_service._print, but a fault here is raised
+            sections = await page.evaluate(pdf_outline.SECTIONS_JS)
+            await page.pdf(path=str(pdf), **pdf_outline.PRINT)
+            found, feet = pdf_outline.places(pdf, sections), pdf.with_suffix(".feet")
+            await page.evaluate(pdf_outline.FEET_JS, pdf_outline.by_page(found, pdf))
+            await page.pdf(path=str(feet), prefer_css_page_size=True, print_background=False)
+            pdf_outline.finish(pdf, found, feet)
+            feet.unlink()
         Path(f.name).unlink()
         out["asked"] = asked
         return out
