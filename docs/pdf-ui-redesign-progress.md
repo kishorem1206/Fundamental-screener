@@ -97,5 +97,5 @@ cd backend && REPORT_UI_TEMPLATE=../frontend/dist-export/export.html uv run pyte
 On: copy `frontend/dist-export/export.html` over `backend/app/reporting/templates/export_dashboard_template.html` (`npm run build:export` in `frontend/` builds and copies). Back: restore that file from the commit before the redesign. Saved reports take the look of the template in use the next time they are downloaded.
 
 ## Follow-up, 26 Dec 2026: Krishna Defence review
-Page breaks, bookmarks and section names in the foot for every company; content the same in 52 of 52. Built and tested, **not switched on**.
-Page map, samples and checks: `docs/audits/krishna-defence-149/README.md`; figures that do not fit together: `CONTENT_ISSUES.md` beside it.
+Page breaks, bookmarks and section names in the foot for every company; content the same in 52 of 52. **Switched on 27 December 2026** (local branch `fno`, not pushed); `REPORT_LAYOUT=previous` in `backend/.env` goes back.
+Page map, samples and checks: `docs/audits/krishna-defence-149/README.md`; figures that did not fit together, and how each was settled: `CONTENT_ISSUES.md` beside it.

@@ -1,13 +1,14 @@
 # Krishna Defence, FA-2026-000149: layout follow-up
 
 Done on 26 December 2026 from `Krishna_Defence_149_Claude_Followup.md`, for the report of every company.
-**Not switched on:** the app still prints the design from before. No figure, score, AI instruction or stored row was changed.
+**Switched on since 27 December 2026**, on the local branch `fno` only: not pushed, not deployed. The layout work changed no figure, score, AI
+instruction or stored row. The figures and words were corrected after it, as a separate step: see "The accuracy release" below.
 
 | File here | What it is |
 |---|---|
 | `FA-2026-000149-revised.pdf` | the same report in the new layout, 34 pages (was 36) |
 | `before-and-after.pdf`, `sample-*.png` | old and new pages side by side: score pages, business and deals, management's words, closing pages |
-| `CONTENT_ISSUES.md` | the figures and words that do not fit together, each with its cause. **All are still open** |
+| `CONTENT_ISSUES.md` | the figures and words that do not fit together, each with its cause. **All are settled** |
 
 The original, `backend/reports/FA-2026-000149.pdf`, is untouched (SHA-256 `8d06e68a…a937a4`). Both versions were drawn from one saved copy of the
 data (SHA-256 `959423e9…f7d889`).
@@ -47,7 +48,7 @@ New on every report: 18 bookmarks (19 for lenders), one for each section, and th
 | Bookmarks and page counts | all at the right section; every foot right |
 | Krishna Defence, all 34 pages | looked at one by one, at readable size |
 | Lohia, all 29 pages | looked at in grey, small |
-| Backend tests | 4,369 run; one failure left: `test_export_template_is_not_older_than_frontend_source`, which says the new layout is not switched on |
+| Backend tests | 4,369 run; one failure left: `test_export_template_is_not_older_than_frontend_source`, which said the new layout was not switched on yet; it passes now |
 | TypeScript | no errors |
 
 The made-up copies: no data, one acquisition, 5 and 15 announcements, a 110-letter company name, 6 and 12 peers, no AI commentary.
@@ -75,7 +76,62 @@ half page beside a full one, nearly empty pages, wrong bookmarks, wrong page cou
 | `backend/scripts/report_ui/parity.py`, `layout.py`, `stress.py` (new) | the checks |
 | `backend/tests/reporting/test_pdf_outline.py` (new) | 17 tests |
 
-## Switch on, and back
-On: `npm run build:export` in `frontend/`. It builds and puts the new template in place. Back: restore
-`backend/app/reporting/templates/export_dashboard_template.html` from git. Until it is switched on, run the two report test files with
-`REPORT_UI_TEMPLATE=../frontend/dist-export/export.html`.
+## The accuracy release, 27 December 2026
+From `Claude_Report_Accuracy_and_Release.md`, for the report of every company. Each issue, its fix and its test: `CONTENT_ISSUES.md`, "Outcome".
+
+| Phase | What was done | Where |
+|---|---|---|
+| 1 Layout | made the default; the layout before it is kept | `backend/app/reporting/html_export_service.py` |
+| 2 Time of the report | the saved time of the analysis is printed, not the drawing computer's clock | the page, `EditorialReport.tsx` |
+| 3 Figures | NSE's official close; one P/E basis for peers; amounts as said on the call; cash conversion named rightly | `prices/official_close.py`, `reporting/against_close.py`, `bie/valuation.py`, `interpretation/said_amounts.py` |
+| 4 Cross-check | one count, from the page as printed | `reporting/consistency.py` |
+| 5 Commentary | the app writes the sentences from its own figures; a model only chooses among them and may add a short reading; every reading is checked for measure, direction, period and meaning, and dropped if one of them is wrong | `reporting/facts.py`, `llm/narrative.py`, `llm/claims.py` |
+| 6 Tests | see below | `backend/tests/` |
+| 7 The 52 reports | corrected copies beside the originals | `backend/scripts/report_ui/revise_reports.py`, `reporting/revise.py` |
+
+### Krishna Defence, before and after
+The corrected copy is `FA-2026-000149-corrected.pdf` here (36 pages).
+
+| | Before | After |
+|---|---|---|
+| Overall score | 80.7 | 80.7 |
+| Price | last trade, and the close in other places | ₹1,496.50, NSE's official close, −3.03% |
+| Peers' P/E: Garden Reach, Bharat Dynamics | one figure in the table, another in the valuation | 30.16x and 84.05x in both |
+| Peer multiple; value from peers; blend | 39.9x; ₹1,144; ₹487 | 38.5x; ₹1,103; ₹475 |
+| The three multiples | direction written by the model | "All three displayed multiples are below their respective peer benchmarks." |
+| Guidance | "₹400–450", the crores lost | "₹400–450 Cr", period not said |
+| Waveoptix growth | read as the group's | named as the associate company's own |
+| Cash conversion, 156.4% | wrong denominator named | same figure, "profit before working-capital changes" |
+| Cross-check | 22 of 22 on one page, 26 on another | 23 of 23 on both |
+| Time on the last page | 09:34 pm, then 02:00 pm | 09:32 pm IST, as saved |
+
+### The 52 reports
+All 52 are complete: 44 in the first run (27 minutes) and the last 8 as the free models' daily limit allowed. Only free models were used, and nothing in the database or the saved originals changed.
+
+| | |
+|---|---|
+| Overall score the same as in the original | 52 of 52 |
+| Sentences written by the app from its own figures | 2,340 (1,875 chosen and ordered by a model, 465 by rule) |
+| Short readings written by a model and passed by every check | 117; all were read, and each says only what rose or fell and what is above or below peers |
+| Reports whose repeated figures all agree | 50; the other two are under Open |
+| Reports without a layout fault | 50; the other two are under Open |
+
+### Tests
+Whole backend suite on the final code, with the new Elliott Wave rules merged in: 4,579 run, 5 skipped, 3 failures, none in the report:
+`test_the_session_table_follows_its_formulas` (stored prices rounded differently), and two Elliott reference charts, HDFCBANK weekly and ITC monthly,
+which fail on the Elliott branch by itself too. TypeScript: no errors. Made-up copies: 24 of 24 without a layout fault.
+
+### Switch, and back
+| To | Do |
+|---|---|
+| Print the layout from before | `REPORT_LAYOUT=previous` in `backend/.env`, restart the backend. The corrected figures stay |
+| Undo the release | `git revert` the report commits after `ec4909d` (`git log ec4909d..fno --oneline`). Nothing in the database was changed, so nothing needs restoring |
+| Drop the corrected copies | delete `backend/reports/revisions/`; the originals are not in it |
+
+After a change under `frontend/src`: `npm run build:export` in `frontend/`.
+
+### Open
+- Vadilal Enterprises (096) and GPT Healthcare (113) each hold one true mismatch from their own old run. The report says so; a new analysis is needed.
+- Report 077, page 4 holds little (a note by itself), as it did before.
+- Report 091 (Pine Labs), page 1: one minus sign ends a line and its ₹ amount starts the next. The figure is right.
+- A corrected copy is made from what its analysis saved. A figure that was never saved is said to be missing, not looked up again.

@@ -188,6 +188,19 @@ npm run build:export
 
 Skipping this after a UI change means the downloaded HTML silently keeps serving the *old* UI against fresh data.
 
+The report has two layouts. The redesigned one is the default; `REPORT_LAYOUT=previous` in `backend/.env` brings back the one before it.
+
+**Corrected copies of old reports** are made beside the originals, which stay as they are:
+
+```bash
+cd backend
+.venv/bin/python -m scripts.report_ui.revise_reports reports/revisions/inputs --ids 149   # some; without --ids, all
+.venv/bin/python -m scripts.report_ui.revise_reports reports/revisions/inputs --offline   # asks no model
+```
+
+Each goes to `reports/revisions/<report>/r1/` with its PDF and a `manifest.json` of what changed. It asks Groq's free models only, one question a
+report, keeps each answer, and goes on where it stopped when run again. Nothing is written to the database.
+
 ---
 
 ## Recent IPOs

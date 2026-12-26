@@ -1,9 +1,38 @@
 # Krishna Defence, report FA-2026-000149: figures and words that do not fit together
 
-Read only. Nothing listed here was changed: no figure, rule, score, AI instruction or stored row. Page numbers are those of the original
-36-page PDF. Checked on 26 December 2026 against the data saved with the report, the app's database and its code.
+**All settled on 27 December 2026, for every company: see "Outcome" below.** The rest of this page is the finding as it was written on
+26 December, before anything was changed. Page numbers are those of the original 36-page PDF.
 
 Snapshot: analysis started 26 Dec 2026 16:02:09 UTC; deep report 16:04:51 UTC. All statement figures are consolidated. Codes in brackets are the saved fields.
+
+## Outcome, 27 December 2026
+No score, weight, limit or industry rule was changed: the overall score is the same in all 52 saved reports (Krishna Defence 80.7).
+
+| # | Now | Where it is done | Test |
+|---|---|---|---|
+| 1 | "All three displayed multiples are below their respective peer benchmarks." The direction is worked out in code; a mixed result names each multiple. The score of 28.9 is said to be against fixed ranges, not peers | `reporting/facts.py`, `llm/claims.py` | `test_report_facts.py` |
+| 2 | Borrowings (₹2 Cr from ₹10 Cr), the current ratio (3.99x from 4.01x) and the September position are three sentences. A right number under a wrong name is refused | same | same, with sentences made wrong on purpose |
+| 3 | Price is NSE's official close, ₹1,496.50 (−3.03%), everywhere. The last trade keeps its own name and time | `prices/official_close.py`, `reporting/against_close.py` | `test_official_close.py` |
+| 4 | The page says "Cash from operations ÷ profit before working-capital changes (cash-flow statement, not the P&L)". Still 156.4% | the page, the score's own rule text, `ai_context.py` | `test_score_breakdown.py`, `test_peer_pe_basis.py` |
+| 5 | "₹400–450 Cr", no period, still "not clear from the words" | `interpretation/said_amounts.py` | `test_said_amounts.py` |
+| 5b | "Revenue growth of Waveoptix … an associate company, on its own (standalone)" in the highlights, the table and the commentary | same | same |
+| 6 | Garden Reach 30.16x and Bharat Dynamics 84.05x in both places, last four quarters for all, with who printed each. The peer multiple is 38.5x (was 39.9x), the peer value ₹1,103 (was ₹1,144), the blend ₹475 (was ₹487). No score uses them | `bie/valuation.py`, `calculations/peer_rank.py` | `test_peer_pe_basis.py` |
+| 7 | 56.3% everywhere: ties go up, on the page and in the words | `calculations/display.py` | `test_display_rounding.py` |
+| 8 | "No prior call"; "new", "changed" and "no figure to compare" are separate | `interpretation/concall_report_data.py` | `test_said_amounts.py` |
+| 9 | One count, from what the page prints: 23 of 23 | `reporting/consistency.py` | `test_consistency_and_data_quality.py`, `test_printed_places.py` |
+
+**Why 22 of 22 stood beside 26.** The first was counted when the analysis ended and held only the figures compared and found equal. The second was
+counted when the PDF was made and also held the three names that mean more than one thing. Now both pages read one list, made from the page as printed:
+figures in two places or more, those that agree, those that differ, those that cannot be compared (ROCE, free cash flow, debt to equity), and those
+printed once. The old 0.5% allowance, which passed a last trade as a close, is gone: two figures agree only if they are the same at the decimals shown.
+
+**The time on the last page.** The page printed the clock of the computer that drew it: 09:34 pm for the first file, and a clock fixed for the
+comparison, 02:00 pm, for the second. It now prints the time saved with the analysis: 26 December 2026, 09:32 pm IST (16:02 UTC).
+
+Other things seen, also settled: the industry is named once; the headline is not repeated as the summary; the deal of 26 March 2025 is whole; `bearish_crossover`
+reads "MACD crossed below its signal line"; "Strong Candidate" is said in words, on both pages that had it; the full stop; the years of accounts give their first year.
+Found on the way and settled: Screener's raw link marks in four company profiles; peers' middle figures rounded twice (50.15 printed as 50.2, now 50.1);
+the risk line that still named ₹1,144; the tag "Platform AI" on a sentence of the app's own.
 
 ## Summary
 | # | Where (page) | What it is | Verdict | Cause |
