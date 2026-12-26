@@ -1,6 +1,7 @@
 """The report's words, figures and chart data, taken from the drawn page, so that a change of design can be proven to change nothing else.
 
     uv run python -m scripts.report_ui.parity freeze  OUT_DIR ANALYSIS_ID ...           read the saved analyses once (database, read only)
+    uv run python -m scripts.report_ui.parity expected TEMPLATE tests/fixtures/report_ui     list the wanted changes of content, to be read by a person
     uv run python -m scripts.report_ui.parity compare OLD_TEMPLATE NEW_TEMPLATE PAYLOAD.json ... [--pdf OUT_DIR] [--kept DIR]
 
 Everything is drawn from a frozen payload with a fixed clock and no network. Compared: every piece of text with its section, heading and,
@@ -94,14 +95,14 @@ def fill(template: str, payload: dict) -> str:
     return template.replace(_ANALYSIS_TOKEN, _inject(payload["analysis"])).replace(_BUNDLE_TOKEN, _inject(payload["bundle"]))
 
 
-async def draw(browser, html: str, pdf: Path | None = None) -> dict:
+async def draw(browser, html: str, pdf: Path | None = None, clock: str = CLOCK, zone: str = "Asia/Kolkata") -> dict:
     """The page as printed: {text, charts}. No request leaves the machine; the clock stands still."""
     import tempfile
-    ctx = await browser.new_context(viewport={"width": WIDTH, "height": 1000}, timezone_id="Asia/Kolkata", locale="en-IN")
+    ctx = await browser.new_context(viewport={"width": WIDTH, "height": 1000}, timezone_id=zone, locale="en-IN")
     asked: list[str] = []
     try:
         page = await ctx.new_page()
-        await page.clock.set_fixed_time(CLOCK)
+        await page.clock.set_fixed_time(clock)
 
         async def stop(route):
             asked.append(route.request.url)
@@ -231,7 +232,27 @@ def freeze(out: Path, ids: list[str]) -> None:
             db.close()
 
 
+def expected(template: str, folder: Path) -> None:
+    """Writes NAME.expected.json: what differs from NAME.manifest.json.gz now. Read the list before keeping it: every line is a change of
+    content somebody asked for, and the test fails on any other."""
+    from playwright.async_api import async_playwright
+
+    async def go() -> None:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            for f in sorted(folder.glob("*.payload.json.gz")):
+                name = f.name.split(".")[0]
+                now = differences(read(folder / f"{name}.manifest.json.gz"), await draw(browser, fill(template, read(f))), limit=10_000)
+                (folder / f"{name}.expected.json").write_text(json.dumps(now, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                print(name, len(now))
+            await browser.close()
+    asyncio.run(go())
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["expected"]:
+        expected(Path(argv[1]).read_text("utf-8"), Path(argv[2]))
+        return 0
     if argv[:1] == ["freeze"]:
         freeze(Path(argv[1]), argv[2:])
         return 0

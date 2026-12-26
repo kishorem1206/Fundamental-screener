@@ -48,14 +48,14 @@ def export_html_is_current(html_path: Path) -> bool:
     """A cached export HTML is reused only if it was built from the current template. The template is the
     pre-built frontend bundle (`npm run build:export`); TANLA's 6 Dec PDF came from a 15 Nov template and so
     lacked the peer list, payable-days source and net-debt labels the live UI already showed."""
-    from app.reporting.html_export_service import _TEMPLATE_PATH
-    return _newer_than(html_path, _TEMPLATE_PATH)
+    from app.reporting.html_export_service import drawn_with_this_layout, template_path
+    return _newer_than(html_path, template_path()) and drawn_with_this_layout(html_path)
 
 
 def editorial_pdf_is_current(pdf_path: Path, html_path: Path) -> bool:
     """A cached PDF is reused only if it is newer than both the template and the export HTML it was printed from."""
-    from app.reporting.html_export_service import _TEMPLATE_PATH
-    return _newer_than(pdf_path, _TEMPLATE_PATH, html_path)
+    from app.reporting.html_export_service import drawn_with_this_layout, template_path
+    return _newer_than(pdf_path, template_path(), html_path) and (not html_path.exists() or drawn_with_this_layout(html_path))
 
 
 def _print(page, pdf_path: Path) -> None:
@@ -81,7 +81,7 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
     HTML" path), then renders its `?view=editorial-print` route to a
     same-named .pdf via Playwright's native page.pdf(). Returns the PDF's
     file path."""
-    from app.reporting.html_export_service import generate_html_export
+    from app.reporting.html_export_service import generate_html_export, keep_original
 
     reports_dir = Path(config.reports_dir).resolve()
     html_path = reports_dir / f"{analysis_id}.html"
@@ -89,6 +89,7 @@ def generate_editorial_pdf(analysis_id: str, db) -> str:
         generate_html_export(analysis_id, db)
 
     pdf_path = reports_dir / f"{analysis_id}.pdf"
+    keep_original(pdf_path)
     print_url = html_path.as_uri() + "?view=editorial-print"
 
     with sync_playwright() as p:

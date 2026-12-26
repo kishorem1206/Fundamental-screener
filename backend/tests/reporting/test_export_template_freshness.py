@@ -104,3 +104,34 @@ def test_export_template_is_not_older_than_frontend_source():
     assert template.stat().st_mtime >= newest, (
         "frontend/src changed after the export template was built, so PDFs and HTML exports would show old "
         "components: run `npm run build:export` in frontend/ (HOW_TO_RUN.md)")
+
+
+def test_each_layout_has_its_own_template_and_a_cached_file_of_the_other_is_drawn_again(tmp_path, template, monkeypatch):
+    from app.config import config
+    html = tmp_path / "a.html"
+    html.write_text("page" + hes._MARK.format("current"), encoding="utf-8")
+    assert eps.export_html_is_current(html)
+    monkeypatch.setattr(config, "report_layout", "previous")
+    assert hes.template_path() == hes._PREVIOUS_PATH and not eps.export_html_is_current(html)
+    assert hes._ANALYSIS_TOKEN in hes.read_template() and hes._BUNDLE_TOKEN in hes.read_template()      # the way back is there and whole
+    html.write_text("page" + hes._MARK.format("previous"), encoding="utf-8")
+    monkeypatch.setattr(config, "report_layout", "current")
+    assert not eps.export_html_is_current(html)
+
+
+def test_the_redesigned_layout_is_the_default():
+    from app.config import Settings
+    assert Settings.model_fields["report_layout"].default == "current"
+    assert "er-few" in hes._TEMPLATE_PATH.read_text(encoding="utf-8")
+
+
+def test_the_first_file_of_a_report_is_kept_and_never_written_over(tmp_path):
+    f = tmp_path / "FA-1.pdf"
+    hes.keep_original(f)
+    assert not (tmp_path / "originals").exists()
+    f.write_text("first")
+    hes.keep_original(f)
+    f.write_text("second")
+    hes.keep_original(f)
+    assert (tmp_path / "originals" / "FA-1.pdf").read_text() == "first"
+    assert len((tmp_path / "originals" / "SHA256SUMS").read_text().splitlines()) == 1

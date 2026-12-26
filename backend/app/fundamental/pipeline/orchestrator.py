@@ -2048,6 +2048,8 @@ def _task_report_generation(ctx: PipelineContext) -> None:
             from app.reporting.editorial_pdf_service import generate_editorial_pdf
             if not wait_for(stock_id.split(":", 1)[-1], _DEEP_REPORT_WAIT_S):
                 logger.warning("report drawn while the deep report is still being built", stock_id=stock_id)
+            # the time printed in the report: saved before it is drawn, so that every later print of it says the same
+            _update_analysis(db, analysis, completed_at=_now())
             report_path = generate_editorial_pdf(analysis_id, db)
             _update_analysis(db, analysis, report_path=report_path)
             _set_stage(db, analysis, "report_generation", "COMPLETED", 100, "PDF report ready")
@@ -2065,7 +2067,7 @@ def _task_mark_complete(ctx: PipelineContext) -> None:
         _update_analysis(db, analysis,
                          status="COMPLETED",
                          overall_progress=100,
-                         completed_at=_now())
+                         completed_at=analysis.completed_at if analysis.report_path and analysis.completed_at else _now())
         logger.info("Analysis completed", analysis_id=analysis_id,
                     score=analysis.overall_score)
     finally:

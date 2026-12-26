@@ -30,6 +30,7 @@ import type {
 } from "../../types";
 import type { CreditRatings, RatingItem } from "../combined-score/types";
 import { api } from "../../api";
+import { dayIST, instant, timeIST } from "../../shared/lib/when";
 import { peBenchmarkCell, peBenchmarkNote } from "./peBenchmark";
 import { NOT_MEANINGFUL, basisWords, directionWords, readable as readableOr } from "./words";
 import ComboTrendChart from "../../shared/charts/ComboTrendChart";
@@ -331,7 +332,7 @@ export default function EditorialReport({ analysis }: Props) {
     api.getConcallIntelligence(companyId).then((d) => { if (!cancelled) setConcall(d); }).catch(() => {});
     // only the last twelve months: older items are not "recent news" (the ADANIPORTS report listed 2017 and 2022 items)
     api.getCompanyNews(companyId).then((d) => {
-      const cutoff = Date.now() - 365 * 86400000;
+      const cutoff = (instant(analysis.completed_at ?? analysis.started_at ?? analysis.created_at) ?? new Date()).getTime() - 365 * 86400000;
       if (!cancelled) setNews((d.news || []).filter((n) => n.published_at && new Date(n.published_at).getTime() >= cutoff));
     }).catch(() => {});
     api.getEarningsCalendar(companyId).then((d) => { if (!cancelled) setCalendar(d.calendar ?? null); }).catch(() => {});
@@ -401,7 +402,7 @@ export default function EditorialReport({ analysis }: Props) {
   const promoterNow = researchCtx?.ownership?.quarters?.[0]?.promoter ?? null;
   const thirdParty = ANALYST_SOURCE[companySummary?.source ?? ""] ?? companySummary?.source ?? "a third party";
   const perfFrom = perfSeries[0]?.points?.[0]?.date;
-  const perfSpan = perfFrom && (Date.now() - new Date(perfFrom).getTime()) / 86_400_000 < 330 ? `Since ${new Date(perfFrom).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}` : "1 year";
+  const perfSpan = perfFrom && ((instant(perfSeries[0]?.points?.at(-1)?.date) ?? new Date()).getTime() - new Date(perfFrom).getTime()) / 86_400_000 < 330 ? `Since ${dayIST(perfFrom)}` : "1 year";
   const audit = analysis.consistency ?? metrics?._report_check?.consistency ?? null;
 
   // `metrics.revenue_series` is yfinance-sourced, in raw Rupees (confirmed live
@@ -463,8 +464,9 @@ export default function EditorialReport({ analysis }: Props) {
   const availableKeyMetrics: SectorMetric[] = (sector?.key_metrics ?? []).filter((m) => m.available !== false && m.value !== null && m.value !== undefined);
   const unavailableKeyMetrics: SectorMetric[] = (sector?.key_metrics ?? []).filter((m) => m.available === false || m.value === null || m.value === undefined);
 
-  const now = new Date();
-  const today = now.toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
+  // when the analysis was finished (saved with it), never the clock of the computer that opens or prints the report
+  const madeAt = analysis.completed_at ?? analysis.started_at ?? analysis.created_at ?? null;
+  const today = dayIST(madeAt, { day: "2-digit", month: "long", year: "numeric" }) ?? "Date not on file";
   // Section numbers follow the sections that are there: a company that is not a lender has no ROE section, and the numbers
   // used to jump from 07 to 09.
   const sections = ["summary", "business", "quarterly", "financials", "pl", "bs", "cf", ...(bankRoe?.available ? ["roe"] : []),
@@ -576,7 +578,7 @@ export default function EditorialReport({ analysis }: Props) {
             </div>
             <div className="er-cover-bottom">
               <span>{company?.exchange} · {company?.symbol}</span>
-              <span>{latestYear ? `Latest full year ${latestYear}` : "Annual period n/a"} · price as of {company?.current_price?.as_of ? new Date(company.current_price.as_of).toLocaleDateString("en-IN") : "—"}</span>
+              <span>{latestYear ? `Latest full year ${latestYear}` : "Annual period n/a"} · price as of {dayIST(company?.current_price?.as_of, { day: "numeric", month: "numeric", year: "numeric" }) ?? "—"}</span>
               <span>Source: {company?.current_price?.source || "—"}</span>
             </div>
           </section>
@@ -1749,7 +1751,7 @@ export default function EditorialReport({ analysis }: Props) {
                     <li key={i}>
                       <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--er-deep)" }}>{n.headline}</div>
                       {n.summary && <div style={{ fontSize: 11.5, color: "var(--er-muted)", marginTop: 2 }}>{n.summary}</div>}
-                      <div style={{ fontSize: 10.5, color: "var(--er-faint)", marginTop: 2 }}>{n.provider || "—"}{n.published_at ? ` · ${new Date(n.published_at).toLocaleDateString("en-IN")}` : ""}</div>
+                      <div style={{ fontSize: 10.5, color: "var(--er-faint)", marginTop: 2 }}>{n.provider || "—"}{n.published_at ? ` · ${dayIST(n.published_at, { day: "numeric", month: "numeric", year: "numeric" })}` : ""}</div>
                     </li>
                   ))}
                 </ul>
@@ -1897,7 +1899,7 @@ export default function EditorialReport({ analysis }: Props) {
             <div className="er-card" style={{ marginTop: 16 }}>
               <div className="er-eyebrow">This analysis</div>
               <h3>How far the figures can be relied on</h3>
-              <p className="er-muted" style={{ marginTop: 8 }}>Sector match: {sector?.sector_matched ? "matched to a dedicated sector framework" : "no dedicated sector framework matched — generic scoring applied"}. Analysis ID <span className="er-whole">{analysis.id}</span>, generated {(analysis.completed_at ? new Date(analysis.completed_at) : now).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}.</p>
+              <p className="er-muted" style={{ marginTop: 8 }}>Sector match: {sector?.sector_matched ? "matched to a dedicated sector framework" : "no dedicated sector framework matched — generic scoring applied"}. Analysis ID <span className="er-whole">{analysis.id}</span>, {`${analysis.completed_at ? "finished" : "started"} ${timeIST(madeAt) ?? "at a time that is not on file"}.`}{analysis.exported_at ? ` This file was made on ${timeIST(analysis.exported_at)}.` : ""}</p>
               {analysis.data_quality && <div style={{ marginTop: 10 }}><DataQualityParts d={analysis.data_quality} l={REPORT_LOOK} /></div>}
             </div>
             {audit && (
@@ -1967,7 +1969,7 @@ const lineList = (v: string[] | string | undefined): string[] => (Array.isArray(
 /** "over 1 year", or since when the share has been trading. */
 function priceSpan(points: { date: string }[]): string {
   const first = new Date(points[0].date), last = new Date(points[points.length - 1].date);
-  return (last.getTime() - first.getTime()) / 86_400_000 >= 330 ? "Price, last 1 year" : `Price since ${first.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}, the first day on file`;
+  return (last.getTime() - first.getTime()) / 86_400_000 >= 330 ? "Price, last 1 year" : `Price since ${dayIST(points[0].date)}, the first day on file`;
 }
 
 // ── Summary cards from engines elsewhere in the app (plan: docs/specs/editorial_report_audit_and_plan.md,

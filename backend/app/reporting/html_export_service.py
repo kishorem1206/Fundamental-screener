@@ -20,8 +20,12 @@ regenerated (`npm run build:export` in `frontend/`) after any change to
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
+import shutil
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -32,8 +36,45 @@ from app.fundamental.pipeline.full_analysis_service import get_full_analysis_dic
 from app.reporting import consistency
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "export_dashboard_template.html"
+_PREVIOUS_PATH = _TEMPLATE_PATH.with_name("export_dashboard_template.previous.html.gz")
+_MARK = "<!--report-layout:{}-->"
 _ANALYSIS_TOKEN = '"__FUNDAMENTAL_SCREENER_EXPORT_ANALYSIS_JSON__"'
 _BUNDLE_TOKEN = '"__FUNDAMENTAL_SCREENER_EXPORT_BUNDLE_JSON__"'
+
+
+def layout() -> str:
+    return "previous" if config.report_layout == "previous" else "current"
+
+
+def template_path() -> Path:
+    return _PREVIOUS_PATH if layout() == "previous" else _TEMPLATE_PATH
+
+
+def read_template() -> str:
+    path = template_path()
+    return gzip.decompress(path.read_bytes()).decode("utf-8") if path.suffix == ".gz" else path.read_text(encoding="utf-8")
+
+
+def drawn_with_this_layout(html_path: Path) -> bool:
+    """The file ends in the name of the layout it was drawn with. One without a name is from before there were two."""
+    if not html_path.exists():
+        return False
+    with html_path.open("rb") as f:
+        f.seek(max(0, html_path.stat().st_size - 64))
+        end = f.read().decode("utf-8", "ignore")
+    return _MARK.format(layout()) in end or (layout() == "current" and "<!--report-layout:" not in end)
+
+
+def keep_original(path: Path) -> None:
+    """The first file made for a report is kept in reports/originals/ before a later one takes its name: a report that was read stays as it
+    was read (user, 26 Dec 2026). A kept file is never written over."""
+    kept = path.parent / "originals" / path.name
+    if not path.exists() or kept.exists():
+        return
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, kept)
+    with (kept.parent / "SHA256SUMS").open("a", encoding="utf-8") as f:
+        f.write(f"{hashlib.sha256(kept.read_bytes()).hexdigest()}  {path.name}\n")
 
 
 def _safe(fn, *args):
@@ -67,6 +108,7 @@ def build_export_bundle(analysis_id: str, db) -> tuple[dict, dict]:
 
     with reporting_on(analysis_id):      # every section reads this analysis, also while it is still running
         bundle = _bundle_for(cid)
+    full_analysis["exported_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     full_analysis["consistency"] = _safe(consistency.audit, full_analysis, bundle)     # before anything is drawn from the two
     return full_analysis, bundle
 
@@ -139,15 +181,15 @@ def generate_html_export(analysis_id: str, db) -> str:
     """Builds and writes the standalone HTML export, returns its path."""
     full_analysis, bundle = build_export_bundle(analysis_id, db)
 
-    if not _TEMPLATE_PATH.exists():
+    if not template_path().exists():
         raise RuntimeError(
-            f"Export template missing at {_TEMPLATE_PATH} — run "
+            f"Export template missing at {template_path()} — run "
             f"`npm run build:export` in frontend/ (see HOW_TO_RUN.md)."
         )
-    html = _TEMPLATE_PATH.read_text(encoding="utf-8")
+    html = read_template()
     if _ANALYSIS_TOKEN not in html or _BUNDLE_TOKEN not in html:
         raise RuntimeError(
-            f"Export template at {_TEMPLATE_PATH} is missing the expected "
+            f"Export template at {template_path()} is missing the expected "
             f"placeholder tokens — rebuild it with `npm run build:export`."
         )
     html = html.replace(_ANALYSIS_TOKEN, _inject(full_analysis))
@@ -156,7 +198,8 @@ def generate_html_export(analysis_id: str, db) -> str:
     reports_dir = Path(config.reports_dir).resolve()
     reports_dir.mkdir(parents=True, exist_ok=True)
     out_path = reports_dir / f"{analysis_id}.html"
-    out_path.write_text(html, encoding="utf-8")
+    keep_original(out_path)
+    out_path.write_text(html + _MARK.format(layout()), encoding="utf-8")
 
     logger.info("HTML export generated", analysis_id=analysis_id, path=str(out_path))
     return str(out_path)

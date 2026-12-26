@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     voice_model: str = "whisper-large-v3"   # the assistant's microphone, on the same Groq key
     assistant_fallback_model: str = "openai/gpt-oss-120b"   # rate limits are per model, so this one is usually still free
 
+    # The report's layout: "current", or "previous" for the one before 26 Dec 2026 (kept as a packed template). The words and figures are
+    # the same data; only how it is laid out differs. Read by app/reporting/html_export_service.py.
+    report_layout: str = "current"
+
     # Local Ollama fallback — used only when the primary (Groq) call hits a
     # rate limit (429), not for other failure modes (a malformed prompt
     # should surface as a real error, not silently degrade to a weaker

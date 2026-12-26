@@ -424,5 +424,8 @@ export interface FullAnalysis {
   metric_validations: Record<string, { status: string; value: number | null }> | null;
   report_blueprint: ReportBlueprint | null;
   report_available: boolean;
+  created_at?: string | null;
+  started_at?: string | null;
   completed_at: string | null;
+  exported_at?: string | null;   // when a downloaded file was made; not there on the live page
 }

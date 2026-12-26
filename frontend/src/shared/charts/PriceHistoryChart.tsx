@@ -1,14 +1,11 @@
 import { useState } from "react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
+import { dayIST } from "../lib/when";
 import type { PricePoint } from "../../types";
 
 function fmtDate(d: string, window: "1y" | "5y") {
-  const dt = new Date(d);
-  if (Number.isNaN(dt.getTime())) return d;
-  return window === "1y"
-    ? dt.toLocaleDateString("en-IN", { month: "short", day: "2-digit" })
-    : dt.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+  return dayIST(d, window === "1y" ? { month: "short", day: "2-digit" } : { month: "short", year: "2-digit" }) ?? d;
 }
 
 export default function PriceHistoryChart({ oneYear, fiveYear }: { oneYear: PricePoint[]; fiveYear: PricePoint[] }) {

@@ -1,6 +1,7 @@
 /** The report's reusable parts: section opening, provenance label, metric, chart key, price chart. Words and figures come from the caller. */
 import { Children, Fragment, cloneElement, isValidElement, type ReactNode } from "react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { dayIST } from "../../../shared/lib/when";
 import { CHART, P, PROV_LABEL, type Provenance } from "./design";
 
 export function SectionHead({ n, name, title, children }: { n: string; name: ReactNode; title: ReactNode; children?: ReactNode }) {
@@ -87,7 +88,7 @@ export function ChartLegend({ items }: { items: { color: string; label: string; 
 /** Daily closes, joined by straight lines: nothing between two days is drawn as if it were known. */
 export function EditorialPriceChart({ points, height = 210 }: { points: { date: string; close: number }[]; height?: number }) {
   if (points.length < 2) return null;
-  const rows = points.map((p) => ({ date: new Date(p.date).toLocaleDateString("en-IN", { month: "short", day: "2-digit" }), close: p.close }));
+  const rows = points.map((p) => ({ date: dayIST(p.date, { month: "short", day: "2-digit" }) ?? p.date, close: p.close }));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={rows} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>

@@ -1,12 +1,12 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { axisTick, gridStroke, chartTooltipStyle, ChartEmptyState } from "./ChartCard";
+import { dayIST } from "../lib/when";
 import type { PeerPerformanceSeries } from "../../types";
 
 const COLORS = ["var(--accent-gold)", "var(--accent-green)", "var(--accent-red)", "#5a8fb8", "#8a6bbf", "var(--text-secondary)"];
 
 function fmtDate(d: string) {
-  const dt = new Date(d);
-  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-IN", { month: "short", day: "2-digit" });
+  return dayIST(d, { month: "short", day: "2-digit" }) ?? d;
 }
 
 export default function RebasedPerformanceChart({ series, colors = COLORS, curve = "monotone", height = 280, dashes }: { series: PeerPerformanceSeries[]; colors?: string[]; curve?: "monotone" | "linear"; height?: number; dashes?: string[] }) {
