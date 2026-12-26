@@ -1,3 +1,4 @@
+import { aiMethod } from "../words";
 import type { FullAnalysis } from "../../../types";
 
 // The rating is the one worked out from the score, never the language model's own, and it says nothing about buying or
@@ -48,6 +49,10 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
     );
   }
 
+  /** A part with the model's own sentence, where it wrote one that the checks let through. */
+  const say = (part: "executive_summary" | "business_quality_assessment" | "financial_health_summary" | "cash_flow_assessment" | "balance_sheet_assessment" | "management_execution" | "growth_outlook" | "valuation_commentary"): string =>
+    [ai[part], ai.readings?.[part]].filter(Boolean).join(" ");
+
   return (
     <div className="space-y-4">
       {/* Rating hero */}
@@ -63,7 +68,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           {ai.executive_summary && (
             <div className="flex-1 text-sm leading-relaxed"
                  style={{ color: "var(--text-secondary)" }}>
-              {ai.executive_summary}
+              {say("executive_summary")}
             </div>
           )}
         </div>
@@ -75,7 +80,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           <div className="card p-4">
             <Section title="Business Quality">
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {ai.business_quality_assessment}
+                {say("business_quality_assessment")}
               </p>
             </Section>
           </div>
@@ -84,7 +89,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           <div className="card p-4">
             <Section title="Financial Health">
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {ai.financial_health_summary}
+                {say("financial_health_summary")}
               </p>
             </Section>
           </div>
@@ -93,7 +98,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           <div className="card p-4">
             <Section title="Growth Outlook">
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {ai.growth_outlook}
+                {say("growth_outlook")}
               </p>
             </Section>
           </div>
@@ -102,7 +107,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
           <div className="card p-4">
             <Section title="Valuation Commentary">
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {ai.valuation_commentary}
+                {say("valuation_commentary")}
               </p>
             </Section>
           </div>
@@ -110,7 +115,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {([["Cash flow", ai.cash_flow_assessment], ["Balance sheet", ai.balance_sheet_assessment], ["Management: its targets and what it has done", ai.management_execution]] as const).map(([title, words]) => words ? (
+        {([["Cash flow", say("cash_flow_assessment")], ["Balance sheet", say("balance_sheet_assessment")], ["What management said", say("management_execution")]] as const).map(([title, words]) => words ? (
           <div key={title} className="card p-4"><Section title={title}><p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>{words}</p></Section></div>
         ) : null)}
         {([["What is not known", ai.key_uncertainties], ["What would prove the thesis wrong", ai.thesis_breakers]] as const).map(([title, lines]) => lines?.length ? (
@@ -215,8 +220,7 @@ export default function AiSection({ analysis }: { analysis: FullAnalysis }) {
       <div className="text-xs leading-relaxed p-4 rounded-xl"
            style={{ background: "rgba(var(--text-dim-rgb),0.08)", color: "var(--text-dim)",
                     border: "1px solid var(--border-subtle)" }}>
-        Written by {analysis.ai_analysis?.model || "a language model whose name was not recorded"}.
-        This is not financial advice. All calculations are deterministic; LLM provides qualitative interpretation only.
+        {aiMethod(ai)} This is not financial advice, and every figure, score and rating is worked out by the app&apos;s own rules.
         Do your own due diligence before making investment decisions.
       </div>
     </div>

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.fundamental.calculations.display import half_up
 from app.reporting import against_close
 
 VERSION = "2026-12-27.1"
@@ -78,8 +79,14 @@ def _gap(deep: dict) -> None:
 
 # ── the peers' P/E ───────────────────────────────────────────────────────────
 def peers(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict, dict]:
-    from app.fundamental.calculations import screener_pe
+    from app.fundamental.calculations import peer_rank, screener_pe
 
+    was = {**((full.get("peers") or {}).get("sector_medians") or {}), "pe aggregate": ((full.get("peers") or {}).get("pe_benchmark") or {}).get("aggregate")}
+    full = {**full, **dict(zip(("sector_analysis", "peers"), peer_rank.fill(full.get("sector_analysis"), full.get("peers"))))}
+    now = {**((full.get("peers") or {}).get("sector_medians") or {}), "pe aggregate": ((full.get("peers") or {}).get("pe_benchmark") or {}).get("aggregate")}
+    finer = {k: {"from": was[k], "to": v} for k, v in now.items() if v is not None and was.get(k) is not None and half_up(v, 1) != half_up(was[k], 1)}
+    if finer:
+        log.append({"what": "peers' middle figures", "why": "kept to two decimals and then rounded again", "from": {k: v["from"] for k, v in finer.items()}, "to": {k: v["to"] for k, v in finer.items()}})
     table = full.get("peers") or {}
     rows, m = table.get("peers") or [], full.get("metrics") or {}
     own = (m.get("_metric_sources") or {}).get("pe_ratio")
@@ -214,7 +221,22 @@ def words(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict,
     return full, bundle
 
 
-STEPS = [price, peers, call, words]
+# ── the commentary ──────────────────────────────────────────────────────────
+def commentary(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict, dict]:
+    """The saved commentary held to the report's own facts: a sentence no fact supports makes room for one written from them. Who said what,
+    the reasons and the fact ids go to the log, not to the page."""
+    from app.llm import narrative
+    from app.reporting import facts
+
+    known, was = facts.of_report(db, full, bundle), full.get("ai_analysis")
+    held = narrative.hold(was if isinstance(was, dict) else {"unavailable": "No AI commentary was saved with this report."}, known, full.get("scores"), narrative.company_of(full.get("company_info")))
+    audit = held.get("_audit") or []
+    log.append({"what": "commentary", "rules": narrative.VERSION, "facts": len(known), "kept": sum(a["result"] == "ACCEPTED" and a.get("by") == "MODEL" for a in audit),
+                "taken out": sum(a["result"] == "REJECTED" for a in audit), "written from the facts": sum(a["result"] == "ACCEPTED" and a.get("by") == "RULE" for a in audit), "audit": audit})
+    return {**full, "ai_analysis": narrative.for_reader(held)}, bundle
+
+
+STEPS = [price, peers, call, words, commentary]
 
 
 def revise(db: Session, payload: dict) -> tuple[dict, list[dict]]:

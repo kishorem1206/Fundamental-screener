@@ -269,8 +269,14 @@ export interface AIAnalysis {
   monitoring_points?: string[];
   competitive_position?: string;
   industry_attractiveness?: string;
-  // checks run on the model's answer (backend app/llm/ai_schema.py): malformed shape, contradicted trends
-  _checks?: { check: string; note: string; problems?: string[]; removed?: { text: string; computed: string }[] }[];
+  /** who wrote each part (backend app/llm/narrative.py): RULE and CHOSEN are the app's sentences from the report's facts, chosen by rule or by the model; MODEL is the model's own */
+  origin?: Record<string, "RULE" | "CHOSEN" | "MODEL">;
+  /** the model's own sentence beside a part, let through by the checks */
+  readings?: Record<string, string>;
+  /** how many of the model's sentences did not agree with the figures; the sentences themselves are not sent */
+  left_out?: number;
+  /** why no model answered; the statements are then chosen by rule */
+  note?: string;
 }
 
 export interface SectorMetric {

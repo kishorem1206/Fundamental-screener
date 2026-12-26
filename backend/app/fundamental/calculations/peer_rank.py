@@ -81,6 +81,28 @@ def status_label(metric: str, status: str | None, value: float | None = None) ->
     return status
 
 
+def _finer(peers: dict) -> dict:
+    """The medians and the aggregate P/E with their decimals back. They were stored to two, and read again at one: Krishna Defence's peers
+    trade at 50.1467 times earnings, kept as 50.15 and printed as 50.2 (26 Dec 2026). Worked out from the same table, and only taken where
+    the stored figure is this one rounded."""
+    from statistics import median
+
+    rows, special = peers["peers"], set(peers.get("sector_metric_ids") or [])
+    near = lambda new, old: isinstance(old, (int, float)) and abs(new - old) <= 0.0051      # noqa: E731
+    medians = dict(peers.get("sector_medians") or {})
+    for key, old in medians.items():
+        theirs = [comparable(key, (p.get("sector_metrics") or {}).get(key) if key in special else p.get(key)) for p in rows]
+        theirs = [v for v in theirs if isinstance(v, (int, float))]
+        if theirs and near(m := median(theirs), old):
+            medians[key] = round(m, 6)
+    bench = peers.get("pe_benchmark")
+    if bench:
+        used = [(p["pe_ratio"], p["market_cap"]) for p in rows if (p.get("pe_ratio") or 0) > 0 and (p.get("market_cap") or 0) > 0]
+        if used and near(whole := sum(c for _, c in used) / sum(c / pe for pe, c in used), bench.get("aggregate")):
+            bench = {**bench, "aggregate": round(whole, 6), "median": medians.get("pe_ratio") if near(medians.get("pe_ratio") or 0, bench.get("median")) else bench.get("median")}
+    return {**peers, "sector_medians": medians, **({"pe_benchmark": bench} if bench else {})}
+
+
 def fill(sector_analysis: dict | None, peers: dict | None) -> tuple[dict | None, dict | None]:
     """The ranks and words of this module for a report stored before 26 Dec 2026, worked out from the peer figures it holds.
     Used when a report is read; the stored row is not changed. New dicts are returned, never the ones passed in."""
@@ -91,12 +113,19 @@ def fill(sector_analysis: dict | None, peers: dict | None) -> tuple[dict | None,
             theirs = [(p.get("sector_metrics") or {}).get(key) if key in special else p.get(key) for p in peers["peers"]]
             ranks[key] = rank(comparable(key, value), [comparable(key, v) for v in theirs if v is not None], direction_of(key, declared.get(key)))
         peers = {**peers, "company_ranks": ranks, "company_percentiles": {k: r["percentile"] for k, r in ranks.items()}}
+    if peers and peers.get("peers"):
+        peers = _finer(peers)
     if sector_analysis and sector_analysis.get("key_metrics"):
+        medians, whole = (peers or {}).get("sector_medians") or {}, ((peers or {}).get("pe_benchmark") or {}).get("aggregate")
         ranks, rows = (peers or {}).get("company_ranks") or {}, []
         for m in sector_analysis["key_metrics"]:
             new = {**m, "status_label": m.get("status_label") or status_label(m.get("name"), m.get("status"), m.get("value"))}
             if m.get("sector_median") is not None and ranks.get(m.get("name")) and not m.get("sector_rank"):
                 new.update(sector_rank=ranks[m["name"]], sector_percentile=ranks[m["name"]]["percentile"])
+            if m.get("sector_median") is not None and abs((medians.get(m.get("name")) or float("inf")) - m["sector_median"]) <= 0.0051:
+                new["sector_median"] = medians[m["name"]]
+            if m.get("sector_aggregate") is not None and whole is not None and abs(whole - m["sector_aggregate"]) <= 0.0051:
+                new["sector_aggregate"] = whole
             rows.append(new)
         sector_analysis = {**sector_analysis, "key_metrics": rows}
     return sector_analysis, peers

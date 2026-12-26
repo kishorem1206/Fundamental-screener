@@ -98,24 +98,40 @@ def _on_the_close(db, analysis, result: dict, market: dict) -> dict:
         return result
 
 
-def _commentary(db, analysis, peers: dict | None) -> dict | None:
+def commentary_of(db, analysis, peers: dict | None) -> dict | None:
     """The saved commentary under today's rules (26 Dec 2026), which hold for reports written before them too. The stored text is not changed."""
     from app.fundamental.pipeline import ai_context
     from app.llm import ai_evidence
     from app.llm.ai_schema import in_words
 
-    ai = check_claims(analysis.ai_analysis, claim_facts(analysis.metrics, analysis.scores, analysis.risks))
-    if not isinstance(ai, dict) or ai.get("unavailable"):
+    ai = analysis.ai_analysis
+    if not isinstance(ai, dict):
         return ai
     try:
+        if ai.get("unavailable") or ai.get("origin"):       # nothing was written, or it was put together from the facts
+            return _held(db, analysis, ai, peers)
+        ai = check_claims(ai, claim_facts(analysis.metrics, analysis.scores, analysis.risks))
         metrics = analysis.metrics or {}
         context = {"key_metrics": metrics, "peer_position": ai_context.peer_position(peers, (peers or {}).get("company_metrics") or {})}
         with db.begin_nested():
             context["management_statements"] = ai_context.management_statements(db, analysis.stock_id)
-        return ai_evidence.check_saved(in_words(ai_context.as_printed(ai, peers)), context)
-    except Exception as e:  # noqa: BLE001 — the checks above have run
-        logger.warning("Saved commentary: later checks not run", analysis_id=analysis.id, error=str(e))
-        return ai
+        ai = ai_evidence.check_saved(in_words(ai_context.as_printed(ai, peers)), context)
+        return _held(db, analysis, ai, peers)
+    except Exception as e:  # noqa: BLE001 — a commentary that could not be checked is not shown
+        logger.warning("Saved commentary: checks not completed", analysis_id=analysis.id, error=str(e))
+        from app.llm import commentary
+        return commentary.unavailable("EVIDENCE_VALIDATION_FAILED", [])
+
+
+def _held(db, analysis, ai: dict, peers: dict | None) -> dict:
+    """Every sentence held to the report's facts (llm/narrative.py); what the checks took out, and why, does not leave the app."""
+    from app.llm import narrative
+    from app.reporting import facts
+
+    sector = (analysis.sector_analysis or {}).get("sector_name")
+    with db.begin_nested():
+        known = facts.on_file(db, analysis.stock_id, _full_windows_only(analysis.metrics), analysis.scores, peers, analysis.risks, sector)
+    return narrative.for_reader(narrative.hold(ai, known, analysis.scores, narrative.company_of(analysis.company_info)))
 
 
 def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
@@ -141,7 +157,7 @@ def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     result["data_quality"] = _data_quality(analysis, db)
     result["risks"] = analysis.risks or []
     result["catalysts"] = analysis.catalysts or []
-    result["ai_analysis"] = _commentary(db, analysis, result["peers"])
+    result["ai_analysis"] = commentary_of(db, analysis, result["peers"])
     result["metric_validations"] = analysis.metric_validations
     result = _on_the_close(db, analysis, result, market_snapshot)
     result["report_blueprint"] = None   # the local model's "Deep research" text, removed 15 Nov 2026; stored rows are not read

@@ -1,4 +1,5 @@
 // Small phrases shared by the report and the dashboard tabs, so both say the same thing (23 Dec 2026).
+import type { AIAnalysis } from "../../types/analysis";
 import type { MarginWindow } from "../../types";
 import { fixed } from "../../shared/lib/display";
 
@@ -32,4 +33,15 @@ export function readable(s: string | null | undefined, empty = "—"): string {
   if (PLAIN[s]) return PLAIN[s];
   const words = s.toLowerCase().replace(/_/g, " ").replace(/\bp and l\b/g, "P&L").replace(CAPITALS, (w) => (w === "capex" ? w : w === "yoy" ? "YoY" : w === "qoq" ? "QoQ" : w.toUpperCase()));
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** How this section came about, in one or two sentences. */
+export function aiMethod(ai: AIAnalysis | null | undefined): string {
+  if (!ai || ai.unavailable) return "";
+  if (!ai.origin) return `Written by ${ai.model || "a language model whose name was not recorded"} from the figures in this report. Its words are an interpretation, not a fact.`;
+  const parts = Object.values(ai.origin);
+  if (ai.note || !parts.some((x) => x !== "RULE") && !Object.keys(ai.readings ?? {}).length) return `The sentences are the app\u2019s own, written from this report\u2019s facts and chosen by rule.${ai.note ? ` ${ai.note}` : ""}`;
+  const who = ai.model || "a language model whose name was not recorded";
+  if (parts.includes("CHOSEN")) return `The sentences are the app\u2019s own, written from this report\u2019s facts; ${who} chose which to show. A line marked Platform AI is the model\u2019s, checked against those facts.`;
+  return `Lines marked Platform AI were written by ${who} and checked against this report\u2019s facts; the others are the app\u2019s own, written from them.`;
 }

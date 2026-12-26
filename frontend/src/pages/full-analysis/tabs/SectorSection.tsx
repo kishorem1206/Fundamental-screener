@@ -1,4 +1,5 @@
 import { RANK_NOTE, isNeutralWord, rankText, statusWord } from "../../../shared/components/metrics/FigureNotes";
+import { fixed } from "../../../shared/lib/display";
 import type { PeerRank } from "../../../types/analysis";
 import type { FullAnalysis } from "../../../types";
 import { peBenchmarkCell } from "../peBenchmark";
@@ -116,7 +117,7 @@ export default function SectorSection({ analysis }: { analysis: FullAnalysis }) 
                     <div className="text-[11px] tabular-nums" style={{ color: "var(--text-dim)" }}>
                       {m.sector_aggregate != null
                         ? `vs peers ${peBenchmarkCell(m.sector_aggregate, m.sector_median)}`
-                        : `vs peers' middle value ${m.sector_median}${m.unit || ""}`}
+                        : `vs peers' middle value ${fixed(m.sector_median, m.unit === "%" ? 1 : 2)}${m.unit || ""}`}
                       {rankText(m) !== "—" && <span> · {rankText(m)}</span>}
                     </div>
                   )}

@@ -27,7 +27,7 @@ from app.infrastructure.database import metric_store
 from app.logger import logger
 from app.fundamental.metrics.registry import metrics_for_sector
 from app.fundamental.pipeline.orchestrator import STAGES, run_analysis_pipeline
-from app.fundamental.pipeline.full_analysis_service import analysis_to_dict as _analysis_to_dict
+from app.fundamental.pipeline.full_analysis_service import analysis_to_dict as _analysis_to_dict, commentary_of
 
 mcp_server = MCPServer(
     name="fundamental-screener",
@@ -673,7 +673,7 @@ def analyze_stock(symbol: str, force_refresh: bool = False) -> dict:
                 "metrics": analysis.metrics, "scores": analysis.scores,
                 "sector_analysis": analysis.sector_analysis, "peers": analysis.peers,
                 "risks": analysis.risks or [], "catalysts": analysis.catalysts or [],
-                "ai_analysis": analysis.ai_analysis,
+                "ai_analysis": commentary_of(db, analysis, analysis.peers),
             })
             return result
         finally:
@@ -687,7 +687,7 @@ def analyze_stock(symbol: str, force_refresh: bool = False) -> dict:
             "metrics": analysis.metrics, "scores": analysis.scores,
             "sector_analysis": analysis.sector_analysis, "peers": analysis.peers,
             "risks": analysis.risks or [], "catalysts": analysis.catalysts or [],
-            "ai_analysis": analysis.ai_analysis,
+            "ai_analysis": commentary_of(db, analysis, analysis.peers),
         })
         return result
     finally:

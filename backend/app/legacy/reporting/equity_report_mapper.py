@@ -1854,7 +1854,8 @@ def build_equity_report(db: Session, analysis, extras: dict, pnl: dict, pl_intel
     company_info = analysis.company_info or {}
     company_id = company_info.get("stock_id") or analysis.stock_id
     scores = analysis.scores or {}
-    ai = analysis.ai_analysis or {}
+    from app.fundamental.pipeline.full_analysis_service import commentary_of
+    ai = commentary_of(db, analysis, analysis.peers) or {}
     risks = analysis.risks or []
     catalysts = analysis.catalysts or []
     sector_analysis = analysis.sector_analysis or {}

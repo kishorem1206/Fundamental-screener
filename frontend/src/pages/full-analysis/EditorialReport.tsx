@@ -22,7 +22,7 @@ import { ConsistencyNote, CoreProfitShare, CoverageNote, DataQualityParts, FreeC
 import { CASH_RATIO_NAME, CSR_WORDS, averageLabel, cashRatioSum, cashRatioYear, cumulativeLabel, growthOnRecordText, netDebtText } from "./statedFigures";
 import { useEffect, useState } from "react";
 import type {
-  FullAnalysis, SectorMetric, PeerEntry, CompanySummaryResponse,
+  AIAnalysis, FullAnalysis, SectorMetric, PeerEntry, CompanySummaryResponse,
   PlIntelligence, BalanceSheetIntelligence, CashFlowIntelligence, QuarterlyIntelligence,
   BankRoeAnalysis, ConcallIntelligenceResponse, NewsItem, EarningsCalendarResponse,
   AnalystConsensusEntry, PricePoint, SalesMarginPoint, ValuationHistoryPoint, RoceHistoryPoint,
@@ -33,7 +33,7 @@ import { api } from "../../api";
 import { coverPrice, lastTrade, multiplesNote, peName, peSources } from "./priceLabel";
 import { dayIST, instant, timeIST } from "../../shared/lib/when";
 import { peBenchmarkCell, peBenchmarkNote } from "./peBenchmark";
-import { NOT_MEANINGFUL, basisWords, directionWords, readable as readableOr } from "./words";
+import { aiMethod, NOT_MEANINGFUL, basisWords, directionWords, readable as readableOr } from "./words";
 import ComboTrendChart from "../../shared/charts/ComboTrendChart";
 import TrendChart from "./TrendChart";
 import WaterfallChart from "../../shared/charts/WaterfallChart";
@@ -576,7 +576,7 @@ export default function EditorialReport({ analysis }: Props) {
               </div>
               <div className="er-cover-thesis">
                 <div>
-                  <h3>Executive summary {ai?.executive_summary ? <Tag kind="ai" /> : null}</h3>
+                  <h3>Executive summary {ai?.executive_summary ? <Tag kind={wroteIt(ai, "executive_summary")} /> : null}</h3>
                   <p>{ai?.executive_summary || `No written summary with this report: the figures and rules below stand on their own. The parts of the score are in section ${no("valuation")}.`}</p>
                 </div>
                 <div className="er-cover-stamp"><strong>Not investment advice</strong>The rating describes the score, nothing more</div>
@@ -1768,40 +1768,36 @@ export default function EditorialReport({ analysis }: Props) {
 
           {/* 14 AI analysis */}
           <section className="er-section er-ai" id="er-ai">
-            <SectionHead n={no("ai")} name={<>AI analysis</>} title={<>A language model's commentary on the figures above.</>}>
-              {ai?.model ? `Written by ${ai.model}. ` : ""}Its rating and its calculations are not used; sentences the figures do not support are removed. Each line is marked a fact, a reading of the facts, or not certain. <Tag kind="ai" />
+            <SectionHead n={no("ai")} name={<>AI analysis</>} title={<>What the figures above say, in words.</>}>
+              {aiMethod(ai)}
             </SectionHead>
             {ai && !ai.unavailable && (ai.executive_summary || ai.financial_health_summary) ? (
               <div className="er-ai-body">
-                {(ai._checks ?? []).length > 0 && <div className="er-checks">{(ai._checks ?? []).map((c, i) => (
-                  <p key={i} className="er-muted" style={{ fontSize: 11.5, margin: 0 }}>
-                    {c.check === "direction"
-                      ? `${c.removed?.length ?? 0} AI sentence(s) removed because they contradicted the report's computed trend (${[...new Set((c.removed ?? []).map((r) => r.computed))].join("; ")}).`
-                      : c.removed?.length
-                        ? `${c.removed.length} AI sentence(s) removed. ${c.note} (${[...new Set(c.removed.map((r) => r.computed))].join("; ")})`
-                        : c.note} <Tag kind="calculated" />
+                {!!ai.left_out && <div className="er-checks">
+                  <p className="er-muted" style={{ fontSize: 11.5, margin: 0 }}>
+                    {ai.left_out} {ai.left_out === 1 ? "line" : "lines"} the model gave could not be confirmed by this report's figures and {ai.left_out === 1 ? "is" : "are"} not shown. <Tag kind="calculated" />
                   </p>
-                ))}</div>}
+                </div>}
                 <div className="er-verdict er-card" style={{ marginBottom: 16 }}>
                   <div className="er-accent-line" />
-                  <h3>In short <Tag kind="ai" /></h3>
-                  <p>{ai.executive_summary || "The model's summary was taken out: it made a claim the figures do not support (see the note above)."}</p>
+                  <h3>In short <Tag kind={wroteIt(ai, "executive_summary")} /></h3>
+                  <p><Amounts text={ai.executive_summary || "No fact of this report sums it up in a sentence."} /><Reading ai={ai} part="executive_summary" /></p>
                 </div>
                 <div className="er-cols">
                   {ai.business_quality_assessment && (
-                    <div className="er-card"><div className="er-chart-title"><div><h3>Business quality</h3></div></div><p className="er-prose">{ai.business_quality_assessment}</p></div>
+                    <div className="er-card"><div className="er-chart-title"><div><h3>Business quality <Tag kind={wroteIt(ai, "business_quality_assessment")} /></h3></div></div><p className="er-prose"><Amounts text={ai.business_quality_assessment ?? ""} /><Reading ai={ai} part="business_quality_assessment" /></p></div>
                   )}
                   {ai.financial_health_summary && (
-                    <div className="er-card"><div className="er-chart-title"><div><h3>Financial health</h3></div></div><p className="er-prose">{ai.financial_health_summary}</p></div>
+                    <div className="er-card"><div className="er-chart-title"><div><h3>Financial health <Tag kind={wroteIt(ai, "financial_health_summary")} /></h3></div></div><p className="er-prose"><Amounts text={ai.financial_health_summary ?? ""} /><Reading ai={ai} part="financial_health_summary" /></p></div>
                   )}
                   {ai.growth_outlook && (
-                    <div className="er-card"><div className="er-chart-title"><div><h3>Growth outlook</h3></div></div><p className="er-prose">{ai.growth_outlook}</p></div>
+                    <div className="er-card"><div className="er-chart-title"><div><h3>Growth outlook <Tag kind={wroteIt(ai, "growth_outlook")} /></h3></div></div><p className="er-prose"><Amounts text={ai.growth_outlook ?? ""} /><Reading ai={ai} part="growth_outlook" /></p></div>
                   )}
                   {ai.valuation_commentary && (
-                    <div className="er-card"><div className="er-chart-title"><div><h3>Valuation commentary</h3></div></div><p className="er-prose">{ai.valuation_commentary}</p></div>
+                    <div className="er-card"><div className="er-chart-title"><div><h3>Valuation commentary <Tag kind={wroteIt(ai, "valuation_commentary")} /></h3></div></div><p className="er-prose"><Amounts text={ai.valuation_commentary ?? ""} /><Reading ai={ai} part="valuation_commentary" /></p></div>
                   )}
-                  {([["Cash flow", ai.cash_flow_assessment], ["Balance sheet", ai.balance_sheet_assessment], ["Management: its targets and what it has done", ai.management_execution]] as const).map(([title, words]) => words ? (
-                    <div key={title} className="er-card"><div className="er-chart-title"><div><h3>{title}</h3></div></div><p className="er-prose">{words}</p></div>
+                  {([["Cash flow", "cash_flow_assessment"], ["Balance sheet", "balance_sheet_assessment"], ["What management said", "management_execution"]] as const).map(([title, part]) => ai[part] ? (
+                    <div key={title} className="er-card"><div className="er-chart-title"><div><h3>{title} <Tag kind={wroteIt(ai, part)} /></h3></div></div><p className="er-prose"><Amounts text={ai[part] ?? ""} /><Reading ai={ai} part={part} /></p></div>
                   ) : null)}
                   {ai.competitive_position && (
                     <div className="er-card"><div className="er-chart-title"><div><h3>Competitive position</h3></div></div><p className="er-prose">{ai.competitive_position}</p></div>
@@ -1813,42 +1809,42 @@ export default function EditorialReport({ analysis }: Props) {
                 {(ai.bull_case || ai.bear_case) && (
                   <div className="er-grid er-grid-2" style={{ marginTop: 16 }}>
                     <div className="er-case">
-                      <h3>Bull case</h3>
+                      <h3>Bull case <Tag kind={wroteIt(ai, "bull_case")} /></h3>
                       {lineList(ai.bull_case).length > 0 ? <AiLines lines={lineList(ai.bull_case)} kinds={ai.kinds?.bull_case} /> : <p className="er-muted">Nothing the figures support.</p>}
                     </div>
                     <div className="er-case er-case-bear">
-                      <h3>Bear case</h3>
+                      <h3>Bear case <Tag kind={wroteIt(ai, "bear_case")} /></h3>
                       {lineList(ai.bear_case).length > 0 ? <AiLines lines={lineList(ai.bear_case)} kinds={ai.kinds?.bear_case} /> : <p className="er-muted">Nothing the figures support.</p>}
                     </div>
                   </div>
                 )}
                 {ai.investment_thesis && ai.investment_thesis.length > 0 && (
                   <div className="er-card" style={{ marginTop: 16 }}>
-                    <h3>Investment thesis</h3>
+                    <h3>Investment thesis <Tag kind={wroteIt(ai, "investment_thesis")} /></h3>
                     <AiLines lines={ai.investment_thesis} kinds={ai.kinds?.investment_thesis} />
                   </div>
                 )}
                 {((ai.key_uncertainties?.length ?? 0) > 0 || (ai.thesis_breakers?.length ?? 0) > 0) && (
                   <div className="er-grid er-grid-2" style={{ marginTop: 16 }}>
-                    {(ai.key_uncertainties?.length ?? 0) > 0 && <div className="er-card"><h3>What is not known</h3><AiLines lines={ai.key_uncertainties!} /></div>}
-                    {(ai.thesis_breakers?.length ?? 0) > 0 && <div className="er-card"><h3>What would prove the thesis wrong</h3><AiLines lines={ai.thesis_breakers!} /></div>}
+                    {(ai.key_uncertainties?.length ?? 0) > 0 && <div className="er-card"><h3>What is not known <Tag kind={wroteIt(ai, "key_uncertainties")} /></h3><AiLines lines={ai.key_uncertainties!} /></div>}
+                    {(ai.thesis_breakers?.length ?? 0) > 0 && <div className="er-card"><h3>What would prove the thesis wrong <Tag kind={wroteIt(ai, "thesis_breakers")} /></h3><AiLines lines={ai.thesis_breakers!} /></div>}
                   </div>
                 )}
                 {((ai.key_risks?.length ?? 0) > 0 || (ai.key_catalysts?.length ?? ai.catalysts?.length ?? 0) > 0) && (
                   <div className="er-grid er-grid-2" style={{ marginTop: 16 }}>
                     {ai.key_risks && ai.key_risks.length > 0 && (
                       <div className="er-card">
-                        <h3>Key risks</h3>
+                        <h3>Key risks <Tag kind={wroteIt(ai, "key_risks")} /></h3>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "5px 18px", marginTop: 10 }}>
-                          {ai.key_risks.map((r, i) => <span key={i} className="er-tag er-tag-risk">{r}</span>)}
+                          {ai.key_risks.map((r, i) => <span key={i} className="er-tag er-tag-risk"><Amounts text={r} /></span>)}
                         </div>
                       </div>
                     )}
                     {(ai.key_catalysts?.length ? ai.key_catalysts : ai.catalysts)?.length ? (
                       <div className="er-card">
-                        <h3>Key catalysts</h3>
+                        <h3>Key catalysts <Tag kind={wroteIt(ai, "key_catalysts")} /></h3>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "5px 18px", marginTop: 10 }}>
-                          {(ai.key_catalysts?.length ? ai.key_catalysts : ai.catalysts)!.map((c, i) => <span key={i} className="er-tag er-tag-good">{c}</span>)}
+                          {(ai.key_catalysts?.length ? ai.key_catalysts : ai.catalysts)!.map((c, i) => <span key={i} className="er-tag er-tag-good"><Amounts text={c} /></span>)}
                         </div>
                       </div>
                     ) : null}
@@ -1857,12 +1853,11 @@ export default function EditorialReport({ analysis }: Props) {
                 {ai.monitoring_points && ai.monitoring_points.length > 0 && (
                   <div className="er-callout er-callout-blue" style={{ marginTop: 16 }}>
                     <div className="er-icon">✓</div>
-                    <div><strong>What to monitor next</strong>{ai.monitoring_points.map((x) => x.trim().replace(/[.;]+$/, "")).join("; ")}.</div>
+                    <div><strong>What to monitor next <Tag kind={wroteIt(ai, "monitoring_points")} /></strong>{ai.monitoring_points.map((x) => x.trim().replace(/[.;]+$/, "")).join("; ")}.</div>
                   </div>
                 )}
                 <p className="er-peer-note" style={{ marginTop: 16 }}>
-                  Written by {ai.model || "a language model whose name was not recorded"} from the figures in this report. Its words are an interpretation, not a fact, a forecast or a
-                  recommendation; every score, rating and figure is worked out by the app's own rules.
+{ai.origin ? "Every figure, direction and comparison in this section was checked against the report's own facts. " : ""}It is not a forecast or a recommendation, and every score and rating is worked out by the app's own rules.
                 </p>
               </div>
             ) : (
@@ -1956,12 +1951,23 @@ function StatusTag({ status, neutral }: { status?: string; neutral?: boolean }) 
 /** Screener's text is cut into lines in the middle of a sentence: a line that goes on in small letters or a figure belongs to the one before. */
 const joinLines = (t: string): string => t.replace(/([\w,~])[ \t]*\n[ \t]*(?=[a-z0-9])(?![a-z]\))/g, "$1 ");
 
+/** Who wrote a part: the model's own words, or the app's sentence from its facts. A report opened from before `origin` holds the model's words. */
+function wroteIt(ai: AIAnalysis, part: string): "ai" | "calculated" {
+  return !ai.origin || ai.origin[part] === "MODEL" ? "ai" : "calculated";
+}
+
+/** The model's own sentence beside the app's, marked as the model's. */
+function Reading({ ai, part }: { ai: AIAnalysis; part: string }) {
+  const said = ai.readings?.[part];
+  return said ? <> {said} <Tag kind="ai" /></> : null;
+}
+
 /** A sentence list of the AI part, each line marked as a fact, a reading or an uncertainty. */
 function AiLines({ lines, kinds }: { lines: string[]; kinds?: ("FACT" | "INFERENCE" | "UNCERTAINTY")[] }) {
   const word = { FACT: "fact", INFERENCE: "reading", UNCERTAINTY: "not certain" } as const;
   return (
     <ul style={{ marginTop: 10, paddingLeft: 18, color: "var(--er-muted)", fontSize: 12 }}>
-      {lines.map((t, i) => <li key={i} style={{ marginBottom: 4 }}>{t}{kinds?.[i] && <span style={{ fontSize: 10, color: "var(--er-faint)" }}> · {word[kinds[i]]}</span>}</li>)}
+      {lines.map((t, i) => <li key={i} style={{ marginBottom: 4 }}><Amounts text={t} />{kinds?.[i] && <span style={{ fontSize: 10, color: "var(--er-faint)" }}> · {word[kinds[i]]}</span>}</li>)}
     </ul>
   );
 }
