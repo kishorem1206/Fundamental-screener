@@ -121,29 +121,56 @@ def recent_news(db: Session, company_id: str, now: datetime) -> list[dict]:
     return out
 
 
+_PERCENTAGES = {"revenue_cagr_3y", "pat_cagr_3y", "ebitda_margin", "pat_margin", "roce", "roe", "roa", "fcf_to_pat"}
+
+
+def printed(key: str, value, of_peers: bool = False):
+    """A figure with as many decimals as the report prints, so that the commentary cannot say 99.58 beside the report's 99.6x (Lohia Corp,
+    26 Dec 2026)."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return value
+    return round(value, 1 if key in _PERCENTAGES or key == "interest_coverage" or key == "pe_ratio" and of_peers else 2)
+
+
+def as_printed(ai: dict | None, peers: dict | None) -> dict | None:
+    """A commentary written before `printed`: the peers' figures it quotes, rounded as the report prints them. No other change."""
+    from app.llm.ai_schema import LIST_FIELDS, TEXT_FIELDS
+    if not isinstance(ai, dict):
+        return ai
+    given = {k: v for k, v in ((peers or {}).get("sector_medians") or {}).items() if k in _PEER_KEYS}
+    pairs = [(k, v) for k, v in given.items()] + [("pe_ratio", ((peers or {}).get("pe_benchmark") or {}).get("aggregate"))]
+    swap = {f"{v:g}": f"{printed(k, v, of_peers=True):.1f}" for k, v in pairs if isinstance(v, (int, float)) and f"{printed(k, v, of_peers=True):g}" != f"{v:g}"}
+    if not swap:
+        return ai
+    rx = re.compile(r"(?<![\d.,₹])(" + "|".join(map(re.escape, swap)) + r")(?![\d]|\s*(?:cr\b|crore))", re.I)
+    say = lambda t: rx.sub(lambda m: swap[m.group(1)], t) if isinstance(t, str) else t      # noqa: E731
+    return {k: say(v) if k in TEXT_FIELDS else [say(x) for x in v] if k in LIST_FIELDS and isinstance(v, list) else v for k, v in ai.items()}
+
+
 def peer_position(peers: dict | None, company_metrics: dict) -> dict | None:
-    """{metric: {value, peer_median, percentile, peers_with_value}} from the peer comparison already computed, plus the
-    peer aggregate P/E (Phase 2). Percentile is the stored rank, unchanged."""
+    """{metric: {value, peer_median, place, peers_with_value}} from the peer comparison already computed, plus the peer aggregate P/E
+    (Phase 2). `place` is the report's own ("3rd of 7"): given a percentile of 67 the model wrote "in the top percentile"."""
     if not peers:
         return None
-    medians, pcts = peers.get("sector_medians") or {}, peers.get("company_percentiles") or {}
+    medians, ranks = peers.get("sector_medians") or {}, peers.get("company_ranks") or {}
     rows = peers.get("peers") or []
     out: dict = {}
     for key in _PEER_KEYS:
         value = company_metrics.get(key)
         if not isinstance(value, (int, float)) or medians.get(key) is None:
             continue
-        out[key] = {"value": round(value, 2), "peer_median": medians[key], "percentile": pcts.get(key),
+        place = (ranks.get(key) or {}).get("text") if (ranks.get(key) or {}).get("status") == "OK" else None
+        out[key] = {"value": printed(key, value), "peer_median": printed(key, medians[key], of_peers=True), **({"place": place} if place else {}),
                     "peers_with_value": sum(1 for p in rows if p.get(key) is not None)}
     bench = peers.get("pe_benchmark")
     if bench and "pe_ratio" in out:
-        out["pe_ratio"]["peer_aggregate"] = bench["aggregate"]
+        out["pe_ratio"]["peer_aggregate"] = printed("pe_ratio", bench["aggregate"], of_peers=True)
     if not out:
         return None
     return {"metrics": out, "peers": [p.get("company_name") for p in rows],
-            "percentile_meaning": "share of the named peers the company is ahead of, 0-100; ahead = higher for growth, margins and returns, "
-                                  "lower for debt_to_equity; for P/E, EV/EBITDA and P/B it is the share of peers valued lower than the company, "
-                                  "and a low multiple is not by itself undervaluation"}
+            "place_meaning": "the company's place among itself and the named peers; 1st = highest for growth, margins and returns, lowest for "
+                             "debt_to_equity. For P/E, EV/EBITDA and P/B it only says how high the multiple is, and a low multiple is not by "
+                             "itself undervaluation"}
 
 
 _MAX_STATEMENTS = 6
@@ -175,6 +202,22 @@ def company_states(db: Session, company_id: str) -> dict | None:
         if at and row["key"] != "ebitda_margin_quarter":
             said[row["label"]] = f"{at['value']:g}{'%' if row['unit'] == '%' else ' ' + str(row['unit'])} ({at['period']})"
     return said or None
+
+
+# customers' deposits and loans run through a lender's cash flow, and borrowing is its raw material; an insurer's are premiums and claims
+_NOT_OF_A_LENDER = {"fcf_to_pat", "debt_to_equity", "ebitda_margin", "roce", "ev_to_ebitda"}
+
+
+def for_a_lender(blocks: dict) -> dict:
+    """The packet's blocks for a bank, an NBFC or an insurer, without the figures the checks would strike out again (HDFC Bank, 26 Dec 2026:
+    14 sentences written about its cash flow and debt/equity, all removed)."""
+    out = {k: v for k, v in blocks.items() if k != "cash_flow"}
+    if position := out.get("peer_position"):
+        metrics = {k: v for k, v in (position.get("metrics") or {}).items() if k not in _NOT_OF_A_LENDER}
+        out["peer_position"] = {**position, "metrics": metrics}
+        if not metrics:
+            del out["peer_position"]
+    return out
 
 
 def build(db: Session, company_id: str, peers: dict | None, now: datetime | None = None) -> tuple[dict, list[str]]:

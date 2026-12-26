@@ -15,7 +15,7 @@ def cfo_operating_profit_ratio(cfo: float | None, operating_profit: float | None
     instruction)."""
     if cfo is None or not operating_profit:
         return {"status": "MISSING_DATA", "ratio_pct": None, "band": None}
-    ratio_pct = round(cfo / operating_profit * 100, 2)
+    ratio_pct = round(cfo / operating_profit * 100, 4)      # pages print one decimal: 325 / 321 kept as 101.25 was printed 101.3%, and it is 101.2%
     if ratio_pct < _CONVERSION_LOW_THRESHOLD_PCT:
         band = "<50%"
     elif ratio_pct < 90:
@@ -47,9 +47,9 @@ def cumulative_conversion(cfo_series: dict[str, float], operating_profit_series:
         "periods_used": len(common_periods),
         "cumulative_cfo": round(cum_cfo, 2),
         "cumulative_operating_profit": round(cum_op, 2),
-        "cumulative_cfo_to_operating_profit_pct": round(cum_cfo / cum_op * 100, 2) if cum_op else None,
+        "cumulative_cfo_to_operating_profit_pct": round(cum_cfo / cum_op * 100, 4) if cum_op else None,
         "cumulative_pat": round(cum_pat, 2) if cum_pat is not None else None,
-        "cumulative_cfo_to_pat_pct": round(cum_cfo / cum_pat * 100, 2) if cum_pat else None,
+        "cumulative_cfo_to_pat_pct": round(cum_cfo / cum_pat * 100, 4) if cum_pat else None,
     }
 
 

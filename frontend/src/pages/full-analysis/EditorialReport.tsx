@@ -1218,6 +1218,14 @@ export default function EditorialReport({ analysis }: Props) {
                   )}
                 </div>
 
+                <div className="er-card er-pairs">
+                  <div className="er-chart-title"><div><h3>Investing &amp; financing</h3></div></div>
+                  <div className="er-mini-stat"><span>Loans in the year</span><strong>{readable(cfi.financing.debt_financing.classification)}</strong></div>
+                  <div className="er-mini-stat"><span>Dividends paid</span><strong>{fmtNum(cfi.financing.dividend_analysis.dividends_paid == null ? null : Math.abs(cfi.financing.dividend_analysis.dividends_paid), "cr")}{cfi.financing.dividend_analysis.dividend_to_cfo_pct != null ? ` (${fmtNum(cfi.financing.dividend_analysis.dividend_to_cfo_pct, "%")} of CFO)` : ""}</strong></div>
+                  {cfi.investing.asset_sale_dependency?.triggered && (
+                    <p className="er-muted" style={{ fontSize: 12, marginTop: 6 }}>Investing cash flow relies materially on asset/investment sales this period.</p>
+                  )}
+                </div>
                 <div className="er-cols">
                   <div className="er-card">
                     <div className="er-chart-title"><div><h3>Cash from operations, checked</h3><p>Operating profit, less tax, plus or minus working capital</p></div></div>
@@ -1241,14 +1249,6 @@ export default function EditorialReport({ analysis }: Props) {
                   <div className="er-card">
                     <div className="er-chart-title"><div><h3>Free cash flow</h3><p>Two definitions, both named <Tag kind="reported" /></p></div></div>
                     <FreeCashFlowNote fcf={cfi.free_cash_flow} l={REPORT_LOOK} />
-                  </div>
-                  <div className="er-card er-span">
-                    <div className="er-chart-title"><div><h3>Investing &amp; financing</h3></div></div>
-                    <div className="er-mini-stat"><span>Loans in the year</span><strong>{readable(cfi.financing.debt_financing.classification)}</strong></div>
-                    <div className="er-mini-stat"><span>Dividends paid</span><strong>{fmtNum(cfi.financing.dividend_analysis.dividends_paid == null ? null : Math.abs(cfi.financing.dividend_analysis.dividends_paid), "cr")}{cfi.financing.dividend_analysis.dividend_to_cfo_pct != null ? ` (${fmtNum(cfi.financing.dividend_analysis.dividend_to_cfo_pct, "%")} of CFO)` : ""}</strong></div>
-                    {cfi.investing.asset_sale_dependency?.triggered && (
-                      <p className="er-muted" style={{ fontSize: 12, marginTop: 6 }}>Investing cash flow relies materially on asset/investment sales this period.</p>
-                    )}
                   </div>
                 </div>
 
@@ -1455,11 +1455,11 @@ export default function EditorialReport({ analysis }: Props) {
                   <div className="er-stack er-peers">
                     {peerRoce && <div className="er-card er-chart-card">
                       <div className="er-chart-title"><div><h3>Peer positioning — ROCE</h3><p>Revenue CAGR (3Y) vs. ROCE %, sized by market cap <Tag kind="reported" /></p></div></div>
-                      <div><PeerScatterChart peers={namedPeers} subject={subjectPoint} fixedMetric="roce" height={228} bubbles={[55, 330]} outlined /></div>
+                      <div><PeerScatterChart peers={namedPeers} subject={subjectPoint} fixedMetric="roce" height={218} bubbles={[55, 330]} outlined /></div>
                     </div>}
                     <div className="er-card er-chart-card">
                       <div className="er-chart-title"><div><h3>Peer positioning — P/E</h3><p>Revenue CAGR (3Y) vs. P/E, sized by market cap <Tag kind="reported" /></p></div></div>
-                      <div><PeerScatterChart peers={namedPeers} subject={subjectPoint} fixedMetric="pe_ratio" height={228} bubbles={[55, 330]} outlined /></div>
+                      <div><PeerScatterChart peers={namedPeers} subject={subjectPoint} fixedMetric="pe_ratio" height={218} bubbles={[55, 330]} outlined /></div>
                     </div>
                   </div>
                   {(() => {
@@ -1470,7 +1470,7 @@ export default function EditorialReport({ analysis }: Props) {
                   {perfSeries.length >= 2 && (
                     <div className="er-card er-chart-card" style={{ margin: "16px 0" }}>
                       <div className="er-chart-title"><div><h3>Relative price performance</h3><p>{perfSpan}, each starting at 100 <Tag kind="reported" /></p></div></div>
-                      <RebasedPerformanceChart series={perfSeries} colors={PEER_COLORS} curve="linear" height={250} />
+                      <RebasedPerformanceChart series={perfSeries} colors={PEER_COLORS} curve="linear" height={212} />
                     </div>
                   )}
                 </>

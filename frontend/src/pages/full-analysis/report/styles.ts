@@ -329,6 +329,13 @@ thead{display:table-header-group;break-after:avoid}
 /* stacked, not a grid: in a grid the rule that keeps a card with the one before it is not followed */
 .er-stack:has(>.er-with-last){display:block}.er-stack:has(>.er-with-last)>*+*{margin-top:15px}
 .er-section>.er-gap{margin-top:15px}
+/* two short facts stand on one line with their heading; the coverage card is one line and its bar, so that both stay with their section */
+.er-pairs,.er-pairs+.er-cols{margin-top:10px!important}.er-pairs>.er-chart-title{margin-bottom:0}
+.er-pairs{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;column-gap:20px;align-items:baseline}.er-pairs>.er-mini-stat{border-bottom:0;padding:0;white-space:nowrap}.er-pairs>p{grid-column:1/-1}
+.er-with-last .er-chart-title>div{display:flex;align-items:baseline;gap:12px}.er-with-last .er-chart-title p{margin:0}
+/* a table's notes stay with it, and a table of ten rows or fewer stays whole with them */
+table+.er-peer-note,.er-peer-note+.er-peer-note{break-before:avoid}
+.er-card-flowing:has(>.er-peer-note):has(>table>tbody>tr):not(:has(>table>tbody>tr:nth-child(11))){break-inside:avoid!important}
 .er-cols{column-gap:26px}
 .er-cols>*{margin-bottom:15px}
 .er-cols>.er-span,.er-cols>[style*="1 / -1"]{margin-top:13px}
@@ -363,6 +370,7 @@ thead{display:table-header-group;break-after:avoid}
 .er-verdict p,.er-verdict ul{font-size:13px!important}
 .er-callout{padding:11px 15px;font-size:12px}
 .er-source-list,.er-peer-note,.er-legend{font-size:11px}
+.er-source-list{margin-top:8px!important}.er-source-list li{padding:5px 0}
 .er-legend{margin-top:7px!important}
 .er-key{font-size:11px;margin-top:7px;padding-top:7px}
 .er-root .recharts-text{font-size:11px}

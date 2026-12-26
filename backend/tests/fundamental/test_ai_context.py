@@ -114,16 +114,18 @@ PEERS = {"peers": [{"company_name": "A", "ebitda_margin": 12.7, "pe_ratio": 63.2
          "company_metrics": {"ebitda_margin": 16.43, "pe_ratio": 15.39, "roce": None, "ev_to_ebitda": 10.197755543849894},
          "sector_medians": {"ebitda_margin": 10.98, "pe_ratio": 63.16, "ev_to_ebitda": 24.56},
          "company_percentiles": {"ebitda_margin": 86, "pe_ratio": 17, "ev_to_ebitda": 29},
+         "company_ranks": {"ebitda_margin": {"status": "OK", "text": "2nd of 7"}, "pe_ratio": {"status": "TOO_FEW_PEERS", "text": "only 1 peer with this figure"}},
          "pe_benchmark": {"aggregate": 47.62}}
 
 
 def test_peer_position_carries_rank_median_and_aggregate():
     p = ac.peer_position(PEERS, PEERS["company_metrics"])
     m = p["metrics"]
-    assert m["ebitda_margin"] == {"value": 16.43, "peer_median": 10.98, "percentile": 86, "peers_with_value": 2}
-    assert m["pe_ratio"]["peer_aggregate"] == 47.62 and m["pe_ratio"]["peers_with_value"] == 1
+    # as the report prints them: its places, not percentiles, and no more decimals than it shows
+    assert m["ebitda_margin"] == {"value": 16.4, "peer_median": 11.0, "place": "2nd of 7", "peers_with_value": 2}
+    assert m["pe_ratio"] == {"value": 15.39, "peer_median": 63.2, "peers_with_value": 1, "peer_aggregate": 47.6}
     assert m["ev_to_ebitda"]["value"] == 10.2 and "roce" not in m        # rounded; no value -> left out
-    assert p["peers"] == ["A", "B"] and "ahead of" in p["percentile_meaning"] and "not by itself undervaluation" in p["percentile_meaning"]
+    assert p["peers"] == ["A", "B"] and "1st = highest" in p["place_meaning"] and "not by itself undervaluation" in p["place_meaning"]
 
 
 @pytest.fixture(autouse=True)
@@ -161,7 +163,7 @@ def test_extra_context_reaches_the_model_on_both_paths(monkeypatch, ledger):
     monkeypatch.setattr(llm.config, "llm_primary", "groq")
     monkeypatch.setattr(llm.llm_client, "chat_json", chat_json)
     orch._run_ai_analysis(**ARGS, extra_context=extra)
-    for needle in ('"cfo_yoy_pct": -10.6', '"sales_yoy_pct": 25.4', '"percentile": 86', '"peer_aggregate": 47.62',
+    for needle in ('"cfo_yoy_pct": -10.6', '"sales_yoy_pct": 25.4', '"place": "2nd of 7"', '"peer_aggregate": 47.6',
                    "a margin above\nmost peers' is not \"modest\"", "Compare P/E with peer_aggregate", "do not estimate it"):
         assert needle in seen["user"], needle
 

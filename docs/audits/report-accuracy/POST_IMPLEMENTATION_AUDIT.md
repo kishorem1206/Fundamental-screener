@@ -184,3 +184,25 @@ Faults found and fixed, for every company:
 
 Not checked: whether these readings predict anything; and the quality, technical and valuation scores inside Combined were taken as stored.
 Tests: `tests/fundamental/test_readings_checked.py`.
+
+## AI commentary and page breaks, after the user's review of FA-2026-000146 (26 December 2026)
+
+| Point | Cause | Now, for every company |
+|---|---|---|
+| "30-35% revenue increase in the recycling segment" | Management said ₹30-35 crore; another statement held 30-35% | A part-of-business figure must have the unit management used. A company figure given to one part of the business is also removed |
+| "Top percentile for profitability and efficiency" | The model was given percentiles | It is given places ("3rd of 7"). A ranking word stays only when the measure in its clause has that place; efficiency is not compared with peers |
+| 101.2% and 101.3% | The report rounded twice (101.246 to 101.25 to 101.3); the AI's 101.2% was right | One figure, 101.2% |
+| "Debt trend is net cash" | A label was given to the model as a trend | It is given the net cash in ₹ Cr |
+| 99.58 beside 99.6 | The model had unrounded figures | It gets the figures as the report prints them |
+| P/E passing 99.58 as a warning | No rule on distance | A level more than twice or under half of today's figure, or already passed, is removed |
+| Banks | They were given cash flow and debt/equity, and what was written of them was removed again | They are not given them |
+
+Two rules that removed true sentences were corrected ("grown at 10% over three years" was read as a comparison; plant capacity was judged by
+the whole sentence). A saved commentary goes through the rules on units, places and levels when its report is opened; the stored text is unchanged.
+Over the 52 saved commentaries: four lines removed, all in FA-2026-000146.
+
+Page breaks: "Investing & financing" is one line at the head of section 07; the note on Growth stands in section 08's own table block; a table
+of up to ten rows stays whole with its notes.
+
+Limits: the model's words differ each time, and the rules catch the kinds of mistake they were written for, not every one. A warning level at
+today's own figure still passes.

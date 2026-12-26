@@ -88,6 +88,8 @@ def in_words(ai: dict) -> dict:
         if not isinstance(s, str):
             return s
         s = _LABEL.sub(lambda m: m.group(0).replace("_", " ").lower(), s)
+        s = re.sub(r"\b(?:the |its )?debt trend is (?:a |one of )?net[- \u2010-\u2015]cash\b", "the company has net cash", s, flags=re.I)
+        s = re.sub(r"^the company has", "The company has", s)
         s = re.sub(r"(\bnet[- \u2010-\u2015]cash position)\s+(?:implied|shown|indicated|suggested|reflected) by the net[- \u2010-\u2015]cash trend\b", r"\1", s, flags=re.I)
         return re.sub(r"\bnet([- \u2010-\u2015])cash trend\b", r"net\1cash position", s, flags=re.I)        # more cash than debt is where it stands, not a direction
 
@@ -243,7 +245,13 @@ def _drop_sentences(ai: dict, why, check: str, note: str) -> dict:
         if isinstance(out.get(f), list):
             out[f] = [x for x in out[f] if not (isinstance(x, str) and bad(x))]
     if removed:
-        out.setdefault("_checks", []).append({"check": check, "note": note, "removed": removed})
+        checks = list(out.get("_checks") or [])
+        same = next((i for i, c in enumerate(checks) if c.get("check") == check and c.get("note") == note), None)
+        if same is None:
+            checks.append({"check": check, "note": note, "removed": removed})
+        else:       # a second pass of the same check on a saved commentary: one line to the reader, not two
+            checks[same] = {**checks[same], "removed": [*(checks[same].get("removed") or []), *removed]}
+        out["_checks"] = checks
     return out
 
 
@@ -352,7 +360,7 @@ def check_unsupported_valuation(ai: dict, has_valuation_range: bool) -> dict:
 # declining from 1.24 to 1.24" (L&T), "a fair value of around 70-80 P/E ratio" (PB Fintech, invented), and advice ("a cautious
 # buy"). Each rule below reads the analysis's own figures; a sentence that fails one is removed and recorded.
 _NUM = r"(\d[\d,]*(?:\.\d+)?)"
-_ABOVE = r"(?:above|higher than|exceed(?:s|ing)?|over|more than|greater than|premium to|a premium over)"
+_ABOVE = r"(?:above|higher than|exceed(?:s|ing)?|over(?!\s+(?:the\s+|a\s+|an\s+)?(?:(?:last|past|next|same|full|previous|prior)\s+)?(?:\w+[\s-]+)?(?:years?|quarters?|months?|period|time)\b)|more than|greater than|premium to|a premium over)"
 _BELOW = r"(?:below|lower than|under|less than|cheaper than|discount to|a discount to)"
 _PAIR = re.compile(_NUM + r"\s*(?:x|×|%|times)?[^.;0-9]{0,45}?\b(?P<side>" + _ABOVE + "|" + _BELOW + r")\b[^.;0-9]{0,60}?" + _NUM, re.I)
 _UNIT = re.compile(r"\s*(%|(?:x|×|times)(?![a-z]))", re.I)

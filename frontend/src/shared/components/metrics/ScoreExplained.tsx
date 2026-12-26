@@ -98,6 +98,8 @@ function RowCard({ row, l }: { row: ScoreRow; l: ScoreLook }) {
 
 export default function ScoreExplained({ data, look: l }: { data: ScoreBreakdown; look: ScoreLook }) {
   const d = data.deduction;
+  // in the report a part without a score is explained under the table that leaves it out, not in a box of its own on the next page
+  const aside = l.dashed ? data.rows.filter((r) => r.score == null && r.note) : [];
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div className={l.card} style={{ breakInside: "avoid" }}>
@@ -131,9 +133,10 @@ export default function ScoreExplained({ data, look: l }: { data: ScoreBreakdown
           Score × share = points, rounded to add up to the total, so one can differ by 0.1. The shares are set for the company's sector. A part that cannot be measured is left out and the others share its weight.
           {data.adds_up ? " Added up again here, the parts give the overall score." : ` Added up again here, the parts give ${data.total.toFixed(1)}: see the note on the part that differs.`}
         </p>
+        {aside.map((r) => <p key={r.key} style={{ fontSize: 11.5, color: l.muted, margin: "4px 0 0" }}><b style={{ color: l.text }}>{r.label}</b>. {r.note}</p>)}
       </div>
       <div style={{ display: "grid", gap: "14px 28px", alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))" }}>
-        {data.rows.map((r) => <RowCard key={r.key} row={r} l={l} />)}
+        {data.rows.filter((r) => !aside.includes(r)).map((r) => <RowCard key={r.key} row={r} l={l} />)}
       </div>
     </div>
   );

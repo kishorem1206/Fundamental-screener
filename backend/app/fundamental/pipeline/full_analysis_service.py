@@ -80,6 +80,26 @@ def _data_quality(analysis, db) -> dict | None:
         return None
 
 
+def _commentary(db, analysis, peers: dict | None) -> dict | None:
+    """The saved commentary under today's rules (26 Dec 2026), which hold for reports written before them too. The stored text is not changed."""
+    from app.fundamental.pipeline import ai_context
+    from app.llm import ai_evidence
+    from app.llm.ai_schema import in_words
+
+    ai = check_claims(analysis.ai_analysis, claim_facts(analysis.metrics, analysis.scores, analysis.risks))
+    if not isinstance(ai, dict) or ai.get("unavailable"):
+        return ai
+    try:
+        metrics = analysis.metrics or {}
+        context = {"key_metrics": metrics, "peer_position": ai_context.peer_position(peers, (peers or {}).get("company_metrics") or {})}
+        with db.begin_nested():
+            context["management_statements"] = ai_context.management_statements(db, analysis.stock_id)
+        return ai_evidence.check_saved(in_words(ai_context.as_printed(ai, peers)), context)
+    except Exception as e:  # noqa: BLE001 — the checks above have run
+        logger.warning("Saved commentary: later checks not run", analysis_id=analysis.id, error=str(e))
+        return ai
+
+
 def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     """Same shape as `GET /api/fundamental/analyses/{id}`. `None` if not found."""
     analysis = db.query(FundamentalAnalysis).filter_by(id=analysis_id).first()
@@ -103,8 +123,7 @@ def get_full_analysis_dict(analysis_id: str, db) -> dict | None:
     result["data_quality"] = _data_quality(analysis, db)
     result["risks"] = analysis.risks or []
     result["catalysts"] = analysis.catalysts or []
-    # the rules on what a commentary may claim (26 Dec 2026) hold for reports written before them too; the stored text is not changed
-    result["ai_analysis"] = check_claims(analysis.ai_analysis, claim_facts(analysis.metrics, analysis.scores, analysis.risks))
+    result["ai_analysis"] = _commentary(db, analysis, result["peers"])
     result["metric_validations"] = analysis.metric_validations
     result["report_blueprint"] = None   # the local model's "Deep research" text, removed 15 Nov 2026; stored rows are not read
     return result

@@ -2481,7 +2481,8 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
         }
 
     # Remove N/A metrics from LLM context to avoid hallucination
-    key_metrics_summary = {k: v for k, v in key_metrics_summary.items() if v is not None}
+    from app.fundamental.pipeline.ai_context import for_a_lender, printed
+    key_metrics_summary = {k: printed(k, v) if k in metrics else v for k, v in key_metrics_summary.items() if v is not None}
 
     context = {
         "company": {
@@ -2503,17 +2504,18 @@ def _run_ai_analysis(company_info: dict, metrics: dict, scores: dict,
             "roce_trend": metrics.get("roce_trend"),
             "ebitda_margin_trend": (margin_directions or {}).get("ebitda_margin") or metrics.get("ebitda_margin_trend"),
             "pat_margin_trend": (margin_directions or {}).get("pat_margin") or metrics.get("pat_margin_trend"),
-            # a company holding more cash than borrowings is not "reducing debt", whatever its tiny D/E did
-            "debt_trend": None if is_financial else "NET_CASH" if _has_net_cash(metrics) else _debt_label(debt),
+            # a company holding more cash than borrowings is not "reducing debt", whatever its tiny D/E did: it is given its net cash below
+            "debt_trend": None if is_financial or _has_net_cash(metrics) else _debt_label(debt),
             "fcf_trend": None if is_financial else metrics.get("fcf_trend"),
         },
         **({"borrowings": {"latest_year_cr": debt[1], "year_before_cr": debt[0]}} if debt and not is_financial else {}),
+        **({"net_cash_cr": round(-metrics["net_debt"] / 1e7)} if _has_net_cash(metrics) and not is_financial else {}),
         "risks_count": len(risks),
         "high_risks": [r for r in risks if r.get("severity") == "HIGH"],
         "catalysts": catalysts,
         "years_of_data": metrics.get("data_years", 0),
         **({"growth_not_measured": _growth_said(metrics)} if _growth_unmeasured(scores) else {}),
-        **(extra_context or {}),
+        **(for_a_lender(extra_context or {}) if is_financial else extra_context or {}),
     }
 
     import json
@@ -2560,11 +2562,12 @@ Respond ONLY with valid JSON matching the exact schema requested."""
 
     closing_rules = """Base your analysis ONLY on the quantitative data provided. Do not invent company facts.
 The labels in "trends" are computed and final: describe each trend with that label (STABLE means stable, not
-rising or falling). debt_trend NET_CASH means the company holds more cash than borrowings: do not describe it
-as reducing debt. RISING or FALLING refers to the rupees borrowed, not to a ratio. Describe the business by company.basic_industry; sector_framework is only the scoring template.
+rising or falling). net_cash_cr, when given, is the rupees by which cash and current investments exceed borrowings: write "net cash of ₹N Cr",
+and do not describe the company as reducing debt. RISING or FALLING refers to the rupees borrowed, not to a ratio. Describe the business by company.basic_industry; sector_framework is only the scoring template.
 Conviction must agree with the wording: a cautious or hedged view is not HIGH conviction.
-When peer_position is present, describe any metric relative to peers only as its percentile shows (a margin above
-most peers' is not "modest"). Compare P/E with peer_aggregate when it is given (the report's peer P/E; the median
+When peer_position is present, describe any metric relative to peers only as its place shows (a margin above
+most peers' is not "modest"). Write "highest", "best", "top" or "leading" only of a metric whose own place is 1st, name that metric, and never write
+of percentiles. Efficiency is not compared with peers. Compare P/E with peer_aggregate when it is given (the report's peer P/E; the median
 is secondary). When cash_flow is present, judge cash conversion from it, including any fall in CFO
 while operating profit rose. Use latest_quarter for recent growth and say which quarter it is.
 corporate_events are exchange filings: their revenue or profit contribution is not given, so do not estimate it.
@@ -2583,9 +2586,12 @@ With fewer than three years_of_data, conviction is LOW, and nothing is "consiste
 Every figure you write must be one given above, rounded at most: never add, divide or average figures yourself. Call each by its own name:
 sales are not operating profit, and yoy figures compare with the same quarter a year earlier, not with the quarter before.
 management_statements carry a type: inquiries are not orders, what the plants could make is not a forecast, an own target or an
-expectation is not guidance, and a statement whose scope is one part of the business says nothing of the company as a whole.
+expectation is not guidance, and a statement whose scope is one part of the business says nothing of the company as a whole. Keep each figure's
+unit: a revenue of 30-35 crores is an amount in rupees, never growth of 30-35%.
 State facts with their figures. Put what the figures cannot settle in key_uncertainties, and in thesis_breakers the changes in these
-figures that would prove this reading wrong: for a good reading, what would have to get worse, never an improvement.
+figures that would prove this reading wrong: for a good reading, what would have to get worse, never an improvement. Name the measure and the change in words
+("a fall in the EBITDA margin", "borrowings rising again"). Write a level only when it is a figure given above, such as the peers' median, and
+within half and twice today's figure; never make one up, and never give one for a price multiple.
 If data is insufficient for a conclusion, say so explicitly in the relevant fields."""
 
     user_prompt = f"""Analyze this stock based on the following pre-calculated quantitative data:
