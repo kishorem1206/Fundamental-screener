@@ -1853,7 +1853,7 @@ export default function EditorialReport({ analysis }: Props) {
                 {ai.monitoring_points && ai.monitoring_points.length > 0 && (
                   <div className="er-callout er-callout-blue" style={{ marginTop: 16 }}>
                     <div className="er-icon">✓</div>
-                    <div><strong>What to monitor next <Tag kind={wroteIt(ai, "monitoring_points")} /></strong>{ai.monitoring_points.map((x) => x.trim().replace(/[.;]+$/, "")).join("; ")}.</div>
+                    <div><strong>What to monitor next <Tag kind={wroteIt(ai, "monitoring_points")} /></strong><Amounts text={`${ai.monitoring_points.map((x) => x.trim().replace(/[.;]+$/, "")).join("; ")}.`} /></div>
                   </div>
                 )}
                 <p className="er-peer-note" style={{ marginTop: 16 }}>

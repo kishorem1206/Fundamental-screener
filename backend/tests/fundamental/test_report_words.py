@@ -230,3 +230,11 @@ def test_a_call_that_names_no_quarter_is_about_the_one_just_ended():
     from app.ingestion.quarterly_operating_metrics_ingestion import _quarter_of_call
     assert _quarter_of_call({"an_dt": "28-Oct-2026 19:02:11"}) == "2026-09-30"       # Infosys
     assert _quarter_of_call({}) is None and _quarter_of_call({"an_dt": "soon"}) is None
+
+
+def test_an_editors_note_in_screeners_text_is_not_printed():
+    said = "1 R&D centre each in Singapore and the USA. {# {# https://www.bseindia.com/x/fe0e.pdf#page=28 #}\n\nDistribution Network"
+    assert plain(said) == "1 R&D centre each in Singapore and the USA.\n\nDistribution Network"
+    assert plain("Export: 12% {#\n\nCapex\nNew plant") == "Export: 12%\n\nCapex\nNew plant" and plain("Rank #1 {in India} #2") == "Rank #1 {in India} #2"
+    assert plain("Lead 88% https://b.in/c.pdf#page=20 #}\nExport: 12% {#\n\nFacility:{# https://b.in/a.pdf#page=18 #}\nThe plant") == "Lead 88%\nExport: 12%\n\nFacility:\nThe plant"
+    assert plain("Solutions[1] {#\nThe company is a provider") == "Solutions[1]\nThe company is a provider"

@@ -27,6 +27,7 @@ def _touch(path: Path, mtime: float) -> Path:
 def template(tmp_path, monkeypatch):
     t = _touch(tmp_path / "template.html", 2_000)
     monkeypatch.setattr(hes, "_TEMPLATE_PATH", t)
+    monkeypatch.setattr(hes.config, "report_layout", "current")     # these are about the template above, whichever layout this machine runs
     return t
 
 

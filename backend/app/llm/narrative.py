@@ -211,6 +211,28 @@ def assemble(answer: dict | None, facts: list[Fact], scores: dict | None = None,
     return {**out, "readings": told_as, "origin": origin, "_audit": audit, "evidence": {"facts": F.digest(facts), "rules": VERSION, "count": len(facts)}}
 
 
+def ask(client, company: dict, facts: list[Fact], scores: dict | None) -> dict:
+    """The free models' choice as they gave it, unchecked, with every try. `told` checks it, as often as the rules change, without asking again."""
+    from app.llm import commentary
+
+    system, user = prompt(company, facts, scores)
+    answer, problems, served, tries, tokens = commentary.ask(client, system, user, shape_problems)
+    return {"answer": None if problems else answer, "model": served, "tries": tries, "tokens": tokens}
+
+
+def told(asked: dict, company: dict, facts: list[Fact], scores: dict | None) -> dict:
+    """The commentary from an answer of `ask`; from the rules where there was none, and `note` says so."""
+    from app.llm import commentary
+
+    tries = asked["tries"]
+    if asked["answer"] is None:
+        code = tries[-1]["code"]
+        return {**assemble(None, facts, scores, company), "note": commentary.unavailable(code, tries)["unavailable"], "model": None, "status": {"code": code, "reason": commentary.REASONS[code], "tries": tries}}
+    out = assemble(asked["answer"], facts, scores, company)
+    out["status"] = {"code": "OK", "reason": None, "tries": tries, "sentences_removed": sum(1 for a in out["_audit"] if a["result"] == "REJECTED")}
+    return {**out, "prompt_version": PROMPT_VERSION, "_token_count": asked["tokens"], "_model": asked["model"]}
+
+
 def _kinds(ai: dict) -> dict[str, list[str]]:
     unsure = {"key_uncertainties", "thesis_breakers"}
     return {f: ["UNCERTAINTY" if f in unsure else "FACT"] * len(ai[f]) for f in LIST_FIELDS if isinstance(ai.get(f), list) and ai[f]}

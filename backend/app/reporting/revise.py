@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.fundamental.calculations.display import half_up
 from app.reporting import against_close
 
-VERSION = "2026-12-27.1"
+VERSION = "2026-12-27.2"
 
 
 def part(bundle: dict, name: str) -> dict | None:
@@ -196,6 +196,7 @@ _SHORT_RECORD = re.compile(r"\. A short record, not a gap, so these cannot be th
 
 def words(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict, dict]:
     """Texts cut short or written for programmers, put right from what is on file. No figure is touched."""
+    from app.fundamental.calculations.plain_text import plain
     from app.reporting.research_context import deal_text
 
     ctx, sheet = part(bundle, "research-context") or {}, part(bundle, "balance-sheet-intelligence") or {}
@@ -210,6 +211,11 @@ def words(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict,
             if whole:
                 log.append({"what": f"filing of {d['date']}", "why": "cut at 240 letters", "from": d["text"][-60:], "to": whole[len(d["text"]) - 60:]})
                 d["text"] = whole
+    about = (part(bundle, "company-summary") or {}).get("summary")
+    for key in ("about", "key_points") if isinstance(about, dict) else ():
+        if (now := plain(about.get(key))) != about.get(key):
+            log.append({"what": f"company profile, {key.replace('_', ' ')}", "why": "an editor's note in Screener's text", "from": f"{len(about[key])} letters", "to": f"{len(now)} letters"})
+            about[key] = now
     kind = sheet.get("archetype")
     if isinstance(kind, dict) and isinstance(kind.get("evidence"), list):
         kind["evidence"] = [e.replace("see financial_institution_summary", "its own measures are shown instead") if isinstance(e, str) else e for e in kind["evidence"]]
@@ -222,9 +228,9 @@ def words(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict,
 
 
 # ── the commentary ──────────────────────────────────────────────────────────
-def commentary(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[dict, dict]:
+def commentary(db: Session, full: dict, bundle: dict, log: list[dict], choose=None) -> tuple[dict, dict]:
     """The saved commentary held to the report's own facts: a sentence no fact supports makes room for one written from them. Who said what,
-    the reasons and the fact ids go to the log, not to the page."""
+    the reasons and the fact ids go to the log, not to the page. With `choose(company, facts, scores)` a new commentary takes its place."""
     from app.llm import narrative
     from app.reporting import facts
 
@@ -233,18 +239,26 @@ def commentary(db: Session, full: dict, bundle: dict, log: list[dict]) -> tuple[
     audit = held.get("_audit") or []
     log.append({"what": "commentary", "rules": narrative.VERSION, "facts": len(known), "kept": sum(a["result"] == "ACCEPTED" and a.get("by") == "MODEL" for a in audit),
                 "taken out": sum(a["result"] == "REJECTED" for a in audit), "written from the facts": sum(a["result"] == "ACCEPTED" and a.get("by") == "RULE" for a in audit), "audit": audit})
+    if choose and known:
+        held = choose(narrative.company_of(full.get("company_info")), known, full.get("scores"))
+        audit = held.get("_audit") or []
+        held = {**held, "model": held.get("_model")}
+        log.append({"what": "commentary chosen again", "model": held["model"], "code": (held.get("status") or {}).get("code"), "tries": (held.get("status") or {}).get("tries"), "tokens": held.get("_token_count"),
+                    "evidence": held.get("evidence"), "audit": audit})
+        held = {k: v for k, v in held.items() if k not in ("_model", "_token_count")}
     return {**full, "ai_analysis": narrative.for_reader(held)}, bundle
 
 
 STEPS = [price, peers, call, words, commentary]
 
 
-def revise(db: Session, payload: dict) -> tuple[dict, list[dict]]:
-    """(the corrected payload, what was changed). The payload given is not touched."""
+def revise(db: Session, payload: dict, choose=None) -> tuple[dict, list[dict]]:
+    """(the corrected payload, what was changed). The payload given is not touched. `choose` asks a model for the commentary; without it
+    the saved one is held to the facts and nothing is asked."""
     from app.reporting import consistency
 
     full, bundle = copy.deepcopy(payload["analysis"]), copy.deepcopy(payload["bundle"])
     log: list[dict] = []
     for step in STEPS:
-        full, bundle = step(db, full, bundle, log)
+        full, bundle = step(db, full, bundle, log, **({"choose": choose} if step is commentary else {}))
     return {"analysis": consistency.put_in(full, bundle), "bundle": bundle}, log

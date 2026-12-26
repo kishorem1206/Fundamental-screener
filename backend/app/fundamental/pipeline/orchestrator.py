@@ -2745,18 +2745,11 @@ Respond with a JSON object in this EXACT schema (all text fields in 1-3 sentence
 def choose_statements(company_info: dict, scores: dict, facts: list, client=None) -> dict:
     """The commentary of a run on the free models: they choose among the facts' own sentences and may tie them together in words
     (llm/narrative.py). Where neither model answers, the rules choose and `note` says so."""
-    from app.llm import commentary, narrative
+    from app.llm import narrative
     from app.llm.client import llm_client
 
     company = narrative.company_of(company_info)
-    system, user = narrative.prompt(company, facts, scores)
-    answer, problems, served, tries, tokens = commentary.ask(client or llm_client, system, user, narrative.shape_problems)
-    if answer is None or problems:
-        code = tries[-1]["code"]
-        return {**narrative.assemble(None, facts, scores, company), "note": commentary.unavailable(code, tries)["unavailable"], "model": None, "status": {"code": code, "reason": commentary.REASONS[code], "tries": tries}}
-    out = narrative.assemble(answer, facts, scores, company)
-    out["status"] = {"code": "OK", "reason": None, "tries": tries, "sentences_removed": sum(1 for a in out["_audit"] if a["result"] == "REJECTED")}
-    return {**out, "prompt_version": narrative.PROMPT_VERSION, "_token_count": tokens, "_model": served}
+    return narrative.told(narrative.ask(client or llm_client, company, facts, scores), company, facts, scores)
 
 
 def _report_facts(db, stock_id: str, metrics: dict, scores: dict, peers: dict | None, risks: list, sector_analysis: dict | None, extra: dict | None) -> list:
