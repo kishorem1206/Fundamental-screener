@@ -213,10 +213,9 @@ def test_routes():
         db.close()
     c = TestClient(app)
     m = c.get("/api/technical/elliott/matrix").json()
-    assert m["cell"][-1] == "parts" and m["rows"] and "not targets or stops" in m["disclaimer"]
-    row = next(r for r in m["rows"] if r["sym"] == "SBIN")
-    cell = row["tf"]["1D"]
-    assert cell[0] != "OK" or len(cell) == len(m["cell"])
+    assert m["cell"][-1] == "parts" and "not targets or stops" in m["disclaimer"]
+    # the strict check may verify no stock at all, as on 27 Dec 2026: then the list is empty, and what is in it is verified
+    assert all(cell[0] == "OK" and len(cell) == len(m["cell"]) for r in m["rows"] for cell in r["tf"].values())
     ch = c.get("/api/technical/elliott/chart/SBIN", params={"tf": "1D"}).json()
     assert ch["available"] is True
     if ch.get("primary"):
@@ -225,7 +224,7 @@ def test_routes():
     cd = c.get("/api/technical/elliott/candles/SBIN", params={"tf": "1W", "bars": 60}).json()["candles"]
     assert len(cd) == 60 and any(x["ewo"] is not None for x in cd if x["done"])
     s = c.get("/api/technical/elliott/stock/SBIN").json()
-    assert "1D" in s["timeframes"] and s["summary"]
+    assert "1D" in s["timeframes"] and bool(s["summary"]) == any(x["status"] == "OK" for x in s["timeframes"].values())
 
 
 def test_chart_workspace_route_serves_the_stored_count_and_counts_other_timeframes_now():

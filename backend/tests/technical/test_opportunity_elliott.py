@@ -111,9 +111,9 @@ def test_glance_has_the_elliott_section():
     try:
         if not db.execute(text("select to_regclass('elliott_summary') is not null")).scalar():
             pytest.skip("migration 0086 not applied to this database")
-        sid = db.execute(text("select stock_id from elliott_summary limit 1")).scalar()
+        sid = db.execute(text("select stock_id from elliott_summary where best_tf is not null limit 1")).scalar()
         if sid is None:
-            pytest.skip("no stored Elliott scan")
+            pytest.skip("no stock with a verified count in the stored scan")
         st = resolve(db, sid)
         g = _elliott(db, st)
         assert g and g["timeframes"] is not None and all(r["timeframe"] in ("1M", "1W", "1D", "4H", "1H") for r in g["timeframes"])
