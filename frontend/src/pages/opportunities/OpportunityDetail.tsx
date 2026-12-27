@@ -1,10 +1,13 @@
 // One stock from the opportunity dashboard: which lists it is on and why (the exact conditions with their values),
 // what is still pending, what would invalidate it, setup quality apart from entry timing, every timeframe at a glance,
 // and the Bollinger (with volume), RSI and MACD charts. Full screen with a pinned header, like the other stock panels.
-import { Beside, ExplainButton } from "../../insights/Explain";
-import { read } from "../../insights/store";
+import { Beside } from "../../insights/Explain";
+import { StockView } from "../../daylight/StockView";
+import { Segmented, Tag } from "../../daylight/components";
+import { Candles, EveryTf, TfPick } from "../technical/components/StockParts";
+import { useDetail, useKept } from "../../app/pageState";
 import { useExplain } from "../../insights/useExplain";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BollingerChart } from "../technical/components/BollingerChart";
 import { BollingerDetail, SignalChip } from "../technical/components/BollingerDetail";
 import { MtfChart } from "../technical/components/MtfChart";
@@ -15,7 +18,7 @@ import { METHOD_NAME } from "../setups/methods";
 import { getBollingerChart, STATUS_COLOR, TIMEFRAMES, type ChartData, type Timeframe } from "../technical/bollingerApi";
 import { getMtfChart, type MtfChartData } from "../technical/mtfApi";
 import { MACD_CONFIG, RSI_CONFIG } from "../technical/mtfConfigs";
-import { CATEGORY_INFO, CATEGORY_KEYS, FAMILY_COLOR, getOpportunityStock, LABEL_COLOR, SETUP_LISTS, TIMING_COLOR, type CategoryKey, type OppSettings, type OppStock } from "./opportunitiesApi";
+import { CATEGORY_INFO, CATEGORY_KEYS, getOpportunityStock, SETUP_LISTS, type CategoryKey, type OppSettings, type OppStock } from "./opportunitiesApi";
 import TrendlineChart, { type TrendlineStock } from "../trendlines/TrendlineChart";
 import { api } from "../../api";
 import { openTechnicalChart } from "../technical/chart/open";
@@ -85,28 +88,25 @@ const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? new
 const num = (v: number | null | undefined, d = 0) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
 
 function List({ title, items, tone, empty }: { title: string; items: string[]; tone?: string; empty: string }) {
-  return (
-    <div>
-      <p className="eyebrow mb-1.5">{title}</p>
-      {items.length ? <ul className="space-y-1 list-disc pl-4 text-gray-300" style={tone ? { color: tone } : undefined}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
-        : <p className="text-gray-600">{empty}</p>}
-    </div>
-  );
+  return <div><h3>{title}</h3>{items.length ? <ul style={tone ? { color: tone } : undefined}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="mut">{empty}</p>}</div>;
 }
 
 export function OpportunityDetail({ symbol, category, settings, onClose }: { symbol: string; category: CategoryKey; settings: Partial<OppSettings>; onClose: () => void }) {
   const [data, setData] = useState<OppStock | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cat, setCat] = useState<CategoryKey>(category);
-  const [tf, setTf] = useState<Timeframe>("1D");
-  const [kind, setKind] = useState<ChartKind>(CHART_DEFAULT[category] ?? "bb");
+  // kept for this stock and list, so the way back from its chart shows the same view
+  const [cat, setCat] = useKept<CategoryKey>(`opp:${symbol}:${category}:list`, category);
+  const [tf, setTf] = useKept<Timeframe | null>(`opp:${symbol}:${category}:tf`, null);
+  const [kind, setKind] = useKept<ChartKind>(`opp:${symbol}:${category}:chart`, CHART_DEFAULT[category] ?? "bb");
+  const chosen = useRef(tf !== null);
   const [tlData, setTlData] = useState<TrendlineStock | null>(null);
   const [tlTick, setTlTick] = useState(0);
   const [bars, setBars] = useState(150);
   const [bbChart, setBbChart] = useState<ChartData | null>(null);
   const [mtfChart, setMtfChart] = useState<MtfChartData | null>(null);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [deeper, setDeeper] = useState<"bb" | "rsi" | "macd" | SetupId | null>(null);
+  const [deeper, setDeeper] = useDetail<"bb" | "rsi" | "macd" | SetupId>("opp.deeper", () => "");
+  const shut = useCallback(() => setDeeper(null), [setDeeper]);
 
   useEffect(() => {
     let off = false;
@@ -115,11 +115,12 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
       if (off) return;
       setData(d);
       const item = d.categories[category] ?? Object.values(d.categories)[0];
-      if (item?.timeframe) setTf(item.timeframe as Timeframe);
+      if (!chosen.current) setTf((item?.timeframe as Timeframe | undefined) ?? "1D");
     }).catch((e: Error) => { if (!off) setError(e.message); });
     return () => { off = true; };
   }, [symbol, category, settings]);
   useEffect(() => {
+    if (!tf) return;                  // the list's own timeframe comes with the stock's reading
     let off = false;
     setChartError(null); setBbChart(null); setMtfChart(null); setTlData(null);
     // the trendline engine draws daily and weekly lines only
@@ -129,12 +130,6 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
     p.catch((e: Error) => { if (!off) setChartError(e.message); });
     return () => { off = true; };
   }, [symbol, tf, kind, bars, tlTick]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !deeper && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose, deeper]);
-
   useExplain(deeper ? null : "opp.stock", data ? { symbol, opened: cat, settings } : null);
 
   const listed = data ? CATEGORY_KEYS.filter((k) => data.categories[k]) : [];
@@ -147,185 +142,132 @@ export function OpportunityDetail({ symbol, category, settings, onClose }: { sym
   }
   const conf = data?.confluence, ref = data?.refine;
 
+  const now: Timeframe = tf ?? "1D";
+  const rr = (data?.structure?.rr ?? null) as { entry_ref: number | null; invalidation_ref: number | null; invalidation_basis: string | null; target_ref: number | null;
+    target_basis: string | null; risk_pct: number | null; reward_pct: number | null; ratio: number | null } | null;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto" style={{ background: "var(--bg-base)" }}>
-      <div className="w-full min-h-full px-6 pb-6 space-y-4">
-        <div className="sticky top-0 z-10 -mx-6 px-6 py-3 flex flex-wrap items-start justify-between gap-3" style={{ background: "var(--bg-base)", borderBottom: "1px solid var(--border-subtle)" }}>
-          <div>
-            <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· Opportunities</span></div>
-            <div className="text-xs text-gray-500">{data ? `${data.name}${data.sector ? ` · ${data.sector}` : ""} · daily candles to ${data.as_of ?? "—"} · lists built ${when(data.computed_at)}` : ""}</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {SETUPS.filter((id) => SETUP_LISTS[id].some((k) => data?.categories[k])).map((id) => <button key={id} className="stage-pill" title={METHOD_NAME[id]} onClick={() => setDeeper(id)}>{METHOD_NAME[id].split(" ")[0]} setup</button>)}
-            <button className="stage-pill" onClick={() => setDeeper("bb")}>Bollinger view</button>
-            <button className="stage-pill" onClick={() => setDeeper("rsi")}>RSI view</button>
-            <button className="stage-pill" onClick={() => setDeeper("macd")}>MACD view</button>
-            <ExplainButton />
-            <div className="flex items-start"><button onClick={() => openTechnicalChart(symbol, tf as ChartTf)} className="stage-pill mr-3 text-xs" title="Open this stock in the chart workspace">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none ml-2" aria-label="Close">×</button></div>
-          </div>
+    <StockView symbol={symbol} of="Opportunities" onClose={onClose} covered={!!deeper}
+      sub={data ? `${data.name}${data.sector ? ` · ${data.sector}` : ""} · daily candles to ${data.as_of ?? "—"} · lists built ${when(data.computed_at)}` : ""}
+      actions={<>
+        {SETUPS.filter((id) => SETUP_LISTS[id].some((k) => data?.categories[k])).map((id) => <button key={id} className="dl-btn" title={METHOD_NAME[id]} onClick={() => setDeeper(id)}>{METHOD_NAME[id].split(" ")[0]} setup</button>)}
+        <button className="dl-btn" onClick={() => setDeeper("bb")}>Bollinger view</button>
+        <button className="dl-btn" onClick={() => setDeeper("rsi")}>RSI view</button>
+        <button className="dl-btn" onClick={() => setDeeper("macd")}>MACD view</button>
+        <button className="dl-btn" onClick={() => openTechnicalChart(symbol, now as ChartTf)} title="Open this stock in the chart workspace">Open in chart</button></>}
+      over={<>
+        {deeper && deeper in SETUP_LISTS && <SetupDetail setup={deeper as SetupId} symbol={symbol} limits={STANDARD} onClose={shut} />}
+        {deeper === "bb" && <BollingerDetail symbol={symbol} initialTf={now} onClose={shut} />}
+        {deeper === "rsi" && <MtfDetail cfg={RSI_CONFIG} symbol={symbol} initialTf={now} onClose={shut} />}
+        {deeper === "macd" && <MtfDetail cfg={MACD_CONFIG} symbol={symbol} initialTf={now} onClose={shut} />}</>}>
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)" }}>{error}</div>}
+      {!data && !error && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }}>Reading the lists…</div>}
+
+      {data && (<>
+        <div className="tr-lists" role="group" aria-label="Lists this stock is in">
+          <span className="mut">Listed in</span>
+          {listed.length ? listed.map((k) => (
+            <button key={k} className="dl-toggle" aria-pressed={cat === k} onClick={() => pick(k)}>
+              {CATEGORY_INFO[k].short}{data.categories[k]?.rank ? ` · #${data.categories[k]!.rank}` : " · listed, not ranked"}</button>))
+            : <span>none of today's lists with these rules</span>}
         </div>
-        {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
-        {!data && !error && <div className="text-gray-500 text-sm py-8 text-center animate-pulse">Reading the lists…</div>}
 
-        {data && (<>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-gray-500 mr-1">Listed in</span>
-            {listed.length ? listed.map((k) => (
-              <button key={k} className="stage-pill" aria-pressed={cat === k} onClick={() => pick(k)}>
-                {CATEGORY_INFO[k].short}{data.categories[k]?.rank ? ` · #${data.categories[k]!.rank}` : " · listed, not ranked"}</button>))
-              : <span className="text-xs text-gray-400">none of today's lists with these rules</span>}
-          </div>
+        {item && (
+          <section className="dl-card tr-read tr-sum" aria-label="Summary">
+            <div className="lead">
+              <span className="n">{item.rank ? `#${item.rank}` : "—"}<small>{cat === "refined" ? `setup quality ${num(item.quality)}` : cat === "confluence" ? `score ${num(item.cols.score as number)}` : `category score ${num(item.score, 1)}`}</small></span>
+              <div><h2>Why it is on {CATEGORY_INFO[cat].short}{item.timeframe ? ` · ${item.timeframe}` : ""}</h2>
+                <p className="r" style={{ gap: 8, flexWrap: "wrap" }}><Tag tone="blue">{item.label}</Tag>{item.reversal && <Tag>{item.reversal}</Tag>}{item.structure && <span>{item.structure}</span>}{item.setup_type && <span>{item.setup_type}</span>}
+                  {item.cols.last_completed ? <span className="mut">candle {when(String(item.cols.last_completed))}</span> : null}</p>
+                <p className="mut">{CATEGORY_INFO[cat].explain}</p></div>
+            </div>
+            <div className="three">
+              <List title="Qualifying conditions" items={item.why} empty="—" />
+              <List title="Still pending" items={item.pending} empty="Nothing pending in this category's rules." />
+              <List title="Would invalidate it" items={item.invalidation} tone="var(--dn-t)" empty="No invalidation level for this category." />
+            </div>
+          </section>)}
 
+        <div className="ex-gives tr-cols">
+          <Beside off={!!deeper}><section className="dl-card tr-chart" aria-label={`${symbol}, ${now} chart`}>
+            <div className="bar">
+              <Segmented label="Chart" value={kind} onChange={setKind} options={[{ id: "bb", label: "Bollinger + volume" }, { id: "rsi", label: "RSI" }, { id: "macd", label: "MACD" }, { id: "tl", label: "Trendline" }]} />
+              <Candles value={bars} onChange={setBars} />
+            </div>
+            <TfPick tfs={TIMEFRAMES} value={now} onPick={setTf} read={(t) => { const x = data.timeframes[t]; return x?.rsi != null ? `RSI ${x.rsi.toFixed(0)}` : "—"; }} />
+            {kind === "tl" && now !== "1D" && now !== "1W" && <p className="dl-note">Trendlines are drawn on daily and weekly candles; showing daily.</p>}
+            {chartError ? <div className="wait dl-dn">{chartError}</div>
+              : kind === "tl" ? (tlData ? <TrendlineChart data={tlData} stockId={`NSE:${symbol}`} onChanged={() => setTlTick((n) => n + 1)} /> : <div className="wait">Loading trendlines…</div>)
+              : kind === "bb" ? (bbChart ? <BollingerChart candles={bbChart.candles} /> : <div className="wait">Loading chart…</div>)
+              : mtfChart ? <MtfChart candles={mtfChart.candles} pane={kind} divergences={mtfChart.divergences} /> : <div className="wait">Loading chart…</div>}
+          </section></Beside>
+
+          <div className="side"><section className="dl-card tr-read" aria-label="Quality, timing and levels">
+            <h2>Setup quality</h2>
+            {conf ? <>
+              <p><b className="big">{num(conf.score)}</b><span className="mut"> /100 Bollinger confluence</span></p>
+              <p>RSI score {num(data.rsi_score?.score)} · MACD score {num(data.macd_score?.score)}{conf.intraday ? "" : " · no intraday candles (scored on 1M/1W/1D)"}</p>
+              {ref && <p>Higher timeframe bias <b>{ref.bias.toLowerCase()}</b>; setup {ref.setup}</p>}
+            </> : <p className="mut">No confluence score.</p>}
+            <h3>Entry timing</h3>
+            {conf && <p><b className="r" style={{ gap: 7, display: "inline-flex" }}><i className="dot" style={{ background: STATUS_COLOR[conf.status] }} aria-hidden />{conf.status_label}</b> <span className="mut">· {conf.stage}</span></p>}
+            {ref && <><p>{ref.confirmed ? "Trigger confirmed. " : ""}{ref.trigger}</p><p>Extension risk {ref.extension_reason.toLowerCase()}</p></>}
+            <p className="mut">A high score is alignment; timing is whether the lower timeframes have triggered. One does not imply the other.</p>
+            {rr && (<>
+              <h3>Structural reward:risk</h3>
+              <table><tbody>
+                <tr><td>Entry reference (last close)</td><td className="dl-r">₹{num(rr.entry_ref, 2)}</td></tr>
+                <tr><td>Invalidation ({rr.invalidation_basis ?? "none"})</td><td className="dl-r">{rr.invalidation_ref != null ? `₹${num(rr.invalidation_ref, 2)} · −${num(rr.risk_pct, 1)}%` : "—"}</td></tr>
+                <tr><td>Target ({rr.target_basis ?? "nothing overhead"})</td><td className="dl-r">{rr.target_ref != null ? `₹${num(rr.target_ref, 2)} · +${num(rr.reward_pct, 1)}%` : "—"}</td></tr>
+                <tr><td>Ratio</td><td className="dl-r"><b>{rr.ratio != null ? rr.ratio.toFixed(2) : "not measurable"}</b></td></tr>
+              </tbody></table>
+              <p className="mut">From swing points and resistance on the chart; no target is invented when nothing sits overhead. Not a recommendation.</p></>)}
+            {ref && ref.levels.length > 0 && (<>
+              <h3>Reference levels from the chart</h3>
+              <table><tbody>{ref.levels.map((l) => <tr key={l.name}><td>{l.name}</td><td className="dl-r">₹{num(l.value, 2)}</td></tr>)}</tbody></table>
+              <p className="mut">{ref.note}</p></>)}
+          </section></div>
+        </div>
+
+        {(item?.parts || data.top) && <div className="tr-two">
+          {item?.parts && (
+            <section className="dl-card tr-score" aria-label="How the rank score was built">
+              <h2>{cat === "refined" ? "Setup quality, part by part" : "How the rank score was built"}</h2>
+              <div className="cols">{Object.entries(item.parts).map(([k, v]) => {
+                const max = PART_MAX[cat]?.[k] ?? 10, neg = v < 0;
+                return <div key={k} className="part"><span>{PART_LABEL[k] ?? k}</span><span>{v.toFixed(1)}{neg ? "" : ` / ${max}`}</span>
+                  <span className="dl-bar"><b style={{ width: `${Math.min(100, (Math.abs(v) / max) * 100)}%`, background: neg ? "var(--dn)" : undefined }} /></span></div>;
+              })}</div>
+            </section>)}
           {data.top && (
-            <div className="tech-panel p-4 text-xs flex flex-wrap items-start gap-x-6 gap-y-2">
-              <div><p className="eyebrow mb-1">Today's top opportunities</p>
-                <div className="text-2xl font-bold text-gray-100 tabular-nums">#{data.top.rank} <span className="text-sm font-normal text-gray-500">score {data.top.score.toFixed(0)} · {data.top.n_families} famil{data.top.n_families === 1 ? "y" : "ies"}</span></div></div>
-              <div className="flex-1 min-w-[260px] space-y-1">
-                {data.top.families.map((f) => (
-                  <div key={f.family} className="flex flex-wrap items-center gap-2">
-                    <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: FAMILY_COLOR[f.family], border: `1px solid ${FAMILY_COLOR[f.family]}` }}>{f.label}</span>
-                    <span className="text-gray-400">{f.categories.map((c2) => `${CATEGORY_INFO[c2.key]?.short ?? c2.title} #${c2.rank} (${c2.label.toLowerCase()})`).join(" · ")}</span>
-                  </div>))}
-              </div>
-              {data.top.adjustments.length > 0 && <div className="text-gray-400"><p className="eyebrow mb-1">Adjustments</p>
-                {data.top.adjustments.map((a) => <div key={a.why}><span className={a.points >= 0 ? "text-green-300" : "text-orange-300"}>{a.points > 0 ? "+" : ""}{a.points}</span> {a.why}</div>)}</div>}
-            </div>
-          )}
+            <section className="dl-card tr-read" aria-label="Today's top opportunities">
+              <h2>Today's top opportunities</h2>
+              <p><b className="big">#{data.top.rank}</b> <span className="mut">score {data.top.score.toFixed(0)} · {data.top.n_families} famil{data.top.n_families === 1 ? "y" : "ies"}</span></p>
+              {data.top.families.map((f) => <p key={f.family}><Tag>{f.label}</Tag> {f.categories.map((c2) => `${CATEGORY_INFO[c2.key]?.short ?? c2.title} #${c2.rank} (${c2.label.toLowerCase()})`).join(" · ")}</p>)}
+              {data.top.adjustments.length > 0 && <><h3>Adjustments</h3>{data.top.adjustments.map((a) => <p key={a.why}><b>{a.points > 0 ? "+" : ""}{a.points}</b> {a.why}</p>)}</>}
+            </section>)}
+        </div>}
 
-          {item && (
-            <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-              <div className="tech-panel p-5 space-y-4 text-xs">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="eyebrow mb-1">Why it is on {CATEGORY_INFO[cat].short}{item.timeframe ? ` · ${item.timeframe}` : ""}</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded px-2 py-0.5 text-[11px] font-semibold" style={{ color: TIMING_COLOR[item.timing ?? ""] ?? LABEL_COLOR[item.label] ?? "var(--text-primary)", border: "1px solid currentColor" }}>{item.label}</span>
-                      {item.reversal && <span className="rounded px-2 py-0.5 text-[11px]" style={{ color: LABEL_COLOR[item.reversal], border: "1px solid currentColor" }}>{item.reversal}</span>}
-                      {item.structure && <span className="text-gray-400">{item.structure}</span>}
-                      {item.setup_type && <span className="text-gray-400">{item.setup_type}</span>}
-                    </div>
-                    <p className="text-gray-500 mt-1">{CATEGORY_INFO[cat].explain}</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-3xl font-bold text-gray-100 tabular-nums">{item.rank ? `#${item.rank}` : "—"}</div>
-                    <div className="text-gray-500">{cat === "refined" ? `setup quality ${num(item.quality)}` : cat === "confluence" ? `score ${num(item.cols.score as number)}` : `category score ${num(item.score, 1)}`}</div>
-                    {item.cols.last_completed ? <div className="text-gray-600">candle {when(String(item.cols.last_completed))}</div> : null}
-                  </div>
-                </div>
-                <List title="Qualifying conditions" items={item.why} empty="—" />
-                <div className="grid gap-4 md:grid-cols-2">
-                  <List title="Still pending" items={item.pending} empty="Nothing pending in this category's rules." />
-                  <List title="Would invalidate it" items={item.invalidation} tone="rgb(var(--tw-rose-300))" empty="No invalidation level for this category." />
-                </div>
-                {item.parts && (
-                  <div>
-                    <p className="eyebrow mb-1.5">{cat === "refined" ? "Setup quality, part by part" : "How the rank score was built"}</p>
-                    <div className="grid gap-x-6 gap-y-1.5 md:grid-cols-2">
-                      {Object.entries(item.parts).map(([k, v]) => {
-                        const max = PART_MAX[cat]?.[k] ?? 10, neg = v < 0;
-                        return (
-                          <div key={k}>
-                            <div className="flex justify-between text-gray-400"><span>{PART_LABEL[k] ?? k}</span><span className="tabular-nums text-gray-200">{v.toFixed(1)}{neg ? "" : ` / ${max}`}</span></div>
-                            <div className="h-1.5 rounded bg-gray-800 mt-0.5"><div className="h-1.5 rounded" style={{ width: `${Math.min(100, (Math.abs(v) / max) * 100)}%`, background: neg ? "rgb(var(--tw-orange-400))" : "rgb(var(--tw-blue-500))" }} /></div>
-                          </div>);
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="tech-panel p-5 space-y-4 text-xs">
-                <div>
-                  <p className="eyebrow mb-1">Setup quality</p>
-                  {conf ? <>
-                    <div className="flex items-baseline gap-2"><span className="text-3xl font-bold text-gray-100 tabular-nums">{num(conf.score)}</span><span className="text-gray-500">/100 Bollinger confluence</span></div>
-                    <div className="text-gray-400">RSI score {num(data.rsi_score?.score)} · MACD score {num(data.macd_score?.score)}{conf.intraday ? "" : " · no intraday candles (scored on 1M/1W/1D)"}</div>
-                    {ref && <div className="text-gray-300 mt-1">Higher timeframe bias <b>{ref.bias.toLowerCase()}</b>; setup {ref.setup}</div>}
-                  </> : <p className="text-gray-600">No confluence score.</p>}
-                </div>
-                <div>
-                  <p className="eyebrow mb-1">Entry timing</p>
-                  {conf && <div className="font-semibold" style={{ color: STATUS_COLOR[conf.status] }}>{conf.status_label} <span className="font-normal text-gray-500">· {conf.stage}</span></div>}
-                  {ref && <>
-                    <div className="text-gray-300 mt-1">{ref.confirmed ? "Trigger confirmed. " : ""}{ref.trigger}</div>
-                    <div className="text-gray-400 mt-1">Extension risk {ref.extension_reason.toLowerCase()}</div>
-                  </>}
-                  <p className="text-gray-600 mt-1">A high score is alignment; timing is whether the lower timeframes have triggered. One does not imply the other.</p>
-                </div>
-                {(() => {
-                  const rr = (data.structure?.rr ?? null) as { entry_ref: number | null; invalidation_ref: number | null; invalidation_basis: string | null; target_ref: number | null;
-                    target_basis: string | null; risk_pct: number | null; reward_pct: number | null; ratio: number | null } | null;
-                  return rr ? (
-                    <div>
-                      <p className="eyebrow mb-1">Structural reward:risk</p>
-                      <table className="w-full tabular-nums"><tbody>
-                        <tr className="border-b border-gray-900"><td className="py-1 text-gray-400">Entry reference (last close)</td><td className="py-1 text-right text-gray-200">₹{num(rr.entry_ref, 2)}</td></tr>
-                        <tr className="border-b border-gray-900"><td className="py-1 text-gray-400">Invalidation ({rr.invalidation_basis ?? "none"})</td><td className="py-1 text-right text-gray-200">{rr.invalidation_ref != null ? `₹${num(rr.invalidation_ref, 2)} · −${num(rr.risk_pct, 1)}%` : "—"}</td></tr>
-                        <tr className="border-b border-gray-900"><td className="py-1 text-gray-400">Target ({rr.target_basis ?? "nothing overhead"})</td><td className="py-1 text-right text-gray-200">{rr.target_ref != null ? `₹${num(rr.target_ref, 2)} · +${num(rr.reward_pct, 1)}%` : "—"}</td></tr>
-                        <tr><td className="py-1 text-gray-400">Ratio</td><td className="py-1 text-right font-semibold text-gray-100">{rr.ratio != null ? rr.ratio.toFixed(2) : "not measurable"}</td></tr>
-                      </tbody></table>
-                      <p className="text-gray-600 mt-1">From swing points and resistance on the chart; no target is invented when nothing sits overhead. Not a recommendation.</p>
-                    </div>) : null;
-                })()}
-                {ref && ref.levels.length > 0 && (
-                  <div>
-                    <p className="eyebrow mb-1">Reference levels from the chart</p>
-                    <table className="w-full tabular-nums"><tbody>{ref.levels.map((l) => (
-                      <tr key={l.name} className="border-b border-gray-900"><td className="py-1 text-gray-400">{l.name}</td><td className="py-1 text-right text-gray-200">₹{num(l.value, 2)}</td></tr>))}</tbody></table>
-                    <p className="text-gray-600 mt-1">{ref.note}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="tech-panel overflow-x-auto">
-            <table className="w-full text-xs tabular-nums">
-              <thead className="text-gray-500 border-b border-gray-800">
-                <tr><th className="px-2 py-2 text-left font-medium">Timeframe</th>{TIMEFRAMES.map((t) => <th key={t} className={`px-1 py-2 text-center font-medium ${t === tf ? "text-blue-300" : ""}`}>{t}</th>)}</tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-gray-900"><td className="px-2 py-1.5 text-gray-400">Bollinger</td>{TIMEFRAMES.map((t) => {
-                  const x = data.timeframes[t];
-                  return <td key={t} className="px-1 py-1.5 text-center cursor-pointer" onClick={() => setTf(t)}>{x ? <SignalChip small signal={x.bb[0]} direction={x.bb[1]} detail={x.bb[2]} /> : <span className="text-gray-700">—</span>}</td>;
-                })}</tr>
-                <tr className="border-b border-gray-900"><td className="px-2 py-1.5 text-gray-400">RSI</td>{TIMEFRAMES.map((t) => {
-                  const x = data.timeframes[t];
-                  return <td key={t} className="px-1 py-1.5 text-center text-gray-300" title={x?.rsi_signal?.replace(/_/g, " ").toLowerCase() ?? ""}>{x?.rsi != null ? x.rsi.toFixed(0) : "—"}</td>;
-                })}</tr>
-                <tr><td className="px-2 py-1.5 text-gray-400">MACD</td>{TIMEFRAMES.map((t) => {
-                  const s = data.timeframes[t]?.macd_signal;
-                  return <td key={t} className="px-1 py-1.5 text-center text-[10px] text-gray-400">{s ? s.replace(/_/g, " ").toLowerCase() : "—"}</td>;
-                })}</tr>
-              </tbody>
-            </table>
-          </div>
-
-          <Beside off={!!deeper}><div className="tech-panel p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div className="flex flex-wrap gap-1">
-                {(["bb", "rsi", "macd", "tl"] as const).map((k) => <button key={k} className="stage-pill" style={{ padding: "3px 10px", fontSize: 11 }} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "bb" ? "Bollinger + volume" : k === "tl" ? "Trendline" : k.toUpperCase()}</button>)}
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {TIMEFRAMES.map((t) => <button key={t} onClick={() => setTf(t)} className={`px-2 py-1 rounded text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-500 hover:text-gray-200 border border-transparent"}`}>{t}</button>)}
-                <select value={bars} onChange={(e) => setBars(Number(e.target.value))} className="ml-2 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-300">
-                  {[60, 100, 150, 250, 400].map((n) => <option key={n} value={n}>{n} candles</option>)}
-                </select>
-              </div>
-            </div>
-            {kind === "tl" && tf !== "1D" && tf !== "1W" && <p className="text-[11px] text-gray-500 mb-1">Trendlines are drawn on daily and weekly candles; showing daily.</p>}
-            {chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div>
-              : kind === "tl" ? (tlData ? <TrendlineChart data={tlData} stockId={`NSE:${symbol}`} onChanged={() => setTlTick((n) => n + 1)} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading trendlines…</div>)
-              : kind === "bb" ? (bbChart ? <BollingerChart candles={bbChart.candles} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>)
-              : mtfChart ? <MtfChart candles={mtfChart.candles} pane={kind} divergences={mtfChart.divergences} /> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-          </div></Beside>
-          <p className="text-[10px] text-gray-600">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
-        </>)}
-      </div>
-      {deeper && deeper in SETUP_LISTS && <SetupDetail setup={deeper as SetupId} symbol={symbol} limits={STANDARD} onClose={() => setDeeper(null)} />}
-      {deeper === "bb" && <BollingerDetail symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
-      {deeper === "rsi" && <MtfDetail cfg={RSI_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
-      {deeper === "macd" && <MtfDetail cfg={MACD_CONFIG} symbol={symbol} initialTf={tf} onClose={() => setDeeper(null)} />}
-    </div>
+        <EveryTf note="Press a signal to see that timeframe in the chart.">
+          <table>
+            <thead><tr><th className="dl-id">Timeframe</th>{TIMEFRAMES.map((t) => <th key={t} className="dl-tf" style={t === now ? { color: "var(--sel-fg)", fontWeight: 600 } : undefined}>{t}</th>)}</tr></thead>
+            <tbody>
+              <tr><td className="dl-id">Bollinger</td>{TIMEFRAMES.map((t) => {
+                const x = data.timeframes[t];
+                return <td key={t} className="dl-tf">{x ? <button onClick={() => setTf(t)} aria-label={`${t}: show it in the chart`}><SignalChip small signal={x.bb[0]} direction={x.bb[1]} detail={x.bb[2]} /></button> : <span className="mut">—</span>}</td>;
+              })}</tr>
+              <tr><td className="dl-id">RSI</td>{TIMEFRAMES.map((t) => {
+                const x = data.timeframes[t];
+                return <td key={t} className="dl-tf" title={x?.rsi_signal?.replace(/_/g, " ").toLowerCase() ?? ""}>{x?.rsi != null ? x.rsi.toFixed(0) : "—"}</td>;
+              })}</tr>
+              <tr><td className="dl-id">MACD</td>{TIMEFRAMES.map((t) => {
+                const m = data.timeframes[t]?.macd_signal;
+                return <td key={t} className="dl-tf" style={{ whiteSpace: "normal", minWidth: 74, fontSize: 12 }}>{m ? m.replace(/_/g, " ").toLowerCase() : "—"}</td>;
+              })}</tr>
+            </tbody>
+          </table>
+        </EveryTf>
+        <p className="dl-note">Every condition above is read from completed candles; a forming candle is drawn hollow and never qualifies a stock. A research reading, not a buy or sell call.</p>
+      </>)}
+    </StockView>
   );
 }

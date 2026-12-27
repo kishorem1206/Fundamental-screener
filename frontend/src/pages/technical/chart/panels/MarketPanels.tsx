@@ -5,20 +5,20 @@ import { useEffect, useMemo, useState } from "react";
 import { alertEvents, deleteWatchlist, getCalendar, getHotlists, getNews, getQuotes, getQuotesMany, getWatchGroup, getWatchGroups, listWatchlists, markAlertsSeen, saveWatchlist,
   type AlertEvent, type HotItem, type Hotlists, type NewsItem, type Quote, type WatchGroups, type Watchlist } from "../chartApi";
 import { SymbolSearch } from "../shell/SymbolSearch";
+import { SidePanel } from "./SidePanel";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const FLAGS = ["", "red", "orange", "yellow", "green", "blue", "purple"];
 const FLAG_COLOR: Record<string, string> = { red: "#ef4444", orange: "#fb923c", yellow: "#facc15", green: "#22c55e", blue: "#38bdf8", purple: "#a78bfa" };
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
-const tone = (v: number | null | undefined) => (v === null || v === undefined ? "var(--text-dim)" : v >= 0 ? "#22c55e" : "#ef4444");
+const tone = (v: number | null | undefined) => (v === null || v === undefined ? "var(--text-dim)" : v >= 0 ? "var(--up-t)" : "var(--dn-t)");
 
-function Panel({ title, label, onClose, children }: { title: string; label: string; onClose: () => void; children: React.ReactNode }) {
+function Panel({ title, sub, label, onClose, pinned, children }: { title: string; sub?: string; label: string; onClose: () => void; pinned?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label={label}>
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">{title}</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label={label} title={title} sub={sub} onClose={onClose} pinned={pinned}>
       {children}
-    </aside>
+    </SidePanel>
   );
 }
 
@@ -63,7 +63,7 @@ export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; on
     <th className={`cursor-pointer ${right ? "text-right" : "text-left"}`} onClick={() => setSort((s) => ({ k, dir: s.k === k ? (-s.dir as 1 | -1) : 1 }))}>{label}{sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>
   );
   const groupPicker = (
-    <select aria-label="Watchlist group" value={group} onChange={(e) => setGroup(e.target.value)} className="w-full mb-2 px-1 py-0.5 rounded" style={box}>
+    <select aria-label="Watchlist group" value={group} onChange={(e) => setGroup(e.target.value)} className="w-full mb-2 px-2 rounded" style={box}>
       <option value="mine">My lists</option>
       <option value="portfolio">My portfolio{groups ? ` (${groups.portfolio})` : ""} · read-only</option>
       <option value="indices">All NSE indices{groups ? ` (${groups.indices})` : ""}</option>
@@ -74,16 +74,15 @@ export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; on
   );
   if (group !== "mine") {
     return (
-      <Panel title="Watchlist" label="Watchlist" onClose={onClose}>
-        {groupPicker}
+      <Panel title="Watchlist" label="Watchlist" onClose={onClose} pinned={groupPicker}>
         <GroupList group={group} symbol={symbol} onOpen={onOpen} onSaved={() => { setGroup("mine"); load(); }} />
       </Panel>
     );
   }
   return (
-    <Panel title="Watchlist" label="Watchlist" onClose={onClose}>
+    <Panel title="Watchlist" label="Watchlist" onClose={onClose} pinned={<>
       {groupPicker}
-      <div className="flex gap-1 items-center mb-2">
+      <div className="flex gap-1 items-center">
         <select aria-label="Watchlist" value={cur ?? ""} onChange={(e) => setCur(Number(e.target.value))} className="flex-1 px-1 py-0.5 rounded" style={box}>
           {!lists.length && <option value="">No lists yet</option>}
           {lists.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.items.length})</option>)}
@@ -93,18 +92,19 @@ export function WatchlistPanel({ symbol, onOpen, onClose }: { symbol: string; on
         {list && <button className="stage-pill px-2" style={{ color: "var(--accent-red)" }} onClick={() => { if (window.confirm(`Delete “${list.name}”?`)) deleteWatchlist(list.id).then(load); }}>Delete</button>}
       </div>
       {list && (
-        <div className="flex gap-1 mb-2">
+        <div className="flex gap-1 mt-2">
           <SymbolSearch value="" onPick={add} placeholder="Add a symbol" className="flex-1" />
           <button className="stage-pill px-2" onClick={() => add(symbol)} title="Add the chart's symbol">+ {symbol.replace(/^IDX:/, "")}</button>
         </div>
       )}
+      </>}>
       {err && <p style={{ color: "var(--accent-red)" }}>{err}</p>}
       {list && (
         <table className="w-full" aria-label="Watchlist rows">
-          <thead><tr style={{ color: "var(--text-dim)" }}><th />{th("symbol", "Symbol")}{th("last", "Last", true)}{th("chg", "Chg", true)}{th("chg_pct", "Chg%", true)}<th /></tr></thead>
+          <thead><tr style={{ color: "var(--text-dim)" }}><th><span className="sr-only">Flag</span></th>{th("symbol", "Symbol")}{th("last", "Last", true)}{th("chg", "Chg", true)}{th("chg_pct", "Chg%", true)}<th /></tr></thead>
           <tbody>
             {rows.map((x) => (
-              <tr key={x.symbol} style={{ ...row, background: x.symbol === symbol ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+              <tr key={x.symbol} aria-current={x.symbol === symbol || undefined} style={row}>
                 <td><button aria-label={`Flag ${x.symbol}`} title="Flag colour" onClick={() => save({ ...list, items: list.items.map((y) => (y.symbol === x.symbol ? { ...y, flag: FLAGS[(FLAGS.indexOf(y.flag) + 1) % FLAGS.length] } : y)) })}
                             className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: FLAG_COLOR[x.flag] ?? "transparent", border: "1px solid var(--border-subtle)" }} /></td>
                 <td><button className="py-0.5 text-left" onClick={() => onOpen(x.symbol)}>{x.symbol.replace(/^IDX:/, "")}</button></td>
@@ -169,7 +169,7 @@ function GroupList({ group, symbol, onOpen, onSaved }: { group: string; symbol: 
         <table className="w-full" aria-label="Group rows">
           <thead><tr style={{ color: "var(--text-dim)" }}>{th("symbol", "Symbol")}{th("last", "Last", true)}{th("chg_pct", "Chg%", true)}</tr></thead>
           <tbody>{rows.map((x) => (
-            <tr key={x.symbol} style={{ ...row, background: x.symbol === symbol || `NSE:${x.symbol}` === symbol ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+            <tr key={x.symbol} aria-current={x.symbol === symbol || `NSE:${x.symbol}` === symbol || undefined} style={row}>
               <td><button className="py-0.5 text-left" onClick={() => onOpen(x.symbol)} title={x.q?.date ? `Close of ${x.q.date}` : undefined}>{x.symbol.replace(/^IDX:/, "")}</button></td>
               <td className="text-right tabular-nums" title={x.q?.date ? `As of ${x.q.date}` : undefined}>{x.q ? x.q.last.toLocaleString("en-IN") : "—"}</td>
               <td className="text-right tabular-nums" style={{ color: tone(x.q?.chg_pct) }}>{pct(x.q?.chg_pct)}</td>
@@ -188,13 +188,14 @@ export function HotlistsPanel({ onOpen, onClose }: { onOpen: (s: string) => void
   const items: HotItem[] = h ? h[tab] ?? [] : [];
   const T = { gainers: "Gainers", losers: "Losers", active: "Most active", highs: "52-week highs", lows: "52-week lows" } as const;
   return (
-    <Panel title={`Hotlists${h?.date ? ` · ${h.date}` : ""}`} label="Hotlists" onClose={onClose}>
-      <div className="flex flex-wrap gap-1 mb-2" role="tablist">
-        {(Object.keys(T) as (keyof typeof T)[]).map((k) => <button key={k} role="tab" aria-selected={tab === k} className="stage-pill px-2" style={{ color: tab === k ? "var(--accent-gold-bright)" : undefined }} onClick={() => setTab(k)}>{T[k]}</button>)}
-      </div>
-      <table className="w-full"><tbody>
-        {items.map((x) => (
+    <Panel title="Hotlists" sub={h?.date ? `${T[tab]} · session of ${h.date} · every NSE stock` : undefined} label="Hotlists" onClose={onClose} pinned={
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ranking">
+        {(Object.keys(T) as (keyof typeof T)[]).map((k) => <button key={k} role="tab" aria-selected={tab === k} className="stage-pill px-2" onClick={() => setTab(k)}>{T[k]}</button>)}
+      </div>}>
+      <table className="w-full"><thead><tr><th>#</th><th>Stock</th><th className="text-right">Last</th><th className="text-right">Change</th><th className="text-right">Traded</th></tr></thead><tbody>
+        {items.map((x, i) => (
           <tr key={x.symbol} style={row}>
+            <td style={{ color: "var(--text-dim)" }}>{i + 1}</td>
             <td><button className="py-0.5" onClick={() => onOpen(x.symbol)}>{x.symbol}</button></td>
             <td className="text-right tabular-nums">{x.last.toLocaleString("en-IN")}</td>
             <td className="text-right tabular-nums" style={{ color: tone(x.chg_pct) }}>{pct(x.chg_pct)}</td>
@@ -222,8 +223,8 @@ export function CalendarPanel({ symbol, onOpen, onClose }: { symbol: string; onO
       <p className="eyebrow mb-1">Results, next two weeks</p>
       {byDay.map(([d, rs]) => (
         <div key={d} className="mb-1.5">
-          <p style={{ color: d === c?.today ? "var(--accent-gold-bright)" : "var(--text-secondary)" }}>{d}{d === c?.today ? " · today" : ""} · {rs.length}</p>
-          <p className="flex flex-wrap gap-x-2">{rs.slice(0, 60).map((r) => <button key={r.symbol} onClick={() => onOpen(r.symbol)} title={r.purpose}>{r.symbol}</button>)}</p>
+          <p style={{ fontWeight: 600, color: d === c?.today ? "var(--sel-fg)" : undefined }}>{d}{d === c?.today ? " · today" : ""} · {rs.length}</p>
+          <p className="flex flex-wrap gap-1">{rs.slice(0, 60).map((r) => <button key={r.symbol} className="tag" onClick={() => onOpen(r.symbol)} title={r.purpose}>{r.symbol}</button>)}</p>
         </div>
       ))}
       {c && !byDay.length && <p style={{ color: "var(--text-dim)" }}>No results dates in the next two weeks.</p>}
@@ -235,8 +236,8 @@ export function CalendarPanel({ symbol, onOpen, onClose }: { symbol: string; onO
 function NewsList({ items }: { items: NewsItem[] }) {
   return <>{items.map((n, i) => (
     <div key={i} className="py-1" style={row}>
+      {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener" className="hover:underline font-medium">{n.headline}</a> : <p className="font-medium">{n.headline}</p>}
       <p style={{ color: "var(--text-dim)" }}>{n.published_at?.slice(0, 16).replace("T", " ")} · {n.source}</p>
-      {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener" className="hover:underline">{n.headline}</a> : <p>{n.headline}</p>}
     </div>
   ))}</>;
 }
@@ -262,8 +263,8 @@ export function NotificationsPanel({ onClose }: { onClose: () => void }) {
     <Panel title="Notifications" label="Notifications" onClose={onClose}>
       {!ev.length && <p style={{ color: "var(--text-dim)" }}>No alerts have fired yet.</p>}
       {ev.map((e) => (
-        <div key={e.id} className="py-1" style={row}>
-          <p style={{ color: "var(--text-dim)" }}>{e.fired_at.slice(0, 16).replace("T", " ")} UTC{e.seen ? "" : " · new"}</p>
+        <div key={e.id} className={`py-2 note${e.seen ? "" : " unread"}`} style={row}>
+          <p style={{ color: "var(--text-dim)" }}>{!e.seen && <b className="new">New</b>}{e.fired_at.slice(0, 16).replace("T", " ")} UTC</p>
           <p>{e.text}</p>
         </div>
       ))}

@@ -8,12 +8,20 @@ import { EW_TFS, getElliottStock, type EwStock } from "../../elliottApi";
 import { arrow, atrs, DISCLAIMER, inr, patternLabel, pct, setupLabel, setupShort, STATE_INFO, stateLabel } from "../../elliottView";
 import { countDrawings, FIB_FOR, waveTool, type EwChartCount, type NewDrawing } from "./ewChart";
 import type { EwPrefs } from "./useElliott";
+import { SidePanel } from "../panels/SidePanel";
 
 const DIM = "var(--text-dim)", SEC = "var(--text-secondary)";
 const dirColor = (d?: string | null) => (d === "up" ? "var(--up-t)" : d === "down" ? "var(--dn-t)" : undefined);
 
 function H({ children }: { children: React.ReactNode }) {
   return <p className="eyebrow mt-3 mb-1">{children}</p>;
+}
+
+/** Why there is no count: the scan's own words, one refused reading to a line. */
+function Why({ text }: { text: string }) {
+  const lines = text.split(" | ");
+  return lines.length < 2 ? <p style={{ color: DIM }}>{text}</p>
+    : <><p className="eyebrow mt-2 mb-1">No count: why each reading was refused</p><ul className="why">{lines.map((x, i) => <li key={i}>{x}</li>)}</ul></>;
 }
 
 interface Props {
@@ -44,11 +52,7 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
   };
 
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Elliott Wave">
-      <div className="flex items-center justify-between mb-1">
-        <p className="eyebrow">Elliott Wave · {tf}</p>
-        <button onClick={onClose} aria-label="Close" style={{ color: DIM }}>✕</button>
-      </div>
+    <SidePanel label="Elliott Wave" title={<>Elliott Wave · {tf}</>} onClose={onClose}>
       <p className="mb-2" style={{ color: SEC }}>{DISCLAIMER}</p>
       {hidden && <p className="mb-2" style={{ color: "var(--accent-gold-bright)" }}>{hidden}</p>}
       {error && <p className="mb-2" style={{ color: "var(--accent-red)" }}>{error}</p>}
@@ -73,8 +77,8 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
       </div>
 
       {!data && !error && <p style={{ color: DIM }}>Reading the count…</p>}
-      {data && !data.available && <p style={{ color: DIM }}>{data.reason ?? "No count on this timeframe."}</p>}
-      {data?.available && !p && <p style={{ color: DIM }}>{data.reason ?? "No candidate count passes the rules."}</p>}
+      {data && !data.available && <Why text={data.reason ?? "No count on this timeframe."} />}
+      {data?.available && !p && <Why text={data.reason ?? "No candidate count passes the rules."} />}
       {data?.invalidated && <p className="mt-1" style={{ color: "var(--dn-t)" }}>The earlier count ({data.invalidated.name ?? data.invalidated.setup}) broke on {data.invalidated.at}: {data.invalidated.rule}.</p>}
 
       {p && data && (<>
@@ -130,6 +134,6 @@ export function ElliottPanel({ symbol, tf, onTf, onClose, data, error, hidden, p
           {data.history.slice().reverse().map((h, i) => <p key={i} style={{ color: SEC }}>{h.at?.slice(0, 10)}: {setupLabel(h.from.setup)} {arrow(h.from.direction)} → {h.to ? `${setupLabel(h.to.setup)} ${arrow(h.to.direction)}` : "none"} · {h.why}</p>)}
         </>)}
       </>)}
-    </aside>
+    </SidePanel>
   );
 }

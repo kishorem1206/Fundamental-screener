@@ -2,7 +2,7 @@
 // 8 Dec 2026). One row per stock with all ten timeframes; filters, views and sorting run in the browser, like the Bollinger page.
 // What differs per indicator (signals, views, cards, columns, the value filter, the chart pane) comes from mtfConfigs.ts.
 // Layout: counters and presets above the table, every filter in the right column's Filters card, the extra columns under Columns.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MtfDetail } from "./MtfDetail";
 import { names, useExplain } from "../../../insights/useExplain";
 import { cellDirection, cellDivergences, cellSignal, type IndicatorConfig } from "../mtfConfigs";
@@ -10,6 +10,9 @@ import { getMtfMatrix, MTF_READINESS, TIMEFRAMES, type MtfCell, type MtfMatrix, 
 import { Slot } from "../../../daylight/AppFrame";
 import { Button, Card, ColumnsPicker, DotText, MoreMenu, Note, Pager, StatStrip } from "../../../daylight/components";
 import { NavIcon } from "../../../daylight/icons";
+import { TableScroll } from "../../../daylight/TableScroll";
+import { Applied, setOnes, SortTh, StockCell, TfChoice } from "../../../daylight/ListParts";
+import { rowProps, useChanged, useDetail, useKeepScroll, useKept } from "../../../app/pageState";
 
 export { MtfPage as OscillatorScreen };
 
@@ -29,29 +32,31 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
   const [matrix, setMatrix] = useState<MtfMatrix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tf, setTf] = useState<Timeframe>("1D");
-  const [view, setView] = useState("all");
-  const [universe, setUniverse] = useState("nifty-500");
-  const [search, setSearch] = useState("");
-  const [sector, setSector] = useState("");
-  const [mcaps, setMcaps] = useState<string[]>([]);
-  const [priceMin, setPriceMin] = useState(""), [priceMax, setPriceMax] = useState("");
-  const [minValueCr, setMinValueCr] = useState("");
-  const [signals, setSignals] = useState<string[]>([]);
-  const [direction, setDirection] = useState("");
-  const [valMin, setValMin] = useState(""), [valMax, setValMax] = useState("");
-  const [divType, setDivType] = useState("");
-  const [htfMin, setHtfMin] = useState(0);
-  const [scoreMin, setScoreMin] = useState("");
-  const [readiness, setReadiness] = useState("");
-  const [hideLimited, setHideLimited] = useState(true);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "score", dir: -1 });
-  const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [tf, setTf] = useKept<Timeframe>(`${cfg.id}:tf`, "1D");
+  const [view, setView] = useKept(`${cfg.id}:view`, "all");
+  const [universe, setUniverse] = useKept(`${cfg.id}:universe`, "nifty-500");
+  const [search, setSearch] = useKept(`${cfg.id}:search`, "");
+  const [sector, setSector] = useKept(`${cfg.id}:sector`, "");
+  const [mcaps, setMcaps] = useKept<string[]>(`${cfg.id}:mcaps`, []);
+  const [priceMin, setPriceMin] = useKept(`${cfg.id}:priceMin`, ""), [priceMax, setPriceMax] = useKept(`${cfg.id}:priceMax`, "");
+  const [minValueCr, setMinValueCr] = useKept(`${cfg.id}:minValueCr`, "");
+  const [signals, setSignals] = useKept<string[]>(`${cfg.id}:signals`, []);
+  const [direction, setDirection] = useKept(`${cfg.id}:direction`, "");
+  const [valMin, setValMin] = useKept(`${cfg.id}:valMin`, ""), [valMax, setValMax] = useKept(`${cfg.id}:valMax`, "");
+  const [divType, setDivType] = useKept(`${cfg.id}:divType`, "");
+  const [htfMin, setHtfMin] = useKept(`${cfg.id}:htfMin`, 0);
+  const [scoreMin, setScoreMin] = useKept(`${cfg.id}:scoreMin`, "");
+  const [readiness, setReadiness] = useKept(`${cfg.id}:readiness`, "");
+  const [hideLimited, setHideLimited] = useKept(`${cfg.id}:hideLimited`, true);
+  const [sort, setSort] = useKept<{ key: SortKey; dir: 1 | -1 }>(`${cfg.id}:sort`, { key: "score", dir: -1 });
+  const [page, setPage] = useKept(`${cfg.id}:page`, 0);
+  const [open, setOpen] = useDetail<string>(cfg.id, (x) => x);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  useKeepScroll(cfg.id, !!matrix);
   // the columns that do not fit go under Columns (on by default on a screen wider than 1700px)
   const extraCols = useMemo(() => [{ id: "vol", label: "Value ₹Cr" }, { id: "rvol", label: "Rel vol" },
     ...cfg.columns.map((col, i) => ({ id: `col${i}`, label: col.label })), { id: "htf", label: "HTF ↑" }], [cfg]);
-  const [shownCols, setShownCols] = useState<string[]>(() => (window.innerWidth > 1700 ? extraCols.map((c) => c.id) : []));
+  const [shownCols, setShownCols] = useKept<string[]>(`${cfg.id}:cols`, () => (window.innerWidth > 1700 ? extraCols.map((c) => c.id) : []));
   const on = (id: string) => shownCols.includes(id);
 
   const load = () => {
@@ -59,7 +64,7 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
     getMtfMatrix(cfg.id).then(setMatrix).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
   };
   useEffect(load, [cfg.id]);
-  useEffect(() => setPage(0), [tf, view, universe, search, sector, mcaps, priceMin, priceMax, minValueCr, signals, direction, valMin, valMax, divType, htfMin, scoreMin, readiness, hideLimited]);
+  useChanged(() => setPage(0), [tf, view, universe, search, sector, mcaps, priceMin, priceMax, minValueCr, signals, direction, valMin, valMax, divType, htfMin, scoreMin, readiness, hideLimited]);
 
   const sectors = useMemo(() => [...new Set((matrix?.rows ?? []).map((r) => r.sector).filter(Boolean) as string[])].sort(), [matrix]);
   const htfBull = (r: MtfRow) => (["1M", "1W", "1D"] as Timeframe[]).filter((t) => cfg.bullishTf(r.tf[t])).length;
@@ -132,12 +137,8 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
     setSignals(card.signals ?? []);
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const head = (key: SortKey, label: string, right = true, title?: string) => (
-    <th key={key} title={title} className={right ? "dl-r" : ""} style={{ cursor: "pointer", userSelect: "none" }} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-      onClick={() => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : -1 }))}>
-      {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
-    </th>
-  );
+  const by = (key: SortKey) => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : -1 }));
+  const head = (key: SortKey, label: string, right = true, title?: string) => <SortTh key={key} k={key} sort={sort} onSort={by} right={right} title={title} id={key === "sym"}>{label}</SortTh>;
   const pages = Math.ceil(rows.length / PAGE);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const fmt = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -156,21 +157,26 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
   const clear = () => { setSignals([]); setDirection(""); setValMin(""); setValMax(""); setDivType(""); setHtfMin(0);
     setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all");
     setScoreMin(""); setReadiness(""); setHideLimited(true); };
+  const set = setOnes([
+    ["universe", universe !== "nifty-500", UNIVERSES.find((u) => u.id === universe)?.label, () => setUniverse("nifty-500")], ["search", search.trim(), `“${search.trim()}”`, () => setSearch("")], ["sector", sector, sector, () => setSector("")],
+    ...mcaps.map((m): [string, unknown, string, () => void] => [m, true, `${m.replace("_CAP", "").toLowerCase()} cap`, () => toggle(mcaps, setMcaps, m)]), ...signals.map((x): [string, unknown, string, () => void] => [x, true, cfg.looks[x]?.label ?? x, () => toggle(signals, setSignals, x)]),
+    ["direction", direction, `Direction: ${direction}`, () => setDirection("")], ["valMin", valMin.trim(), `${cfg.valueFilter.label} ≥ ${valMin}`, () => setValMin("")], ["valMax", valMax.trim(), `${cfg.valueFilter.label} ≤ ${valMax}`, () => setValMax("")],
+    ["div", divType, `Divergence: ${DIV_TYPES.find(([k]) => k === divType)?.[1]}`, () => setDivType("")], ["htf", htfMin, `Higher timeframes ≥ ${htfMin}`, () => setHtfMin(0)], ["score", scoreMin.trim(), `Score ≥ ${scoreMin}`, () => setScoreMin("")],
+    ["ready", readiness, MTF_READINESS.find(([k]) => k === readiness)?.[1], () => setReadiness("")], ["limited", !hideLimited, "Short history shown", () => setHideLimited(true)],
+    ["priceMin", priceMin.trim(), `Price ≥ ${priceMin}`, () => setPriceMin("")], ["priceMax", priceMax.trim(), `Price ≤ ${priceMax}`, () => setPriceMax("")], ["value", minValueCr.trim(), `Traded value ≥ ₹${minValueCr} Cr`, () => setMinValueCr("")],
+  ]);
+  const clearAll = () => { clear(); setUniverse("nifty-500"); };
   const mainViews = cfg.views.slice(0, -2), moreViews = cfg.views.slice(-2);
   const selectedCard = cards.find((c) => (c.view ?? "all") === view && (view !== "all" || !signals.length))?.label ?? null;
   const title = cfg.pane === "rsi" ? "RSI momentum and divergence, every timeframe" : "MACD crosses and momentum, every timeframe";
 
   return (
     <>
-      <Slot name="top">{matrix?.scanned_at && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
+      <Slot name="top">{matrix?.scanned_at && <span className="mut" title={`Scanned ${new Date(matrix.scanned_at).toLocaleString("en-IN")}`} style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
       <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load} disabled={loading}>{loading ? "Loading…" : "↻ Reload"}</Button></Slot>
       <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>{cfg.hint}. {cfg.settings}. Score: 0–100 technical alignment (open a stock for the breakdown); a high score is alignment, not a forecast.</p></Slot>
-      <Slot name="right">
+      <Slot name="right" label="Filters" count={set.length}>
         <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear filters</button>}>
-          <div className="dl-label">Timeframe for filters and setup</div>
-          <div className="dl-tfseg" role="group" aria-label="Timeframe">
-            {TIMEFRAMES.map((t) => <button key={t} aria-pressed={t === tf} onClick={() => setTf(t)}>{t}</button>)}
-          </div>
           <div className="row2">
             <div><div className="dl-label">Entry readiness</div>
               <select className="dl-field" aria-label="Entry readiness" value={readiness} onChange={(e) => setReadiness(e.target.value)}>
@@ -244,8 +250,10 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
               <Pager page={page} pages={pages} onPage={setPage} />
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table>
+          <TfChoice tfs={TIMEFRAMES} value={tf} onPick={setTf} />
+          <Applied items={set} onClear={clearAll} />
+          <TableScroll label={title}>
+            <table className="tr-matrix">
               <thead>
                 <tr>
                   {head("sym", "Stock", false)}
@@ -264,14 +272,12 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
                   const c = r.tf[tf];
                   const look = c ? cfg.looks[cellSignal(c)] : undefined;
                   return (
-                    <tr key={r.id} onClick={() => setOpen(r.sym)} style={{ cursor: "pointer" }}>
-                      <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.sym.slice(0, 1)}</span>
-                        <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{r.sym}</span>
-                          <span className="dl-nm" style={{ display: "block" }}>{r.name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
+                    <tr key={r.id} {...rowProps(r.sym, () => setOpen(r.sym))} style={{ cursor: "pointer" }}>
+                      <StockCell sym={r.sym} name={r.name} more={r.sector} />
                       <td style={{ whiteSpace: "nowrap" }}>
                         <span className="dl-hc qb">{r.score != null ? r.score.toFixed(0) : "—"}</span>
-                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 11 }} title="Short history: score rests on the daily chart alone">SH</span>}
-                        {r.intraday === false && <span className="mut" style={{ marginLeft: 4, fontSize: 11 }} title="No intraday candles: scored on 1M/1W/1D only">D</span>}
+                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 12 }} title="Short history: score rests on the daily chart alone">SH</span>}
+                        {r.intraday === false && <span className="mut" style={{ marginLeft: 4, fontSize: 12 }} title="No intraday candles: scored on 1M/1W/1D only">D</span>}
                       </td>
                       <td><DotText text={r.status_label ?? "—"} sub={r.stage ?? undefined} /></td>
                       <td className="dl-r">{fmt(r.price)}</td>
@@ -286,7 +292,7 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
                             : <span className="mut" title="Not scanned on this timeframe">—</span>}
                         </td>;
                       })}
-                      <td style={{ whiteSpace: "nowrap", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis" }} title={c ? `${look?.label ?? cellSignal(c)}${c[2] ? ` · ${String(c[2])}` : ""}` : undefined}>
+                      <td style={{ minWidth: 150, maxWidth: 190, lineHeight: 1.3 }} title={c ? `${look?.label ?? cellSignal(c)}${c[2] ? ` · ${String(c[2])}` : ""}` : undefined}>
                         {c ? <>{look?.label ?? cellSignal(c)}{c[2] && <span className="mut"> · {String(c[2])}</span>}</> : "—"}
                       </td>
                       {cfg.columns.map((col, i) => on(`col${i}`) && <td key={col.label} className={i === 0 ? "dl-r" : ""} style={{ whiteSpace: "nowrap" }}>{col.value(c)}</td>)}
@@ -294,10 +300,10 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={20 + cfg.columns.length} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match these filters.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={20 + cfg.columns.length} className="mut"><div className="tr-none">No stocks match these filters. {set.length > 0 && <button className="dl-link" onClick={clearAll}>Clear them</button>}</div></td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           <div className="foot">
             <span>{legend} HTF ↑: how many of 1M/1W/1D read bullish. Score: 0–100 technical alignment (open a stock for the breakdown); SH short history,
               D daily-only (no intraday candles). A high score is alignment, not a forecast. Completed candles only. A research screen, not buy or sell calls.</span>
@@ -305,7 +311,7 @@ export function MtfPage({ config: cfg }: { config: IndicatorConfig }) {
           </div>
         </section>
       </>)}
-      {open && <MtfDetail cfg={cfg} symbol={open} initialTf={tf} onClose={() => setOpen(null)} />}
+      {open && <MtfDetail cfg={cfg} symbol={open} initialTf={tf} onClose={close} />}
     </>
   );
 }

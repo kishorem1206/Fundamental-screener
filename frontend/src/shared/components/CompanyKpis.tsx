@@ -1,6 +1,7 @@
 // What the company itself published in its quarterly filing. Every number links to its page.
 // Reference only: nothing here feeds a score.
 import { useCallback, useEffect, useState } from "react";
+import { scrollStop } from "../../daylight/scrollStop";
 import { FileText, RefreshCw } from "lucide-react";
 import { api } from "../../api";
 
@@ -75,7 +76,7 @@ export default function CompanyKpis({ symbol }: { symbol: string }) {
         return (
           <div key={s.name} className="card-rich p-5">
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--text-primary)" }}>{s.name}</p>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" ref={scrollStop}>
               <table className="w-full text-xs">
                 <thead><tr style={{ color: "var(--text-dim)" }}>
                   <th className="text-left py-1 pr-3 font-medium">Metric</th>

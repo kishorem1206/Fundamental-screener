@@ -1,5 +1,8 @@
 // Daylight's shared pieces (the user's "00-MASTER-PROMPT" and phase-00 brief, 8 Dec 2026). Pages arrange these; colours come
 // only from the theme variables in theme.css, so a page never carries a hex value of its own.
+import { TableScroll } from "./TableScroll";
+import { scrollStop } from "./scrollStop";
+import { useSide } from "./WorkspaceSwitch";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useOutside } from "./Shell";
@@ -32,8 +35,16 @@ export function Pill({ children, className, style, title }: Kids & { className?:
 export function Segmented<T extends string>({ value, onChange, options, blue, label, className }: {
   value: T; onChange: (v: T) => void; options: { id: T; label: ReactNode; title?: string }[]; blue?: boolean; label: string; className?: string;
 }) {
+  // where the choices are wider than the page (a phone, in Trading), the chosen one is brought into view
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!el || !on || el.scrollWidth <= el.clientWidth + 1) return;
+    const x = on.offsetLeft - el.offsetLeft;
+    if (x < el.scrollLeft || x + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = x - (el.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div role="group" aria-label={label} className={cx("dl-seg dl-seg-card", blue && "blue", className)}>
+    <div ref={row} role="group" aria-label={label} className={cx("dl-seg dl-seg-card", blue && "blue", className)}>
       {options.map((o) => <button key={o.id} aria-pressed={o.id === value} title={o.title} onClick={() => onChange(o.id)}>{o.label}</button>)}
     </div>
   );
@@ -96,7 +107,7 @@ export type Stat = { id: string; label: ReactNode; value: ReactNode; sub?: React
 /** Many small counters in one card; with `onPick` each one is a button and the chosen one is blue. */
 export function StatStrip({ stats, selected, onPick, label }: { stats: Stat[]; selected?: string | null; onPick?: (id: string) => void; label: string }) {
   return (
-    <div className="dl-stats" role={onPick ? "group" : undefined} aria-label={label}>
+    <div className="dl-stats" ref={scrollStop} role="group" aria-label={label}>
       {stats.map((s) => {
         const body = <><div className="k">{s.label}</div><div className="v">{s.value}</div>{s.sub && <div className="s">{s.sub}</div>}</>;
         return onPick
@@ -109,7 +120,9 @@ export function StatStrip({ stats, selected, onPick, label }: { stats: Stat[]; s
 
 /** Separate small cards in a row (the mockups' "six stat cards"). */
 export function Kpis({ items }: { items: Stat[] }) {
-  return <div className="dl-kpis">{items.map((s) => <div key={s.id} className="dl-kpi" title={s.title}><div className="k">{s.label}</div><div className="v">{s.value}</div>{s.sub && <div className="s">{s.sub}</div>}</div>)}</div>;
+  const [all, setAll] = useState(false);       // on a phone the second lines wait behind a button (daylight/trading.css)
+  return <div className={cx("dl-kpis", !all && "brief")}>{items.map((s) => <div key={s.id} className="dl-kpi" title={s.title}><div className="k">{s.label}</div><div className="v">{s.value}</div>{s.sub && <div className="s">{s.sub}</div>}</div>)}
+    <button className="more-stats" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the details"}</button></div>;
 }
 
 /** The table card: a header line (title, one-line note, controls), the table, a footer line. */
@@ -124,7 +137,7 @@ export function DataTable({ title, sub, controls, footer, children, className, i
           {controls && <div className="r" style={{ gap: 8, flexWrap: "wrap" }}>{controls}</div>}
         </div>
       )}
-      <div style={{ overflowX: "auto" }}>{children}</div>
+      {useSide().side === "trading" ? <TableScroll label={typeof title === "string" ? title : "Results"}>{children}</TableScroll> : <div style={{ overflowX: "auto" }}>{children}</div>}
       {footer && <div className="foot">{footer}</div>}
     </section>
   );

@@ -7,7 +7,7 @@ import { STAGE_COLOR } from "./StageScreener";
 export interface StageWeek { week: string; open: number; high: number; low: number; close: number; volume: number; sma30: number | null; sma10: number | null; rs: number | null;
   stage: number | null; sub_stage: string | null; confidence: number | null; event: string | null; provisional: boolean }
 
-const UP = "var(--stage-2)", DOWN = "var(--stage-4)", INK = "var(--text-secondary)", GRID = "var(--glass-hi)";
+const UP = "var(--chart-up)", DOWN = "var(--chart-down)", INK = "var(--text-secondary)", GRID = "var(--glass-hi)";
 const PRICE_H = 340, VOLUME_H = 70, RS_H = 110, GAP = 18, AXIS = 22, RIGHT = 58, LEFT = 6;
 const WINDOWS = [{ label: "1Y", weeks: 52 }, { label: "2Y", weeks: 104 }, { label: "All", weeks: 0 }];
 
@@ -66,7 +66,7 @@ export default function StageChart({ weeks, resistance, support }: { weeks: Stag
   const months: { i: number; label: string }[] = [];
   rows.forEach((r, i) => {
     const d = new Date(r.week), prev = i ? new Date(rows[i - 1].week) : null;
-    if (prev && d.getMonth() !== prev.getMonth() && d.getMonth() % (rows.length > 80 ? 6 : 3) === 0) months.push({ i, label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }) });
+    if (prev && d.getMonth() !== prev.getMonth() && d.getMonth() % (rows.length > 80 ? 6 : 3) === 0 && x(i) - (months.length ? x(months[months.length - 1].i) : -99) >= 48) months.push({ i, label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }) });
   });
   const h = hover !== null ? rows[hover] : null;
   const move = (clientX: number) => {
@@ -76,13 +76,12 @@ export default function StageChart({ weeks, resistance, support }: { weeks: Stag
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[11px]" style={{ color: INK }}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs" style={{ color: INK }}>
         {[1, 2, 3, 4].map((s) => <span key={s} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: STAGE_COLOR[s] }} />Stage {s}</span>)}
         <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "var(--text-primary)" }} />30-week</span>
         <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{ background: "var(--stage-1)" }} />10-week</span>
         <span>▲ breakout · ▲ dark on volume · ▼ breakdown</span>
-        <span className="flex-1" />
-        {WINDOWS.map((w) => <button key={w.label} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={span === w.weeks} onClick={() => { setSpan(w.weeks); setHover(null); }}>{w.label}</button>)}
+        <span className="ch-spans">{WINDOWS.map((w) => <button key={w.label} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={span === w.weeks} onClick={() => { setSpan(w.weeks); setHover(null); }}>{w.label}</button>)}</span>
       </div>
       <div ref={box} className="relative" style={{ touchAction: "pan-y" }} onPointerMove={(e) => move(e.clientX)} onPointerLeave={() => setHover(null)}>
         <svg width={width} height={height} role="img" aria-label="Weekly price with stage periods, volume and relative strength">

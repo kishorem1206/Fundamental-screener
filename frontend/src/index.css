@@ -248,7 +248,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .stage-root input, .stage-root select { background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(--text-primary); }
 .stage-root table tbody tr:hover { background: var(--bg-card-hover); }
 .stage-pill { padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border-subtle); }
-.stage-pill[aria-pressed="true"] { color: var(--bg-base); background: var(--text-primary); border-color: var(--text-primary); }
+.stage-pill:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) { color: var(--bg-base); background: var(--text-primary); border-color: var(--text-primary); }
 
 /* Colours used only in a few places, named by their dark value. The light block below overrides them, so this must stay above it. */
 :root {

@@ -5,13 +5,14 @@
 // layout/ChartCell.tsx; date ranges, go to date, Layouts, Replay, Adjusted / % / Log / Auto) and the right column (four
 // cards; a panel picked under More slides over them). The working layout is kept in the browser; named layouts,
 // settings, indicator templates and drawings are saved per user. The active chart follows "open in chart" links.
+import { endWidth } from "../../../daylight/scrollStop";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_SCALE, getChartSettings, getQuotes, isIndex, isIntraday, normalizeTf, saveChartSettings, saveDrawStore, tfLabel, type CandlesResponse, type CellState, type ChartCandle,
   type ChartSettings, type ChartTf, type IndicatorSpec, type LayoutState, type Quote, type ScaleState, getCandles } from "./chartApi";
 import type { Nav } from "./ChartWorkspace";
 import { CHART_TYPES } from "./engine/transforms";
 import { ChartCell, type Cmd, type CmdBus, type CrosshairBus, type Side } from "./layout/ChartCell";
-import { LayoutsPill, ReplayPill } from "./layout/LayoutBar";
+import { LayoutsPill, ReplayBar, ReplayPill } from "./layout/LayoutBar";
 import { loadPrefs, savePrefs, type PatternPrefs } from "./patterns/usePatterns";
 import { loadEwPrefs, saveEwPrefs, type EwPrefs } from "./elliott/useElliott";
 import { BottomBar, SIDES, type SideId, RANGES } from "./shell/Bars";
@@ -23,7 +24,7 @@ import { FilingsScreen, NewsScreen, SeasonalsScreen, TechnicalsScreen } from "./
 import { BondsScreen, CommunityScreen, EtfsScreen, OptionsScreen, VolatilityScreen } from "./screens/MarketScreens";
 import { FinancialsScreen, ForecastScreen } from "./screens/FundamentalScreens";
 import { BusinessScreen, QualityScreen } from "./screens/ResearchViews";
-import { ViewCtx } from "./screens/kit";
+import { ScreenBox, ViewCtx } from "./screens/kit";
 
 /** The stock's screens beside its chart (W11; W12 and W13 add more). Daylight phase 13 (user, 8 Dec 2026): the
  *  fundamentals (Financials, Business, Quality) come first in the tabs row and are no longer under More. */
@@ -37,8 +38,9 @@ import { DEFAULT_PREFS, type DrawPrefs } from "./drawings/useDrawings";
 import { BAR_INTERVALS, CandlesMenu, ScaleMenu, useIntervalFavs } from "./shell/Menus";
 import type { Section } from "../../../app/TopBar";
 import { openFno, useFnoName } from "../../../shared/components/FnoLink";
-import { DlNav, DlTopBar, MoreMenu, PageNote, RightCards, useDaylightRoot, useWide } from "../../../daylight/Shell";
+import { DlNav, DlTopBar, MoreMenu, PageNote, RightCards, useDaylightRoot, useNarrow, useWide } from "../../../daylight/Shell";
 import { NavIcon, ToolIcon } from "../../../daylight/icons";
+import { ToolsMore } from "./shell/ToolsMore";
 import { RESEARCH_TABS } from "./panels/ResearchPanel";
 import { SymbolSearch } from "./shell/SymbolSearch";
 import type { DrawKind } from "./drawings/DrawingsPrimitive";
@@ -50,6 +52,7 @@ import { shownOn } from "./indicators/IndicatorSettings";
 const KEY = "chart_layout_v1";
 const OLD_SPECS = "chart_indicators_v1";      // Phase 5's single-chart indicator list, carried into the first chart
 const SETTINGS_KEY = "chart_settings_v1";
+const SUMMARY = "chart_summary_open_v1";     // the summary column on a wide screen
 
 function initial(symbol: string, tf: ChartTf): LayoutState {
   try {
@@ -69,7 +72,8 @@ type LogEntry = { kind: "drawing"; cell: number } | { kind: "layout"; before: La
 /** The stock pages in the tabs row, in order: as many as fit beside the Technical Screener's tabs, the rest under More.
  *  The three fundamentals always stay in the row. */
 const TAB_ORDER = SCREENS.filter((x) => x.id !== "chart").map((x) => x.id);
-const ALWAYS = 3;
+/** Tabs that stay whatever the width; on a tablet the rest of the row is More, which says what is open. */
+const always = () => (window.innerWidth < 1100 ? 0 : 3);
 
 /** Alt shortcuts from the tool registry ("⌥T", "⌥⇧R"). */
 const SHORTCUT_TOOLS = RAIL_TOOLS.filter((t) => t.key?.startsWith("⌥")).map((t) => ({ id: t.id, shift: t.key!.includes("⇧"), code: `Key${t.key!.slice(-1)}` }));
@@ -94,7 +98,28 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   const [side, setSideState] = useState<Side>(initialSide?.side ?? null);   // a panel over the right column; none shows the four cards
   useEffect(() => { if (initialSide?.side) setSideState(initialSide.side); }, [initialSide?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [researchTab, setResearchTab] = useState("snapshot");
-  const setSide = (s: Side) => { if (s === "research" && side !== "research") setResearchTab("snapshot"); setSideState(s); };
+  // a panel stands beside the chart; closing it gives the keyboard back to what opened it
+  const openedBy = useRef<Element | null>(null);
+  const setSide = (s: Side) => {
+    if (s === "research" && side !== "research") setResearchTab("snapshot");
+    if (s && !side) openedBy.current = document.activeElement;
+    setSideState(s);
+    if (!s && side) { const el = openedBy.current; window.setTimeout(() => ((el instanceof HTMLElement && el.isConnected && el !== document.body ? el : document.querySelector<HTMLElement>(":is(.dl-tabs, .dl-tabs-end) [aria-haspopup='menu']"))?.focus({ preventScroll: true })), 0); }
+  };
+  // the summary (score, readings, key figures, return against the Nifty 50): beside the chart on a wide screen until it is closed;
+  // on a narrower one it waits behind its button, so the chart keeps the room
+  const narrow = useNarrow(1280), phone = useNarrow(768);
+  const [sumShut, setSumShut] = useState(() => localStorage.getItem(SUMMARY) === "0");
+  const [sumOver, setSumOver] = useState(false);
+  const summary = !side && (narrow ? sumOver : !sumShut);
+  const [sumSeen, setSumSeen] = useState(false);
+  useEffect(() => { if (summary) setSumSeen(true); }, [summary]);
+  const toggleSummary = () => {
+    const on = !summary;
+    if (side) setSideState(null);
+    if (narrow) setSumOver(on); else { setSumShut(!on); localStorage.setItem(SUMMARY, on ? "1" : "0"); }
+  };
+  const [draws, setDraws] = useState(false);               // on a phone the drawing tools are shown when asked for
   const [prefs, setPrefsState] = useState<PatternPrefs>(loadPrefs);
   const setPrefs = (p: PatternPrefs) => { setPrefsState(p); savePrefs(p); };
   const [ewPrefs, setEwPrefsState] = useState<EwPrefs>(loadEwPrefs);
@@ -355,6 +380,8 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   const liveOn = !!(meta?.live?.running && meta?.live?.market_open);
   const status = replay.on ? `replay, ${replay.at?.split(" · ")[0] ?? ""}` : liveOn ? "live, every minute" : meta?.live?.market_open ? "market open, live feed off" : "market closed";
   const name = meta?.name ?? shortSym;
+  const priceDay = quote?.date ?? (lastC ? new Date(lastC.t * 1000).toISOString().slice(0, 10) : null);
+  const asOf = priceDay ? `${liveOn ? "today" : "close"}, ${new Date(`${priceDay.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })}` : null;
   const sub = isIdx ? `${shortSym} index on NSE, ${status}` : `${shortSym} on NSE, ${status}`;
 
   // ── tabs: the Technical Screener's, then the stock's pages; More holds the rest, the panels and the research tabs ──
@@ -364,14 +391,18 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
   useEffect(() => { const f = () => setFit(TAB_ORDER.length); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   useEffect(() => {   // the row also grows after first paint (web fonts, the labels settling): check again when it does
     const el = stockTabsRef.current; if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setFitTick((n) => n + 1)); ro.observe(el); return () => ro.disconnect();
+    const row = el.closest<HTMLElement>(".dl-tabs"); let had = 0;
+    const ro = new ResizeObserver(() => { const w = row?.clientWidth ?? 0; if (w > had) setFit(TAB_ORDER.length); had = w; setFitTick((n) => n + 1); });      // more room: try them all again
+    ro.observe(el); if (row) ro.observe(row); return () => ro.disconnect();
   }, []);
   useLayoutEffect(() => {   // drop the last tab into More until the row ends before the right column
     const el = stockTabsRef.current; if (!el) return;
-    const limit = window.innerWidth - (window.innerWidth >= 1000 ? 372 : 16);
-    if (el.getBoundingClientRect().right > limit && fit > ALWAYS) setFit(fit - 1);
-  }, [fit, wide, fitTick]);
-  const shownScreens = TAB_ORDER.slice(0, Math.max(ALWAYS, fit));
+    if (phone) return;                                      // the row moves sideways instead
+    const limit = (el.closest(".dl-tabs")?.getBoundingClientRect().right ?? window.innerWidth) - 4;
+    if (el.getBoundingClientRect().right > limit && fit > always()) setFit(fit - 1);
+  }, [fit, wide, fitTick, phone]);
+  useEffect(() => { if (phone) document.querySelector(".dl-tabs [data-now]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [phone, screen]);
+  const shownScreens = TAB_ORDER.slice(0, Math.max(always(), fit));
   const hiddenScreens = SCREENS.filter((x) => x.id !== "chart" && !shownScreens.includes(x.id));
   const fnoName = useFnoName(isIdx ? name : shortSym) ?? null;
   const moreGroups = [
@@ -381,16 +412,17 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
                                                           run: () => { setResearchTab(t.id); setSideState("research"); } })) },
     { head: "Panels", items: SIDES.filter((x) => x.id !== "research").map((x) => ({ id: `side:${x.id}`, label: x.name, title: x.label, on: side === x.id, run: () => setSide(side === x.id ? null : x.id) })) },
   ];
-  const moreActive = hiddenScreens.some((x) => x.id === screen) || side !== null;
+  const underMore = hiddenScreens.find((x) => x.id === screen)?.label ?? (side ? SIDES.find((x) => x.id === side)?.name : undefined);     // what is open from More, named on the button
+  const more = <MoreMenu groups={moreGroups} active={!!underMore} label={underMore} />;
 
   // ── the timeframe pill: the ten standard intervals and the user's own; any other one in use is added at the end ──
   const { favs } = useIntervalFavs();
   const tfs = favs.includes(active.tf) ? favs : [...favs, active.tf];
 
   return (
-    <div ref={rootRef} className="dl" data-page="daylight">
+    <div ref={rootRef} className={`dl dl-chart-page${side ? " with-panel" : summary ? " with-summary" : ""}${phone && !draws ? " no-draw" : ""}`} data-page="daylight" data-panel={side ?? undefined}>
       <DlNav onSection={onSection} />
-      <DlTopBar name={name} sub={sub} price={price} chg={chg} chgPct={chgPct} bellOn={side === "notifications"}
+      <DlTopBar name={name} sub={sub} price={price} chg={chg} chgPct={chgPct} asOf={asOf} bellOn={side === "notifications"}
                 onBell={() => setSide(side === "notifications" ? null : "notifications")} onAdmin={() => onSection("admin")} note={<PageNote />}
                 search={<>
                   <NavIcon.search />
@@ -399,20 +431,24 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
                 </>} />
 
       <div className="dl-tabs r">
-        <div className="dl-pill" role="tablist" aria-label="Technical Screener">
-          <div className="dl-seg">
-            {tabs.map((t) => <button key={t.id} role="tab" aria-selected={t.id === "chart"} aria-pressed={t.id === "chart"}
+        <div className="dl-pill">
+          <div className="dl-seg" role="tablist" aria-label="Technical Screener">
+            {tabs.map((t) => <button key={t.id} role="tab" data-now={t.id === "chart" && screen === "chart" ? "" : undefined} aria-selected={t.id === "chart"}
                                      onClick={() => { if (t.id === "chart") setScreen("chart"); else onTab(t.id); }}>{t.label}</button>)}
           </div>
         </div>
-        <div className="dl-pill" role="tablist" aria-label="Stock screens" ref={stockTabsRef}>
-          <div className="dl-seg">
+        <div className="dl-pill" ref={stockTabsRef}>
+          <div className="dl-seg" role={shownScreens.length ? "tablist" : undefined} aria-label={shownScreens.length ? "Stock screens" : undefined}>
             {shownScreens.map((id) => SCREENS.find((x) => x.id === id)!).map((x) => (
-              <button key={x.id} role="tab" aria-selected={screen === x.id} aria-pressed={screen === x.id} onClick={() => setScreen(screen === x.id ? "chart" : x.id)}>{x.label}</button>
+              <button key={x.id} role="tab" data-now={screen === x.id ? "" : undefined} aria-selected={screen === x.id} onClick={() => setScreen(screen === x.id ? "chart" : x.id)}>{x.label}</button>
             ))}
-            <MoreMenu groups={moreGroups} active={moreActive} />
           </div>
+          {!phone && <div className="dl-seg">{more}</div>}
         </div>
+      </div>
+      <div className="dl-tabs-end" ref={endWidth}>
+        {phone && more}
+        <button className="dl-btn dl-summary-go" aria-expanded={summary} onClick={toggleSummary} title="Combined score, every screen's reading, key figures and the return against the Nifty 50"><ToolIcon.summary /><span>Summary</span>{!narrow && summary && <i aria-hidden>✕</i>}</button>
       </div>
 
       <section className="dl-panel" aria-label={`${shortSym} chart`}>
@@ -429,16 +465,28 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
           <CandlesMenu type={active.type} onType={(x) => changeActive({ type: x })} tf={active.tf} onTf={(x) => changeActive({ tf: x })} indexOnly={isIdx}
                        onSettings={() => setShowSettings(true)} />
           <div ref={setBarEl} className="r" style={{ gap: 8 }} aria-label="Active chart controls" />
-          <button className="dl-chip" onClick={() => send({ type: "alert" })} title="Create an alert on this chart (⌥A)" aria-label="Alert"><ToolIcon.alert /><span className="lbl">Alert</span></button>
+          {phone && <button className="dl-chip draw" aria-pressed={draws} onClick={() => setDraws(!draws)} title="Show or hide the drawing tools"><ToolIcon.draw />Draw</button>}
+          <button className="dl-chip t-alert" onClick={() => send({ type: "alert" })} title="Create an alert on this chart (⌥A)" aria-label="Alert"><ToolIcon.alert /><span className="lbl">Alert</span></button>
           <span className="r right">
-            <button className="dl-ic" onClick={undo} disabled={!log.current.length} title="Undo (⌘Z)" aria-label="Undo"><ToolIcon.undo /></button>
-            <button className="dl-ic" onClick={redo} disabled={!redoLog.current.length} title="Redo (⌘⇧Z)" aria-label="Redo"><ToolIcon.redo /></button>
-            <button className="dl-ic" onClick={fullscreen} title="Full screen (⇧F)" aria-label="Full screen"><ToolIcon.full /></button>
-            <button className="dl-ic" onClick={() => send({ type: "screenshot" })} title="Screenshot (⌥S)" aria-label="Screenshot"><ToolIcon.camera /></button>
+            <button className="dl-ic t-undo" onClick={undo} disabled={!log.current.length} title="Undo (⌘Z)" aria-label="Undo"><ToolIcon.undo /></button>
+            <button className="dl-ic t-undo" onClick={redo} disabled={!redoLog.current.length} title="Redo (⌘⇧Z)" aria-label="Redo"><ToolIcon.redo /></button>
+            <button className="dl-ic t-view" onClick={fullscreen} title="Full screen (⇧F)" aria-label="Full screen"><ToolIcon.full /></button>
+            <button className="dl-ic t-view" onClick={() => send({ type: "screenshot" })} title="Screenshot (⌥S)" aria-label="Screenshot"><ToolIcon.camera /></button>
+            {/* what does not fit waits here, by name: the last ones go first (daylight/trading.css, by the toolbar's own width) */}
+            <ToolsMore items={[
+              { cls: "t-quick", label: "Quick search", keys: "⌘K", icon: <NavIcon.search />, run: () => setShowQuick(true) },
+              { cls: "t-alert", label: "Create alert", keys: "⌥A", icon: <ToolIcon.alert />, run: () => send({ type: "alert" }) },
+              { cls: "t-undo", label: "Undo", keys: "⌘Z", icon: <ToolIcon.undo />, disabled: !log.current.length, run: undo },
+              { cls: "t-undo", label: "Redo", keys: "⌘⇧Z", icon: <ToolIcon.redo />, disabled: !redoLog.current.length, run: redo },
+              { cls: "t-view", label: "Full screen", keys: "⇧F", icon: <ToolIcon.full />, run: fullscreen },
+              { cls: "t-view", label: "Screenshot", keys: "⌥S", icon: <ToolIcon.camera />, run: () => send({ type: "screenshot" }) },
+            ]} />
           </span>
         </div>
-        <div ref={setOhlcEl} className="dl-ohlc r" aria-label="Open, high, low and close" />
+        <div ref={setOhlcEl} className="dl-ohlc r" role="group" tabIndex={phone ? 0 : undefined} aria-label="Open, high, low and close" />
 
+        <ReplayBar replay={replay} />
+        <div className="dl-plot">
         <div className="dl-canvas">
           <div className={`grid h-full w-full min-h-0 min-w-0 ${cols} ${rows}`}>
             {layout.charts.map((cell, i) => (
@@ -455,9 +503,10 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
         </div>
         <LeftRail tool={tool} setTool={setTool} prefs={drawPrefs} setPrefs={setDrawPrefs} count={drawCount} store={store} setStore={setStore}
                   onRemove={(what) => send({ type: "remove", what })} onZoomOut={() => send({ type: "zoomOut" })} />
-        <FavoritesBar store={store} tool={tool} setTool={setTool} />
         {/* the drawing hint, floating over the chart */}
         <div className="dl-sub"><div ref={setSubEl} /></div>
+        </div>
+        <FavoritesBar store={store} tool={tool} setTool={setTool} />
 
         <BottomBar range={range} onRange={goRange} onGoTo={goTo} adj={!!active.adj} setAdj={(v) => changeActive({ adj: v })} adjAllowed={!isIdx} scale={scale} onScale={onScale}>
           <LayoutsPill layout={layout} setGrid={setGrid} setSync={setSync} onLoad={(l) => { replay.stop(); setLayout(normalizeLayout(l)); }} />
@@ -468,7 +517,7 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
         {screen !== "chart" && (
           <ViewCtx.Provider value={{ symbol: active.symbol, short: shortSym, back: () => setScreen("chart"),
                                      goTo: (iso) => { setScreen("chart"); goTo(iso); }, openResearch: (t) => { setResearchTab(t); setSideState("research"); } }}>
-            <div className="dl-screen cv" key={`${screen}|${active.symbol}`} role="tabpanel" aria-label={SCREENS.find((x) => x.id === screen)?.label}>
+            <ScreenBox key={`${screen}|${active.symbol}`} id={`${screen}|${active.symbol}`} label={SCREENS.find((x) => x.id === screen)?.label}>
               {screen === "technicals" && <TechnicalsScreen symbol={active.symbol} />}
               {screen === "seasonals" && <SeasonalsScreen symbol={active.symbol} />}
               {screen === "news" && <NewsScreen symbol={active.symbol} />}
@@ -482,13 +531,19 @@ export function ChartTab({ symbol, tf: tfIn, onSymbol, onTf, tabs, onTab, onSect
               {screen === "business" && <BusinessScreen symbol={active.symbol} />}
               {screen === "quality" && <QualityScreen symbol={active.symbol} />}
               {screen === "forecast" && <ForecastScreen symbol={active.symbol} />}
-            </div>
+            </ScreenBox>
           </ViewCtx.Provider>
         )}
       </section>
 
-      <aside className="dl-right" aria-label="Stock summary">
-        <RightCards symbol={active.symbol} isIdx={isIdx} />
+      {(side || summary) && <div className="dl-right-shade" onClick={() => (side ? setSide(null) : setSumOver(false))} aria-hidden />}
+      <aside className="dl-right" aria-label={side ? "Panel" : "Stock summary"}>
+        {/* read once it is first shown, and kept: closing it or opening a panel does not read it again */}
+        {(summary || sumSeen) && <>
+          <div className="dl-right-head"><b>Summary</b><button className="dl-btn" onClick={toggleSummary}>Close</button></div>
+          {replay.on && <p className="dl-right-note" role="note">Today's readings, not the replay date's.</p>}
+          <RightCards symbol={active.symbol} isIdx={isIdx} />
+        </>}
         <div ref={setSideEl} className="dl-side" />
       </aside>
 

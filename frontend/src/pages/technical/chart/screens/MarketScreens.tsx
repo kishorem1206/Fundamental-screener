@@ -3,10 +3,11 @@
 // positions), Volatility, Bonds and ETFs (official NSE lists, read live), and Community (the user's private notes;
 // nothing is published). Summary figures (days left, ±1σ, largest OI, biggest change, HV percentile) come from ./derive.ts.
 import { ordinal } from "../../../../shared/ordinal";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { deleteNote, getCandles, getScreenX, listNotes, saveNote, type OptionChain, type OptLeg, type Vol } from "../chartApi";
 import { biggestChange, daysLeft, hvSeries, largestOi, nseDate, percentile, sigmaMove, thinStrikes } from "./derive";
-import { Box, Empty, Foot, Loading, Sect, Seg, Stat, ViewHead, signed, ticks, tone, useView, useWidth, useX } from "./kit";
+import { Box, Empty, Foot, Loading, Sect, Seg, Stat, ViewHead, Wide, signed, ticks, tone, useView, useWidth, useX } from "./kit";
+import { useKept } from "../../../../app/pageState";
 import { ContractHistory, FoHistory, Participants } from "./FoHistory";
 
 const num = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d }));
@@ -15,12 +16,12 @@ const nseDay = (s: string) => new Date(nseDate(s)).toLocaleDateString("en-GB", {
 // ═══ 18 Options ════════════════════════════════════════════════════════════════════════════════════════════════════
 export function OptionsScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
-  const [tab, setTab] = useState<"chain" | "history" | "participants">("chain");
+  const [tab, setTab] = useKept<"chain" | "history" | "participants">(`chart.options.${symbol}`, "chain");
   const [expiry, setExpiry] = useState<string | undefined>(undefined);
-  const [span, setSpan] = useState(12);
-  const [greeks, setGreeks] = useState(false);
-  const [days, setDays] = useState(60);
-  const [pDays, setPDays] = useState(30);
+  const [span, setSpan] = useKept("chart.options.span", 12);
+  const [greeks, setGreeks] = useKept("chart.options.greeks", false);
+  const [days, setDays] = useKept("chart.options.days", 60);
+  const [pDays, setPDays] = useKept("chart.options.pdays", 30);
   const chain = useX<OptionChain>("options", symbol, expiry);
   const oc = chain.data && !chain.data.error ? chain.data : null;
   return (
@@ -87,9 +88,9 @@ function Smile({ rows, spot, thin }: { rows: { strike: number; ce_iv: number | n
       {ticks(Math.min(...ks), Math.max(...ks), 4).map((t) => <text key={t} x={x(t)} y={H - 8} fontSize="9.5" fill="var(--muted)" textAnchor="middle">{num(t, 0)}</text>)}
       <line x1={x(spot)} x2={x(spot)} y1={top} y2={bot} stroke="var(--blue)" strokeDasharray="3 3" />
       <path d={line((r) => r.ce_iv)} fill="none" stroke="var(--dn)" strokeWidth={1.6} />
-      <path d={line((r) => r.pe_iv)} fill="none" stroke="var(--up)" strokeWidth={1.6} />
+      <path d={line((r) => r.pe_iv)} fill="none" stroke="var(--up)" strokeWidth={1.8} strokeDasharray="6 3" />
     </svg>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, gap: 10 }}><span><span className="dl-dn">●</span> Call IV&nbsp;&nbsp;<span className="dl-up">●</span> Put IV</span>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, gap: 10 }}><span className="cv-key" style={{ margin: 0 }}><span><i className="ln" style={{ borderColor: "var(--dn)" }} />Call IV</span><span><i className="ln dash" style={{ borderColor: "var(--up)" }} />Put IV</span><span><i className="ln dot" style={{ borderColor: "var(--blue)" }} />the price now</span></span>
         {thin.length > 0 && <span className="mut" style={{ whiteSpace: "normal", textAlign: "right" }}>{thin.slice(0, 2).map((t) => `${num(t.strike, 0)} ${t.side === "ce" ? "call" : "put"}: only ${t.volume} traded`).join(" · ")}</span>}</div>
     </div>
   );
@@ -107,6 +108,8 @@ function ChainView({ symbol, oc, span, showGreeks }: { symbol: string; oc: Optio
   const maxOi = Math.max(1, ...rows.flatMap((r) => [r.ce?.oi ?? 0, r.pe?.oi ?? 0]));
   const calls = largestOi(rows, "ce"), puts = largestOi(rows, "pe"), moves = biggestChange(rows), thin = thinStrikes(rows);
   const maxMove = Math.max(1, ...moves.map((m) => Math.abs(m.chg)));
+  // where the chain is wider than the page it opens on the strike, calls to one side and puts to the other
+  const centre = useCallback((el: HTMLTableElement | null) => { const box = el?.closest<HTMLElement>("[data-sideways]"); if (box) requestAnimationFrame(() => { box.scrollLeft = (el!.scrollWidth - box.clientWidth) / 2; }); }, []);
   const heads = ["OI", "Chg OI", "Volume", "IV", ...(showGreeks ? ["Delta", "Gamma", "Theta", "Vega"] : []), "LTP"];
   const leg = (l: OptLeg | null, side: "ce" | "pe", itm: boolean, strike: number) => {
     const g = l?.greeks, oi = l?.oi ?? 0;
@@ -144,7 +147,7 @@ function ChainView({ symbol, oc, span, showGreeks }: { symbol: string; oc: Optio
         <Box title="Open interest by strike" right={`contracts · strikes ±${span} around spot`}><Butterfly rows={rows} spot={oc.spot} maxPain={oc.max_pain} /></Box>
         <div className="cv-col">
           <Box title="Largest open interest">
-            <div className="cv-grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 18, fontSize: 12 }}>
+            <div className="cv-grid" data-keep style={{ gridTemplateColumns: "1fr 1fr", gap: 18, fontSize: 12 }}>
               {([["Calls", calls], ["Puts", puts]] as const).map(([h, xs]) => <div key={h}><div className="mut" style={{ fontSize: 11, marginBottom: 4 }}>{h}</div>
                 {xs.map((x) => <div key={x.strike} style={{ display: "flex", justifyContent: "space-between", height: 24, alignItems: "center" }}><b>{num(x.strike)}</b><span>{num(x.oi, 0)}</span></div>)}</div>)}
             </div>
@@ -163,18 +166,18 @@ function ChainView({ symbol, oc, span, showGreeks }: { symbol: string; oc: Optio
       <Sect title="Option chain" sub="in-the-money side shaded · ATM row outlined · bars show OI against the largest strike" />
       {pick && <div style={{ marginBottom: 12 }}><ContractHistory symbol={symbol} expiry={oc.expiry} strike={pick.strike} type={pick.type} onClose={() => setPick(null)} /></div>}
       <Box>
-        <div className="cv-scroll"><table className="cv-chain" aria-label="Option chain">
+        <Wide label="Option chain"><table className="cv-chain" aria-label="Option chain" ref={centre}>
           <thead>
-            <tr><th colSpan={heads.length} className="c dl-dn" style={{ fontWeight: 600 }}>Calls</th><th /><th colSpan={heads.length} className="c dl-up" style={{ fontWeight: 600 }}>Puts</th></tr>
-            <tr>{heads.map((h) => <th key={h} className="n">{h}</th>)}<th className="c">Strike</th>{[...heads].reverse().map((h) => <th key={h} className="n">{h}</th>)}</tr>
+            <tr><th colSpan={heads.length} className="c dl-dn" style={{ fontWeight: 600 }}>Calls</th><th className="k"><span className="sr-only">Strike</span></th><th colSpan={heads.length} className="c dl-up" style={{ fontWeight: 600 }}>Puts</th></tr>
+            <tr>{heads.map((h) => <th key={h} className="n">{h}</th>)}<th className="c k">Strike</th>{[...heads].reverse().map((h) => <th key={h} className="n">{h}</th>)}</tr>
           </thead>
           <tbody>{rows.map((r) => (
             <tr key={r.strike} className={r.strike === oc.atm ? "atm" : undefined}>
               {leg(r.ce, "ce", r.strike < oc.spot, r.strike)}
-              <td className="c"><span className={`cv-strike${r.strike === oc.atm ? " atm" : ""}`}><b>{num(r.strike)}</b><small>{signed((r.strike / oc.spot - 1) * 100)}</small></span></td>
+              <td className="c k"><span className={`cv-strike${r.strike === oc.atm ? " atm" : ""}`}><b>{num(r.strike)}</b><small>{signed((r.strike / oc.spot - 1) * 100)}</small></span></td>
               {leg(r.pe, "pe", r.strike > oc.spot, r.strike)}
             </tr>))}</tbody>
-        </table></div>
+        </table></Wide>
       </Box>
       <Foot>{oc.lot_note} Click an OI figure for that contract's history. Greeks: {oc.model} Read only: the app never places orders.</Foot>
     </div>
@@ -234,7 +237,7 @@ export function VolatilityScreen({ symbol }: { symbol: string }) {
         </div>
         <div className="cv-grid" style={{ gridTemplateColumns: "1.4fr 1fr", marginTop: 12 }}>
           <Box title="Historical volatility, past year" right="20-day HV; the blue line is today's ATM IV">
-            <HvChart hv={hv} iv={ivNow} />
+            <HvChart hv={hv} iv={ivNow} dates={closes?.slice(-hv.length).map((c) => c.t) ?? []} />
           </Box>
           <Box title="Term structure" right="ATM IV by expiry">
             {term.length ? term.map((t) => <div key={t.expiry} style={{ display: "grid", gridTemplateColumns: "100px 1fr 54px", gap: 8, alignItems: "center", height: 30, fontSize: 12 }}>
@@ -247,24 +250,26 @@ export function VolatilityScreen({ symbol }: { symbol: string }) {
           <Smile rows={data.smile} spot={data.spot} thin={[]} />
         </Box>
         <Sect title="Every strike" sub="implied volatility of the call and the put" />
-        <Box><div className="cv-scroll"><table aria-label="Implied volatility by strike"><thead><tr><th>Strike</th><th className="n">Distance</th><th className="n">Call IV %</th><th className="n">Put IV %</th></tr></thead>
-          <tbody>{data.smile.filter((r) => r.ce_iv || r.pe_iv).map((r) => <tr key={r.strike}><td style={{ fontWeight: 600 }}>{num(r.strike)}</td><td className="n mut">{signed((r.strike / data.spot - 1) * 100)}</td><td className="n">{num(r.ce_iv)}</td><td className="n">{num(r.pe_iv)}</td></tr>)}</tbody></table></div></Box>
+        <Box><Wide label="Implied volatility by strike"><table aria-label="Implied volatility by strike"><thead><tr><th>Strike</th><th className="n">Distance</th><th className="n">Call IV %</th><th className="n">Put IV %</th></tr></thead>
+          <tbody>{data.smile.filter((r) => r.ce_iv || r.pe_iv).map((r) => <tr key={r.strike}><td style={{ fontWeight: 600 }}>{num(r.strike)}</td><td className="n mut">{signed((r.strike / data.spot - 1) * 100)}</td><td className="n">{num(r.ce_iv)}</td><td className="n">{num(r.pe_iv)}</td></tr>)}</tbody></table></Wide></Box>
         <Foot>Implied volatility by strike for one expiry, from NSE's option chain (read now, not stored). Historical volatility from NSE daily closes, annualised over 252 trading days.</Foot>
       </>}
     </div>
   );
 }
-function HvChart({ hv, iv }: { hv: (number | null)[]; iv: number | null }) {
+function HvChart({ hv, iv, dates }: { hv: (number | null)[]; iv: number | null; dates: number[] }) {
   const [ref, w] = useWidth<HTMLDivElement>(560);
   const v = hv.filter((x): x is number => x != null);
   if (v.length < 2) return <div ref={ref}><p className="mut">Not enough daily closes.</p></div>;
-  const lo = 0, hi = Math.max(...v, iv ?? 0) * 1.1, H = 180, L = 34, R = 10, top = 8, bot = H - 18;
+  const lo = 0, hi = Math.max(...v, iv ?? 0) * 1.1, H = 190, L = 34, R = 10, top = 8, bot = H - 28;
+  const on = (i: number) => (dates[i] ? new Date(dates[i] * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "");
   const x = (i: number) => L + (i / (hv.length - 1)) * (w - L - R), y = (t: number) => bot - ((t - lo) / (hi - lo)) * (bot - top);
   return (
     <div ref={ref}><svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label="Historical volatility over the past year">
       {ticks(lo, hi, 4).map((t) => <g key={t}><line x1={L} x2={w - R} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={0} y={y(t) + 3} fontSize="9.5" fill="var(--muted)">{t}%</text></g>)}
       <path fill="none" stroke="var(--neutral)" strokeWidth={1.6} d={hv.map((t, i) => (t == null ? "" : `${i && hv[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${y(t).toFixed(1)}`)).join("")} />
-      {iv != null && <><line x1={L} x2={w - R} y1={y(iv)} y2={y(iv)} stroke="var(--blue)" strokeDasharray="4 4" /><text x={w - R} y={y(iv) - 5} fontSize="10.5" fontWeight={600} fill="var(--sel-fg)" textAnchor="end">ATM IV {iv.toFixed(1)}%</text></>}
+      {iv != null && <><line x1={L} x2={w - R} y1={y(iv)} y2={y(iv)} stroke="var(--blue)" strokeDasharray="4 4" /><text x={w - R} y={y(iv) - 5} fontSize="10.5" fontWeight={600} fill="var(--sel-fg)" textAnchor="end" className="cv-halo">ATM IV {iv.toFixed(1)}%</text></>}
+      {[0, Math.floor((hv.length - 1) / 2), hv.length - 1].map((i, k) => <text key={k} x={x(i)} y={H - 6} fontSize="10" fill="var(--muted)" textAnchor={k === 0 ? "start" : k === 2 ? "end" : "middle"}>{on(i)}</text>)}
     </svg></div>
   );
 }
@@ -305,8 +310,8 @@ export function BondsScreen({ symbol }: { symbol: string }) {
           </section>)}
         </div>
         <Sect title="Every bond" />
-        <Box><div className="cv-scroll"><table aria-label="Bonds"><thead><tr>{["Symbol", "Series", "ISIN", "Coupon %", "Maturity", "Face value", "Last", "Chg %", "Volume", "Value"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{items.map((b) => <tr key={b.isin + b.series}>{[b.symbol, b.series, b.isin, b.coupon, b.maturity, b.face_value, b.last ?? "—", b.chg_pct ?? "—", b.volume, b.value].map((v, i) => <td key={i} style={i === 0 ? { fontWeight: 600 } : undefined}>{v}</td>)}</tr>)}</tbody></table></div></Box>
+        <Box><Wide label="Bonds"><table aria-label="Bonds"><thead><tr>{["Symbol", "Series", "ISIN", "Coupon %", "Maturity", "Face value", "Last", "Chg %", "Volume", "Value"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{items.map((b) => <tr key={b.isin + b.series}>{[b.symbol, b.series, b.isin, b.coupon, b.maturity, b.face_value, b.last ?? "—", b.chg_pct ?? "—", b.volume, b.value].map((v, i) => <td key={i} style={i === 0 ? { fontWeight: 600 } : undefined}>{v}</td>)}</tr>)}</tbody></table></Wide></Box>
       </>}
       {data && !data.error && <Foot>{data.source} · {data.note}</Foot>}
     </div>
@@ -319,11 +324,12 @@ function Maturities({ items }: { items: Bond[] }) {
   const x = (t: number) => L + ((t - a) / Math.max(1, b - a)) * (w - L - R);
   const y0 = new Date(a).getUTCFullYear(), y1 = new Date(b).getUTCFullYear();
   const years: number[] = []; for (let y = y0; y <= y1; y += Math.max(1, Math.ceil((y1 - y0) / 10))) years.push(y);
+  const step = Math.max(1, Math.ceil(years.length / Math.max(1, Math.floor((w - L - R) / 40))));
   return (
     <div ref={ref}><svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label="Bond maturities">
       <line x1={L} x2={w - R} y1={40} y2={40} stroke="var(--grid)" />
-      {years.map((y) => <text key={y} x={x(Date.UTC(y, 0, 1))} y={H - 8} fontSize="10" fill="var(--muted)" textAnchor="middle">{y}</text>)}
-      <line x1={x(now)} x2={x(now)} y1={22} y2={58} stroke="var(--blue)" strokeDasharray="3 3" /><text x={x(now)} y={16} fontSize="10" fill="var(--sel-fg)" textAnchor="middle">today</text>
+      {years.filter((_, i) => i % step === 0).map((y) => <text key={y} x={Math.max(14, x(Date.UTC(y, 0, 1)))} y={H - 8} fontSize="10" fill="var(--muted)" textAnchor="middle">{y}</text>)}
+      <line x1={x(now)} x2={x(now)} y1={22} y2={58} stroke="var(--blue)" strokeDasharray="3 3" /><text x={x(now)} y={16} fontSize="10" fill="var(--sel-fg)" textAnchor={x(now) < 24 ? "start" : "middle"}>today</text>
       {items.map((bd, i) => <g key={bd.isin + bd.series}><title>{`${bd.symbol}: ${bd.coupon}%, matures ${bd.maturity}`}</title>
         <circle cx={x(nseDate(bd.maturity))} cy={40} r={4 + Math.max(0, Number(bd.coupon) - 6)} fill="var(--text)" opacity={0.8} />
         <text x={x(nseDate(bd.maturity))} y={i % 2 ? 66 : 24} fontSize="10" fill="var(--soft)" textAnchor={x(nseDate(bd.maturity)) > w - 50 ? "end" : x(nseDate(bd.maturity)) < 50 ? "start" : "middle"}>{bd.symbol}</text></g>)}
@@ -352,20 +358,20 @@ export function EtfsScreen({ symbol }: { symbol: string }) {
           <Box hero label="Index membership">
             <div className="mut" style={{ fontSize: 12 }}>Member of</div>
             <div style={{ fontSize: 28, fontWeight: 600, marginTop: 4 }}>{data.indices?.length ?? 0} <span className="mut" style={{ fontSize: 13 }}>NSE indices</span></div>
-            <div className="mut" style={{ fontSize: 12, marginTop: 6, whiteSpace: "normal" }}>{data.indices?.join(", ") || "no NSE index in the app's files"}</div>
+            {data.indices?.length ? <ul className="cv-chips">{data.indices.map((x) => <li key={x}>{x}</li>)}</ul> : <div className="mut" style={{ fontSize: 12, marginTop: 6 }}>no NSE index in the app's files</div>}
           </Box>
           <Stat k="ETFs tracking them" v={items.length} s={`${tracks.length} ${tracks.length === 1 ? "index" : "indices"} with an ETF`} />
           <Stat k="Best one-year return" v={best ? signed(best.one_year_pct) : "—"} vClass={tone(best?.one_year_pct)} s={best ? `${best.symbol} · ${best.tracks}` : ""} />
         </div>
         {tracks.length > 0 && <Box title="ETFs by index" right="how many NSE ETFs track each" style={{ marginTop: 12 }}>
-          {tracks.map(([t, xs]) => <div key={t} style={{ display: "grid", gridTemplateColumns: "220px 1fr 40px", gap: 10, alignItems: "center", height: 28, fontSize: 12 }}>
+          {tracks.map(([t, xs]) => <div key={t} className="cv-etf-row" style={{ display: "grid", gridTemplateColumns: "minmax(120px, 220px) 1fr 40px", gap: 10, alignItems: "center", minHeight: 28, fontSize: 12.5 }}>
             <span>{t}</span><span className="dl-bar"><b style={{ width: `${(xs.length / maxN) * 100}%`, background: "var(--blue)" }} /></span><b style={{ textAlign: "right" }}>{xs.length}</b></div>)}
         </Box>}
         {items.length > 0 ? <>
-          <Sect title="Every ETF" />
-          <Box><div className="cv-scroll"><table aria-label="ETFs"><thead><tr><th>ETF</th><th>Tracks</th><th className="n">Last</th><th className="n">NAV</th><th className="n">Chg %</th><th className="n">1 year %</th></tr></thead>
+          <Sect title="Every ETF" sub="each tracks an index the stock belongs to" />
+          <Box><Wide label="ETFs"><table aria-label="ETFs"><thead><tr><th>ETF</th><th>Tracks</th><th className="n">Last</th><th className="n">NAV</th><th className="n">Chg %</th><th className="n">1 year %</th></tr></thead>
             <tbody>{items.map((e) => <tr key={e.symbol}><td style={{ fontWeight: 600 }}>{e.symbol}</td><td className="mut">{e.tracks}</td><td className="n">{e.last}</td><td className="n">{e.nav ?? "—"}</td>
-              <td className={`n ${tone(Number(e.chg_pct))}`}>{e.chg_pct}</td><td className={`n ${tone(e.one_year_pct)}`} style={{ fontWeight: 600 }}>{e.one_year_pct ?? "—"}</td></tr>)}</tbody></table></div></Box>
+              <td className={`n ${tone(Number(e.chg_pct))}`}>{e.chg_pct}</td><td className={`n ${tone(e.one_year_pct)}`} style={{ fontWeight: 600 }}>{e.one_year_pct ?? "—"}</td></tr>)}</tbody></table></Wide></Box>
         </> : <Empty>No NSE-listed ETF tracks an index this stock belongs to.</Empty>}
         <Foot>{data.source} · {data.note}</Foot>
       </>}
@@ -377,7 +383,7 @@ export function EtfsScreen({ symbol }: { symbol: string }) {
 export function CommunityScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const [d, setD] = useState<Awaited<ReturnType<typeof listNotes>> | null>(null);
-  const [edit, setEdit] = useState<{ id?: number; title: string; body: string; kind: string } | null>(null);
+  const [edit, setEdit] = useKept<{ id?: number; title: string; body: string; kind: string } | null>(`chart.note.${symbol}`, null);      // a half-written note is still there after a look at another page
   const load = () => listNotes(symbol).then(setD).catch(() => {});
   useEffect(() => { load(); }, [symbol]);   // eslint-disable-line react-hooks/exhaustive-deps
   const notes = d?.notes ?? [], ideas = notes.filter((n) => n.kind === "idea").length;
@@ -389,7 +395,7 @@ export function CommunityScreen({ symbol }: { symbol: string }) {
         <button className="cv-back" onClick={() => setEdit({ title: "", body: "", kind: "note" })}>New note</button>
       </ViewHead>
       <div className="cv-grid" style={{ gridTemplateColumns: "1.3fr 1fr 1fr" }}>
-        <Box hero label="Your notes"><div className="mut" style={{ fontSize: 12 }}>Your notes on {short}</div><div style={{ fontSize: 28, fontWeight: 600, marginTop: 4 }}>{notes.length}</div>
+        <Box hero label="Your notes"><div className="mut" style={{ fontSize: 12 }}>Your notes on {short} <span className="cv-tag" style={{ marginLeft: 6 }}>Private</span></div><div style={{ fontSize: 28, fontWeight: 600, marginTop: 4 }}>{notes.length}</div>
           <div className="mut" style={{ fontSize: 12, marginTop: 6, whiteSpace: "normal" }}>{d?.note}</div></Box>
         <Stat k="Ideas" v={ideas} s={`${(d?.chart_ideas.length ?? 0)} pinned on the chart`} />
         <Stat k="Last written" v={lastAt ? lastAt.slice(0, 10) : "—"} />
@@ -410,14 +416,14 @@ export function CommunityScreen({ symbol }: { symbol: string }) {
       {notes.length > 0 && <Sect title="Every note" sub="newest first" />}
       <div className="cv-col">{notes.map((n) => (
         <article key={n.id} className="cv-box">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span className={`cv-tag${n.kind === "idea" ? " blue" : ""}`}>{n.kind}</span><b>{n.title}</b>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><span className={`cv-tag${n.kind === "idea" ? " blue" : ""}`}>{n.kind}</span><b>{n.title}</b>
             <span className="mut" style={{ marginLeft: "auto", fontSize: 11.5 }}>{n.updated_at.slice(0, 10)}</span>
             <button className="cv-btn" onClick={() => setEdit({ id: n.id, title: n.title, body: n.body, kind: n.kind })}>Edit</button>
             <button className="cv-btn dl-dn" onClick={() => deleteNote(n.id).then(load)}>Delete</button></div>
           <p style={{ whiteSpace: "pre-wrap", fontSize: 12.5, color: "var(--soft)", margin: "10px 0 0", lineHeight: 1.55 }}>{n.body}</p>
         </article>))}</div>
       {!!d?.chart_ideas.length && <><Sect title="Ideas pinned on the chart" /><Box>{d.chart_ideas.map((x) => <p key={x.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line)", margin: 0, fontSize: 12.5 }}>{x.text}</p>)}</Box></>}
-      {d && !notes.length && !d.chart_ideas.length && !edit && <div style={{ marginTop: 12 }}><Empty>No notes on this stock yet.</Empty></div>}
+      {d && !notes.length && !d.chart_ideas.length && !edit && <div style={{ marginTop: 12 }}><Empty>No notes on this stock yet.<br /><button className="cv-btn" style={{ marginTop: 12 }} onClick={() => setEdit({ title: "", body: "", kind: "note" })}>Write the first note</button></Empty></div>}
     </div>
   );
 }

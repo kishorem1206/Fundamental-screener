@@ -1,5 +1,6 @@
 // Explanation of the Market Structure page. Rules mirror backend/app/markets/structure/; update them together.
-import GuideBook, { Bands, Box, Heading, type GuidePage } from "../../../shared/components/GuideBook";
+import GuideReader from "../../../daylight/GuideReader";
+import { Bands, Box, Heading, type GuidePage } from "../../../shared/components/GuideBook";
 
 function pages(): GuidePage[] {
   return [
@@ -45,6 +46,6 @@ function pages(): GuidePage[] {
   ];
 }
 
-export default function MarketGuide({ onClose }: { onClose: () => void }) {
-  return <GuideBook label="How Market Structure works" pages={pages} onClose={onClose} />;
+export default function MarketGuide({ onClose, at }: { onClose: () => void; at?: string }) {
+  return <GuideReader at={at} label="How Market Structure works" pages={pages} onClose={onClose} />;
 }

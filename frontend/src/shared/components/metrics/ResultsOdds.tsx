@@ -2,6 +2,7 @@
 // results beat the market that day, shown only against the base rate and always with the out-of-sample test table.
 // Backend: app/fundamental/results/odds.py. Never a call on one company; feeds no score.
 import { useEffect, useState } from "react";
+import { scrollStop } from "../../../daylight/scrollStop";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
 import { fixed } from "../../lib/display";
@@ -62,7 +63,7 @@ export function ResultsOdds({ stockId }: { stockId: string }) {
           {Object.entries(n.facts).map(([k, v]) => <span key={k} title={d.about[k]} style={{ color: dim }}>{d.about[k]} <b className="num" style={{ color: "var(--text-secondary)" }}>{fact(k, v)}</b></span>)}
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" ref={scrollStop}>
         <table className="w-full num text-xs" aria-label="Out-of-sample test">
           <thead><tr style={{ color: dim }}>
             <th className="text-left font-normal">Fifth of model chance</th><th className="pl-2 text-right font-normal">Fit years: days</th><th className="pl-2 text-right font-normal">beat</th>

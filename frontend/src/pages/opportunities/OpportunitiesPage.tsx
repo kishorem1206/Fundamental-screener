@@ -1,15 +1,17 @@
 // Opportunities, a page of its own (it was the Technical Screener's first tab until 25 Dec 2026): shortlists from the
 // stored scans (backend app/technical/opportunities), each with its own table, sub-filters and ranking. Research shortlists,
 // not buy or sell calls.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SignalChip } from "../technical/components/BollingerDetail";
 import { OpportunityDetail } from "./OpportunityDetail";
 import { CATEGORY_INFO, FAMILY_COLOR, getOpportunities, LABEL_COLOR, SETUP_LISTS, TIMING_COLOR, type CategoryKey, type OppDashboard, type OppGroup, type OppItem, type OppSettings, type TopItem } from "./opportunitiesApi";
 import { METHODS } from "../setups/methods";
 import { SETUPS, type SetupId } from "../setups/setupsApi";
 
-import { Slot } from "../../daylight/AppFrame";
-import { Button, Card, Kpis, Note, Segmented, StatusTag, Tag } from "../../daylight/components";
+import { showPicked, Slot } from "../../daylight/AppFrame";
+import { Button, Card, Kpis, Note, Segmented, StatStrip, StatusTag, Tag } from "../../daylight/components";
+import { TableScroll } from "../../daylight/TableScroll";
+import { rowProps, useDetail, useKeepScroll, useKept } from "../../app/pageState";
 import { NavIcon } from "../../daylight/icons";
 import { names, useExplain } from "../../insights/useExplain";
 
@@ -49,7 +51,7 @@ interface Col { h: string; title?: string; right?: boolean; cell: (x: OppItem) =
 const c = <T = never,>(x: OppItem, k: string) => x.cols[k] as T;
 const StockName = ({ sym, name }: { sym: string; name: string }) => (
   <span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{sym.slice(0, 1)}</span>
-    <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{sym}</span><span className="dl-nm" style={{ display: "block" }}>{name}</span></span></span>);
+    <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{sym}</span><span className="dl-nm" style={{ display: "block" }} title={typeof name === "string" ? name : undefined}>{name}</span></span></span>);
 const symbolCol: Col = { h: "Stock", cell: (x) => <StockName sym={x.sym} name={x.name} />, sort: (x) => x.sym };
 const priceCol: Col = { h: "Price", right: true, cell: (x) => num(x.price), sort: (x) => x.price ?? -1 };
 const chgCol: Col = { h: "Chg %", right: true, cell: (x) => <span style={sign(x.chg)}>{pct(x.chg)}</span>, sort: (x) => x.chg ?? -999 };
@@ -268,12 +270,12 @@ const SEARCH = (value: string, onChange: (v: string) => void) => (
   <label className="dl-field" style={{ width: 190 }}><NavIcon.search /><input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" /></label>);
 
 function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?: (x: Shown) => void; k: CategoryKey; cat: OppDashboard["categories"][CategoryKey]; timeframe?: string; collapsible: boolean; onOpen: (x: OppItem, k: CategoryKey) => void }) {
-  const [chip, setChip] = useState(DEFAULT_CHIP[k] ?? "ranked");
-  const [search, setSearch] = useState("");
-  const [universe, setUniverse] = useState("ALL");
-  const [sector, setSector] = useState("");
-  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
-  const [all, setAll] = useState(false);
+  const [chip, setChip] = useKept(`opp:${k}:kind`, DEFAULT_CHIP[k] ?? "ranked");
+  const [search, setSearch] = useKept(`opp:${k}:search`, "");
+  const [universe, setUniverse] = useKept(`opp:${k}:universe`, "ALL");
+  const [sector, setSector] = useKept(`opp:${k}:sector`, "");
+  const [sort, setSort] = useKept<{ col: number; dir: 1 | -1 } | null>(`opp:${k}:sort`, null);
+  const [all, setAll] = useKept(`opp:${k}:all`, false);
   const [open, setOpen] = useState(true);
   const cols = COLUMNS[k];
   const chips = useMemo(() => chipsFor(k, cat.items), [k, cat.items]);
@@ -290,6 +292,8 @@ function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?
   const shown = all ? rows : rows.slice(0, cat.top);
   useEffect(() => onShown?.({ chosen: k, shown: names(rows.map((x) => x.sym)), universe, by_sector: !!sector }), [k, rows, universe, sector, onShown]);
   const info = CATEGORY_INFO[k];
+  const narrowed = [search.trim(), universe !== "ALL", sector].filter(Boolean).length;
+  const clear = () => { setSearch(""); setUniverse("ALL"); setSector(""); };
   return (
     <section id={`opp-${k}`} className="dl-tbl">
       <div className="head">
@@ -312,30 +316,30 @@ function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?
             <option value="">Sort: category rank</option>
             {cols.map((col, i) => (col.sort ? [<option key={`${i}d`} value={`${i}:-1`}>{col.h} ↓</option>, <option key={`${i}a`} value={`${i}:1`}>{col.h} ↑</option>] : null))}
           </select>
+          {narrowed > 0 && <Button variant="panel" onClick={clear}>Clear {narrowed} filter{narrowed === 1 ? "" : "s"}</Button>}
           <span style={{ flex: 1 }} />
           {rows.length > cat.top && <Button variant="dark" onClick={() => setAll(!all)}>{all ? `Top ${cat.top}` : `View all ${rows.length}`}</Button>}
         </div>
-        <div style={{ overflowX: "auto" }}>
+        <TableScroll label={cat.title}>
           <table>
             <thead>
               <tr>
                 <th className="dl-r">#</th>
                 {cols.map((col, i) => (
-                  <th key={col.h} title={col.title} onClick={() => col.sort && setSort((x) => ({ col: i, dir: x?.col === i && x.dir === -1 ? 1 : -1 }))}
-                    className={col.right ? "dl-r" : ""} style={{ cursor: col.sort ? "pointer" : undefined }}>
-                    {col.h}{sort?.col === i ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</th>))}
+                  <th key={col.h} title={col.title} aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined} className={`${col.right ? "dl-r" : ""}${i === 0 ? " dl-id" : ""}`}>
+                    {col.sort ? <button onClick={() => setSort((x) => ({ col: i, dir: x?.col === i && x.dir === -1 ? 1 : -1 }))}>{col.h}{sort?.col === i ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</button> : col.h}</th>))}
               </tr>
             </thead>
             <tbody>
               {shown.map((x, i) => (
-                <tr key={x.id} onClick={() => onOpen(x, k)} style={{ cursor: "pointer" }}>
+                <tr key={x.id} {...rowProps(`${k}:${x.sym}`, () => onOpen(x, k))} style={{ cursor: "pointer" }}>
                   <td className="dl-r mut">{sort ? i + 1 : x.rank ?? "—"}</td>
-                  {cols.map((col) => <td key={col.h} className={col.right ? "dl-r" : ""} style={col.h.length <= 3 ? { textAlign: "center" } : undefined}>{col.cell(x)}</td>)}
+                  {cols.map((col, j) => <td key={col.h} className={`${col.right ? "dl-r" : ""}${j === 0 ? " dl-id" : ""}`} style={col.h.length <= 3 ? { textAlign: "center" } : undefined}>{col.cell(x)}</td>)}
                 </tr>))}
-              {shown.length === 0 && <tr><td colSpan={cols.length + 1} className="mut" style={{ textAlign: "center", height: 80 }}>No stock meets this category's rules today.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={cols.length + 1} className="mut"><div className="tr-none">{narrowed && cat.items.length ? <>No stock matches these filters. <button className="dl-link" onClick={clear}>Clear them</button></> : "No stock meets this category's rules today."}</div></td></tr>}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         <div className="foot">
           <span>{k === "refined" ? "Ranked by entry timing first (confirmed, developing, approaching, setup developing), then setup quality. Extended, invalidated and unfavourable reward:risk setups are listed under their own filters, not ranked. Reward:risk uses band levels for reference only."
             : k === "div_macd" ? "Only stocks with both signals are ranked; the single-signal lists are for reference." : "Open a row for its reasons and levels."}</span>
@@ -348,17 +352,20 @@ function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?
 
 function SettingsPanel({ value, onApply, onClose }: { value: OppSettings; onApply: (s: Partial<OppSettings>) => void; onClose: () => void }) {
   const [s, setS] = useState<OppSettings>(value);
+  const changed = (Object.keys(s) as (keyof OppSettings)[]).filter((k) => s[k] !== value[k]);
+  const mark = (k: keyof OppSettings) => (changed.includes(k) ? <b style={{ color: "var(--sel-fg)", fontWeight: 600 }}> · changed</b> : null);
+  const wrong = changed.filter((k) => typeof s[k] === "number" && !Number.isFinite(s[k] as number));
   const set = (k: keyof OppSettings, v: unknown) => setS((x) => ({ ...x, [k]: v }));
   const numField = (k: keyof OppSettings, label: string, step = 1) => (
-    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}</div>
+    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}{mark(k)}</div>
       <input type="number" step={step} value={s[k] as number} onChange={(e) => set(k, Number(e.target.value))} className="dl-field" style={{ width: "100%" }} /></label>);
   const tfField = (k: keyof OppSettings, label: string) => (
-    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}</div>
+    <label style={{ display: "block" }}><div className="dl-label" style={{ margin: "0 0 4px" }}>{label}{mark(k)}</div>
       <select value={s[k] as string} onChange={(e) => set(k, e.target.value)} className="dl-field" style={{ width: "100%" }}>{TFS.map((t) => <option key={t}>{t}</option>)}</select></label>);
-  const group = (title: string, body: ReactNode) => <div style={{ display: "grid", gap: 8, alignContent: "start" }}><div style={{ fontWeight: 600, fontSize: 12.5 }}>{title}</div>{body}</div>;
+  const group = (title: string, body: ReactNode) => <fieldset><legend>{title}</legend>{body}</fieldset>;
   return (
-    <Card title="Category rules" right={<button className="dl-ic" aria-label="Close the rules" onClick={onClose}>×</button>}>
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", fontSize: 12.5 }}>
+    <Card className="opp-rules" title="Category rules" sub="The limits behind every list. Apply reads the lists again with these; closing leaves them as they are." right={<button className="dl-btn panel" aria-label="Close the rules" onClick={onClose}>Close</button>}>
+      <div className="fields">
         {group("All", <>{numField("top", "Stocks per list")}{numField("min_value_cr", "Min traded value ₹ Cr", 0.5)}</>)}
         {group("Upper band", <>{tfField("upper_tf", "Timeframe")}{numField("fresh_window", "Fresh within candles")}{numField("ride_touches", "Max touches before (ride)")}</>)}
         {group("Monthly lower", <>{numField("monthly_proximity_pct", "Within % of the band", 0.5)}{numField("reversal_evidence", "Signs for reversal")}</>)}
@@ -373,19 +380,31 @@ function SettingsPanel({ value, onApply, onClose }: { value: OppSettings; onAppl
         {group("Top opportunities", numField("top_families", "Families counted"))}
         {group("Favourable R:R", <>{numField("min_struct_rr", "Min structural ratio", 0.1)}{numField("max_risk_pct", "Max risk to invalidation %", 0.5)}</>)}
       </div>
-      <div className="r" style={{ gap: 8, marginTop: 16 }}>
-        <Button variant="dark" onClick={() => onApply(s)}>Apply</Button>
+      <div className="r do">
+        <Button variant="dark" onClick={() => onApply(s)} disabled={wrong.length > 0}>Apply</Button>
         <Button variant="panel" onClick={() => onApply({})}>Reset to defaults</Button>
+        <span className="dl-note">{changed.length ? `${changed.length} changed, not applied yet` : "Nothing changed"}</span>
       </div>
     </Card>
   );
 }
 
+/** The families a stock is in, and the lists behind them; a long line opens in place. */
+function Lists({ x, lists }: { x: TopItem; lists: string[] }) {
+  const [all, setAll] = useState(false), long = lists.length > 5;
+  return (
+    <div className="opp-fam">
+      <div>{x.families.map((f) => <span key={f.family} title={f.categories.map((c2) => `${c2.title} #${c2.rank} (${c2.label})`).join("\n")}><Tag>{f.label}</Tag></span>)}</div>
+      <p title={lists.join(" · ")}>{(all || !long ? lists : lists.slice(0, 4)).join(" · ")}{long && <> · <button className="dl-link" aria-expanded={all} onClick={(e) => { e.stopPropagation(); setAll(!all); }}>{all ? "fewer" : `all ${lists.length} lists`}</button></>}</p>
+    </div>
+  );
+}
+
 function TopOpportunities({ items, top, onOpen }: { items: TopItem[]; top: number; onOpen: (x: TopItem) => void }) {
-  const [minFam, setMinFam] = useState("1");
-  const [search, setSearch] = useState("");
-  const [universe, setUniverse] = useState("ALL");
-  const [all, setAll] = useState(false);
+  const [minFam, setMinFam] = useKept("opp:top:families", "1");
+  const [search, setSearch] = useKept("opp:top:search", "");
+  const [universe, setUniverse] = useKept("opp:top:universe", "ALL");
+  const [all, setAll] = useKept("opp:top:all", false);
   const rows = useMemo(() => {
     const q = search.trim().toUpperCase();
     return items.filter((x) => x.n_families >= Number(minFam) && (!q || x.sym.includes(q) || x.name.toUpperCase().includes(q)) && (universe === "ALL" || x.idx.includes(universe)));
@@ -408,41 +427,35 @@ function TopOpportunities({ items, top, onOpen }: { items: TopItem[]; top: numbe
           {rows.length > top && <Button variant="dark" onClick={() => setAll(!all)}>{all ? `Top ${top}` : `View all ${rows.length}`}</Button>}
         </div>
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table>
+      <TableScroll label="Today's top opportunities">
+        <table className="opp-top">
           <thead>
-            <tr>{["#", "Stock", "Price", "Chg %", "Score", "Families and lists", "Entry readiness", "Extension", "Reward:risk"].map((h, i) =>
-              <th key={h} className={[2, 3, 8].includes(i) ? "dl-r" : ""} style={i === 4 ? { textAlign: "center" } : undefined}>{h}</th>)}</tr>
+            <tr>{["#", "Stock", "Price", "Chg %", "Score", "Entry readiness", "Extension", "Reward:risk", "Families and lists"].map((h, i) =>
+              <th key={h} className={[2, 3, 7].includes(i) ? "dl-r" : i === 1 ? "dl-id" : ""} style={i === 4 ? { textAlign: "center" } : undefined}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {shown.map((x) => {
               const lists = x.families.flatMap((f) => f.categories.map((c2) => `${CATEGORY_INFO[c2.key]?.short ?? c2.title} #${c2.rank}`));
-              const more = x.families.slice(2);
               return (
-                <tr key={x.id} onClick={() => onOpen(x)} style={{ cursor: "pointer" }}>
-                  <td className="mut" style={{ height: 58 }}>{x.rank}</td>
-                  <td><StockName sym={x.sym} name={x.name} /></td>
+                <tr key={x.id} {...rowProps(`top:${x.sym}`, () => onOpen(x))} style={{ cursor: "pointer" }}>
+                  <td className="mut">{x.rank}</td>
+                  <td className="dl-id"><StockName sym={x.sym} name={x.name} /></td>
                   <td className="dl-r">{num(x.price)}</td>
                   <td className="dl-r"><span style={sign(x.chg)}>{pct(x.chg)}</span></td>
                   <td style={{ textAlign: "center" }} title={x.adjustments.map((a) => `${a.points > 0 ? "+" : ""}${a.points} ${a.why}`).join("\n") || "no adjustments"}>
                     <span className="dl-hc qb">{num(x.score, 0)}</span><div className="dl-nm" style={{ marginTop: 2 }}>{x.n_families} famil{x.n_families === 1 ? "y" : "ies"}</div></td>
-                  <td><div className="dl-fam">
-                    <div className="r" style={{ gap: 4, overflow: "hidden" }}>{x.families.slice(0, 2).map((f) => (
-                      <span key={f.family} title={f.categories.map((c2) => `${c2.title} #${c2.rank} (${c2.label})`).join("\n")}><Tag>{f.label}</Tag></span>))}
-                      {more.length > 0 && <span title={more.map((f) => `${f.label}: ${f.categories.map((c2) => `${c2.title} #${c2.rank}`).join(", ")}`).join("\n")}><Tag>+{more.length}</Tag></span>}</div>
-                    <div className="dl-nm" style={{ maxWidth: "100%", marginTop: 3 }} title={lists.join(" · ")}>{lists.join(" · ")}</div>
-                  </div></td>
                   <td>{x.timing_label ? <Ready text={x.timing_label} /> : <Ready text={x.readiness ?? "—"} />}</td>
                   <td><Ext v={x.extension} /></td>
                   <td className="dl-r" title={x.rr_text ?? "no structural target: nothing overhead, or no swing low"}>{num(x.rr)}</td>
+                  <td><Lists x={x} lists={lists} /></td>
                 </tr>);
             })}
-            {shown.length === 0 && <tr><td colSpan={9} className="mut" style={{ textAlign: "center", height: 80 }}>No stock meets these filters.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9} className="mut"><div className="tr-none">No stock meets these filters. <button className="dl-link" onClick={() => { setMinFam("1"); setSearch(""); setUniverse("ALL"); }}>Clear them</button></div></td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <div className="foot">
-        <span>Hover a score for its adjustments and a family for the lists behind it. Reward:risk is structural (swing low or broken level to the next resistance) and is
+        <span>Open a stock for the adjustments in its score and the lists behind each family. Reward:risk is structural (swing low or broken level to the next resistance) and is
           left empty when nothing sits overhead. A shortlist for research, not buy or sell calls.</span>
         <span style={{ whiteSpace: "nowrap" }}>{shown.length} of {rows.length}</span>
       </div>
@@ -460,7 +473,7 @@ function holdPlace(e: { currentTarget: HTMLElement; target: EventTarget }) {
 
 function GroupBlock({ g, data, tfOf, onOpen, initial, onShown }: { onShown?: (x: Shown) => void; g: OppGroup; data: OppDashboard; tfOf: (k: CategoryKey) => string | undefined; onOpen: (x: OppItem, k: CategoryKey) => void; initial?: CategoryKey }) {
   const first = g.categories.find((k) => (data.categories[k]?.qualifying ?? 0) > 0) ?? g.categories[0];
-  const [k, setK] = useState<CategoryKey>(initial && g.categories.includes(initial) ? initial : first);
+  const [k, setK] = useKept<CategoryKey>(`opp:${g.id}:list`, initial && g.categories.includes(initial) ? initial : first);
   useEffect(() => { if (initial && g.categories.includes(initial)) setK(initial); }, [initial, g.categories]);
   // named setups: a name, then ready or breaking out; the second choice stays when another name is picked
   const setup = setupOf(k), side = setup ? SETUP_LISTS[setup].indexOf(k) : 0;
@@ -470,14 +483,8 @@ function GroupBlock({ g, data, tfOf, onOpen, initial, onShown }: { onShown?: (x:
         <div className="r" style={{ overflowX: "auto" }}><Segmented label="Named setup" value={setup} onChange={(id) => setK(SETUP_LISTS[id][side])} options={SETUPS.map((id) => ({ id, label: CATEGORY_INFO[SETUP_LISTS[id][0]].short.split(",")[0], title: `${METHODS[id].name}: ${METHODS[id].about}` }))} /></div>
         <div className="r" style={{ overflowX: "auto" }}><Segmented blue label="Ready or breaking out" value={k} onChange={setK}
           options={SETUP_LISTS[setup].map((ck, i) => ({ id: ck, label: `${SETUP_SIDES[i]} · ${data.categories[ck]?.qualifying ?? 0}`, title: CATEGORY_INFO[ck].explain }))} /></div>
-      </>) : <div className="dl-stats" role="group" aria-label={`${g.title} lists`}>
-        {g.categories.map((ck) => (
-          <button key={ck} aria-pressed={k === ck} onClick={() => setK(ck)} title={CATEGORY_INFO[ck].explain}>
-            <div className="k">{CATEGORY_INFO[ck].short}{tfOf(ck) ? ` · ${tfOf(ck)}` : ""}</div>
-            <div className="v">{data.categories[ck]?.qualifying ?? 0}</div>
-            <div className="s">{g.title}</div>
-          </button>))}
-      </div>}
+      </>) : <StatStrip label={`${g.title} lists`} selected={k} onPick={(id) => setK(id as CategoryKey)}
+          stats={g.categories.map((ck) => ({ id: ck, label: `${CATEGORY_INFO[ck].short}${tfOf(ck) ? ` · ${tfOf(ck)}` : ""}`, value: data.categories[ck]?.qualifying ?? 0, title: CATEGORY_INFO[ck].explain }))} />}
       {data.categories[k] && <Section key={k} k={k} cat={data.categories[k]} timeframe={tfOf(k)} collapsible={false} onOpen={onOpen} onShown={onShown} />}
     </div>
   );
@@ -488,11 +495,14 @@ export function OpportunitiesPage() {
   const [data, setData] = useState<OppDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [layout, setLayout] = useState<"tabs" | "all">("tabs");
-  const [group, setGroup] = useState("pre_breakout");
+  const [layout, setLayout] = useKept<"tabs" | "all">("opp:layout", "tabs");
+  const [group, setGroup] = useKept("opp:group", "pre_breakout");
   const [jump, setJump] = useState<CategoryKey | undefined>();
   const [showSettings, setShowSettings] = useState(false);
-  const [open, setOpen] = useState<{ sym: string; k: CategoryKey } | null>(null);
+  const [open, setOpen] = useDetail<{ sym: string; k: CategoryKey; row: string }>("opp", (x) => x.row);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  useKeepScroll("opp", !!data);
+  const [find, setFind] = useState("");                       // the group list's own search, over the names of the lists
   const [shown, setShown] = useState<Shown | null>(null);
   const one = layout === "tabs"; // with every group on the page, no single list is the open one
   useExplain(open ? null : "opp.lists", data && (!one || shown) ? { settings, group: one ? group : null, ...(one ? shown : {}) } : null);
@@ -515,13 +525,14 @@ export function OpportunitiesPage() {
   }
   // a group (or one of its lists) picked in the right column opens below the top table and scrolls into view
   function focusGroup(id: string, k?: CategoryKey) {
-    setGroup(id); setJump(k);
+    setGroup(id); setJump(k); showPicked();
     window.setTimeout(() => document.getElementById(`grp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
   const tfOf = (k: CategoryKey) => ({ ew_wave2: "1D", ew_wave4: "1D", ew_wave3: "1D", ew_abc: "1D", ew_fib: "1D", ...SETUP_TF, upper: data?.settings.upper_tf, div_macd: data?.settings.div_tf, monthly_lower: "1M", trendline: data?.settings.trend_tf, squeeze: data?.settings.squeeze_tf } as Partial<Record<CategoryKey, string>>)[k];
   const ctx = data?.context, b = ctx?.breadth;
   const fresh = data?.freshness;
   const groups = data?.groups ?? [];
+  const picked = shown?.chosen ?? null;
   const lists = groups.reduce((n, g) => n + g.categories.length, 0);
   const clock = (t: string | null | undefined) => (t ? new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "—");
   const refreshNote = data ? `Bollinger ${when(data.scanned.bollinger_at)}\nRSI/MACD ${when(data.scanned.mtf_at)}\nLists built ${when(data.computed_at)}` : "";
@@ -542,27 +553,27 @@ export function OpportunitiesPage() {
         <p className="mut" style={{ marginTop: 4 }}>Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
           These are research shortlists of setups worth studying, not buy or sell calls.</p>
       </Slot>
-      {data && groups.length > 0 && <Slot name="right">
-        <Card hero>
-          <div className="mut" style={{ fontSize: 12 }}>Setup groups</div>
-          <div style={{ fontSize: 22, fontWeight: 600, margin: "2px 0 6px" }}>{groups.length} groups · {lists} lists</div>
-          <div className="mut" style={{ fontSize: 12, lineHeight: 1.45 }}>Every stock scanned into setups, each ranked its own way. Completed candles only.</div>
-          <div className="r" style={{ gap: 6, flexWrap: "wrap", marginTop: 14 }}>
-            {groups.map((g) => (
-              <button key={g.id} className="dl-toggle" style={{ background: "var(--hero-track)", color: "var(--hero-text)" }} aria-pressed={group === g.id} onClick={() => focusGroup(g.id)}>
-                <i style={{ width: 6, height: 6, borderRadius: 9, background: "var(--hero-mut)" }} />{g.title.split(/ [&/]| and /)[0]}</button>))}
+      {data && groups.length > 0 && <Slot name="right" label="Setup groups">
+        <Card title={`${groups.length} groups · ${lists} lists`} sub="Every stock scanned into setups, each ranked its own way. Completed candles only.">
+          <label className="dl-field"><NavIcon.search /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a list" aria-label="Find a list" /></label>
+          <div className="opp-nav" data-group-nav>
+            {groups.map((g) => {
+              const q = find.trim().toLowerCase(), hit = (k: CategoryKey) => !q || `${CATEGORY_INFO[k].short} ${data.categories[k]?.title ?? ""} ${g.title}`.toLowerCase().includes(q);
+              const found = g.categories.filter(hit), on = group === g.id, unfolded = q ? found.length > 0 : on;
+              const line = (k: CategoryKey, text: ReactNode) => <button key={k} className="li" aria-pressed={on && picked === k} title={CATEGORY_INFO[k].explain} onClick={() => focusGroup(g.id, k)}><span>{text}</span><b>{(data.categories[k]?.qualifying ?? 0).toLocaleString("en-IN")}</b></button>;
+              return (
+                <div key={g.id} data-group hidden={!!q && !found.length}>
+                  <button className="g" aria-expanded={unfolded} aria-current={on ? "true" : undefined} onClick={() => focusGroup(g.id)}><span>{g.title}</span><small>{g.categories.length} lists</small></button>
+                  {unfolded && (g.categories.some((k) => setupOf(k))
+                    ? SETUPS.filter((id) => SETUP_LISTS[id].some((k) => found.includes(k))).map((id) => (
+                      <div key={id} className="su"><span title={METHODS[id].about}>{CATEGORY_INFO[SETUP_LISTS[id][0]].short.split(",")[0]}</span>
+                        {SETUP_LISTS[id].map((k, i) => <button key={k} className="li" aria-pressed={on && picked === k} title={CATEGORY_INFO[k].explain} onClick={() => focusGroup(g.id, k)}><span>{SETUP_SIDES[i]}</span><b>{data.categories[k]?.qualifying ?? 0}</b></button>)}</div>))
+                    : found.map((k) => line(k, <>{CATEGORY_INFO[k].short}{tfOf(k) ? ` · ${tfOf(k)}` : ""}</>)))}
+                </div>);
+            })}
+            {find.trim() && !groups.some((g) => g.categories.some((k) => `${CATEGORY_INFO[k].short} ${data.categories[k]?.title ?? ""} ${g.title}`.toLowerCase().includes(find.trim().toLowerCase()))) && <Note style={{ padding: "8px 4px" }}>No list has that name.</Note>}
           </div>
         </Card>
-        {groups.map((g) => (
-          <Card key={g.id} style={group === g.id ? { boxShadow: "inset 0 0 0 2px var(--sel-bg)" } : undefined}>
-            <div className="r" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-              <div className="r" style={{ gap: 8, fontWeight: 600, fontSize: 14 }}><i style={{ width: 8, height: 8, borderRadius: 9, background: group === g.id ? "var(--blue)" : "var(--neutral)" }} />{g.title}</div>
-              <button className="mut" style={{ fontSize: 11.5 }} onClick={() => focusGroup(g.id)}>Open ›</button>
-            </div>
-            {g.categories.map((k) => (
-              <button key={k} className="r" style={{ width: "100%", justifyContent: "space-between", padding: "6px 0", fontSize: 12.5 }} onClick={() => focusGroup(g.id, k)} title={CATEGORY_INFO[k].explain}>
-                <span className="mut">{CATEGORY_INFO[k].short}{tfOf(k) ? ` · ${tfOf(k)}` : ""}</span><b style={{ fontWeight: 600 }}>{(data.categories[k]?.qualifying ?? 0).toLocaleString("en-IN")}</b></button>))}
-          </Card>))}
       </Slot>}
 
       {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)", background: "var(--dn-soft)" }}>{error}</div>}
@@ -587,20 +598,22 @@ export function OpportunitiesPage() {
 
         {showSettings && <SettingsPanel value={data.settings} onApply={apply} onClose={() => setShowSettings(false)} />}
 
-        <TopOpportunities items={data.top ?? []} top={data.settings.top} onOpen={(x) => setOpen({ sym: x.sym, k: x.families[0]?.categories.slice().sort((p, q) => q.strength - p.strength)[0]?.key ?? "refined" })} />
+        <TopOpportunities items={data.top ?? []} top={data.settings.top} onOpen={(x) => setOpen({ row: `top:${x.sym}`, sym: x.sym, k: x.families[0]?.categories.slice().sort((p, q) => q.strength - p.strength)[0]?.key ?? "refined" })} />
 
         <div className="r" style={{ gap: 8, flexWrap: "wrap", marginTop: 4 }}>
           {layout === "tabs" && <div className="r" style={{ overflowX: "auto", maxWidth: "100%" }}><Segmented label="Setup group" value={group} onChange={(id) => focusGroup(id)} options={groups.map((g) => ({ id: g.id, label: g.title }))} /></div>}
+          {layout === "all" && <nav className="opp-jump" aria-label="Go to a group">{groups.map((g) => <button key={g.id} className="dl-toggle" aria-pressed={group === g.id} onClick={() => focusGroup(g.id)}>{g.title}</button>)}</nav>}
           <span style={{ flex: 1 }} />
           <Button onClick={() => setLayout(layout === "tabs" ? "all" : "tabs")}>{layout === "tabs" ? "Show all groups" : "One group at a time"}</Button>
         </div>
 
-        {(layout === "tabs" ? groups.filter((g) => g.id === group) : groups).map((g) => (
-          <GroupBlock key={g.id} g={g} data={data} tfOf={tfOf} initial={g.id === group ? jump : undefined} onShown={one ? setShown : undefined} onOpen={(x, k) => setOpen({ sym: x.sym, k })} />))}
+        {(layout === "tabs" ? groups.filter((g) => g.id === group) : groups).map((g) => (<div key={g.id}>
+          {layout === "all" && <h2 className="opp-h">{g.title}</h2>}
+          <GroupBlock key={g.id} g={g} data={data} tfOf={tfOf} initial={g.id === group ? jump : undefined} onShown={one ? setShown : undefined} onOpen={(x, k) => setOpen({ row: `${k}:${x.sym}`, sym: x.sym, k })} /></div>))}
         <Note>Every list is built from completed candles in the stored scans; a forming candle never qualifies a stock. A stock can sit in several lists.
           These are research shortlists of setups worth studying, not buy or sell calls.</Note>
       </>)}
-      {open && <OpportunityDetail symbol={open.sym} category={open.k} settings={settings} onClose={() => setOpen(null)} />}
+      {open && <OpportunityDetail symbol={open.sym} category={open.k} settings={settings} onClose={close} />}
     </>
   );
 }

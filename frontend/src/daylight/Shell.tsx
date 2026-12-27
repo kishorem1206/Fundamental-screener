@@ -4,6 +4,7 @@
 import "./daylight.css";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu, LiveBadge, type Section } from "../app/TopBar";
+import { scrollStop } from "./scrollStop";
 import { useAuth } from "../app/auth";
 import { useTheme } from "../app/theme";
 import { useGlance } from "../shared/components/StockGlance";
@@ -30,6 +31,13 @@ export function useWide(min = 1500) {
   const [wide, setWide] = useState(() => window.innerWidth >= min);
   useEffect(() => { const f = () => setWide(window.innerWidth >= min); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, [min]);
   return wide;
+}
+
+/** The window is narrower than `px` (kept up to date). */
+export function useNarrow(px: number) {
+  const [narrow, setNarrow] = useState(() => window.innerWidth < px);
+  useEffect(() => { const m = matchMedia(`(max-width: ${px - 0.02}px)`), f = () => setNarrow(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, [px]);
+  return narrow;
 }
 
 /** Closes on an outside click or Escape. */
@@ -77,6 +85,33 @@ export function DlNav({ onSection, active = "technical" }: { onSection: (s: Sect
   const [theme, toggleTheme] = useTheme();
   const { side } = useSide();
   const admin = useAuth().user.role === "admin";
+  const phone = useNarrow(768), [more, setMore] = useState(false);
+  const sheet = useOutside<HTMLElement>(more, () => setMore(false));
+  const trading = sideOf(active, side) === "trading";
+  useEffect(() => setMore(false), [active]);
+  if (trading && phone) {
+    // a phone: the first four pages, and everything else one press away with its name in full
+    const all = NAV.trading, bar = all.slice(0, 4), rest = [...all.slice(4), ...BOTH, ...(admin ? [JOBS] : [])], other = rest.find((n) => n.key === active);
+    const go = (n: Item) => { setMore(false); onSection(n.key); };
+    return (
+      <nav className="dl-nav phone" aria-label="Pages" ref={sheet}>
+        {more && (
+          <div className="dl-more" role="dialog" aria-label="All pages">
+            <p className="h">Trading</p>
+            <div className="all">{all.map((n) => <button key={n.key} className={n.key === active ? "on" : ""} aria-current={n.key === active ? "page" : undefined} onClick={() => go(n)}><n.icon />{n.label}</button>)}</div>
+            <p className="h">Shared</p>
+            <div className="all">{[...BOTH, ...(admin ? [JOBS] : [])].map((n) => <button key={n.key} className={n.key === active ? "on" : ""} aria-current={n.key === active ? "page" : undefined} onClick={() => go(n)}><n.icon />{n.label}</button>)}
+              <button onClick={toggleTheme}>{theme === "dark" ? <NavIcon.sun /> : <NavIcon.moon />}{theme === "dark" ? "Light theme" : "Dark theme"}</button></div>
+            <p className="h">Side of the app</p>
+            <WorkspaceSwitch />
+          </div>)}
+        {bar.map((n) => <button key={n.key} className={`it${n.key === active ? " on" : ""}`} aria-current={n.key === active ? "page" : undefined} onClick={() => go(n)}><n.icon /><span>{n.label}</span></button>)}
+        <button className={`it${other || more ? " on" : ""}`} aria-expanded={more} aria-haspopup="dialog" aria-label={other ? `More pages, now ${other.label}` : "More pages"} onClick={() => setMore(!more)}>
+          {other ? <other.icon /> : <svg width={20} height={20} viewBox="0 0 24 24" fill="currentColor" aria-hidden><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>}
+          <span>{other ? other.label : "More"}</span></button>
+      </nav>
+    );
+  }
   const item = (n: Item) => (
     <button key={n.key} className={`it${n.key === active ? " on" : ""}`} title={n.title} aria-current={n.key === active ? "page" : undefined}
             onClick={() => onSection(n.key)}><n.icon />{n.label}</button>
@@ -98,13 +133,16 @@ export function DlNav({ onSection, active = "technical" }: { onSection: (s: Sect
 // ── top bar ──────────────────────────────────────────────────────────────────
 const inr = (v: number, d = 2) => v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-export function DlTopBar({ name, sub, price, chg, chgPct, search, bellOn, onBell, onAdmin, note }: {
+export function DlTopBar({ name, sub, price, chg, chgPct, asOf, search, bellOn, onBell, onAdmin, note }: {
+  /** the day the price is of */ asOf?: string | null;
   name: string; sub: string; price: number | null; chg: number | null; chgPct: number | null; search: ReactNode;
   bellOn: boolean; onBell: () => void; onAdmin: () => void; note: ReactNode;
 }) {
   const [info, setInfo] = useState(false);
   const pop = useOutside<HTMLDivElement>(info, () => setInfo(false));
   const down = (chg ?? 0) < 0;
+  const [wide, setWide] = useState(false);                // where there is no room the search is a button until it is used
+  const box = useRef<HTMLDivElement>(null);
   return (
     <div className="dl-top r">
       <div className="dl-top-l">
@@ -116,16 +154,19 @@ export function DlTopBar({ name, sub, price, chg, chgPct, search, bellOn, onBell
         {info && <div className="dl-pop" role="dialog" aria-label="About this page" style={{ top: 60, left: 0, width: 400, fontSize: 12.5, lineHeight: 1.5 }}>{note}</div>}
       </div>
       <ExplainButton className="dl-pill" />
-      <div className="r" style={{ gap: 12, marginLeft: 8 }}>
+      <div className="r dl-price-row" style={{ gap: 12, marginLeft: 8 }}>
         <span className="dl-price">{price === null ? "—" : `₹${inr(price)}`}</span>
         {chg !== null && chgPct !== null && (
           <span className={`dl-chg ${down ? "dn" : "up"}`}>{chg > 0 ? "+" : ""}{inr(chg)} ({chgPct > 0 ? "+" : ""}{chgPct.toFixed(2)}%)</span>
         )}
+        {asOf && price !== null && <span className="mut as-of">{asOf}</span>}
       </div>
       </div>
       <WorkspaceSwitch />
       <div className="dl-top-r">
-      <div className="dl-pill dl-search">{search}</div>
+      <div ref={box} className={`dl-pill dl-search${wide ? " wide" : ""}`} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) window.setTimeout(() => setWide(false), 150); }}>
+        <button type="button" className="dl-search-go" aria-label="Search a stock" onClick={() => { setWide(true); window.setTimeout(() => box.current?.querySelector("input")?.focus(), 0); }}><NavIcon.search /></button>
+        {search}</div>
       <button className="dl-pill dl-round" aria-label="Notifications" aria-pressed={bellOn} title="Notifications" onClick={onBell}><ToolIcon.bell /></button>
       <AccountMenu onAdmin={onAdmin} buttonClassName="dl-pill dl-round dl-account" buttonStyle={{}} />
       </div>
@@ -147,12 +188,12 @@ export function PageNote() {
 }
 
 // ── the More menu ────────────────────────────────────────────────────────────
-export function MoreMenu({ groups, active }: { groups: { head: string; items: { id: string; label: string; title?: string; on: boolean; run: () => void }[] }[]; active: boolean }) {
+export function MoreMenu({ groups, active, label }: { /** what is open from here, named on the button */ label?: string; groups: { head: string; items: { id: string; label: string; title?: string; on: boolean; run: () => void }[] }[]; active: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside<HTMLDivElement>(open, () => setOpen(false));
   return (
     <div className="more relative" ref={ref}>
-      <button aria-pressed={active || open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>More ▾</button>
+      <button aria-pressed={active || open} aria-haspopup="menu" aria-expanded={open} aria-label={label ? `More, now ${label}` : "More"} onClick={() => setOpen(!open)}>More{label ? <span className="lbl-now"> · {label}</span> : ""} ▾</button>
       {open && (
         <div className="dl-menu" role="menu" aria-label="More">
           {groups.filter((g) => g.items.length).map((g) => (
@@ -215,11 +256,11 @@ export function RightCards({ symbol, isIdx }: { symbol: string; isIdx: boolean }
   const keys = ["market_cap", "pe", "pb", "roe", "roce", "de", "dy", "promoter"];
 
   return (
-    <div className="dl-cards">
+    <div className="dl-cards" ref={scrollStop}>
       <div className="dl-card dl-score" aria-label="Combined score">
         <div className="r" style={{ gap: 20 }}>
           <div style={{ position: "relative" }}>
-            <svg width={104} height={104} style={{ transform: "rotate(-90deg)", display: "block" }} aria-hidden>
+            <svg width={104} height={104} viewBox="0 0 104 104" style={{ transform: "rotate(-90deg)", display: "block" }} aria-hidden>
               <circle cx={52} cy={52} r={46.5} fill="none" stroke="var(--dl-ring-track)" strokeWidth={11} />
               {score != null && <circle cx={52} cy={52} r={46.5} fill="none" stroke="var(--dl-ring)" strokeWidth={11} strokeLinecap="round" strokeDasharray={`${(Math.max(0, Math.min(100, score)) / 100) * C} ${C}`} />}
             </svg>

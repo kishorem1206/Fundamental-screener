@@ -9,6 +9,7 @@ import { Glyph } from "./glyphs";
 import { onTimeframe } from "./interaction";
 import { TOOLS } from "./tools";
 import { groupNameOf, groupOf, limited, nameOf, patchStyle, stacked } from "./workflow";
+import { SidePanel } from "../panels/SidePanel";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 export const titleOf = (d: Drawing) => nameOf(d) ?? `${TOOLS[d.kind]?.label ?? d.kind}${d.text && d.kind !== "image" && !/^[\d.,\s-]+$/.test(d.text) ? ` · ${d.text.split("\n")[0].slice(0, 24)}` : ""}`;
@@ -89,8 +90,7 @@ export function ObjectTree({ drawings, tf, selected, also, select, setAlso, patc
     );
   };
   return (
-    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Object tree">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Object tree</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label="Object tree" title={<>Object tree</>} onClose={onClose}>
       <div className="flex items-center gap-2 mb-1">
         <p className="eyebrow flex-1">Drawings ({drawings.length})</p>
         <button aria-label="Group the selected drawings" title="Group the selected drawings (Shift or ⌘ / Ctrl picks several)" disabled={!picked.length} onClick={group} className="disabled:opacity-40">
@@ -131,6 +131,6 @@ export function ObjectTree({ drawings, tf, selected, also, select, setAlso, patc
           </li>
         ))}
       </ul>
-    </aside>
+    </SidePanel>
   );
 }

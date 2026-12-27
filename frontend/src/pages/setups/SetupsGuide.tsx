@@ -1,6 +1,9 @@
 // "How it works": the rules with the limits in use, what each status means, how past breakouts went (failures included)
 // and which stocks are left out because of a price break.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { GuideNav, type GuidePart } from "../../daylight/Guide";
+import { TableScroll } from "../../daylight/TableScroll";
+import { CycleSteps } from "./CycleMap";
 import { Card, Kpis, Note, Select, Tag } from "../../daylight/components";
 import { getPriceBreaks, STATUSES, type PastGroup, type PastResults, type PriceBreak, type SetupId, type SetupList } from "./setupsApi";
 import { hintOf, METHODS } from "./methods";
@@ -34,14 +37,14 @@ function Results({ past, setup }: { past: PastResults; setup: SetupId }) {
           <div className="dl-note">{day(past.from)} to {day(past.to)}. Bought at the breakout day&apos;s close, {METHODS[setup].test} No rule was set from these figures.</div></div>
         <Select label="Split by" value={by} onChange={setBy} options={ids.map((k) => ({ id: k, label: TITLES[k] }))} style={{ width: 300 }} />
       </div>
-      <div style={{ overflowX: "auto" }}><table>
-        <thead><tr><th>Group</th>{["Breakouts", "Made money", "Average", "Middle", "Average win", "Average loss", "Without best 5%"].map((t) => <th key={t} className="dl-r">{t}</th>)}
+      <TableScroll label="Past breakouts"><table>
+        <thead><tr><th className="dl-id">Group</th>{["Breakouts", "Made money", "Average", "Middle", "Average win", "Average loss", "Without best 5%"].map((t) => <th key={t} className="dl-r">{t}</th>)}
           <th className="dl-r" title="Average change over the 20 sessions after the breakout, less the average of every other stock over the same days">Against others, 20 sessions</th></tr></thead>
         <tbody>{Object.entries(g[by] ?? {}).map(([name, x]) => (
-          <tr key={name}><td style={{ fontWeight: 600 }}>{name}</td><td className="dl-r">{x.n.toLocaleString("en-IN")}</td><td className="dl-r">{x.n ? `${n1(x.won_pct, 0)}%` : "—"}</td>
+          <tr key={name}><td className="dl-id" style={{ fontWeight: 600 }}>{name}</td><td className="dl-r">{x.n.toLocaleString("en-IN")}</td><td className="dl-r">{x.n ? `${n1(x.won_pct, 0)}%` : "—"}</td>
             {[x.average, x.middle, x.average_win, x.average_loss, x.without_best_5pct].map((v, i) => <td key={i} className="dl-r" style={{ color: i === 0 && v != null ? (v > 0 ? "var(--up-t)" : "var(--dn-t)") : undefined, fontWeight: i === 0 ? 600 : undefined }}>{signed(v)}</td>)}
             <td className="dl-r">{x.against_20 == null ? "—" : `${signed(x.against_20).replace("%", "")} pts`}</td></tr>))}</tbody>
-      </table></div>
+      </table></TableScroll>
       <div className="foot"><span>Delisted stocks are missing, so results look somewhat better than they were. A stop is taken to fill at its price unless the day opens below it. Days locked at the lower limit are not modelled. {METHODS[setup].note}</span></div>
     </section>
   </>);
@@ -51,26 +54,30 @@ export function SetupsGuide({ setup, list, past }: { setup: SetupId; list: Setup
   const w = METHODS[setup];
   const [breaks, setBreaks] = useState<PriceBreak[] | null>(null);
   useEffect(() => { getPriceBreaks().then((b) => setBreaks(b.breaks)).catch(() => setBreaks([])); }, []);
+  const parts: GuidePart[] = [["su-idea", "The idea"], ...(list.cycle ? [["su-cycle", "The cycle"] as GuidePart] : []), ["su-rules", "The rules"], ["su-status", "Statuses"], ...(past ? [["su-past", "Past breakouts"] as GuidePart] : []), ["su-breaks", "Left out"]];
   return (<>
-    <Card title="The idea" sub={`Named after the ${w.course ? "course that teaches it" : "trader who made it known"}. The rules are ours, from published descriptions of the method.`}>
-      <p style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{w.idea} Most breakouts lose money and a few win a lot, so a list like this is a place to start reading, not a list of what to buy.</p>
-    </Card>
-    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))" }}>
-      <Card title="The rules" sub={list.changed.length ? "With the limits you set." : "With the standard limits."}>
-        <ol style={{ margin: 0, padding: 0, listStyle: "none" }}>{w.rules(list.limits).map(([t, x], i) => (
-          <li key={t} className="r" style={{ gap: 12, alignItems: "flex-start", padding: "9px 0", borderTop: i ? "1px solid var(--line)" : undefined }}>
-            <span className="dl-av" aria-hidden>{i + 1}</span><span><b style={{ display: "block", fontSize: 12.5 }}>{t}</b><span className="dl-note">{x}</span></span></li>))}</ol>
-      </Card>
-      <Card title="What each status means">
-        {STATUSES.map((s, i) => <div key={s} className="r" style={{ gap: 12, padding: "10px 0", borderTop: i ? "1px solid var(--line)" : undefined }}>
-          <span style={{ width: 104, flex: "none" }}><Tag tone={STATUS_INFO[s].tone}>{STATUS_INFO[s].label}</Tag></span><span className="dl-note">{hintOf(setup, s)}.</span></div>)}
+    <GuideNav parts={parts} label={`How ${w.name} works`} />
+    <div id="su-idea"><Card title="The idea" sub={`Named after the ${w.course ? "course that teaches it" : "trader who made it known"}. The rules are ours, from published descriptions of the method.`}>
+      <p className="su-idea">{w.idea} Most breakouts lose money and a few win a lot, so a list like this is a place to start reading, not a list of what to buy.</p>
+    </Card></div>
+    {list.cycle && <div id="su-cycle"><Card title="The cycle, point by point" sub="The order the points are read in. A stock can skip one, or turn back, so the next point is never certain."><CycleSteps cycle={list.cycle} /></Card></div>}
+    <div className="tr-two su-guide">
+      <div id="su-rules"><Card title="The rules" sub={list.changed.length ? "With the limits you set." : "With the standard limits."}>
+        <ol className="su-rules">{w.rules(list.limits).map(([t, x], i) => (
+          <Fragment key={t}>
+            {w.ruleHeads?.[t] && <li className="h">{w.ruleHeads[t]}</li>}
+            <li><span className="no" aria-hidden>{i + 1}</span><span><b>{t}</b><span className="dl-note">{x}</span></span></li>
+          </Fragment>))}</ol>
+      </Card></div>
+      <div id="su-status"><Card title="What each status means">
+        <dl className="su-status">{STATUSES.map((s) => <div key={s}><dt><Tag tone={STATUS_INFO[s].tone}>{STATUS_INFO[s].label}</Tag></dt><dd className="dl-note">{hintOf(setup, s)}.</dd></div>)}</dl>
         <Note style={{ marginTop: 10 }}>The reference stop: {w.stop(list.limits).replace(/^The/, "the")}. It marks a point on the chart; it is not a suggestion.</Note>
-      </Card>
+      </Card></div>
     </div>
-    {past && <Results past={past} setup={setup} />}
-    <Card title="Stocks with a price break in the last year" sub={`Opened more than 25% away from the last close, which NSE's price limits do not allow on a normal day. So a split, bonus, demerger or special dividend is missing from the price history. Prices from before that day are not used, and the stock is left out until it has ${w.needed} sessions again.`}>
-      {breaks == null ? <Note>Loading…</Note> : breaks.length === 0 ? <Note>None.</Note> : breaks.map((b) => (
-        <div key={b.stock_id} style={{ padding: "9px 0", borderTop: "1px solid var(--line)" }}><b style={{ fontSize: 12.5 }}>{b.stock_id.replace("NSE:", "")}</b><div className="dl-note">{b.text}</div></div>))}
-    </Card>
+    {past && <div id="su-past" className="su-past"><Results past={past} setup={setup} /></div>}
+    <div id="su-breaks"><Card title="Stocks with a price break in the last year" sub={`Opened more than 25% away from the last close, which NSE's price limits do not allow on a normal day. So a split, bonus, demerger or special dividend is missing from the price history. Prices from before that day are not used, and the stock is left out until it has ${w.needed} sessions again.`}>
+      {breaks == null ? <Note>Loading…</Note> : breaks.length === 0 ? <Note>None.</Note> : <div className="su-breaks">{breaks.map((b) => (
+        <div key={b.stock_id}><b>{b.stock_id.replace("NSE:", "")}</b><div className="dl-note">{b.text}</div></div>))}</div>}
+    </Card></div>
   </>);
 }

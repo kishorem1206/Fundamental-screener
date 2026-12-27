@@ -18,8 +18,8 @@
 .cv-back { background: var(--card); border-radius: 99px; height: 40px; padding: 0 16px 0 12px; display: inline-flex; gap: 8px; align-items: center; font-size: 12.5px; white-space: nowrap; }
 .cv-seg { background: var(--card); border-radius: 99px; padding: 4px; display: inline-flex; height: 40px; align-items: center; flex: none; }
 .cv-seg > button { padding: 6px 11px; border-radius: 99px; color: var(--soft); white-space: nowrap; font-size: 12.5px; line-height: 1.4; }
-.cv-seg > button[aria-pressed="true"] { background: var(--active-bg); color: var(--active-fg); }
-.cv-seg.blue > button[aria-pressed="true"] { background: var(--sel-bg); color: var(--sel-fg); }
+.cv-seg > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--active-bg); color: var(--active-fg); }
+.cv-seg.blue > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--sel-bg); color: var(--sel-fg); }
 .cv-seg > button i { font-style: normal; opacity: .7; margin-left: 5px; font-weight: 400; }
 .cv-field { background: var(--card); border-radius: 99px; height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--muted); font: 400 12.5px 'Poppins', sans-serif; }
 .cv-field input, .cv-field select { border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; min-width: 0; }
@@ -170,7 +170,7 @@
 .cv-drawer .body { flex: 1; overflow: auto; padding: 8px 22px 22px; scrollbar-width: thin; }
 .cv-drawer .tabs { background: var(--panel); border-radius: 99px; padding: 4px; display: inline-flex; margin: 0 22px 8px; align-self: flex-start; flex-wrap: wrap; }
 .cv-drawer .tabs button { padding: 7px 12px; border-radius: 99px; color: var(--soft); font-size: 13px; }
-.cv-drawer .tabs button[aria-pressed="true"] { background: var(--active-bg); color: var(--active-fg); }
+.cv-drawer .tabs button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--active-bg); color: var(--active-fg); }
 .cv-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cv-tile { background: var(--panel); border-radius: 16px; padding: 12px 14px; min-width: 0; }
 .cv-tile .k { font-size: 11px; color: var(--muted); font-weight: 400; }
@@ -180,7 +180,7 @@
 /* the older research parts inside the drawer read the Daylight palette */
 .cv-drawer .eyebrow { color: var(--muted); }
 .cv-drawer .stage-pill { background: var(--panel); border: 0; color: var(--soft); }
-.cv-drawer .stage-pill[aria-pressed="true"] { background: var(--active-bg); color: var(--active-fg); }
+.cv-drawer .stage-pill:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--active-bg); color: var(--active-fg); }
 
 /* narrower panels (a 1440px screen and below) */
 @container dlpanel (max-width: 1040px) {

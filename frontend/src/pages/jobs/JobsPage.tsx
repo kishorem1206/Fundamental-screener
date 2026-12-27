@@ -1,12 +1,14 @@
 // Background jobs (user, 25 Dec 2026): what each job does, how far a running one is, when it should be finished, and what
 // earlier runs did. It only shows; nothing is started from here. Data: backend app/jobs/status.py.
 import "./jobs.css";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Card, DataTable, Kpis } from "../../daylight/components";
 import { Slot } from "../../daylight/AppFrame";
+import { TableScroll } from "../../daylight/TableScroll";
+import { useSide } from "../../daylight/WorkspaceSwitch";
 import { getJobs, getRuns, useJobsNow, type Job, type JobRun } from "./jobsApi";
 import { at, count, current, duration, finish, nowIst, result, STEP, why } from "./jobsView";
-import { Bar } from "./JobPopups";
+import { Bar } from "./JobStatus";
 
 const RUN_COLOR: Record<JobRun["status"], string> = { running: "var(--accent)", ok: "var(--up-t)", failed: "var(--dn-t)", cut: "var(--dn-t)" };
 
@@ -21,7 +23,7 @@ function Steps({ run }: { run: JobRun }) {
               <td><div className="nm">{s.name}</div><div className="does">{s.does}</div></td>
               <td className="nw" style={{ color: STEP[s.status].color, fontWeight: 500 }}>{STEP[s.status].label}</td>
               <td className="nw">{count(s) || "—"}</td>
-              <td>{s.error ? <span style={{ color: "var(--dn-t)" }}>{s.error}</span> : s.work ?? "—"}</td>
+              <td>{s.error ? <span className="jb-err">{s.error}</span> : s.work ?? "—"}</td>
               <td className="nw">{duration(s.seconds)}{s.status === "running" && s.left != null ? <span className="mut">, {duration(s.left)} left</span> : null}</td>
               <td className="nw mut">{s.usual == null ? "Not timed yet" : duration(s.usual)}</td>
             </tr>
@@ -86,7 +88,55 @@ function LastRun({ job, today }: { job: Job; today: string }) {
   return <>{at(job.last.started, today)}<div style={{ color: RUN_COLOR[job.last.status] }}>{result(job.last)}</div></>;
 }
 
+/** What the last recorded run says, in the job's own words; nothing is guessed where no run is recorded. */
+function state(j: Job): { label: string; color: string; when: ReactNode; took: string } {
+  const none = { took: "—" };
+  if (j.live) {
+    const l = j.live;
+    return { ...none, label: !l.on ? "Switched off" : l.open ? "Updating" : "Waiting", color: l.on && l.open ? "var(--accent)" : "var(--muted)", when: null };
+  }
+  if (j.running) return { label: `Running, ${j.running.percent ?? 0}%`, color: "var(--accent)", when: null, took: `${duration(j.running.seconds)} so far` };
+  if (!j.last) return { ...none, label: "None recorded", color: "var(--muted)", when: null };
+  return { label: result(j.last), color: RUN_COLOR[j.last.status], when: null, took: duration(j.last.seconds) };
+}
+
+/** Trading: status first, then when, how long and what is next. */
+function JobsTable({ jobs, today }: { jobs: Job[]; today: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section className="dl-tbl" aria-label="All jobs">
+      <div className="head"><div><div className="ttl">All jobs</div><div className="dl-note">Choose one to see its steps and earlier runs</div></div></div>
+      <TableScroll label="All jobs"><table className="jb-t">
+        <thead><tr><th className="dl-id">Job</th><th>Status</th><th>Last run</th><th>Took</th><th>Next</th><th>Usual time</th><th>When it runs</th><th>Where</th><th><span className="sr-only">Run</span></th></tr></thead>
+        <tbody>{jobs.map((j) => {
+          const s = state(j), on = open === j.key, flip = () => setOpen(on ? null : j.key), l = j.live;
+          return (
+            <Fragment key={j.key}>
+              <tr className="pick" onClick={flip} data-on={on || undefined}>
+                <td className="dl-id"><span className="nm">{j.name}</span><span className="does">{j.does}</span></td>
+                <td><span className="jb-st" style={{ color: s.color }}><i /><span style={{ whiteSpace: "normal" }}>{s.label}</span></span>{j.paused_until && <div className="mut">Paused until {at(`${j.paused_until}T20:30`, today)}</div>}</td>
+                <td className="nw">{l ? <>{l.updated_at ? at(l.updated_at, today) : l.on ? "The market is closed" : "—"}{l.stocks ? <div className="mut">{l.stocks.toLocaleString("en-IN")} stocks from {l.source}</div> : null}</> : j.running ? `Began ${at(j.running.started, today)}` : j.last ? at(j.last.started, today) : "—"}</td>
+                <td className="nw">{s.took}</td>
+                <td className="nw">{j.paused_until ? "—" : j.next ? at(j.next, today) : "—"}</td>
+                <td className="nw">{j.usual ? duration(j.usual) : "—"}{j.usual && j.not_timed ? <div className="mut">{j.not_timed} of {j.steps.length} steps not timed yet</div> : null}</td>
+                <td style={{ minWidth: 170 }}>{j.when}</td><td className="nw">{j.where}</td>
+                <td><button className="dl-btn panel" aria-expanded={on} aria-label={`${on ? "Close" : "Steps and runs of"} ${j.name}`} onClick={(e) => { e.stopPropagation(); flip(); }}>{on ? "Close" : j.live ? "Steps" : "Steps and runs"}</button></td>
+              </tr>
+              {on && <tr className="jb-open"><td colSpan={9}><div className="jb-more">
+                {j.steps.length > 0 && <><h3>What it does, in order</h3>
+                  <ol>{j.steps.map((x) => <li key={x.step}><b style={{ fontWeight: 600 }}>{x.name}.</b> {x.does}{x.usual ? <span className="mut"> Usually {duration(x.usual)}.</span> : null}</li>)}</ol></>}
+                {!j.live && <><h3>Earlier runs</h3><History job={j} /></>}
+                {!j.steps.length && j.live && <p className="mut">It has no separate steps.</p>}
+              </div></td></tr>}
+            </Fragment>);
+        })}</tbody>
+      </table></TableScroll>
+    </section>
+  );
+}
+
 export function JobsPage() {
+  const trading = useSide().side === "trading";
   const now = useJobsNow();
   const [data, setData] = useState<{ now: string; jobs: Job[] } | null>(null);
   const [error, setError] = useState("");
@@ -119,6 +169,7 @@ export function JobsPage() {
         { id: "next", label: "Next weekly job", value: at(weekly?.next, today), sub: "or later, if the Mac is off then" },
       ]} />
       {busy.map((r) => <Running key={r.id} run={r} />)}
+      {trading ? <JobsTable jobs={jobs} today={today} /> :
       <DataTable title="All jobs" sub="Choose one to see its steps and earlier runs">
         <table className="jb-tbl">
           <thead><tr><th>Job</th><th>When</th><th>Last run</th><th>Next</th><th>Usual time</th><th>Runs</th></tr></thead>
@@ -148,7 +199,7 @@ export function JobsPage() {
             ))}
           </tbody>
         </table>
-      </DataTable></>}
+      </DataTable>}</>}
     </>
   );
 }

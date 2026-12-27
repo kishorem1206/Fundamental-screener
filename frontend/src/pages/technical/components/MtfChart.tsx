@@ -52,7 +52,7 @@ export function MtfChart({ candles, pane, divergences = [] }: { candles: MtfChar
 
   if (candles.length < 2) return <div className="text-gray-600 text-xs p-4">Not enough candles to draw.</div>;
   const h = hover !== null ? candles[hover] : candles[candles.length - 1];
-  const every = Math.max(1, Math.ceil(candles.length / 6));
+  const every = Math.max(1, Math.ceil(candles.length / Math.min(6, Math.max(2, Math.floor(width / 110)))));      // a date for every 110px, so they never touch
   const idx = (date: string) => candles.findIndex((c) => sameDay(c.t, date));
   const divLines = pane === "rsi" ? divergences.map((d) => ({ d, i1: idx(d.p1.date), i2: idx(d.p2.date) })).filter((x) => x.i1 >= 0 && x.i2 >= 0) : [];
 
@@ -75,7 +75,7 @@ export function MtfChart({ candles, pane, divergences = [] }: { candles: MtfChar
         {[0, 0.25, 0.5, 0.75, 1].map((f) => {
           const v = g.lo + (g.hi - g.lo) * f;
           return <g key={f}><line x1={LEFT} x2={LEFT + g.plot} y1={g.y(v)} y2={g.y(v)} stroke={GRID} />
-            <text x={LEFT + g.plot + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>;
+            <text x={LEFT + g.plot + 4} y={g.y(v) + 3} fontSize={11} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>;
         })}
         {candles.map((c, i) => {
           const color = c.c >= c.o ? UP : DOWN, top = g.y(Math.max(c.o, c.c)), bot = g.y(Math.min(c.o, c.c));
@@ -89,7 +89,7 @@ export function MtfChart({ candles, pane, divergences = [] }: { candles: MtfChar
         {pane === "rsi" ? (<>
           {[70, 60, 50, 30].map((v) => (
             <g key={v}><line x1={LEFT} x2={LEFT + g.plot} y1={g.py(v)} y2={g.py(v)} stroke={v === 60 ? SIG : GRID} strokeDasharray={v === 60 ? "4 3" : undefined} />
-              <text x={LEFT + g.plot + 4} y={g.py(v) + 3} fontSize={10} fill={INK}>{v}</text></g>))}
+              <text x={LEFT + g.plot + 4} y={g.py(v) + 3} fontSize={11} fill={INK}>{v}</text></g>))}
           <path d={path(candles.map((c) => c.rsi), g.x, g.py)} fill="none" stroke={LINE} strokeWidth={1.4} />
         </>) : (<>
           <line x1={LEFT} x2={LEFT + g.plot} y1={g.py(0)} y2={g.py(0)} stroke={GRID} />
@@ -98,7 +98,7 @@ export function MtfChart({ candles, pane, divergences = [] }: { candles: MtfChar
               fill={c.hist >= 0 ? UP : DOWN} opacity={0.45} />)))}
           <path d={path(candles.map((c) => c.macd), g.x, g.py)} fill="none" stroke={LINE} strokeWidth={1.4} />
           <path d={path(candles.map((c) => c.signal), g.x, g.py)} fill="none" stroke={SIG} strokeWidth={1.2} />
-          <text x={LEFT + g.plot + 4} y={g.py(0) + 3} fontSize={10} fill={INK}>0</text>
+          <text x={LEFT + g.plot + 4} y={g.py(0) + 3} fontSize={11} fill={INK}>0</text>
         </>)}
         {divLines.map(({ d, i1, i2 }, k) => {
           const bull = d.type.includes("BULLISH"), color = bull ? UP : DOWN;
@@ -110,8 +110,8 @@ export function MtfChart({ candles, pane, divergences = [] }: { candles: MtfChar
           );
         })}
         {hover !== null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={g.top + PANE_H} stroke="var(--text-dim)" strokeDasharray="3 3" />}
-        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={10} fill={INK} textAnchor="middle">{label(c.t)}</text> : null))}
-        <text x={LEFT} y={g.top - 4} fontSize={10} fill={INK}>{pane === "rsi" ? "RSI 14" : "MACD 12/26/9"}</text>
+        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={11} fill={INK} textAnchor={i === 0 ? "start" : "middle"}>{label(c.t)}</text> : null))}
+        <text x={LEFT} y={g.top - 4} fontSize={11} fill={INK}>{pane === "rsi" ? "RSI 14" : "MACD 12/26/9"}</text>
       </svg>
       <p className="text-[10px] text-gray-600 mt-1">
         {pane === "rsi" ? "Dashed gold line: 60. Divergences join their two swing pivots on price and RSI (green bullish, red bearish; dashed hidden). " : "Blue MACD, gold signal, bars the histogram. "}

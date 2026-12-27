@@ -5,6 +5,7 @@ import type { ChartSettings } from "../chartApi";
 import { Icon } from "./icons";
 import { box } from "./Menus";
 import { SymbolSearch } from "./SymbolSearch";
+import { SidePanel } from "../panels/SidePanel";
 
 function Modal({ title, onClose, children, width = "w-[34rem]" }: { title: string; onClose: () => void; children: React.ReactNode; width?: string }) {
   useEffect(() => {
@@ -141,15 +142,19 @@ export const SHORTCUTS: [string, string][] = [
   ["Double-click an axis", "Reset that axis"], ["Right-click price axis", "Scale menu"],
 ];
 
+const DRAWING = /^(⌥[THVJCF]$|⌥⇧R|Esc|Enter|Delete)/, SCALE = /axis/;
 export function HelpPanel({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const hit = SHORTCUTS.filter(([k, v]) => `${k} ${v}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const groups: [string, typeof SHORTCUTS][] = [["Drawing", hit.filter(([k]) => DRAWING.test(k))], ["Chart and panels", hit.filter(([k]) => !DRAWING.test(k) && !SCALE.test(k))], ["Price scale", hit.filter(([k]) => SCALE.test(k))]];
   return (
-    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Shortcuts">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Keyboard shortcuts</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
-      <table className="w-full"><tbody>{SHORTCUTS.map(([k, v]) => (
-        <tr key={k} style={{ borderTop: "1px solid var(--border-subtle)" }}><td className="py-1 pr-2 font-mono" style={{ color: "var(--accent-gold-bright)" }}>{k}</td><td className="py-1">{v}</td></tr>
-      ))}</tbody></table>
+    <SidePanel label="Shortcuts" title="Keyboard shortcuts" onClose={onClose} pinned={<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a shortcut" aria-label="Find a shortcut" style={{ width: "100%" }} />}>
+      {groups.map(([name, rows]) => rows.length > 0 && <section key={name}><p className="eyebrow mt-3">{name}</p><table className="w-full"><tbody>{rows.map(([k, v]) => (
+        <tr key={k} style={{ borderTop: "1px solid var(--border-subtle)" }}><td className="py-1 pr-2" style={{ width: "42%" }}><kbd>{k}</kbd></td><td className="py-1">{v}</td></tr>
+      ))}</tbody></table></section>)}
+      {!groups.some(([, r]) => r.length) && <p style={{ color: "var(--text-dim)" }}>No shortcut matches “{q}”.</p>}
       <p className="mt-3" style={{ color: "var(--text-dim)" }}>On Windows and Linux use Alt for ⌥ and Ctrl for ⌘. Pitchforks, Gann, patterns, Elliott waves, cycles and positions arrive with W4.</p>
-    </aside>
+    </SidePanel>
   );
 }
 

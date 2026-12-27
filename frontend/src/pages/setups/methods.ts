@@ -5,7 +5,7 @@ import type { Average, Candle, CyclePart, Limits, Phase, SetupId, SetupRow, Setu
 import { day, dipsText, inr, n1, signed, STATUS_INFO, type Editable } from "./setupsView";
 
 /** A column only this method has. `up`: the smallest first when it is picked. */
-export interface Column { key: string; label: string; title: string; sort: (r: SetupRow) => number | string; cell: (r: SetupRow) => string; tip?: (r: SetupRow) => string; up?: boolean }
+export interface Column { key: string; label: string; title: string; sort: (r: SetupRow) => number | string; cell: (r: SetupRow) => string; tip?: (r: SetupRow) => string; up?: boolean; /** a second line in the cell */ under?: (r: SetupRow) => string }
 type Fact = [label: string, value: string, title?: string];
 type Rule = [title: string, text: string];
 export interface Method {
@@ -20,7 +20,9 @@ export interface Method {
   fall?: boolean;                                                // it reads a pullback, not a rest
   rise: string;                                                  // what "Rise before" is measured from
   card: (r: SetupRow) => Fact[]; lines: (r: SetupRow | ReadingOnly, l: Limits) => Fact[]; columns: Column[];
+  cardNote?: (r: SetupRow) => string;                            // under the card's own figures: the period they are for
   editable: Editable[];
+  checkHeads?: Record<string, string>; ruleHeads?: Record<string, string>;      // a heading over the check (by key) or the rule (by title) that opens a part
   idea: string; rules: (l: Limits) => Rule[]; test: string; note: string; needed: number;
 }
 type ReadingOnly = Omit<SetupRow, "stock_id" | "symbol" | "name" | "sector" | "industry" | "market_cap" | "cap" | "indexes">;
@@ -43,6 +45,8 @@ export const CYCLE_PART: Record<CyclePart, string> = { "1": "Phase 1, a base", "
 const partOf = (r: Pick<SetupRow, "cycle">) => (r.cycle ? CYCLE_PART[r.cycle] : "too new to say");
 const candleOf = (r: Pick<SetupRow, "candle" | "kind">) => (r.candle && r.kind ? CANDLE[r.kind as Candle] : "none yet"), heldAt = (r: Pick<SetupRow, "held">) => (r.held ? r.held.name.replace(" average", "") : "—");
 const dipOf = (g: number) => (Math.abs(g) < 0.05 ? "its low touched it" : `its low ${n1(Math.abs(g))}% ${g < 0 ? "under" : "above"} it`);
+/** "quarter to 30 Sep 2026": the growth figures are never shown without it. */
+export const quarterOf = (r: Pick<SetupRow, "growth">) => (r.growth ? `quarter to ${day(r.growth.quarter)}` : "");
 const profitGrowth = (r: Pick<SetupRow, "growth">) => { const g = r.growth; return !g ? "—" : g.turned ? "from a loss" : !g.profit ? "a loss" : signed(g.profit_growth, 0); };
 
 export const METHODS: Record<SetupId, Method> = {
@@ -58,6 +62,8 @@ export const METHODS: Record<SetupId, Method> = {
     editable: [
       { key: "min_move_pct", label: "Rise before the rest at least", unit: "%", main: true }, { key: "min_adr_pct", label: "Average daily range at least", unit: "%", main: true }, TRADED, REST,
       { key: "min_signs", label: "Tightness signs at least", unit: "of 3", whole: true }, NEAR],
+    checkHeads: { prior_move: "The rise and the trend", base_length: "The rest", near_level: "Near the level" },
+    ruleHeads: { "A strong rise": "The rise and the trend", "A rest of two weeks to two months": "The rest", "The level": "The breakout" },
     idea: "A stock rises fast, then rests in a narrow range while the averages catch up. The screen finds that rest, marks the top of it, and shows when the price closes above.",
     rules: (l) => [
       everyStock([l.min_adr_pct > 0 && `an average daily range of ${n1(l.min_adr_pct)}% or more`, l.min_value_cr > 0 && `₹${n1(l.min_value_cr, 1)} crore or more traded on a middle day`]),
@@ -83,6 +89,8 @@ export const METHODS: Record<SetupId, Method> = {
     editable: [
       { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true }, { key: "max_last_pct", label: "Last pullback at most", unit: "%", main: true }, TRADED, REST,
       { key: "min_dips", label: "Pullbacks at least", unit: "number", whole: true }, { key: "min_move_pct", label: "Rise before the rest at least", unit: "%" }, PRICE, NEAR],
+    checkHeads: { averages_in_order: "The trend and the leader", prior_move: "The rest and its pullbacks", level_unbroken: "Near the level" },
+    ruleHeads: { "In a rising trend": "The trend and the leader", "A strong rise": "The rest and its pullbacks", "The level": "The breakout" },
     idea: "VCP stands for volatility contraction pattern. A leading stock rests, and each pullback is smaller than the one before; the method reads that as sellers running out. The screen measures the pullbacks, marks the top of the last one, and shows when the price closes above.",
     rules: (l) => [
       tradedAndPrice(l),
@@ -114,6 +122,8 @@ export const METHODS: Record<SetupId, Method> = {
     editable: [
       { key: "tight_ranges", label: "Narrow area at most", unit: "daily ranges", main: true }, { key: "max_risk_pct", label: "Reference stop at most", unit: "% away", main: true }, TRADED, REST,
       { key: "min_tight", label: "Narrow area at least", unit: "sessions", whole: true }, { key: "warning_days", label: "No warning candle for", unit: "sessions", whole: true }, PRICE, NEAR],
+    checkHeads: { rising_200: "The trend and the market", base_length: "The rest and its narrow area", near_level: "Near the pivotal point" },
+    ruleHeads: { "In a longer rise": "The trend and the market", "A quiet, narrow area": "The rest and its narrow area", "The pivotal point": "The breakout" },
     idea: "Jesse Livermore waited for what he called the pivotal point: the price at which a leading stock that has gone quiet starts to move again. It often lies inside the rest, below its highest high. The screen looks for the quiet area, marks its top, and shows when the price closes above. One warning candle is enough to wait.",
     rules: (l) => [
       tradedAndPrice(l),
@@ -135,16 +145,18 @@ export const METHODS: Record<SetupId, Method> = {
     averages: [{ key: "sma50", name: "50-day" }, { key: "sma150", name: "150-day" }, { key: "sma200", name: "200-day" }], mini: 0, chart: "",
     level: "The top of the rest, or of its handle", stop: (l) => `The low of the rest or its handle, or ${n1(l.max_risk_pct, 0)}% down if that is nearer`, ownLimits: "price or traded value", table: "Every leader in an uptrend",
     rise: "From the lowest low of the six months before the rest",
-    card: (r) => [["Profit growth", profitGrowth(r)], ["Sales growth", signed(r.growth?.sales_growth, 0)]],
+    card: (r) => [["Profit growth", profitGrowth(r)], ["Sales growth", signed(r.growth?.sales_growth, 0)]], cardNote: quarterOf,
     lines: (r) => [["Profit per share", profitGrowth(r), "The newest quarter against the same one a year before"], ["Sales", signed(r.growth?.sales_growth, 0), "The newest quarter against the same one a year before"],
       ["Quarter", r.growth ? `to ${day(r.growth.quarter)}` : "not known", r.growth ? `Counted from ${day(r.growth.public)}` : undefined], ["RS Rating", String(r.rs ?? "—"), RS_TITLE],
       ["Handle", r.handle ? `${n1(r.handle.depth_pct)}% deep` : "none", r.handle ? `The last pullback, from ₹${inr(r.handle.high)} on ${day(r.handle.start)}` : "No pullback in the upper part of the rest"]],
     columns: [
-      { key: "profit", label: "Profit", title: "Profit per share, the newest quarter against the same one a year before", sort: (r) => (r.growth?.turned ? 1e6 : r.growth?.profit_growth ?? -1e9), cell: profitGrowth, tip: (r) => (r.growth ? `Quarter to ${day(r.growth.quarter)}` : "Not known") },
+      { key: "profit", label: "Profit", title: "Profit per share, the newest quarter against the same one a year before", sort: (r) => (r.growth?.turned ? 1e6 : r.growth?.profit_growth ?? -1e9), cell: profitGrowth, tip: (r) => (r.growth ? `Quarter to ${day(r.growth.quarter)}` : "Not known"), under: quarterOf },
       { key: "sales", label: "Sales", title: "Sales, the newest quarter against the same one a year before", sort: (r) => r.growth?.sales_growth ?? -1e9, cell: (r) => signed(r.growth?.sales_growth, 0) }, rsColumn],
     editable: [
       { key: "min_growth_pct", label: "Profit and sales growth at least", unit: "%", main: true }, { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true }, TRADED, REST,
       { key: "max_tight_pct", label: "Rest or last pullback at most", unit: "% deep" }, { key: "max_risk_pct", label: "Reference stop at most", unit: "% away" }, PRICE, NEAR],
+    checkHeads: { growth: "The company's results", averages_in_order: "The chart: trend and leader", base_length: "The chart: the rest" },
+    ruleHeads: { "A fast-growing company": "The company's results", "In a rising trend": "The chart: trend and leader", "Tight, with rising lows": "The chart: the rest and the breakout" },
     idea: "Dan Zanger looks for fast-growing companies whose shares already lead the market, and waits for them to rest in a tight pattern. The move that counts comes on heavy volume. This is the only method here that reads the company's results, so a stock can have the whole chart and still not be Ready.",
     rules: (l) => [
       tradedAndPrice(l),
@@ -176,6 +188,8 @@ export const METHODS: Record<SetupId, Method> = {
     editable: [
       { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true }, { key: "tight_ranges", label: "Last week at most", unit: "daily ranges", main: true }, TRADED, REST,
       { key: "stretch_pct", label: "Far from the average from", unit: "%" }, { key: "close_ranges", label: "From the 10-day average at most", unit: "daily ranges" }, { key: "max_risk_pct", label: "Reference stop at most", unit: "% away" }, PRICE, NEAR],
+    checkHeads: { leader: "The leader and its place in the cycle", rested: "The point it stands at", longer_trend: "Beside the setup" },
+    ruleHeads: { "Wedge pop": "The three points on the way up, in their order", "Tight and close": "What is asked at each of them", "Far from the average": "The rest of the cycle", "Ready and breaking out": "The breakout" },
     idea: "Oliver Kell reads prices as a cycle that repeats: a last fall, a turn, a rise in steps, a blow-off, and the same steps down again. The screen places every stock in that cycle and shows the leaders at the three points on the way up where the method acts: the wedge pop, the EMA crossback and the base n' break.",
     rules: (l) => [
       tradedAndPrice(l),
@@ -204,11 +218,13 @@ export const METHODS: Record<SetupId, Method> = {
       ["Fall from its high", `${n1(r.base.depth_pct)}%`, `From ₹${inr(r.base.level)} on ${day(r.base.start)}`], ["Back to the high, against the stop", r.reward == null ? "—" : `${n1(r.reward)} to 1`, r.old_high == null ? undefined : `The way up to ₹${inr(r.old_high)}, the highest of 60 sessions, for each rupee down to the stop`], ["RS Rating", String(r.rs ?? "—"), RS_TITLE]],
     columns: [
       { key: "candle", label: "Candle", title: "What the candle at the end of the pullback shows", sort: (r) => candleOf(r), cell: candleOf, tip: (r) => (r.candle ? `On ${day(r.candle.date)}, ${n1(r.candle.width_pct)}% from low to high` : ""), up: true },
-      { key: "held", label: "Level", title: "The average or earlier high it came back to; point at it for the price", sort: (r) => r.held?.name ?? "zz", cell: heldAt, tip: (r) => (r.held ? `₹${inr(r.held.price)}, ${dipOf(r.held.gap_pct)}` : "None within reach"), up: true },
+      { key: "held", label: "Level", title: "The average or earlier high it came back to; point at it for the price", sort: (r) => r.held?.name ?? "zz", cell: heldAt, under: (r) => (r.held ? dipOf(r.held.gap_pct) : ""), tip: (r) => (r.held ? `₹${inr(r.held.price)}, ${dipOf(r.held.gap_pct)}` : "None within reach"), up: true },
       { key: "reward", label: "Room", title: "The way back to the old high for each rupee down to the stop", sort: (r) => r.reward ?? -1, cell: (r) => (r.reward == null ? "—" : `${n1(r.reward)}×`) }, rsColumn],
     editable: [
       { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true }, { key: "min_pullback_pct", label: "Pullback at least", unit: "% from the high", main: true }, TRADED,
       { key: "near_support_pct", label: "Low within", unit: "% of a level" }, { key: "trigger_days", label: "Candle counts for", unit: "sessions", whole: true }, { key: "max_risk_pct", label: "Candle at most", unit: "% wide" }, { key: "min_reward", label: "Room back to the high at least", unit: "times the stop" }, PRICE],
+    checkHeads: { leader: "The trend around it", pulled_back: "The pullback", candle: "The candle", deep_enough: "Beside the setup" },
+    ruleHeads: { "A leader": "The trend around it", "A pullback": "The pullback", "Selling that is taken up": "The candle: either of two kinds", "The level": "The breakout" },
     idea: "Charles Harris waits for a strong stock to fall back, and acts near the low instead of at a new high. The question is whether the level holds. The screen looks for one candle that suggests it: a dip under the level that was taken back the same day, or a day so quiet that the selling seems to pause. That candle's high is the level, and its low is where the method gives up.",
     rules: (l) => [
       tradedAndPrice(l),
@@ -238,11 +254,13 @@ export const METHODS: Record<SetupId, Method> = {
       ["Twice the risk above the level", r.twice == null ? "—" : `₹${inr(r.twice)}`, "Where the method takes a third off and moves its stop up to the entry"], ["RS Rating", String(r.rs ?? "—"), RS_TITLE]],
     columns: [
       { key: "candle", label: "Candle", title: "Which of the three entry candles the last day is", sort: (r) => candleOf(r), cell: candleOf, tip: (r) => (r.candle ? `On ${day(r.candle.date)}, ${n1(r.candle.width_pct)}% from low to high; an average day moves ${n1(r.adr_pct)}%` : ""), up: true },
-      { key: "held", label: "Average", title: "The key average it rests at; point at it for the price", sort: (r) => r.held?.name ?? "zz", cell: heldAt, tip: (r) => (r.held ? `₹${inr(r.held.price)}, ${dipOf(r.held.gap_pct)}` : "None within reach"), up: true },
+      { key: "held", label: "Average", title: "The key average it rests at; point at it for the price", sort: (r) => r.held?.name ?? "zz", cell: heldAt, under: (r) => (r.held ? dipOf(r.held.gap_pct) : ""), tip: (r) => (r.held ? `₹${inr(r.held.price)}, ${dipOf(r.held.gap_pct)}` : "None within reach"), up: true },
       { key: "cycle", label: "Phase", title: "The part of its price cycle: 1L is late phase 1, 2E is early phase 2", sort: (r) => r.cycle ?? "9", cell: (r) => r.cycle ?? "—", tip: partOf, up: true }, rsColumn],
     editable: [
       { key: "min_rs", label: "RS Rating at least", unit: "of 99", main: true, whole: true }, { ...REST, main: true }, TRADED, { key: "max_depth_pct", label: "Rest at most", unit: "% deep" }, { key: "fast_adr_pct", label: "10-day average counts from", unit: "% a day" },
       { key: "trigger_days", label: "Candle counts for", unit: "sessions", whole: true }, { key: "max_risk_pct", label: "Stop at most", unit: "% away" }, PRICE],
+    checkHeads: { right_phase: "Its cycle and the leader", base_length: "The rest", candle: "The entry candle", rs_line: "More about it" },
+    ruleHeads: { "The right part of the cycle": "Its cycle and the leader", "A rest": "The rest", "Trigger bar": "The entry candle: any one of these three", "A close stop": "The stop and the breakout" },
     idea: "The Blueprint course puts the place before the candle: the same candle means something in a leader that rests inside an uptrend, and nothing in a stock that is topping. So the screen first asks where a stock is in its cycle and whether it leads. Then it waits until the rest has come back to a key average, and looks for one candle that keeps the stop close.",
     rules: (l) => [
       tradedAndPrice(l),

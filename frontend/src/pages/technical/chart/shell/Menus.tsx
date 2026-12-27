@@ -71,13 +71,13 @@ export function IntervalChoices({ tf, onTf, indexOnly, close }: { tf: string; on
     {groups.map(([h, xs]) => (
       <div key={h}>
         <MenuHead>{h}</MenuHead>
-        {xs.map((x) => (
+        <div role="menu" aria-label={h}>{xs.map((x) => (
           <div key={x} className="flex items-center">
             <MenuItem active={x === tf} disabled={indexOnly && parseTf(x)?.kind === "min"} onClick={() => { onTf(x); close(); }}>{tfLabel(x)}</MenuItem>
-            <button className="px-2" disabled={BAR_INTERVALS.includes(x)} title={BAR_INTERVALS.includes(x) ? "Always on the bar" : favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
+            <button className="px-2" role="menuitemcheckbox" aria-checked={favs.includes(x)} aria-label={`${tfLabel(x)} on the bar`} disabled={BAR_INTERVALS.includes(x)} title={BAR_INTERVALS.includes(x) ? "Always on the bar" : favs.includes(x) ? "Remove from the bar" : "Add to the bar"} onClick={() => toggleFav(x)}
                     style={{ color: favs.includes(x) ? "var(--accent-gold-bright)" : "var(--text-dim)" }}>{favs.includes(x) ? "★" : "☆"}</button>
           </div>
-        ))}
+        ))}</div>
       </div>
     ))}
     <MenuHead>Your own</MenuHead>
@@ -113,19 +113,20 @@ export function CandlesMenu({ type, onType, tf, onTf, indexOnly, onSettings }: {
       <button className="dl-chip" aria-pressed={open} aria-haspopup="menu" aria-label="Chart type, intervals and settings" title="Chart type, every interval, chart settings"
               onClick={() => setOpen(!open)}>{cur?.label ?? "Candles"} ▾</button>
       {open && (
-        <div role="menu" className="dl-menu" style={{ left: 0, right: "auto", width: 300 }}>
+        <div role="group" aria-label="Chart type, intervals and settings" className="dl-menu" style={{ left: 0, right: "auto", width: 300 }}>
           <MenuHead>Chart type</MenuHead>
+          <div role="menu" aria-label="Chart type">
           {CHART_TYPES.map((c, i) => (
             <div key={c.id}>
               {i > 0 && CHART_TYPES[i - 1].group !== c.group && <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />}
               {c.id === "tpo" && NOT_BUILT.map((n) => <MenuItem key={n.label} disabled title={n.why} onClick={() => {}}>{n.label} <span className="text-xs">(not available)</span></MenuItem>)}
               <MenuItem active={c.id === type} title={c.note} onClick={() => { onType(c.id); close(); }}>{c.label}</MenuItem>
             </div>
-          ))}
+          ))}</div>
           <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />
           <IntervalChoices tf={tf} onTf={onTf} indexOnly={indexOnly} close={close} />
           <div className="my-1" style={{ borderTop: "1px solid var(--border-subtle)" }} />
-          <MenuItem onClick={() => { onSettings(); close(); }}>Chart settings…</MenuItem>
+          <div role="menu" aria-label="Settings"><MenuItem onClick={() => { onSettings(); close(); }}>Chart settings…</MenuItem></div>
         </div>
       )}
     </div>

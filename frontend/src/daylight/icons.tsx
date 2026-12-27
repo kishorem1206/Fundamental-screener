@@ -39,6 +39,8 @@ export const ToolIcon = {
   undo: () => <Tool size={19}><path d="M7 6 3 10l4 4" /><path d="M3 10h9a5 5 0 0 1 0 10" /></Tool>,
   redo: () => <Tool size={19}><path d="m13 6 4 4-4 4" /><path d="M17 10H8a5 5 0 0 0 0 10" /></Tool>,
   full: () => <Tool size={19}><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></Tool>,
+  summary: () => <Tool size={18}><rect x="2.5" y="3" width="15" height="14" rx="2.5" /><path d="M12 3v14" /></Tool>,
+  draw: () => <Tool size={18}><path d="M4 16l1-3.6L13.6 3.8a1.6 1.6 0 0 1 2.3 0l.3.3a1.6 1.6 0 0 1 0 2.3L7.6 15z" /></Tool>,
   camera: () => <Tool size={19}><rect x="2" y="6" width="16" height="11" rx="2" /><circle cx="10" cy="11.5" r="3" /><path d="M7 6l1.5-2h3L13 6" /></Tool>,
   calendar: () => <Tool size={18}><rect x="3" y="4" width="14" height="13" rx="1.5" /><path d="M3 8h14M7 2v4M13 2v4" /></Tool>,
   // the drawing bar

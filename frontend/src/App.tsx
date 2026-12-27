@@ -1,6 +1,6 @@
 import DailyPage from "./pages/markets/daily/DailyPage";
 import { GlanceDrawer, openGlance, useOpenOnPage, type PageFocus } from "./shared/components/StockGlance";
-import { Suspense, lazy, useState, useEffect, useCallback } from "react";
+import { Suspense, lazy, useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
 import { api } from "./api";
 import type { FullAnalysis, Stock } from "./types";
 import { type Section } from "./app/TopBar";
@@ -23,9 +23,11 @@ import CombinedScore from "./pages/combined-score/CombinedScore";
 import PortfolioApp from "./pages/portfolio/PortfolioApp";
 import AdminPage from "./pages/admin/AdminPage";
 import { JobsPage } from "./pages/jobs/JobsPage";
-import { JobPopups } from "./pages/jobs/JobPopups";
+import { JobStatus } from "./pages/jobs/JobStatus";
+import { StatusLine } from "./app/StatusLine";
 import { setUsageSection, startUsage } from "./app/usage";
 import { readParam, writeParams } from "./app/urlState";
+import { onReturn, pushView } from "./app/pageState";
 import { OpportunitiesPage } from "./pages/opportunities/OpportunitiesPage";
 import { SetupsPage } from "./pages/setups/SetupsPage";
 import TechnicalScreener from "./pages/technical/TechnicalScreener";
@@ -45,7 +47,7 @@ const initialSection = (): Section => {
   return (s === "technical" && MOVED[readParam("tab") ?? ""]) || (s && SECTIONS.includes(s) ? s : "explore");
 };
 // the sub-page parameters that belong to one section, cleared when the user moves to another
-const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], setups: ["setup", "setup_view"], assistant: ["chat"], fno: ["fno", "fno_symbol", "fno_expiry", "fno_tab", "fno_strategy", "fno_portfolio"] };
+const SECTION_PARAMS: Record<string, string[]> = { technical: ["tab", "symbol", "tf"], setups: ["setup", "setup_view"], market: ["market_tab"], daily: ["daily_view", "daily_list", "daily_on"], assistant: ["chat"], fno: ["fno", "fno_symbol", "fno_expiry", "fno_tab", "fno_strategy", "fno_portfolio"] };
 
 export default function App() {
   // an analysis open at the reload opens again (its progress first, if it is still running)
@@ -54,7 +56,7 @@ export default function App() {
   const [recentAnalyses, setRecentAnalyses] = useState<FullAnalysis[]>([]);
   const [allStocks, setAllStocks] = useState<Stock[]>([]);
   const [startError, setStartError] = useState("");
-  const [section, setSection] = useState<Section>(initialSection);
+  const [section, putSection] = useState<Section>(initialSection);
   // the Technical Screener's chart draws the whole screen (the Daylight design): no app header under it
   const [fullPage, setFullPage] = useState(false);
   useEffect(() => {
@@ -62,6 +64,16 @@ export default function App() {
     writeParams({ section, ...Object.fromEntries(stale.map((k) => [k, null])) });
   }, [section]);
   useEffect(() => { writeParams({ analysis: analysisId }); }, [analysisId]);
+
+  /** Opens a page. To or from a Trading page it is a step the browser's Back returns from. */
+  const at = useRef(section); at.current = section;
+  const setSection = useCallback((next: Section) => {
+    const own = (x: Section) => sideOf(x, readSides().side ?? "investing") === "trading";
+    if (next !== at.current && (own(next) || own(at.current)))
+      pushView({ section: next, ...Object.fromEntries(Object.entries(SECTION_PARAMS).filter(([k]) => k !== next).flatMap(([, v]) => v).map((k) => [k, null])) });
+    putSection(next);
+  }, []);
+  useEffect(() => onReturn(() => { const s = initialSection(); if (s !== at.current) { setFocus(null); putSection(s); } }), []);
 
   const phase: Phase = analysis ? "result" : analysisId ? "progress" : "explore";
 
@@ -76,6 +88,13 @@ export default function App() {
     if (now !== side) setSide(now);
     keepSides({ side: now, left: { ...kept.left, [now]: { section: shown, analysis: analysisId } } });
   }, [shown, side, analysisId]);
+
+  // Trading's own look (daylight/trading.css): the frame on that side, and the pages inside it; Portfolio keeps the app's
+  useLayoutEffect(() => {
+    const d = document.documentElement.dataset, on = side === "trading";
+    if (on) d.side = "trading"; else delete d.side;
+    if (on && shown !== "portfolio") d.ws = "trading"; else delete d.ws;
+  }, [side, shown]);
 
   useEffect(startUsage, []);
   useEffect(() => setUsageSection(phase === "explore" ? section : "analysis"), [phase, section]);
@@ -190,8 +209,10 @@ export default function App() {
       <GlanceDrawer onAnalyse={startFullAnalysis} />
       <AlertNotifier />
       <ExplainPanel />
-      {isAdmin && <JobPopups hidden={phase === "explore" && section === "jobs"} onOpen={() => openSection("jobs")} />}
-      <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
+      <StatusLine>
+        <RunningAnalyses openId={analysisId} onOpenRunning={handleAnalysisStarted} onOpenFinished={handleViewAnalysis} />
+        {isAdmin && <JobStatus hidden={phase === "explore" && section === "jobs"} onOpen={() => openSection("jobs")} />}
+      </StatusLine>
       {/* Every page sits in the Daylight frame (daylight/AppFrame.tsx); the chart draws its own frame, so there the frame steps aside
           ("bare") without unmounting the page. */}
       <AppFrame section={section} onSection={openSection} allStocks={allStocks} onPick={handleTopBarPick}

@@ -1,9 +1,12 @@
 // The Setups page (backend app/technical/setups, stored scan): named swing-trading setups, one sub-page a method. Today: a
 // small chart for each stock at or near its level. Full table: everything with a rise behind it. How it works: the rules
 // and how past breakouts went. Changing a limit asks the server for a new list; the other filters run in the browser.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Slot } from "../../daylight/AppFrame";
 import { Button, Card, Note, Pager, ScoreCell, Segmented, StatStrip, Tag } from "../../daylight/components";
+import { Applied, setOnes, SortTh, StockCell } from "../../daylight/ListParts";
+import { TableScroll } from "../../daylight/TableScroll";
+import { onReturn, pushView, rowProps, useChanged, useDetail, useKeepScroll, useKept } from "../../app/pageState";
 import { NavIcon } from "../../daylight/icons";
 import { names, useExplain } from "../../insights/useExplain";
 import { readParam, writeParams } from "../../app/urlState";
@@ -31,20 +34,22 @@ function SetupCard({ row, setup, limits, asOf, onOpen }: { row: SetupRow; setup:
     getSetupStock(setup, row.symbol, limits).then((x) => { if (!off) setD(x); }).catch(() => { if (!off) setFailed(true); });
     return () => { off = true; };
   }, [setup, row.symbol, limits]);
-  const s = STATUS_INFO[row.status];
+  const s = STATUS_INFO[row.status], own = METHODS[setup].card(row), under = METHODS[setup].cardNote?.(row);
+  const rise: [string, string] = ["Rise before", signed(row.base.move_pct, 0)], rest: [string, string] = [METHODS[setup].fall ? "Since high" : "Rest", `${row.base.sessions} session${row.base.sessions === 1 ? "" : "s"}`];
+  const facts = own.length ? own : [rise, rest];              // Qullamaggie's own evidence is the rise and the rest
   return (
-    <button className="dl-card" onClick={onOpen} aria-label={`${row.symbol}, ${s.label}, ${levelText(row)}`} style={{ textAlign: "left", display: "flex", flexDirection: "column", alignItems: "stretch", minWidth: 0, cursor: "pointer" }}>
-      <span className="r" style={{ justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-        <span style={{ minWidth: 0 }}><span className="dl-sym" style={{ display: "block" }}>{row.symbol}</span><span className="dl-nm" style={{ display: "block" }}>{row.name}</span>{row.as_of !== asOf && <span className="dl-nm" style={{ display: "block" }}>Last traded {day(row.as_of)}</span>}</span>
+    <button className="dl-card su-card" onClick={onOpen} data-row={row.symbol} aria-label={`${row.symbol}, ${s.label}, ${levelText(row)}`}>
+      <span className="who">
+        <span><span className="dl-sym">{row.symbol}</span><span className="dl-nm">{row.name}</span>{row.as_of !== asOf && <span className="dl-nm">Last traded {day(row.as_of)}</span>}</span>
         <Tag tone={s.tone} title={hintOf(setup, row.status)}>{s.label}</Tag>
       </span>
-      <span style={{ display: "block", minHeight: 118 }}>{d ? <SetupChart setup={setup} mini bars={d.bars} reading={d.reading} /> : <span className="dl-note">{failed ? "The chart could not be read." : "Loading…"}</span>}</span>
-      <span style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "6px 14px", marginTop: 10, fontSize: 12 }}>
-        <span><span className="mut">Level </span><b>₹{inr(row.level)}</b></span><span style={{ textAlign: "right" }}><b>{levelText(row)}</b></span>
-        {METHODS[setup].card(row).map(([k, v], i) => <span key={k} style={{ textAlign: i % 2 ? "right" : undefined }}><span className="mut">{k} </span><b>{v}</b></span>)}
-        <span><span className="mut">Rise before </span><b>{signed(row.base.move_pct, 0)}</b></span><span style={{ textAlign: "right" }}><span className="mut">{METHODS[setup].fall ? "Since high" : "Rest"} </span><b>{row.base.sessions} session{row.base.sessions === 1 ? "" : "s"}</b></span>
-        <span><span className="mut">Score </span><b>{n1(row.score, 0)}</b><span className="mut"> · {row.passed} of {row.of} checks</span></span><span style={{ textAlign: "right" }}><span className="mut">Ref. stop </span><b>{n1(row.risk_pct)}% away</b></span>
-        <span title="A middle day of the last 20"><span className="mut">Traded a day </span><b>{tradedText(row.value_cr)}</b></span><span style={{ textAlign: "right" }}><span className="mut">Daily range </span><b>{n1(row.adr_pct)}%</b></span>
+      <span className="plot">{d ? <SetupChart setup={setup} mini bars={d.bars} reading={d.reading} /> : <span className="dl-note">{failed ? "The chart could not be read." : "Loading…"}</span>}</span>
+      <span className="own">{facts.map(([k, v]) => <span key={k}><span className="mut">{k} </span><b>{v}</b></span>)}{under && <span className="mut wide">{under}</span>}</span>
+      <span className="rest">
+        <span><span className="mut">Level </span><b>₹{inr(row.level)}</b></span><span><b>{levelText(row)}</b></span>
+        {own.length > 0 && [rise, rest].map(([k, v]) => <span key={k}><span className="mut">{k} </span><b>{v}</b></span>)}
+        <span><span className="mut">Score </span><b>{n1(row.score, 0)}</b><span className="mut"> · {row.passed} of {row.of} checks</span></span><span><span className="mut">Ref. stop </span><b>{n1(row.risk_pct)}% away</b></span>
+        <span title="A middle day of the last 20"><span className="mut">Traded a day </span><b>{tradedText(row.value_cr)}</b></span><span><span className="mut">Daily range </span><b>{n1(row.adr_pct)}%</b></span>
       </span>
     </button>
   );
@@ -52,16 +57,20 @@ function SetupCard({ row, setup, limits, asOf, onOpen }: { row: SetupRow; setup:
 
 /** The page: a sub-page for each method in the tabs row. Both choices live in the address bar, so a reload comes back to them. */
 export function SetupsPage() {
-  const [method, setMethod] = useState<SetupId>(() => SETUPS.find((x) => x === readParam("setup")) ?? "qullamaggie");
-  const [view, setView] = useState<View>(() => VIEWS.find((x) => x === readParam("setup_view")) ?? "today");
-  useEffect(() => { writeParams({ setup: method, setup_view: view === "today" ? null : view }); }, [method, view]);
+  const theMethod = () => SETUPS.find((x) => x === readParam("setup")) ?? "qullamaggie", theView = () => VIEWS.find((x) => x === readParam("setup_view")) ?? "today";
+  const [method, putMethod] = useState<SetupId>(theMethod);
+  const [view, putView] = useState<View>(theView);
+  useEffect(() => { writeParams({ setup: method, setup_view: view === "today" ? null : view }); }, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  // a method and a view are steps for the browser's Back; the view stays when the method changes
+  const go = (m: SetupId, v: View) => { if (m !== method || v !== view) pushView({ setup: m, setup_view: v === "today" ? null : v }); putMethod(m); putView(v); };
+  useEffect(() => onReturn(() => { if (readParam("section") === "setups") { putMethod(theMethod()); putView(theView()); } }), []);
   return (<>
     <Slot name="tabs">
       <div role="tablist" aria-label="Setups" className="dl-seg dl-seg-card">
-        {SETUPS.map((id) => <button key={id} role="tab" aria-selected={method === id} aria-pressed={method === id} title={METHODS[id].about} onClick={() => setMethod(id)}>{METHOD_NAME[id]}</button>)}
+        {SETUPS.map((id) => <button key={id} role="tab" aria-selected={method === id} title={METHODS[id].about} onClick={() => go(id, view)}>{METHOD_NAME[id]}</button>)}
       </div>
     </Slot>
-    <Method key={method} method={method} view={view} setView={setView} />
+    <Method key={method} method={method} view={view} setView={(v) => go(method, v)} />
   </>);
 }
 
@@ -71,14 +80,16 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
   const [past, setPast] = useState<PastResults | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [limits, setLimits] = useState<Limits>({});
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [limits, setLimits] = useKept<Limits>(`su:${method}:limits`, {});
+  const [typed, setTyped] = useKept<Record<string, string>>(`su:${method}:typed`, {});
   const [wrong, setWrong] = useState<string | null>(null);
-  const [f, setF] = useState<SetupFilters>(NO_FILTERS);
-  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "status", dir: 1 });
-  const [phase, setPhase] = useState<Phase | "">("");             // Kell: a point of the cycle, which brings in the stocks without a setup
-  const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [f, setF] = useKept<SetupFilters>(`su:${method}:filters`, NO_FILTERS);
+  const [sort, setSort] = useKept<{ key: string; dir: 1 | -1 }>(`su:${method}:sort`, { key: "status", dir: 1 });
+  const [phase, setPhase] = useKept<Phase | "">(`su:${method}:phase`, "");             // Kell: a point of the cycle, which brings in the stocks without a setup
+  const [page, setPage] = useKept(`su:${method}:page`, 0);
+  const [open, setOpen] = useDetail<string>(`setup:${method}`, (x) => x);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  useKeepScroll(`su:${method}:${view}`, !!list);
   const [tries, setTries] = useState(0);
   const set = <K extends keyof SetupFilters>(k: K, v: SetupFilters[K]) => setF((x) => ({ ...x, [k]: v }));
 
@@ -89,7 +100,7 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
     return () => { off = true; };
   }, [method, limits, tries]);
   useEffect(() => { getPastResults(method).then(setPast).catch(() => setPast(null)); }, [method]);
-  useEffect(() => setPage(0), [f, sort, list, phase]);
+  useChanged(() => setPage(0), [f, sort, limits, phase]);
 
   const sectors = useMemo(() => [...new Set((list?.rows ?? []).map((r) => r.sector).filter(Boolean) as string[])].sort(), [list]);
   const base = useMemo(() => (phase ? [...(list?.rows ?? []), ...((list?.others ?? []) as unknown as SetupRow[])].filter((r) => r.phase === phase) : list?.rows ?? []).filter((r) => passes(r, f, true)), [list, f, phase]);
@@ -106,9 +117,15 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
   };
   const standard = () => { setTyped({}); setWrong(null); if (Object.keys(limits).length) setLimits({}); };
   const th = (key: string, label: string, title?: string, right = true, up = ["symbol", "status", "to_level", "risk"].includes(key)) => (
-    <th key={key} title={title} className={right ? "dl-r" : ""} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
-      <button style={{ color: "inherit", font: "inherit" }} onClick={() => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : up ? 1 : -1 }))}>
-        {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</button></th>);
+    <SortTh key={key} k={key} title={title} right={right} id={key === "symbol"} sort={sort} onSort={() => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : up ? 1 : -1 }))}>{label}</SortTh>);
+  const lift = (key: string) => { const { [key]: _, ...rest } = limits; setLimits(rest); setTyped(({ [key]: __, ...t }) => t); };
+  const only = setOnes([
+    ["phase", phase, phase && `Point: ${PHASE_NAME[phase]}`, () => setPhase("")], ["status", f.status, f.status && STATUS_INFO[f.status].label, () => set("status", "")],
+    ["universe", f.universe !== "ALL", UNIVERSES.find(([id]) => id === f.universe)?.[1], () => set("universe", "ALL")], ["sector", f.sector, f.sector, () => set("sector", "")],
+    ...CAPS.filter(([id]) => f.caps.includes(id)).map(([id, l]): [string, unknown, string, () => void] => [id, true, `${l} cap`, () => set("caps", f.caps.filter((x) => x !== id))]), ["search", f.search.trim(), `“${f.search.trim()}”`, () => set("search", "")],
+    ...editable.filter((e) => e.key in limits).map((e): [string, unknown, string, () => void] => [e.key, true, `Your limit: ${e.label} ${limits[e.key]} ${e.unit}`, () => lift(e.key)]),
+  ]);
+  const clearAll = () => { setF(NO_FILTERS); setPhase(""); standard(); };
   const all = past?.groups?.all && Object.values(past.groups.all)[0];
   const field = (e: Editable) => (
     <label key={e.key} style={{ display: "block", marginTop: 10 }}><span className="dl-label" style={{ display: "block", marginTop: 0 }}>{e.label} ({e.unit})</span>
@@ -119,7 +136,7 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
     <>
       <Slot name="top">{list?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>At the close of {day(list.as_of)}</span>}</Slot>
       <Slot name="info"><p style={{ fontWeight: 600 }}>{m.name}: {m.about[0].toLowerCase() + m.about.slice(1)}.</p><p className="mut" style={{ marginTop: 4 }}>Every stock is read each evening against the rules of the method. Past results are shown, failures included. {list?.disclaimer} Completed days only. It feeds no score.</p></Slot>
-      <Slot name="right">
+      <Slot name="right" label="Filters and limits" count={only.length}>
         <Card className="dl-filters" title="Limits" right={<button className="mut" style={{ fontSize: 12 }} onClick={standard}>Standard limits</button>}>
           {editable.filter((e) => e.main).map(field)}
           <details style={{ marginTop: 8 }}><summary style={{ cursor: "pointer", fontSize: 12.5 }}>More limits</summary>{editable.filter((e) => !e.main).map(field)}</details>
@@ -138,7 +155,7 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
       </Slot>
 
       <div className="r" style={{ gap: 10, flexWrap: "wrap" }}>
-        <Segmented<View> label="View" value={view} onChange={setView} options={[{ id: "today", label: "Today" }, { id: "table", label: "Full table" }, { id: "guide", label: "How it works" }]} />
+        <Segmented<View> className="su-views" label="View" value={view} onChange={setView} options={[{ id: "today", label: "Today" }, { id: "table", label: "Full table" }, { id: "guide", label: "How it works" }]} />
         <span className="dl-note">{m.about}.</span>
       </div>
 
@@ -158,14 +175,15 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
 
       {list?.as_of && view !== "guide" && list.cycle && <CycleMap cycle={list.cycle} picked={phase} onPick={(p) => { setPhase(p); if (p) { set("status", ""); setView("table"); } }} />}
 
+      {list?.as_of && view === "today" && only.length > 0 && <div className="su-applied"><Applied items={only} onClear={clearAll} /></div>}
       {list?.as_of && view === "today" && near.map(({ status, rows: r }) => (
-        <section key={status} aria-label={STATUS_INFO[status].label} style={{ display: "grid", gap: 10 }}>
-          <div className="r" style={{ justifyContent: "space-between", gap: 10, padding: "0 6px" }}>
-            <div><span style={{ fontWeight: 600, fontSize: 15 }}>{STATUS_INFO[status].label}</span><span className="dl-note"> · {hintOf(method, status)}</span></div>
-            {r.length > CARDS && <button className="dl-note" style={{ color: "var(--accent)" }} onClick={() => { set("status", status); setView("table"); }}>All {r.length} in the table</button>}
+        <section key={status} className="su-near" aria-label={STATUS_INFO[status].label}>
+          <div className="hd">
+            <div><h2>{STATUS_INFO[status].label}</h2><span className="mut"> {r.length}</span><span className="dl-note"> · {hintOf(method, status)}</span></div>
+            {r.length > CARDS && <button className="dl-link" onClick={() => { set("status", status); setView("table"); }}>All {r.length} in the table</button>}
           </div>
-          {r.length === 0 ? <Card><Note>None today with these limits and filters.</Note></Card> : (
-            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 290px), 1fr))" }}>
+          {r.length === 0 ? <Card><Note>None today with these limits and filters. {only.length > 0 && <button className="dl-link" onClick={clearAll}>Clear them</button>}</Note></Card> : (
+            <div className="su-cards">
               {r.slice(0, CARDS).map((x) => <SetupCard key={x.symbol} row={x} setup={method} limits={limits} asOf={list.as_of!} onOpen={() => setOpen(x.symbol)} />)}</div>)}
         </section>))}
 
@@ -179,38 +197,39 @@ function Method({ method, view, setView }: { method: SetupId; view: View; setVie
               <Pager page={page} pages={pages} onPage={setPage} />
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}><table>
+          <Applied items={only} onClear={clearAll} />
+          <TableScroll label="Every stock on the list"><table>
             <thead><tr>
               {th("symbol", "Stock", undefined, false)}{th("status", "Status", undefined, false)}
+              {m.columns.map((c) => th(c.key, c.label, c.title, true, c.up))}
               {th("score", "Score", "Up to 70 for the checks passed and up to 30 for a longer rest. It orders the list and forecasts nothing")}{th("checks", "Checks", "Checks passed of those that could be made")}{th("close", "Close ₹")}
               {th("to_level", "To level", "How far the close is below (or past) the level; sorted by distance either way")}
-              {m.columns.map((c) => th(c.key, c.label, c.title, true, c.up))}
               {th("move", "Rise before", m.rise)}
               {m.fall ? th("rest", "Pullback", "Sessions since the high, and how far price fell") : th("rest", "Rest", "Sessions in the rest, and how deep it went")}
               {th("risk", "Ref. stop", "How far the reference stop is")}{th("value", "Traded ₹ Cr", "A middle day of the last 20")}
             </tr></thead>
             <tbody>
               {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => { const s = STATUS_INFO[r.status]; return (
-                <tr key={r.symbol} onClick={() => setOpen(r.symbol)} style={{ cursor: "pointer" }}>
-                  <td><button onClick={(e) => { e.stopPropagation(); setOpen(r.symbol); }} style={{ textAlign: "left" }}><span className="dl-sym" style={{ display: "block" }}>{r.symbol}</span><span className="dl-nm" style={{ display: "block" }}>{r.name}</span>{r.as_of !== list.as_of && <span className="dl-nm" style={{ display: "block" }}>Last traded {day(r.as_of)}</span>}</button></td>
+                <tr key={r.symbol} {...rowProps(r.symbol, () => setOpen(r.symbol))} style={{ cursor: "pointer" }}>
+                  <StockCell sym={r.symbol} name={r.name} more={r.as_of !== list.as_of ? `Last traded ${day(r.as_of)}` : null} />
                   <td><Tag tone={s.tone} title={hintOf(method, r.status)}>{s.label}</Tag>{r.breakout?.fell_back && <span className="dl-nm" style={{ display: "block" }}>fell back {day(r.breakout.fell_back.date)}</span>}</td>
+                  {m.columns.map((c) => { const more = c.under?.(r); return <td key={c.key} className="dl-r" title={c.tip?.(r)} style={{ whiteSpace: "nowrap" }}>{c.cell(r)}{more && <span className="dl-nm" style={{ display: "block" }}>{more}</span>}</td>; })}
                   <td className="dl-r"><ScoreCell main value={r.score} title={r.points && `Checks ${r.points.checks} of 70 · length of rest ${r.points.length} of 30`} /></td>
                   <td className="dl-r" style={{ whiteSpace: "nowrap" }}>{r.passed} of {r.of}</td>
                   <td className="dl-r">{inr(r.close)}</td>
                   <td className="dl-r" title={`Level ₹${inr(r.level)}`} style={{ whiteSpace: "nowrap" }}>{r.to_level_pct == null ? "—" : r.to_level_pct >= 0 ? `${n1(r.to_level_pct)}%` : <span className="dl-up">past by {n1(-r.to_level_pct)}%</span>}</td>
-                  {m.columns.map((c) => <td key={c.key} className="dl-r" title={c.tip?.(r)} style={{ whiteSpace: "nowrap" }}>{c.cell(r)}</td>)}
                   <td className="dl-r">{n1(r.base.move_pct, 0)}%</td>
                   <td className="dl-r" style={{ whiteSpace: "nowrap" }}>{r.base.sessions}<span className="mut"> · {n1(r.base.depth_pct, 0)}% deep</span></td>
                   <td className="dl-r">{r.risk_pct < 0 ? "reached" : `${n1(r.risk_pct)}%`}</td><td className="dl-r">{n1(r.value_cr, r.value_cr < 1 ? 2 : r.value_cr < 10 ? 1 : 0)}</td>
                 </tr>); })}
-              {rows.length === 0 && <tr><td colSpan={10 + m.columns.length} className="mut" style={{ textAlign: "center", height: 80 }}>No stocks match these filters.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={10 + m.columns.length} className="mut"><div className="tr-none">No stocks match these filters. {only.length > 0 && <button className="dl-link" onClick={clearAll}>Clear them</button>}</div></td></tr>}
             </tbody>
-          </table></div>
+          </table></TableScroll>
           <div className="foot"><span>{list.disclaimer}</span><span style={{ whiteSpace: "nowrap" }}>{count(rows.length, "stock")}</span></div>
         </section>)}
 
       {list?.as_of && view === "guide" && <SetupsGuide setup={method} list={list} past={past} />}
-      {open && <SetupDetail setup={method} symbol={open} limits={limits} onClose={() => setOpen(null)} />}
+      {open && <SetupDetail setup={method} symbol={open} limits={limits} onClose={close} />}
     </>
   );
 }

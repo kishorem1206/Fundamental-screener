@@ -3,12 +3,13 @@
 // Index names and peers open in the chart.
 import { useEffect, useState } from "react";
 import { getSector, type RsLatest, type SectorResponse } from "../chartApi";
+import { SidePanel } from "../panels/SidePanel";
 
 const DIM = "var(--text-dim)";
 const UP = "rgb(var(--tw-green-500))", DOWN = "rgb(var(--tw-red-500))";
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? "—" : `${x >= 0 ? "+" : ""}${x.toFixed(1)}%`);
 const col = (x: number | null | undefined) => (x === null || x === undefined ? DIM : x >= 0 ? UP : DOWN);
-const QUAD: Record<string, string> = { LEADING: UP, IMPROVING: "#38bdf8", WEAKENING: "#f5b942", LAGGING: DOWN };
+const QUAD: Record<string, string> = { LEADING: UP, IMPROVING: "var(--sel-fg)", WEAKENING: "var(--text)", LAGGING: DOWN };
 
 function Rs({ label, r, onOpen }: { label: string; r: RsLatest | null; onOpen?: () => void }) {
   if (!r) return null;
@@ -35,11 +36,7 @@ export function SectorPanel({ symbol, onSymbol, onClose }: { symbol: string; onS
   const b = s?.breadth?.latest;
   const me = s?.stock_id;
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Sector">
-      <div className="flex items-center justify-between mb-1">
-        <p className="eyebrow">Sector and market</p>
-        <button onClick={onClose} aria-label="Close" style={{ color: DIM }}>✕</button>
-      </div>
+    <SidePanel label="Sector" title={<>Sector and market</>} onClose={onClose}>
       {error && <p style={{ color: "var(--accent-red)" }}>{error}</p>}
       {!s && !error && <p style={{ color: DIM }}>Loading…</p>}
       {s && <>
@@ -80,7 +77,7 @@ export function SectorPanel({ symbol, onSymbol, onClose }: { symbol: string; onS
             <thead><tr style={{ color: DIM }}><th className="text-left font-normal">#</th><th className="text-left font-normal">Stock</th><th className="text-right font-normal">Rel 1M</th><th className="text-right font-normal">Rel 3M</th><th className="text-right font-normal">Return 3M</th></tr></thead>
             <tbody>
               {s.peers.rows.map((p) => (
-                <tr key={p.stock_id} style={{ borderTop: "1px solid var(--border-subtle)", background: p.stock_id === me ? "rgba(var(--accent-gold-rgb),0.1)" : undefined }}>
+                <tr key={p.stock_id} aria-current={p.stock_id === me || undefined} style={{ borderTop: "1px solid var(--border-subtle)" }}>
                   <td className="py-0.5 pr-1" style={{ color: DIM }}>{p.rank}</td>
                   <td className="py-0.5"><button className="hover:underline" onClick={() => onSymbol(p.symbol)}>{p.symbol}</button></td>
                   <td className="py-0.5 text-right tabular-nums" style={{ color: col(p.rel_1m) }}>{pct(p.rel_1m)}</td>
@@ -93,6 +90,6 @@ export function SectorPanel({ symbol, onSymbol, onClose }: { symbol: string; onS
           <p className="mt-1" style={{ color: DIM }}>Like-for-like peers: basic industry, else industry. Ranked by 3-month return relative to the index; a description, not a recommendation.</p>
         </>}
       </>}
-    </aside>
+    </SidePanel>
   );
 }

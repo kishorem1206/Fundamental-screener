@@ -5,7 +5,9 @@
 import { useMemo, useState } from "react";
 import { useExplain } from "../../../../insights/useExplain";
 import { cagr, interestCover, waterfall, waterfallGap, yoy } from "./derive";
-import { Box, Empty, Foot, Loading, Sect, Seg, Spark, Stat, ViewHead, inr, signed, ticks, tone, useView, useWidth, useX } from "./kit";
+import { Box, Empty, Foot, Loading, Sect, Seg, Spark, Stat, ViewHead, Wide, inr, signed, ticks, tone, useView, useWidth, useX } from "./kit";
+import { useKept } from "../../../../app/pageState";
+import { SidePanel } from "../panels/SidePanel";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d }));
@@ -87,7 +89,7 @@ function Combo({ periods, bars, line }: { periods: string[]; bars: Line; line: L
         {line && Lv.map((v, i) => v == null ? null : <circle key={i} cx={L + i * cw + cw / 2} cy={ly(v)} r={3} fill="var(--card)" stroke="var(--text)" strokeWidth={1.5}><title>{`${fy(P[i])}: ${money(v, line.unit)}`}</title></circle>)}
         {P.map((p, i) => <text key={p} x={L + i * cw + cw / 2} y={bot + 16} fontSize="9.5" fill="var(--muted)" textAnchor="middle">{p.endsWith("-03-31") ? p.slice(2, 4) : fy(p).replace(" ", " ")}</text>)}
       </svg>
-      <div style={{ display: "flex", gap: 18, justifyContent: "center", fontSize: 11, fontWeight: 400 }} className="mut">
+      <div style={{ display: "flex", gap: 18, justifyContent: "center", fontSize: 11, fontWeight: 400 }} className="mut cv-legend">
         <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: line?.unit === "₹" || !line ? "var(--blue)" : "var(--neutral)", marginRight: 6 }} />{bars.label} ({bars.unit}{bars.unit === "₹ Cr" ? ", lakh Cr on the axis" : ""}{line ? ", left" : ""})</span>
         {line && <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 9, border: "1.5px solid var(--text)", marginRight: 6 }} />{line.label} ({line.unit}, right)</span>}
       </div>
@@ -105,7 +107,8 @@ function Waterfall({ get, period }: { get: (k: string) => number | null; period:
   // running level for the floating bars
   let level = 0;
   const bars = steps.map((s) => { if (s.kind === "total") { level = s.value; return { ...s, a: 0, b: s.value }; } const a = level; level += s.value; return { ...s, a, b: level }; });
-  const hi = Math.max(...bars.map((b) => Math.max(b.a, b.b))) * 1.12, H = 250, top = 26, bot = H - 50, cw = w / bars.length;
+  const hi = Math.max(...bars.map((b) => Math.max(b.a, b.b))) * 1.12, tight = w / bars.length < 96, H = tight ? 270 : 250, top = 26, bot = H - (tight ? 62 : 50), cw = w / bars.length;
+  const wrap = (t: string) => t.split(" ").reduce<string[]>((a, x) => (a.length && `${a[a.length - 1]} ${x}`.length <= 9 ? [...a.slice(0, -1), `${a[a.length - 1]} ${x}`] : [...a, x]), []);
   const y = (x: number) => bot - (x / hi) * (bot - top);
   return (
     <div className="cv-grid cv-wf" style={{ gridTemplateColumns: "230px 24px 1fr", alignItems: "center" }}>
@@ -117,7 +120,7 @@ function Waterfall({ get, period }: { get: (k: string) => number | null; period:
       </div>
       <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.8" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>
       <div ref={ref}>
-        <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={`From operating profit to net profit, ${fy(period)}`}>
+        <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} style={{ overflow: "visible" }} role="img" aria-label={`From operating profit to net profit, ${fy(period)}`}>
           <line x1={0} x2={w} y1={bot} y2={bot} stroke="var(--grid)" />
           {bars.map((b, i) => { const x0 = i * cw + cw * 0.16, bw = cw * 0.68, yt = y(Math.max(b.a, b.b)), yb = y(Math.min(b.a, b.b));
             const fill = b.kind === "total" ? (i === bars.length - 1 ? "var(--blue)" : "var(--neutral)") : b.kind === "up" ? "var(--up)" : "var(--dn-bar)";
@@ -125,10 +128,12 @@ function Waterfall({ get, period }: { get: (k: string) => number | null; period:
               <rect x={x0} y={yt} width={bw} height={Math.max(2, yb - yt)} rx={4} fill={fill}><title>{`${b.label}: ₹${fmt(b.value, 0)} Cr`}</title></rect>
               {i < bars.length - 1 && <line x1={x0 + bw} x2={(i + 1) * cw + cw * 0.16} y1={y(b.b)} y2={y(b.b)} stroke="var(--muted)" strokeDasharray="2 3" />}
               <text x={x0 + bw / 2} y={yt - 7} fontSize="11" fontWeight={600} fill="var(--text)" textAnchor="middle">{b.kind === "total" ? `₹${fmt(b.value, 0)}` : `${b.value > 0 ? "+" : "−"}${fmt(Math.abs(b.value), 0)}`}</text>
-              <text x={x0 + bw / 2} y={bot + 17} fontSize="11" fill="var(--soft)" textAnchor="middle">{b.label}</text>
-              <text x={x0 + bw / 2} y={bot + 31} fontSize="10" fill="var(--muted)" textAnchor="middle">{b.pctOfRevenue == null ? "" : `${b.pctOfRevenue.toFixed(1)}% of revenue`}</text>
+              {tight ? wrap(b.label).map((t, k) => <text key={k} x={x0 + bw / 2} y={bot + 15 + k * 12} fontSize="10" fill="var(--soft)" textAnchor="middle">{t}</text>)
+                : <text x={x0 + bw / 2} y={bot + 17} fontSize="11.5" fill="var(--soft)" textAnchor="middle">{b.label}</text>}
+              <text x={x0 + bw / 2} y={bot + (tight ? 54 : 32)} fontSize={tight ? "10" : "11"} fill="var(--muted)" textAnchor="middle">{b.pctOfRevenue == null ? "" : `${b.pctOfRevenue.toFixed(1)}%${tight ? "" : " of revenue"}`}</text>
             </g>; })}
         </svg>
+        <div className="cv-key mut"><span><i style={{ background: "var(--neutral)" }} />a total</span><span><i style={{ background: "var(--up)" }} />adds</span><span><i style={{ background: "var(--dn-bar)" }} />takes away</span><span><i style={{ background: "var(--blue)" }} />net profit</span>{tight && <span>percentages are of revenue</span>}</div>
         {Math.abs(gap) > Math.abs(steps[4].value) * 0.005 && <p className="mut" style={{ fontSize: 11, margin: 0 }}>The steps differ from profit before tax by ₹{fmt(Math.abs(gap), 0)} Cr (exceptional items or rounding in Screener's figures).</p>}
       </div>
     </div>
@@ -140,7 +145,7 @@ export function FinancialsScreen({ symbol, embedded = false }: { symbol: string;
   const { data, err } = useX<Fin>("financials", symbol);
   useExplain(embedded ? null : "chart.financials", data?.statements ? { symbol } : null);
   const groups = Object.keys(data?.statements ?? {});
-  const [g, setG] = useState("Income statement");
+  const [g, setG] = useKept(`chart.financials.${symbol}${embedded ? ".panel" : ""}`, "Income statement");
   const key = data?.statements?.[g] ? g : groups[0];
   const cur = key ? data?.statements?.[key] : undefined;
   const by = useMemo(() => new Map((cur?.rows ?? []).map((r) => [r.key, r])), [cur]);
@@ -178,15 +183,15 @@ export function FinancialsScreen({ symbol, embedded = false }: { symbol: string;
         {key === "Income statement" && <Box title={`From revenue to net profit, ${fy(P[0])}`} right="₹ Cr · tax worked out as profit before tax minus net profit" style={{ marginTop: 12 }}>
           <Waterfall get={get0} period={P[0]} /></Box>}
         <Sect title={SHORT[key ?? ""] ?? key ?? ""} sub={`${basis}, ₹ Cr unless marked · ${fy(P[0])} highlighted`} />
-        <Box>
-          <div className="cv-scroll"><table className="cv-stmt" aria-label={key}>
+        <Box className="cv-flush">
+          <Wide label={key ?? "Statement"} plain={embedded}><table className="cv-stmt" aria-label={key}>
             <thead><tr><th>Line</th><th>{P.length} {q ? "quarters" : "years"}</th><th className="n">YoY</th>{P.map((p, i) => <th key={p} className={`n${i === 0 ? " hl" : ""}`}>{fy(p)}</th>)}</tr></thead>
             <tbody>{cur.rows.map((r) => { const y = yoyOf(r, P), bold = kpis.some((k) => k.key === r.key); return (
               <tr key={r.key}><td style={{ fontWeight: bold ? 600 : 400 }}>{r.label} <span className="mut">{r.unit}</span></td>
                 <td><Spark values={[...r.values].reverse()} w={72} h={20} color={bold ? "var(--blue)" : "var(--neutral)"} last={bold ? "var(--blue)" : "var(--neutral)"} /></td>
                 <td className={`n ${tone(y?.v)}`} style={{ fontWeight: 600 }}>{yoyText(y)}</td>
                 {r.values.map((v, i) => <td key={i} className={`n${i === 0 ? " hl" : ""}`}>{fmt(v, r.unit === "%" || r.unit === "₹" ? (r.unit === "₹" ? 2 : 1) : 0)}</td>)}</tr>); })}</tbody>
-          </table></div>
+          </table></Wide>
         </Box>
       </>}
       {data && (data.not_available?.length || data.source) && (
@@ -254,7 +259,10 @@ export function ForecastScreen({ symbol }: { symbol: string }) {
         </div>
         <div className="cv-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 12 }}>
           <Box title="EPS: reported against the estimate" right="ring = estimate · dot = reported">
-            {data.surprises.length ? <><Surprises s={data.surprises} /><p className="mut" style={{ fontSize: 11, margin: 0 }}>Green at or above the estimate, red below. Results calendar and Yahoo estimates.</p></> : <p className="mut">No estimates stored around past results.</p>}
+            {data.surprises.length ? <><Surprises s={data.surprises} />
+              <table className="cv-small" aria-label="EPS reported against the estimate"><thead><tr><th>Quarter to</th><th className="n">Estimate</th><th className="n">Reported</th><th className="n">Difference</th></tr></thead>
+                <tbody>{data.surprises.map((x) => <tr key={x.date}><td>{x.quarter}</td><td className="n">{x.estimate == null ? "—" : `₹${fmt(x.estimate)}`}</td><td className="n">{x.actual == null ? "—" : `₹${fmt(x.actual)}`}</td><td className={`n ${tone(x.surprise_pct)}`}>{signed(x.surprise_pct)}</td></tr>)}</tbody></table>
+              <p className="mut" style={{ fontSize: 12, margin: "8px 0 0" }}>Green at or above the estimate, red below. Results calendar and Yahoo estimates.</p></> : <p className="mut">No estimates stored around past results.</p>}
           </Box>
           <Box title="EPS estimate revisions" right="EPS now against 30 and 90 days earlier">
             {data.revisions.length > 1 ? <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
@@ -265,14 +273,14 @@ export function ForecastScreen({ symbol }: { symbol: string }) {
         </div>
         <Sect title="Estimates" />
         <Box>{data.estimates.length ? (
-          <div className="cv-scroll"><table><thead><tr>{["Metric", "Period", "Average", "Low", "High", "Analysts", "Growth", "Source"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>{data.estimates.map((e, i) => <tr key={i}>{[e.metric, e.period, fmt(e.avg), fmt(e.low), fmt(e.high), e.analysts ?? "—", pct(e.growth_pct), `${e.source} ${e.as_of ?? ""}`].map((v, j) => <td key={j}>{String(v)}</td>)}</tr>)}</tbody></table></div>
+          <Wide label="Estimates"><table><thead><tr>{["Metric", "Period", "Average", "Low", "High", "Analysts", "Growth", "Source"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{data.estimates.map((e, i) => <tr key={i}>{[e.metric, e.period, fmt(e.avg), fmt(e.low), fmt(e.high), e.analysts ?? "—", pct(e.growth_pct), `${e.source} ${e.as_of ?? ""}`].map((v, j) => <td key={j}>{String(v)}</td>)}</tr>)}</tbody></table></Wide>
         ) : <p className="mut" style={{ margin: 0 }}>No forward estimates stored.</p>}</Box>
         <Sect title="EPS estimate revisions" />
         <Box>{data.revisions.length ? (
-          <div className="cv-scroll"><table><thead><tr>{["Read on", "Period", "EPS now", "30 days ago", "90 days ago", "30-day change", "Raised / cut (30d)", "Analysts"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <Wide label="EPS estimate revisions"><table><thead><tr>{["Read on", "Period", "EPS now", "30 days ago", "90 days ago", "30-day change", "Raised / cut (30d)", "Analysts"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>{data.revisions.map((r, i) => <tr key={i}>{[r.date, r.period, fmt(r.eps_now), fmt(r.eps_30d_ago), fmt(r.eps_90d_ago)].map((v, j) => <td key={j}>{v}</td>)}
-              <td style={{ color: ptone(r.revision_30d_pct), fontWeight: 600 }}>{pct(r.revision_30d_pct)}</td><td>{r.up_30d ?? "—"} / {r.down_30d ?? "—"}</td><td>{r.analysts ?? "—"}</td></tr>)}</tbody></table></div>
+              <td style={{ color: ptone(r.revision_30d_pct), fontWeight: 600 }}>{pct(r.revision_30d_pct)}</td><td>{r.up_30d ?? "—"} / {r.down_30d ?? "—"}</td><td>{r.analysts ?? "—"}</td></tr>)}</tbody></table></Wide>
         ) : <p className="mut" style={{ margin: 0 }}>No revision history stored.</p>}</Box>
         <Foot>{data.note}</Foot>
       </>}
@@ -290,7 +298,7 @@ function Bars({ pts, color }: { pts: [string, number][]; color: string }) {
   if (!pts.length) return null;
   const max = Math.max(...pts.map((p) => Math.abs(p[1])), 1);
   return (
-    <svg viewBox={`0 0 ${pts.length * 22} 50`} className="w-full h-12" role="img">
+    <svg viewBox={`0 0 ${pts.length * 22} 50`} className="w-full h-12" role="img" aria-label={pts.map(([p, v]) => `${p}: ${fmt(v, 0)}`).join(", ")}>
       {pts.map(([p, v], i) => <rect key={p} x={i * 22 + 3} y={v >= 0 ? 45 - (v / max) * 40 : 45} width="16" height={Math.max(1, (Math.abs(v) / max) * 40)} fill={v >= 0 ? color : "var(--dn)"} opacity="0.8"><title>{`${p}: ${fmt(v, 0)}`}</title></rect>)}
     </svg>
   );
@@ -301,8 +309,8 @@ export function DetailsPanel({ symbol, onOpen, onClose }: { symbol: string; onOp
   const [q, setQ] = useState(false);
   const s = data?.stats ?? {};
   return (
-    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Details">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Details</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label="Details" title="Details" onClose={onClose}>
+      {!data && <p style={{ color: "var(--text-dim)" }}>Reading the stored details…</p>}
       {data && (
         <>
           <p className="text-sm font-medium">{data.name ?? symbol}</p>
@@ -327,6 +335,6 @@ export function DetailsPanel({ symbol, onOpen, onClose }: { symbol: string; onOp
           <button className="stage-pill mt-3" onClick={() => onOpen("financials")}>More financials</button>
         </>
       )}
-    </aside>
+    </SidePanel>
   );
 }

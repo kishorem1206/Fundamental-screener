@@ -1,8 +1,9 @@
-// A strip under the top bar, on every page, for full analyses running on the server.
+// Full analyses running on the server, in the status line at the foot of every page.
 // The work happens on the server, so nothing here keeps a run alive: this only shows it,
 // which is why it survives changing page, changing tab and refreshing.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { StatusItem } from "./StatusLine";
 
 interface Run { analysis_id: string; company_name: string; symbol: string; status: string; current_stage: string | null; overall_progress: number }
 interface Finished { analysis_id: string; company_name: string; ok: boolean; error: string | null }
@@ -45,23 +46,20 @@ export default function RunningAnalyses({ openId, onOpenRunning, onOpenFinished 
   const shownDone = finished.filter((f) => f.analysis_id !== openId);
   if (shownRuns.length === 0 && shownDone.length === 0) return null;
 
-  const link = { color: "var(--accent-gold-bright)" };
   return (
-    <div className="max-w-6xl mx-auto px-6 pt-3 space-y-1.5 text-xs">
+    <>
       {shownRuns.map((r) => (
-        <div key={r.analysis_id} className="flex items-center gap-3 rounded-lg px-3 py-2" style={{ border: "1px solid var(--border-subtle)", background: "var(--glass)", color: "var(--text-secondary)" }}>
-          <span><b style={{ color: "var(--text-primary)" }}>{r.company_name}</b>: full analysis running, {Math.min(100, Math.round(r.overall_progress))}%
-            {r.current_stage ? ` · ${r.current_stage.replace(/_/g, " ")}` : ""}. You can keep working.</span>
-          <button onClick={() => onOpenRunning(r.analysis_id)} className="ml-auto underline" style={link}>View</button>
-        </div>
+        <StatusItem key={r.analysis_id} name={r.company_name} percent={Math.min(100, Math.round(r.overall_progress))}
+                    text={`Analysis ${Math.min(100, Math.round(r.overall_progress))}%`} more={r.current_stage?.replace(/_/g, " ")}>
+          <button onClick={() => onOpenRunning(r.analysis_id)} aria-label={`View the analysis of ${r.company_name}`}>View</button>
+        </StatusItem>
       ))}
       {shownDone.map((f) => (
-        <div key={f.analysis_id} className="flex items-center gap-3 rounded-lg px-3 py-2" style={{ border: `1px solid ${f.ok ? "var(--accent-green)" : "var(--accent-red)"}`, background: "var(--glass)", color: "var(--text-secondary)" }}>
-          <span><b style={{ color: "var(--text-primary)" }}>{f.company_name}</b>: {f.ok ? "full analysis finished." : `full analysis failed${f.error ? `: ${f.error}` : "."}`}</span>
-          {f.ok && <button onClick={() => { dismiss(f.analysis_id); onOpenFinished(f.analysis_id); }} className="ml-auto underline" style={link}>Open</button>}
-          <button onClick={() => dismiss(f.analysis_id)} className={f.ok ? "underline" : "ml-auto underline"} style={{ color: "var(--text-dim)" }}>Dismiss</button>
-        </div>
+        <StatusItem key={f.analysis_id} name={f.company_name} state={f.ok ? "ok" : "bad"} said text={f.ok ? "Analysis finished" : `Analysis failed${f.error ? `: ${f.error}` : ""}`}>
+          {f.ok && <button onClick={() => { dismiss(f.analysis_id); onOpenFinished(f.analysis_id); }} aria-label={`Open the analysis of ${f.company_name}`}>Open</button>}
+          <button className="quiet" onClick={() => dismiss(f.analysis_id)} aria-label={`Dismiss ${f.company_name}`}>Dismiss</button>
+        </StatusItem>
       ))}
-    </div>
+    </>
   );
 }

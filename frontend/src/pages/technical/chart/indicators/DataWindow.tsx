@@ -5,6 +5,7 @@ import type { MouseEventParams, Time } from "lightweight-charts";
 import type { IndicatorSpec } from "../chartApi";
 import type { ChartHandle } from "../engine/ChartView";
 import type { IndicatorTables, IndicatorValues } from "./useIndicatorLayer";
+import { SidePanel } from "../panels/SidePanel";
 
 const fmt = (v: number | undefined | null) => (v === undefined || v === null || Number.isNaN(v) ? "—" : Math.abs(v) >= 1e5 ? v.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : v.toLocaleString("en-IN", { maximumFractionDigits: 4 }));
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
@@ -23,8 +24,7 @@ export function DataWindow({ handle, specs, values, tables, labelOf, onClose }: 
   const c = (t !== null ? cs.find((k) => k.t === t) : undefined) ?? cs[cs.length - 1];
   const at = c?.t ?? null;
   return (
-    <aside className="w-[20rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Data window">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Data window</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label="Data window" title="Data window" sub={t === null ? "The latest candle" : "The candle under the crosshair"} onClose={onClose}>
       {c && (
         <table className="w-full mb-2"><tbody>
           <tr style={row}><td className="py-0.5">Date</td><td className="text-right tabular-nums">{new Date(c.t * 1000).toISOString().slice(0, 16).replace("T", " ")}</td></tr>
@@ -44,6 +44,6 @@ export function DataWindow({ handle, specs, values, tables, labelOf, onClose }: 
           </tbody></table>
         </div>
       ))}
-    </aside>
+    </SidePanel>
   );
 }

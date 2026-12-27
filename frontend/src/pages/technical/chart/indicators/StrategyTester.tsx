@@ -2,6 +2,7 @@
 // History on this chart's candles only: labelled as not a forecast.
 import { useState } from "react";
 import type { IndicatorSpec, StrategyResult } from "../chartApi";
+import { SidePanel } from "../panels/SidePanel";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const day = (t: number | null) => (t === null ? "open" : new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ").replace(" 00:00", ""));
@@ -14,7 +15,7 @@ function Equity({ pts }: { pts: { t: number; v: number }[] }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-20" role="img" aria-label="Equity curve">
       <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--text-dim)" strokeDasharray="3 3" strokeWidth={0.6} />
-      <path d={d} fill="none" stroke={vs[vs.length - 1] >= 0 ? "#22c55e" : "#ef4444"} strokeWidth={1.4} />
+      <path d={d} fill="none" stroke={vs[vs.length - 1] >= 0 ? "var(--up)" : "var(--dn)"} strokeWidth={1.4} />
     </svg>
   );
 }
@@ -28,8 +29,7 @@ export function StrategyTester({ specs, results, labelOf, onClose }: {
   const r = key ? results[key] : null;
   const spec = specs.find((s) => s.key === key);
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Strategy tester">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Strategy tester</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label="Strategy tester" title="Strategy tester" sub={r ? "Past results on this chart's candles, not a forecast" : undefined} onClose={onClose}>
       {!r && <p style={{ color: "var(--text-dim)" }}>Add a strategy from Indicators → Technicals → Strategies to see its results on this chart.</p>}
       {keys.length > 1 && (
         <select aria-label="Strategy" value={key} onChange={(e) => setPick(e.target.value)} className="mb-2 px-1 rounded w-full" style={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)" }}>
@@ -51,16 +51,16 @@ export function StrategyTester({ specs, results, labelOf, onClose }: {
             <tbody>
               {[...r.trades].reverse().slice(0, 200).map((t, i) => (
                 <tr key={i} style={row}>
-                  <td className="py-0.5" style={{ color: t.side === "long" ? "#22c55e" : "#ef4444" }}>{t.side}</td>
+                  <td className="py-0.5" style={{ color: t.side === "long" ? "var(--up-t)" : "var(--dn-t)" }}>{t.side}</td>
                   <td className="tabular-nums">{day(t.entry_t)} · {t.entry}</td>
                   <td className="tabular-nums">{day(t.exit_t)} · {t.exit}</td>
-                  <td className="text-right tabular-nums" style={{ color: t.pnl >= 0 ? "#22c55e" : "#ef4444" }}>{t.pnl_pct > 0 ? "+" : ""}{t.pnl_pct}%</td>
+                  <td className="text-right tabular-nums" style={{ color: t.pnl >= 0 ? "var(--up-t)" : "var(--dn-t)" }}>{t.pnl_pct > 0 ? "+" : ""}{t.pnl_pct}%</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </>
       )}
-    </aside>
+    </SidePanel>
   );
 }

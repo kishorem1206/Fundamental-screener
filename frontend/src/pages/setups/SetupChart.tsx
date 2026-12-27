@@ -37,6 +37,8 @@ export function SetupChart({ setup, bars: all, reading, mini = false }: { setup:
   if (bars.length < 2) return <div className="dl-note" style={{ padding: 16 }}>Not enough sessions to draw.</div>;
   const at = (d: string | undefined) => (d ? bars.findIndex((b) => b.date >= d) : -1);
   const from = reading ? at(reading.base.start) : -1, to = reading ? at(reading.base.end) : -1, broke = reading?.breakout ? at(reading.breakout.date) : -1;
+  // Harris and Blueprint: the average the price came back to is drawn stronger and named in the legend
+  const heldLine = reading?.held ? lines.find((l) => reading.held!.name.startsWith(l.name)) : undefined;
   const h = bars[hover ?? bars.length - 1], edge = left + g.plot;
   const line = (key: Average) => bars.map((b, i) => (b[key] == null ? "" : `${i && bars[i - 1][key] != null ? "L" : "M"}${g.x(i).toFixed(1)} ${g.y(b[key]!).toFixed(1)}`)).join("");
   // the two names beside the chart keep clear of each other, and the axis leaves out a number that would lie under one
@@ -50,15 +52,25 @@ export function SetupChart({ setup, bars: all, reading, mini = false }: { setup:
     </g>);
 
   // Kell: the points of the cycle, named above the high on the way up and below the low on the way down, moved off each other
-  const named: { i: number; text: string; up: boolean; y: number }[] = [], ends: Record<string, number> = {};
+  const named: { i: number; x: number; text: string; up: boolean; y: number }[] = [], ends: Record<string, number> = {};
   for (const e of mini ? [] : reading?.events ?? []) {
     const { up, short } = PHASE_INFO[e.phase], i = at(e.date);
     if (i < 0) continue;
-    const half = short.length * 3.1, lane = [0, 1, 2, 3].find((k) => (ends[`${up}${k}`] ?? -1e9) < g.x(i) - half) ?? 3;
-    ends[`${up}${lane}`] = g.x(i) + half + 4;
+    const half = short.length * 3.2, x = Math.min(Math.max(g.x(i), left + half), edge - half), lane = [0, 1, 2, 3].find((k) => (ends[`${up}${k}`] ?? -1e9) < x - half) ?? 3;
+    ends[`${up}${lane}`] = x + half + 4;
     const near = bars.slice(Math.max(i - 3, 0), i + 4), edgeOf = up ? g.y(Math.max(...near.map((b) => b.high))) - 6 - lane * 12 : g.y(Math.min(...near.map((b) => b.low))) + 13 + lane * 12;
-    named.push({ i, text: short, up, y: Math.min(Math.max(edgeOf, 10), priceH - 2) });
+    named.push({ i, x, text: short, up, y: Math.min(Math.max(edgeOf, 10), priceH - 2) });
   }
+
+  // Minervini: the depth of each pullback under its low, a line lower where two would lie on each other
+  const depths: Record<string, number> = {};
+  for (const d of mini ? [] : dips ?? []) {
+    const x = g.x(at(d.low_day)); let y = g.y(d.low) + 14;
+    for (let n = 0; n < 4 && (dips ?? []).some((o) => depths[o.high_day] != null && Math.abs(g.x(at(o.low_day)) - x) < 30 && Math.abs(depths[o.high_day] - y) < 12); n++) y += 12;
+    depths[d.high_day] = Math.min(y, priceH + 8);
+  }
+  // Kell: the last name of the cycle is where the stock is now; the ones before it are history
+  const nowAt = reading?.phase && named.length && reading.events?.[reading.events.length - 1]?.phase === reading.phase ? named.length - 1 : -1;
 
   return (
     <div ref={box} style={{ width: "100%" }}>
@@ -66,7 +78,9 @@ export function SetupChart({ setup, bars: all, reading, mini = false }: { setup:
         <div className="r" style={{ gap: 14, flexWrap: "wrap", fontSize: 12, color: INK, marginBottom: 6, fontVariantNumeric: "tabular-nums" }}>
           <b style={{ color: "var(--text)" }}>{day(h.date)}</b><span>Open {inr(h.open)}</span><span>High {inr(h.high)}</span><span>Low {inr(h.low)}</span><span>Close <b style={{ color: "var(--text)" }}>{inr(h.close)}</b></span>
           <span>Volume {h.volume.toLocaleString("en-IN")}</span>
-          {lines.map((l) => <span key={l.key} className="r" style={{ gap: 5 }}><i style={{ width: 12, height: 2, background: l.color, display: "inline-block" }} />{l.name}</span>)}
+          {lines.map((l) => <span key={l.key} className="r" style={{ gap: 5 }}><i style={{ width: 12, height: 2, background: l.color, display: "inline-block" }} />{l === heldLine ? <b style={{ color: "var(--text)" }}>{l.name} · came back to this one</b> : l.name}</span>)}
+          {nowAt >= 0 && <span><b style={{ color: "var(--accent)" }}>{named[nowAt].text}</b> is where it is now; the grey names are earlier points</span>}
+          {reading?.held && !heldLine && <span>Came back to: <b style={{ color: "var(--text)" }}>{reading.held.name}, ₹{inr(reading.held.price)}</b></span>}
         </div>)}
       <svg width={width} height={priceH + (mini ? 0 : volH + 14) + axis} role="img" aria-label="Daily prices with the rest, its level and the reference stop" style={{ display: "block" }}
            onMouseLeave={mini ? undefined : () => setHover(null)}
@@ -80,14 +94,15 @@ export function SetupChart({ setup, bars: all, reading, mini = false }: { setup:
             <rect x={g.x(i) - g.body / 2} y={t} width={g.body} height={Math.max(g.y(Math.min(b.open, b.close)) - t, 1)} fill={color} />
             {!mini && <rect x={g.x(i) - g.body / 2} y={g.vy(b.volume)} width={g.body} height={Math.max(priceH + 14 + volH - g.vy(b.volume), 0)} fill={b.close >= b.open ? "var(--chart-vol-up)" : "var(--chart-vol-down)"} />}
           </g>); })}
-        {(mini ? lines.slice(m.mini, m.mini + 1) : lines).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={1.3} />)}
+        {(mini ? [heldLine ?? lines[m.mini]] : lines).map((l) => <path key={l.key} d={line(l.key)} fill="none" stroke={l.color} strokeWidth={l === heldLine ? 2 : 1.3} />)}
         {area && at(area.start) >= 0 && at(area.end) >= 0 && <rect x={g.x(at(area.start)) - g.slot / 2} width={Math.max((at(area.end) - at(area.start) + 1) * g.slot, 2)} y={g.y(area.top)} height={Math.max(g.y(area.low) - g.y(area.top), 2)} fill="none" stroke="var(--accent)" strokeWidth={1.4} />}
         {dips?.map((d) => { const a = at(d.high_day), z = at(d.low_day); return a >= 0 && z >= a && bars[a].date === d.high_day ? (
           <g key={d.high_day}><line x1={g.x(a)} y1={g.y(d.high)} x2={g.x(z)} y2={g.y(d.low)} stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" />
-            {!mini && <text x={g.x(z)} y={g.y(d.low) + 14} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--accent)">{d.depth_pct.toFixed(0)}%</text>}</g>) : null; })}
+            {!mini && <text x={g.x(z)} y={depths[d.high_day]} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--accent)">{d.depth_pct.toFixed(0)}%</text>}</g>) : null; })}
         {reading && mark(reading.level, "Level", "var(--accent)", "")}
         {reading && !mini && mark(reading.stop, "Ref. stop", "var(--dn-t)", "5 4", stopName!)}
-        {!mini && named.map((e) => <text key={`${e.i}${e.text}`} x={g.x(e.i)} y={e.y} textAnchor={e.i < 4 ? "start" : "middle"} fontSize={10} fontWeight={600} fill={e.up ? "var(--accent)" : INK}>{e.text}</text>)}
+        {!mini && named.map((e, n) => (
+          <text key={`${e.i}${e.text}`} x={e.x} y={e.y} textAnchor="middle" fontSize={n === nowAt ? 11.5 : 10} fontWeight={n === nowAt ? 700 : 500} fill={n === nowAt ? "var(--accent)" : INK}>{e.text}</text>))}
         {broke >= 0 && <path d={`M${g.x(broke)} ${g.y(bars[broke].low) + 5} l-4 7 h8 z`} fill="var(--up-t)" />}
         {!mini && bars.map((b, i) => (i && b.date.slice(0, 7) !== bars[i - 1].date.slice(0, 7) ? <text key={b.date} x={g.x(i)} y={priceH + volH + 30} fontSize={10} fill={INK}>{new Date(`${b.date}T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</text> : null))}
         {hover != null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={priceH + volH + 14} stroke={INK} strokeDasharray="3 3" />}

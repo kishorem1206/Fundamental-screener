@@ -81,11 +81,12 @@ export function IndicatorMenu({ specs, onChange, errors, intraday, extraTabs, bu
         <div className="flex flex-1 min-h-0">
           <nav className="w-44 shrink-0 p-2 flex flex-col gap-0.5" aria-label="Indicator tabs" style={{ borderRight: "1px solid var(--border-subtle)" }}>
             <p className="eyebrow px-2 pt-1">Personal</p>
+            <div role="tablist" aria-label="Indicator lists" aria-orientation="vertical" className="flex flex-col gap-0.5">
             <button role="tab" aria-selected={tab === "favorites"} className="text-left px-2 py-1 rounded" style={tabBtn(tab === "favorites" && !q)} onClick={() => { setTab("favorites"); setQ(""); }}>Favorites ({favs.length})</button>
             <button role="tab" aria-selected={tab === "scripts"} className="text-left px-2 py-1 rounded" style={tabBtn(tab === "scripts" && !q)} onClick={() => { setTab("scripts"); setQ(""); }}>My scripts</button>
             <p className="eyebrow px-2 pt-3">Built-in</p>
             <button role="tab" aria-selected={tab === "technicals"} className="text-left px-2 py-1 rounded" style={tabBtn(tab === "technicals" && !q)} onClick={() => { setTab("technicals"); setQ(""); }}>Technicals</button>
-            <button role="tab" aria-selected={tab === "fundamentals"} className="text-left px-2 py-1 rounded" style={tabBtn(tab === "fundamentals" && !q)} onClick={() => { setTab("fundamentals"); setQ(""); }}>Fundamentals</button>
+            <button role="tab" aria-selected={tab === "fundamentals"} className="text-left px-2 py-1 rounded" style={tabBtn(tab === "fundamentals" && !q)} onClick={() => { setTab("fundamentals"); setQ(""); }}>Fundamentals</button></div>
             <div className="flex-1" />
             <p className="eyebrow px-2">On the chart ({specs.length})</p>
             <div className="overflow-auto max-h-48">

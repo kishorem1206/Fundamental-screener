@@ -3,16 +3,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
-export interface GuidePage { label: string; node: ReactNode }
+export interface GuidePage { label: string; node: ReactNode; /** a list of the other pages; only its note is read where the pages follow one another */ contents?: ReactNode }
 
-// Paper colours are fixed on purpose: the book reads the same in any theme
-export const PAPER = "#f7f1e3", INK = "#2e2819", SOFT = "#6a5f49", RULE = "#d8ccb2", GOLD = "#9a7416";
-export const TITLE_FONT = "Fraunces, Georgia, serif";
+// Paper colours are fixed on purpose: the book reads the same in any theme. A page that reads the same parts without the book (GuideReader)
+// gives its own colours through the --gb-* names.
+export const PAPER = "#f7f1e3", INK = "var(--gb-ink, #2e2819)", SOFT = "var(--gb-soft, #6a5f49)", RULE = "var(--gb-rule, #d8ccb2)", GOLD = "var(--gb-eyebrow, #9a7416)";
+export const TITLE_FONT = "var(--gb-title, Fraunces, Georgia, serif)";
 const BODY_FONT = "Georgia, 'Times New Roman', serif";
 
 export function Box({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div style={{ border: `1px solid ${RULE}`, borderRadius: 8, padding: "12px 14px", marginBottom: 12, background: "rgba(255,255,255,0.45)" }}>
+    <div style={{ border: `1px solid ${RULE}`, borderRadius: 8, padding: "12px 14px", marginBottom: 12, background: "var(--gb-box, rgba(255,255,255,0.45))" }}>
       {title && <div style={{ fontFamily: TITLE_FONT, fontWeight: 600, fontSize: 14, color: INK, marginBottom: 6 }}>{title}</div>}
       {children}
     </div>
@@ -22,7 +23,7 @@ export function Box({ title, children }: { title?: string; children: ReactNode }
 export function Heading({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div style={{ marginBottom: 12 }}>
-      <div style={{ fontFamily: "Inter, sans-serif", fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD, fontWeight: 600 }}>{eyebrow}</div>
+      <div style={{ fontFamily: "Inter, sans-serif", fontSize: "var(--gb-small, 10px)", letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD, fontWeight: 600 }}>{eyebrow}</div>
       <h2 style={{ fontFamily: TITLE_FONT, fontSize: 24, lineHeight: 1.2, fontWeight: 600, color: INK }}>{title}</h2>
     </div>
   );
@@ -31,7 +32,7 @@ export function Heading({ eyebrow, title }: { eyebrow: string; title: string }) 
 export function Bands({ rows, value = "Score" }: { rows: [string, string][]; value?: string }) {
   return (
     <div style={{ border: `1px solid ${RULE}`, borderRadius: 6, overflow: "hidden" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 10px", background: "rgba(154,116,22,0.12)", fontFamily: "Inter, sans-serif", fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: SOFT }}>
+      <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 10px", background: "var(--gb-band, rgba(154,116,22,0.12))", fontFamily: "Inter, sans-serif", fontSize: "var(--gb-small, 10px)", letterSpacing: "0.08em", textTransform: "uppercase", color: SOFT }}>
         <span>Test</span><span>{value}</span>
       </div>
       {rows.map(([test, score]) => (

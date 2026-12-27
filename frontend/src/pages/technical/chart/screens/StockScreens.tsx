@@ -4,10 +4,11 @@
 // before. Every summary figure is worked out in ./derive.ts from the data the view loads.
 import { useExplain } from "../../../../insights/useExplain";
 import { Fragment, useMemo, useState } from "react";
+import { useKept } from "../../../../app/pageState";
 import type { Counts, Filing, NewsItem, RatingRow, SeasonYear, TechTf } from "../chartApi";
 import { req } from "../../../../api/client";
 import { band, busiest, closest, fullYears, latestResults, lean, monthStats, oscScale, quarterBefore, railOf, resultsGap, shortMa, sourceSplit, strongestWeakest, vsAvg, type Rail } from "./derive";
-import { Box, Dial, Empty, Foot, Loading, Sect, Seg, SplitBar, Stat, ViewHead, day, inr, monogram, signed, ticks, tone, useView, useWidth, useX, weekday } from "./kit";
+import { Box, Dial, Empty, Foot, Loading, Sect, Seg, SplitBar, Stat, ViewHead, Wide, day, inr, monogram, signed, ticks, tone, useView, useWidth, useX, weekday } from "./kit";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -39,20 +40,29 @@ function Ladder({ mas, close }: { mas: RatingRow[]; close: number }) {
   const rails: Rail[] = ["SMA", "EMA", "Other"];
   const y = (r: Rail) => 36 + rails.indexOf(r) * 50;
   const H = 210;
+  // names of averages that lie close together go below the rail, then higher up, so that each can be read
+  const lift = new Map<string, number>();
+  for (const r of rails) {
+    const ends = [-1e9, -1e9, -1e9];
+    for (const p of pts.filter((q) => railOf(q.name) === r).sort((a, b) => a.value - b.value)) {
+      const half = shortMa(p.name).length * 3.1 + 3, k = Math.max(0, ends.findIndex((e) => e < x(p.value) - half));
+      ends[k] = x(p.value) + half; lift.set(p.name, [-11, 19, -22][k]);
+    }
+  }
   return (
     <div ref={ref} style={{ width: "100%" }}>
       <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={`Close ${inr(close)} against ${pts.length} moving averages`}>
         {rails.map((r) => <g key={r}><text x={0} y={y(r) + 4} fontSize="11.5" fill="var(--muted)">{r}</text><line x1={L - 10} x2={w - R + 10} y1={y(r)} y2={y(r)} stroke="var(--grid)" /></g>)}
-        {ticks(lo - pad, hi + pad, 9).map((t) => <text key={t} x={x(t)} y={H - 22} fontSize="10" fill="var(--muted)" textAnchor="middle">{t.toLocaleString("en-IN")}</text>)}
+        {ticks(lo - pad, hi + pad, Math.max(2, Math.min(9, Math.floor((w - L - R) / 62)))).map((t) => <text key={t} x={x(t)} y={H - 22} fontSize="10" fill="var(--muted)" textAnchor="middle">{t.toLocaleString("en-IN")}</text>)}
         <line x1={x(close)} x2={x(close)} y1={14} y2={y("Other") + 30} stroke="var(--blue)" strokeWidth={1.6} strokeDasharray="4 4" />
         {pts.map((p) => { const below = p.value < close; const r = railOf(p.name); return (
           <g key={p.name}><title>{`${p.name}: ${inr(p.value)} (${signed(vsAvg(close, p.value), 2)} close vs average)`}</title>
             <circle cx={x(p.value)} cy={y(r)} r={5.5} fill={below ? "var(--up)" : "var(--dn)"} />
-            <text x={x(p.value)} y={y(r) - 11} fontSize="10.5" fontWeight={600} fill="var(--text)" textAnchor="middle">{shortMa(p.name)}</text></g>); })}
+            <text x={x(p.value)} y={y(r) + (lift.get(p.name) ?? -11)} fontSize="10.5" fontWeight={600} className="cv-halo" fill="var(--text)" textAnchor="middle">{shortMa(p.name)}</text></g>); })}
         <g transform={`translate(${Math.min(w - R - 50, Math.max(L + 50, x(close)))}, ${y("Other") + 42})`}>
           <rect x={-48} y={-12} width={96} height={22} rx={8} fill="var(--blue)" /><text y={4} fontSize="11.5" fontWeight={600} fill="var(--card)" textAnchor="middle">Close {inr(close)}</text></g>
       </svg>
-      <div className="r" style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, fontWeight: 400, padding: `0 ${R}px 0 ${L}px` }}>
+      <div className="cv-ends">
         <span className="dl-up">● below the close: counts bullish</span><span className="dl-dn">above the close: counts bearish ●</span>
       </div>
     </div>
@@ -88,7 +98,7 @@ export function TechnicalsScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { data, err } = useX<{ timeframes: Record<string, TechTf>; note: string }>("technicals", symbol);
   const tfs = Object.keys(data?.timeframes ?? {});
-  const [tf, setTf] = useState("1D");
+  const [tf, setTf] = useKept(`chart.technicals.${symbol}`, "1D");
   const key = data?.timeframes[tf] ? tf : tfs[0];
   const cur = key ? data?.timeframes[key] : undefined;
   const n = cur ? cur.counts.summary.bullish + cur.counts.summary.bearish + cur.counts.summary.neutral : 0;
@@ -124,11 +134,11 @@ export function TechnicalsScreen({ symbol }: { symbol: string }) {
         </div>
         <Sect title="Every moving average" sub="distance = close against the average" />
         <Box>
-          <table aria-label="Moving averages"><thead><tr><th>Average</th><th className="n">Value</th><th className="n">Close vs average</th><th style={{ paddingLeft: 18 }}>Reading</th></tr></thead>
+          <Wide label="Moving averages"><table aria-label="Moving averages"><thead><tr><th>Average</th><th className="n">Value</th><th className="n">Close vs average</th><th style={{ paddingLeft: 18 }}>Reading</th></tr></thead>
             <tbody>{cur.mas.map((m) => { const p = m.value != null ? vsAvg(cur.close, m.value) : null; return (
               <tr key={m.name}><td style={{ fontWeight: 600 }}>{m.name}</td><td className="n">{m.value == null ? "—" : inr(m.value)}</td>
                 <td className={`n ${tone(p)}`} style={{ fontWeight: 600 }}>{signed(p, 2)}</td>
-                <td style={{ paddingLeft: 18 }}><span className={`cv-tag ${readTone(m.reading)}`}>{m.reading}</span> <span className="mut" style={{ fontSize: 11.5 }}>{m.note ?? ""}</span></td></tr>); })}</tbody></table>
+                <td style={{ paddingLeft: 18 }}><span className={`cv-tag ${readTone(m.reading)}`}>{m.reading}</span> <span className="mut" style={{ fontSize: 11.5 }}>{m.note ?? ""}</span></td></tr>); })}</tbody></table></Wide>
         </Box>
       </>}
       {data && <Foot>{data.note} The bands on the dials use that indicator's thresholds (±0.1, ±0.5), named by direction.</Foot>}
@@ -173,7 +183,7 @@ function SeasonLines({ ys }: { ys: SeasonYear[] }) {
   return (
     <div ref={ref}><svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label="Seasonal lines, last 5 years">
       {ticks(lo, hi, 5).map((t) => <g key={t}><line x1={L} x2={w - R} y1={ys_(t)} y2={ys_(t)} stroke="var(--grid)" strokeDasharray={t === 0 ? undefined : "2 4"} /><text x={0} y={ys_(t) + 3} fontSize="9.5" fill="var(--muted)">{t > 0 ? "+" : ""}{t}%</text></g>)}
-      {MONTHS.map((m, i) => <text key={m} x={xs(i * 30.4 + 15)} y={H - 10} fontSize="9.5" fill="var(--muted)" textAnchor="middle">{m}</text>)}
+      {MONTHS.map((m, i) => (w - L - R) / 12 < 24 && i % 2 ? null : <text key={m} x={xs(i * 30.4 + 15)} y={H - 10} fontSize="9.5" fill="var(--muted)" textAnchor="middle">{m}</text>)}
       {lines.map((y) => <path key={y.year} fill="none" stroke={y.year === curYear ? "var(--blue)" : "var(--neutral)"} strokeWidth={y.year === curYear ? 2 : 1.1} opacity={y.year === curYear ? 1 : 0.75}
                               d={y.path.map((p, i) => `${i ? "L" : "M"}${xs(p[0] * 2 / 730 * 365).toFixed(1)},${ys_(p[1]).toFixed(1)}`).join("")} />)}
       {ends.map(({ y, at }) => { const last = y.path[y.path.length - 1]; if (!last) return null; return (
@@ -186,7 +196,7 @@ function SeasonLines({ ys }: { ys: SeasonYear[] }) {
 export function SeasonalsScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { data, err } = useX<{ years: SeasonYear[]; average: { month: number; average: number | null; up: number; of: number }[]; note: string }>("seasonals", symbol);
-  const [span, setSpan] = useState<"5" | "10">("10");
+  const [span, setSpan] = useKept<"5" | "10">(`chart.seasonals.${symbol}`, "10");
   const ys = useMemo(() => (data?.years ?? []).slice(-Number(span)), [data, span]);
   const stats = useMemo(() => monthStats(ys), [ys]);
   const m = new Date().getMonth();
@@ -220,21 +230,21 @@ export function SeasonalsScreen({ symbol }: { symbol: string }) {
           <Box title="Average return by month" right={`dots: years it rose, of ${ys.length}`}><MonthBars stats={stats} cur={m} /></Box>
           <Box title={`Seasonal lines, last ${Math.min(5, ys.length)} years`} right="% from each year's start, month-end"><SeasonLines ys={ys} /></Box>
         </div>
-        <Sect title={`Month by month, ${ys[0].year} to ${ys[ys.length - 1].year}`} sub="colour depth follows the size of the move" />
+        <Sect title={`Month by month, ${ys[0].year} to ${ys[ys.length - 1].year}`} sub="% · colour depth follows the size of the move · a dashed cell has no data" />
         <Box>
-          <div className="cv-scroll"><table className="cv-heat" aria-label="Monthly returns">
+          <Wide label="Monthly returns"><table className="cv-heat" aria-label="Monthly returns">
             <thead><tr><th>Year</th>{MONTHS.map((x, i) => <th key={x} className={`c${i === m ? " cur" : ""}`}>{x}</th>)}<th className="n" style={{ paddingLeft: 16 }}>Year</th></tr></thead>
             <tbody>
               {[...ys].reverse().map((y) => (
-                <tr key={y.year}><td style={{ fontWeight: 600, paddingRight: 10 }}>{y.year}</td>
-                  {y.months.map((v, i) => <td key={i}>{v == null ? null : <span className="hc" style={{ background: heat(v, maxAbs) }}>{signed(v, 1, "")}</span>}</td>)}
+                <tr key={y.year} className={y.partial ? "part" : undefined}><td style={{ fontWeight: 600, paddingRight: 10 }}>{y.year}{y.partial && <small className="cv-part">part year</small>}</td>
+                  {y.months.map((v, i) => <td key={i}>{v == null ? <span className="hc none" role="img" aria-label="no data" /> : <span className="hc" style={{ background: heat(v, maxAbs) }}>{signed(v, 1, "")}</span>}</td>)}
                   <td className="n" style={{ paddingLeft: 16, whiteSpace: "nowrap" }}><b className={tone(y.return)}>{signed(y.return)}{y.partial ? "*" : ""}</b>
                     <span className="cv-ybar"><b style={{ [y.return >= 0 ? "left" : "right"]: "50%", width: `${(Math.abs(y.return) / maxYear) * 50}%`, background: `var(${y.return >= 0 ? "--up" : "--dn"})` } as React.CSSProperties} /></span></td></tr>
               ))}
               <tr className="avg"><td>Average</td>{stats.map((s) => <td key={s.month} className={`c ${tone(s.average)}`}>{s.average == null ? "" : signed(s.average, 1, "")}</td>)}<td /></tr>
               <tr className="rose"><td>Rose</td>{stats.map((s) => <td key={s.month} className="c">{s.of ? `${s.up}/${s.of}` : ""}</td>)}<td /></tr>
             </tbody>
-          </table></div>
+          </table></Wide>
         </Box>
       </>}
       {data && <Foot>* year to date or a part year. {data.note}</Foot>}
@@ -256,13 +266,17 @@ function Coverage({ items, cluster, clusterLabel }: { items: NewsItem[]; cluster
   const counts = new Map<string, number>(); days.forEach((d) => counts.set(d, (counts.get(d) ?? 0) + 1));
   const H = 150, base = 96, inC = (d: string) => !!cluster && d >= cluster.from && d <= cluster.to;
   const weeks: number[] = []; for (let d = a; d <= b; d += 7) weeks.push(d);
+  // the stretch is named beside it, on the side that has room
+  const right = cluster ? x(t(cluster.to)) + 22 : 0, left = cluster ? x(t(cluster.from)) - 22 : 0, after = right + 165 < w || left < 165;
+  const at = after ? Math.min(right, Math.max(right - 22, w - 165)) : left, side = after ? undefined : "end";
+  const gapDays = Math.max(1, Math.ceil(52 / Math.max(1, ((w - L - R) / Math.max(1, b - a)) * 7)));
   return (
     <div ref={ref}><svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label="Coverage by day">
-      {cluster && <><rect x={x(t(cluster.from)) - 14} y={22} width={x(t(cluster.to)) - x(t(cluster.from)) + 28} height={base - 4} rx={10} fill="var(--sel-bg)" opacity={0.6} />
-        {clusterLabel && <text x={x(t(cluster.to)) + 22} y={50} fontSize="11.5" fontWeight={600} fill="var(--sel-fg)">{clusterLabel} · {cluster.n} stories</text>}
-        <text x={x(t(cluster.to)) + 22} y={65} fontSize="10.5" fill="var(--muted)">{day(cluster.from)} – {day(cluster.to)}</text></>}
+      {cluster && <><rect x={x(t(cluster.from)) - 14} y={22} width={x(t(cluster.to)) - x(t(cluster.from)) + 28} height={base - 4} rx={8} fill="var(--sel-bg)" opacity={0.6} />
+        {clusterLabel && <text x={at} y={50} fontSize="12" fontWeight={600} fill="var(--sel-fg)" textAnchor={side}>{clusterLabel} · {cluster.n} stories</text>}
+        <text x={at} y={65} fontSize="11" fill="var(--muted)" textAnchor={side}>{day(cluster.from)} – {day(cluster.to)}</text></>}
       <line x1={L - 10} x2={w - R + 10} y1={base + 8} y2={base + 8} stroke="var(--grid)" />
-      {weeks.map((d) => <g key={d}><line x1={x(d)} x2={x(d)} y1={base + 4} y2={base + 12} stroke="var(--grid)" /><text x={x(d)} y={H - 8} fontSize="10" fill="var(--muted)" textAnchor="middle">{day(new Date(d * 86_400_000).toISOString())}</text></g>)}
+      {weeks.filter((_, i) => i % gapDays === 0).map((d) => <g key={d}><line x1={x(d)} x2={x(d)} y1={base + 4} y2={base + 12} stroke="var(--grid)" /><text x={x(d)} y={H - 8} fontSize="10" fill="var(--muted)" textAnchor="middle">{day(new Date(d * 86_400_000).toISOString())}</text></g>)}
       {[...counts.entries()].map(([d, n]) => <g key={d}><title>{`${day(d)}: ${n} ${n === 1 ? "story" : "stories"}`}</title>
         {Array.from({ length: Math.min(n, 10) }, (_, k) => <circle key={k} cx={x(t(d))} cy={base - k * 7.5} r={3} fill={inC(d) ? "var(--blue)" : "var(--blue)"} opacity={inC(d) ? 1 : 0.8} />)}
         <text x={x(t(d))} y={base + 26} fontSize="10.5" fontWeight={600} fill="var(--text)" textAnchor="middle">{n}</text></g>)}
@@ -273,8 +287,8 @@ function Coverage({ items, cluster, clusterLabel }: { items: NewsItem[]; cluster
 export function NewsScreen({ symbol }: { symbol: string }) {
   const { short, goTo } = useView();
   const { data, err } = useX<{ company: NewsItem[]; market: NewsItem[] }>("news", symbol);
-  const [src, setSrc] = useState("all");
-  const [q, setQ] = useState("");
+  const [src, setSrc] = useKept(`chart.news.${symbol}`, "all");
+  const [q, setQ] = useKept(`chart.news.q.${symbol}`, "");
   const all = useMemo(() => [...(data?.company ?? [])].sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")), [data]);
   const split = sourceSplit(all);
   const items = all.filter((n) => (src === "all" || (n.source ?? "Other") === src) && (!q || n.headline.toLowerCase().includes(q.toLowerCase())));
@@ -331,7 +345,7 @@ export function NewsScreen({ symbol }: { symbol: string }) {
                 <span className="t">{hm(n.published_at)}</span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11.5 }}><span className="cv-mono" aria-hidden>{monogram(n.source)}</span><span className="mut">{n.source ?? ""}</span>
-                    {n.url && <a className="cv-link" style={{ marginLeft: "auto" }} href={n.url} target="_blank" rel="noreferrer noopener">{ICON_LINK}Open</a>}</div>
+                    {n.url && <a className="cv-link" style={{ marginLeft: "auto" }} aria-label={`Open the story at ${n.source ?? "its source"}: ${n.headline}`} href={n.url} target="_blank" rel="noreferrer noopener">{ICON_LINK}Open</a>}</div>
                   <h4>{n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener">{n.headline}</a> : n.headline}</h4>
                   {n.summary && <p>{n.summary}</p>}
                 </div>
@@ -383,7 +397,7 @@ export function FilingsScreen({ symbol }: { symbol: string }) {
   const { short } = useView();
   const { data, err } = useX<{ items: Filing[]; note: string }>("filings", symbol);
   const { data: news } = useX<{ company: NewsItem[] }>("news", symbol);
-  const [cat, setCat] = useState<"all" | "earnings" | "reports" | "events">("all");
+  const [cat, setCat] = useKept<"all" | "earnings" | "reports" | "events">(`chart.filings.${symbol}`, "all");
   const [check, setCheck] = useState<Check | "busy" | null>(null);
   const all = data?.items ?? [];
   const items = all.filter((x) => cat === "all" || x.category === cat);
@@ -392,6 +406,7 @@ export function FilingsScreen({ symbol }: { symbol: string }) {
     for (const x of items) m.set(x.period ?? "—", [...(m.get(x.period ?? "—") ?? []), x]);
     return [...m.entries()];
   }, [items]);
+  const fys = [...new Set(groups.map(([p]) => p.split(" ")[0]))];
   const last = latestResults(all);
   const gap = news ? resultsGap(all, news.company.map((n) => ({ headline: n.headline, published_at: n.published_at }))) : null;
   const counts = Object.keys(KIND_N).map((k) => [k, all.filter((x) => x.kind === k).length] as const).filter(([, n]) => n > 0);
@@ -442,24 +457,26 @@ export function FilingsScreen({ symbol }: { symbol: string }) {
             <Stat k="Filings the app has read" v={<>{all.length} <span className="mut" style={{ fontSize: 12 }}>{dates.length ? `${day(dates[0], true).replace(/^\d+ /, "")} to ${day(dates[dates.length - 1], true).replace(/^\d+ /, "")}` : ""}</span></>} />
           </div>
         </div>
-        <div className="cv-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, counts.length)}, minmax(0, 1fr))`, marginTop: 12 }}>
+        <div className="cv-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, counts.length)}, minmax(0, 1fr))`, marginTop: 12 }} data-counts>
           {counts.map(([k, n]) => <section key={k} className="cv-box" style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 16px" }} aria-label={KIND_N[k]}>
             <span className="cv-ficon">{KIND_ICON[k]}</span><div><div style={{ fontSize: 18, fontWeight: 600 }}>{n}</div><div className="mut" style={{ fontSize: 11 }}>{n === 1 ? KIND[k] : KIND_N[k]}</div></div></section>)}
         </div>
         <Box title="When they came out" right="blue: results · dark: everything else" style={{ marginTop: 12 }}><FilingTimeline items={all} gap={gap} /></Box>
         <Sect title="Every filing, by period" sub="links open the original on NSE or the company site" />
         {!items.length && <Empty>No filings stored for this stock in this category.</Empty>}
+        {fys.length > 1 && <div className="cv-jump" role="group" aria-label="Go to a year"><span className="mut">Go to</span>{fys.map((y) => (
+          <button key={y} onClick={(e) => { const el = e.currentTarget.closest(".dl-screen")?.querySelector<HTMLElement>(`[data-fy="${CSS.escape(y)}"]`); el?.scrollIntoView({ block: "start" }); el?.focus({ preventScroll: true }); }}>{y === "—" ? "No period" : y}</button>))}</div>}
         <div className="cv-col">{groups.map(([p, xs]) => { const ds = xs.map((x) => x.date).filter((d): d is string => !!d).sort(); return (
-          <Box key={p} label={`${p} filings`} title={<span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><span style={{ fontSize: 15 }}>{p}</span><span className="cv-tag">{xs.length} {xs.length === 1 ? "filing" : "filings"}</span></span>}
+          <div key={p} data-fy={groups.find(([q]) => q.split(" ")[0] === p.split(" ")[0])?.[0] === p ? p.split(" ")[0] : undefined} tabIndex={-1} className="cv-year"><Box label={`${p} filings`} title={<span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><span style={{ fontSize: 15 }}>{p === "—" ? "No period given" : p}</span><span className="cv-tag">{xs.length} {xs.length === 1 ? "filing" : "filings"}</span></span>}
                right={ds.length ? (ds[0] === ds[ds.length - 1] ? day(ds[0], true) : `${day(ds[0], true)} – ${day(ds[ds.length - 1], true)}`) : ""}>
             {xs.map((x, i) => (
               <div key={i} className="cv-frow">
                 <span className="cv-ficon">{KIND_ICON[x.kind] ?? KIND_ICON.event}</span>
                 <div><div className="ty">{KIND[x.kind] ?? x.kind}</div><div className="dt">{day(x.date, true)}</div></div>
                 <div className="ti">{x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a> : x.title}</div>
-                {x.url ? <a className="cv-link" href={x.url} target="_blank" rel="noreferrer noopener">{ICON_LINK}Open</a> : <span />}
+                {x.url ? <a className="cv-link" aria-label={`Open ${KIND[x.kind] ?? x.kind}, ${day(x.date, true)}: ${x.title}`} href={x.url} target="_blank" rel="noreferrer noopener">{ICON_LINK}Open</a> : <span />}
               </div>))}
-          </Box>); })}</div>
+          </Box></div>); })}</div>
       </>}
       {data && <Foot>{data.note}</Foot>}
     </div>

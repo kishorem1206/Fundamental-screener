@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[3] / "frontend/src"
 REPORT = ROOT / "pages/full-analysis/report"
-_LOCAL = {"--accent", "--surface-2", "--pct", "--header-h"}  # set inline or read with a fallback
+_LOCAL = {"--accent", "--surface-2", "--pct", "--header-h", "--from", "--to", "--travel"}  # set inline (the last three by TableScroll.tsx) or read with a fallback
 
 
 def _blocks() -> tuple[dict[str, str], dict[str, str]]:
@@ -13,6 +13,9 @@ def _blocks() -> tuple[dict[str, str], dict[str, str]]:
     read = lambda selector: dict(pair for body in re.findall(re.escape(selector) + r"\s*\{(.*?)\n\}", css, re.S)
                                  for pair in re.findall(r"(--[\w-]+):\s*(.*?);", body, re.S))
     return read(":root"), read('[data-theme="light"]')
+
+
+TRADING = "daylight/trading.css"
 
 
 def test_no_token_refers_to_itself():
@@ -39,9 +42,24 @@ def test_every_token_a_page_reads_exists_in_dark():
     # the printed report has one look in both themes: its tokens are set in its own style file and hold only inside the report
     report = set(re.findall(r"(--er-[\w-]+):", (REPORT / "styles.ts").read_text()))
     inside = lambda path: path.name == "EditorialReport.tsx" or path.parent == REPORT
+    trading = set(re.findall(r"(--[\w-]+):", (ROOT / TRADING).read_text()))          # for that file alone; the next test keeps them in it
     used = {v: path.name for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css")
-            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text()) if not (inside(path) and v in report)}   # var(--x, fallback): the fallback is checked instead; --s${n} is built at run time
+            for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text()) if not (inside(path) and v in report) and not (path == ROOT / TRADING and v in trading)}   # var(--x, fallback): the fallback is checked instead; --s${n} is built at run time
     assert not {k: f for k, f in used.items() if k not in dark and k not in tailwind and k not in technical and k not in _LOCAL}
+
+
+def test_the_trading_sides_own_tokens_stay_in_its_file():
+    """daylight/trading.css sets its measures under data-side="trading", so on the other sides they do not exist: any other file reads
+    them with a fallback. The colours among them have a value for the dark theme too."""
+    css = (ROOT / TRADING).read_text()
+    known = _blocks()[0].keys() | {t for f in ("daylight/theme.css", "daylight/daylight.css") for t in re.findall(r"(--[\w-]+):", (ROOT / f).read_text())}
+    own = {t for t in re.findall(r"(--[\w-]+):", css) if not t.startswith("--tw-")} - known
+    assert own
+    elsewhere = {(path.name, v) for path in ROOT.rglob("*") if path.suffix in (".tsx", ".ts", ".css") and path != ROOT / TRADING
+                 for v in re.findall(r"var\((--[\w-]+)(?![\w-]|\s*,|\$)", path.read_text()) if v in own}
+    assert not elsewhere
+    dark = "".join(re.findall(r'html\[data-side="trading"\]:not\(\[data-theme="light"\]\) \{([^}]*)\}', css))
+    assert "--border:" in dark and "--hair:" in dark
 
 
 def _portfolio() -> tuple[dict[str, str], dict[str, str]]:

@@ -5,7 +5,7 @@
 // Each tab opens with a few summary tiles, then one visual, then the detail it had before. Opening the drawer never
 // starts a deep-report build (read-only research context). Display only: the backend
 // (app/technical/chart/research.py) reads stored data; the tiles below only rearrange it.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getScreenX } from "../chartApi";
 import { req } from "../../../../api/client";
@@ -45,7 +45,8 @@ export interface Snapshot {
 const TABS = [{ id: "snapshot", label: "Snapshot" }, { id: "business", label: "Business" }, { id: "quality", label: "Quality" },
   { id: "financials", label: "Financials" }, { id: "history", label: "History" }, { id: "events", label: "Events" }] as const;
 type TabId = (typeof TABS)[number]["id"];
-const DOCK_KEY = "chart.research.docked";
+const DOCK_KEY = "chart.research.docked.v2";     // beside the chart unless it is opened as a drawer over the page
+const tops = new Map<string, number>();            // where each section was left, stock by stock
 const inr = (v: number, d = 2) => v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
 export const tileText = (t: Tile) => (t.value == null ? "—" : t.unit === "₹ Cr" ? `₹${inr(t.value, 0)} Cr` : t.unit === "%" ? `${inr(t.value, 1)}%` : `${inr(t.value)}${t.unit}`);
 
@@ -53,7 +54,7 @@ export const RESEARCH_TABS = TABS;
 export function ResearchPanel({ symbol, onClose, initialTab = "snapshot" }: { symbol: string; onClose: () => void; initialTab?: string }) {
   const [tab, setTab] = useState<TabId>(() => (TABS.some((t) => t.id === initialTab) ? initialTab as TabId : "snapshot"));
   useEffect(() => { if (TABS.some((t) => t.id === initialTab)) setTab(initialTab as TabId); }, [initialTab]);
-  const [docked, setDocked] = useState(() => localStorage.getItem(DOCK_KEY) === "1");
+  const [docked, setDocked] = useState(() => localStorage.getItem(DOCK_KEY) !== "0");
   useEffect(() => { localStorage.setItem(DOCK_KEY, docked ? "1" : "0"); }, [docked]);
   const [data, setData] = useState<Snapshot | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -70,6 +71,18 @@ export function ResearchPanel({ symbol, onClose, initialTab = "snapshot" }: { sy
     return () => window.removeEventListener("keydown", k);
   }, [docked, onClose]);
   const short = symbol.replace(/^NSE:/, "");
+  const body = useRef<HTMLDivElement>(null), at = `${symbol}|${tab}`;
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || !data) return;
+    const top = tops.get(at) ?? 0;
+    el.scrollTop = top;
+    if (!top) return;
+    const grow = new ResizeObserver(() => { if (el.scrollTop < top) el.scrollTop = top; if (el.scrollTop >= top - 1) grow.disconnect(); });      // a section that is still being read grows into its place
+    for (const x of el.children) grow.observe(x);
+    const stop = window.setTimeout(() => grow.disconnect(), 4000);
+    return () => { grow.disconnect(); window.clearTimeout(stop); };
+  }, [at, data]);
 
   const drawer = (
     <aside className={`cv-drawer${docked ? " docked" : ""}`} aria-label="Research" role={docked ? undefined : "dialog"}>
@@ -83,9 +96,9 @@ export function ResearchPanel({ symbol, onClose, initialTab = "snapshot" }: { sy
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       </div>
       <div className="tabs" role="tablist" aria-label="Research sections">
-        {TABS.filter((t) => t.id === "snapshot" || data?.is_stock !== false).map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+        {TABS.filter((t) => t.id === "snapshot" || data?.is_stock !== false).map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
-      <div className="body">
+      <div className="body" ref={body} onScroll={(e) => { if (data) tops.set(at, e.currentTarget.scrollTop); }}>
         {err && <p className="mut">{err}</p>}
         {!data && !err && <p className="mut">Reading the stored research…</p>}
         {data && tab === "snapshot" && <SnapshotTab d={data} />}
@@ -130,7 +143,7 @@ function SnapshotTab({ d }: { d: Snapshot }) {
         </Section>
       )}
       <Section title="Against the Nifty 50" note="Price returns from NSE closes; relative = the stock's return minus the index's, in percentage points.">
-        <table><thead><tr><th>Period</th><th className="n">Stock</th><th className="n">Nifty 50</th><th style={{ width: "34%" }} /><th className="n">Relative</th></tr></thead>
+        <table><thead><tr><th>Period</th><th className="n">Stock</th><th className="n">Nifty 50</th><th style={{ width: "34%" }}><span className="sr-only">Side by side</span></th><th className="n">Relative</th></tr></thead>
           <tbody>{d.vs_nifty.map((p) => { const v = p.relative_pts ?? 0; return (
             <tr key={p.period}><td>{p.period}</td><td className={`n ${tone(p.stock)}`}>{signed(p.stock)}</td><td className={`n ${tone(p.index)}`}>{signed(p.index)}</td>
               <td><span style={{ display: "flex", justifyContent: v < 0 ? "flex-end" : "flex-start", width: "50%", marginLeft: v < 0 ? 0 : "50%" }}>
@@ -189,11 +202,12 @@ export function PartBars({ title, total, parts }: { title: string; total: number
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, fontSize: 12.5, marginBottom: 6 }}><span>{title}</span><span>{total == null ? "—" : total.toFixed(1)}</span></div>
       {Object.entries(parts).map(([k, p]) => (
-        <div key={k} style={{ display: "grid", gridTemplateColumns: "150px 1fr 40px 36px", gap: 8, alignItems: "center", fontSize: 11.5, height: 22 }} title={p.reason ?? p.note ?? undefined}>
+        <div key={k} style={{ display: "grid", gridTemplateColumns: "minmax(0, 150px) 1fr 40px 36px", gap: "0 8px", alignItems: "center", fontSize: 12, minHeight: 24 }} className={p.score == null ? "cv-part-none" : undefined} title={p.reason ?? p.note ?? undefined}>
           <span className="mut" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{LABELS[k] ?? k}</span>
           <span className="dl-bar" style={{ height: 7 }}><b style={{ width: `${Math.max(0, Math.min(100, p.score ?? 0))}%`, background: p.score == null ? "var(--track)" : "var(--blue)" }} /></span>
           <span style={{ textAlign: "right", fontWeight: 600 }}>{p.score == null ? "—" : p.score.toFixed(0)}</span>
           <span className="mut" style={{ textAlign: "right" }}>{p.weight !== undefined ? `${Math.round(p.weight * 100)}%` : ""}</span>
+          {p.score == null && <span className="mut why">Not measured{p.reason ?? p.note ? `: ${p.reason ?? p.note}` : ""}</span>}
         </div>))}
     </div>
   );
@@ -338,7 +352,7 @@ export function HistoryView({ stockId }: { stockId: string }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "4px 0 12px" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><b style={{ fontSize: 15 }}>Score history</b><span className="cv-tag blue">Point in time</span></span>
         <span className="cv-seg blue" style={{ background: "var(--panel)", height: 36 }} role="tablist" aria-label="Range">{(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((r) =>
-          <button key={r} role="tab" aria-pressed={range === r} aria-selected={range === r} onClick={() => setRange(r)}>{r}</button>)}</span>
+          <button key={r} role="tab" aria-selected={range === r} onClick={() => setRange(r)}>{r}</button>)}</span>
       </div>
       <Tiles items={(["1y", "3y"] as const).flatMap((k) => { const c = ch[k], n = k === "1y" ? "1 year" : "3 years"; return [
         { k: `Quality, ${n}`, v: c ? signed(c.quality) .replace("%", "") : "—", cls: tone(c?.quality) },

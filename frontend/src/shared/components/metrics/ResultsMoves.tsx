@@ -2,6 +2,7 @@
 // app/fundamental/results/reaction.py. NSE's results list (with broadcast times) is read on demand and cached.
 // Describes past reactions only; it says nothing about the next one.
 import { useEffect, useState } from "react";
+import { scrollStop } from "../../../daylight/scrollStop";
 import { req } from "../../../api/client";
 import { HonestyChip } from "./MetricRow";
 import { fixed } from "../../lib/display";
@@ -43,7 +44,7 @@ export function ResultsMoves({ stockId }: { stockId: string }) {
         </p>
       ) : !d.note && <p className="text-xs mb-2" style={{ color: dim }}>Fewer than four results with Nifty history to compare against.</p>}
       {!!d.events.length && (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" ref={scrollStop}>
           <table className="w-full num text-xs">
             <thead><tr style={{ color: dim }}><th className="text-left font-normal">Quarter</th><th className="text-left font-normal">Broadcast (IST)</th><th className="text-left font-normal">Session</th>
               <th className="text-right font-normal">Stock</th><th className="text-right font-normal">Nifty</th><th className="text-right font-normal">Relative</th></tr></thead>

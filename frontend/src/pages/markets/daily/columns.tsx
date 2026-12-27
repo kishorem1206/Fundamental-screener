@@ -10,8 +10,11 @@ const x = (v: number | null | undefined) => (v == null ? "—" : `${v.toFixed(2)
 export function priceVolume(r: DailyRow): { label: string; tone: string } | null {
   if (r.change_pct == null || r.vol_trend == null) return null;
   const up = r.change_pct > 0, rising = r.vol_trend >= 1;
-  return { label: `${up ? "Price ↑" : "Price ↓"} · ${rising ? "volume ↑" : "volume ↓"}`, tone: up ? (rising ? UP : "var(--text-secondary)") : (rising ? DOWN : "var(--text-secondary)") };
+  return { label: `${up ? "Price ↑" : "Price ↓"} · ${rising ? "volume ↑" : "volume ↓"}`, tone: up ? (rising ? UP : "var(--soft)") : (rising ? DOWN : "var(--soft)") };
 }
+
+/** The same column with a thin line before it: another kind of evidence starts here. */
+export const start = (c: Col): Col => ({ ...c, start: true });
 
 export const C: Record<string, Col> = {
   close: { key: "close", label: "LTP", title: "Official close of the session", fmt: (r) => plain(r.close) },
@@ -39,6 +42,11 @@ export const C: Record<string, Col> = {
   from_high20_pct: { key: "from_high20_pct", label: "vs 20d high", title: "Close against the highest high of the 20 sessions before; above 0 is a breakout",
     fmt: (r) => pct(r.from_high20_pct), tone: (r) => (r.from_high20_pct != null && r.from_high20_pct > 0 ? UP : undefined) },
   range10_pct: { key: "range10_pct", label: "10d range", title: "(Highest high − lowest low of the last 10 sessions) ÷ close. Small means tight", fmt: (r) => (r.range10_pct == null ? "—" : `${r.range10_pct.toFixed(1)}%`) },
+  // the close within the day's own range, drawn beside its number; a day without a range has neither
+  clv_bar: { key: "clv", label: "CLV", title: "Close location: +1 closed at the day's high, −1 at the low, blank when high = low",
+    fmt: (r) => (r.clv == null ? "—" : <span className="da-clv"><i aria-hidden><b style={{ left: `${((r.clv + 1) / 2) * 100}%` }} /></i>{r.clv > 0 ? "+" : ""}{r.clv.toFixed(2)}</span>), tone: (r) => (r.clv == null ? undefined : r.clv >= 0.6 ? UP : r.clv <= -0.6 ? DOWN : undefined) },
+  mark52: { key: "new_high52", id: "mark52", nosort: true, page: true, left: true, label: "52-week mark", title: "Whether the session itself set a new 52-week high or low. Being near one is not the same as setting one",
+    fmt: (r) => (r.new_high52 && r.new_low52 ? "New high and new low" : r.new_high52 ? "New high" : r.new_low52 ? "New low" : <span className="mut">No new mark</span>), tone: (r) => (r.new_high52 ? UP : r.new_low52 ? DOWN : undefined) },
   high52: { key: "high52", label: "52w high", fmt: (r) => plain(r.high52) },
   low52: { key: "low52", label: "52w low", fmt: (r) => plain(r.low52) },
   from_high52_pct: { key: "from_high52_pct", label: "From 52w high", fmt: (r) => pct(r.from_high52_pct), tone: (r) => (r.from_high52_pct != null && r.from_high52_pct >= -1 ? UP : undefined) },

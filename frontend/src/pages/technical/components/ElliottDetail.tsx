@@ -9,12 +9,13 @@ import { pastLine } from "./ElliottHistory";
 import { arrow, atrs, DISCLAIMER, FIT_LABEL, FIT_MAX, inr, PART_INFO, patternLabel, pct, setupLabel, setupShort, STATE_INFO, stateLabel, STATUS_LABEL } from "../elliottView";
 import { openTechnicalChart } from "../chart/open";
 import type { ChartTf } from "../chart/chartApi";
-import { Beside, ExplainButton } from "../../../insights/Explain";
-import { read } from "../../../insights/store";
+import { Beside } from "../../../insights/Explain";
+import { StockView } from "../../../daylight/StockView";
+import { EveryTf, pickRow, TfPick } from "./StockParts";
 import { useExplain } from "../../../insights/useExplain";
 
 const when = (t: string | null | undefined) => (!t ? "—" : t.length > 10 ? t.slice(0, 16).replace("T", " ") : t);
-const H = ({ children }: { children: React.ReactNode }) => <div className="text-[10px] uppercase tracking-widest text-gray-500 mb-1">{children}</div>;
+const H = ({ children }: { children: React.ReactNode }) => <h3>{children}</h3>;
 const mark = (v: boolean | number | null | undefined) => (v == null ? <span className="text-gray-500" title="no evidence (zero points)">–</span>
   : v === true || v === 1 ? <span style={{ color: "var(--up-t)" }}>✓</span> : <span className="text-gray-500">✗</span>);
 
@@ -22,38 +23,38 @@ function Bar({ value, max }: { value: number; max: number }) {
   return <span className="dl-bar neutral" style={{ width: 90, display: "inline-block", verticalAlign: "middle" }}><b style={{ width: `${Math.max(0, Math.min(1, value / max)) * 100}%` }} /></span>;
 }
 
-function TfStrip({ data, tf, onTf }: { data: EwStock; tf: EwTf; onTf: (t: EwTf) => void }) {
+function EveryTimeframe({ data, tf, onTf }: { data: EwStock; tf: EwTf; onTf: (t: EwTf) => void }) {
   return (
-    <div className="tech-panel overflow-x-auto">
-      <table className="w-full text-xs tabular-nums">
-        <thead className="text-gray-500 border-b border-gray-800">
-          <tr>{["TF", "Count", "Pattern", "Status", "Zone", "Fails beyond", "Room", "Sum of parts", "As of"].map((h) => <th key={h} className="px-2 py-2 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
+    <EveryTf>
+      <table>
+        <thead>
+          <tr>{["TF", "Count", "Pattern", "Status", "Zone", "Fails beyond", "Room", "Sum of parts", "As of"].map((h, i) => <th key={h} className={i === 0 ? "dl-id" : ""}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {EW_TFS.map((t) => {
             const x = data.timeframes[t];
             const p = x?.reading?.primary;
             return (
-              <tr key={t} onClick={() => x && onTf(t)} aria-selected={t === tf} className={`border-b border-gray-900 ${x ? "cursor-pointer" : ""} ${t === tf ? "bg-blue-600/10" : "hover:bg-gray-800/40"}`}>
-                <td className="px-2 py-1.5 font-semibold text-gray-300">{t}</td>
-                {!x ? <td colSpan={8} className="px-2 py-1.5 text-gray-500">not scanned (1H and 4H cover the intraday universe only)</td>
-                  : !p ? <td colSpan={8} className="px-2 py-1.5 text-gray-500">{STATUS_LABEL[x.status] ?? x.status}{x.reading?.reason ? `: ${x.reading.reason}` : ""}</td>
+              <tr key={t} {...(x ? pickRow(t === tf, () => onTf(t)) : {})}>
+                <td className="dl-id"><b>{t}</b></td>
+                {!x ? <td colSpan={8} className="mut">not scanned (1H and 4H cover the intraday universe only)</td>
+                  : !p ? <td colSpan={8} className="mut">{STATUS_LABEL[x.status] ?? x.status}{x.reading?.reason ? `: ${x.reading.reason}` : ""}</td>
                   : (<>
-                    <td className="px-2 py-1.5 text-gray-200 whitespace-nowrap">{setupLabel(p.setup)} {arrow(p.direction)}{p.close_call ? <span className="text-gray-500" title="an alternate scores within 10 points"> · close call</span> : null}</td>
-                    <td className="px-2 py-1.5 text-gray-400">{p.pattern_name}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap" style={x.state === "INVALIDATED" ? { color: "var(--dn-t)" } : undefined}>{stateLabel(x.state)}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap">{"low" in p.zone ? `₹${inr(p.zone.low)}–${inr(p.zone.high)} · ${p.zone.n}` : "—"}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap">{p.invalidation.side} ₹{inr(p.invalidation.price)}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap">{pct(p.distance.inval_pct)} · {atrs(p.distance.inval_atr)}</td>
-                    <td className="px-2 py-1.5">{x.total != null ? x.total.toFixed(0) : "—"}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap text-gray-500">{when(x.last_completed)}</td>
+                    <td>{setupLabel(p.setup)} {arrow(p.direction)}{p.close_call ? <span className="text-gray-500" title="an alternate scores within 10 points"> · close call</span> : null}</td>
+                    <td>{p.pattern_name}</td>
+                    <td style={x.state === "INVALIDATED" ? { color: "var(--dn-t)" } : undefined}>{stateLabel(x.state)}</td>
+                    <td>{"low" in p.zone ? `₹${inr(p.zone.low)}–${inr(p.zone.high)} · ${p.zone.n}` : "—"}</td>
+                    <td>{p.invalidation.side} ₹{inr(p.invalidation.price)}</td>
+                    <td>{pct(p.distance.inval_pct)} · {atrs(p.distance.inval_atr)}</td>
+                    <td>{x.total != null ? x.total.toFixed(0) : "—"}</td>
+                    <td className="mut">{when(x.last_completed)}</td>
                   </>)}
               </tr>
             );
           })}
         </tbody>
       </table>
-    </div>
+    </EveryTf>
   );
 }
 
@@ -223,62 +224,47 @@ export function ElliottDetail({ symbol, initialTf, onClose, past = null }: { sym
       setCandles(d.candles); }).catch((e: Error) => { if (!off) setChartError(e.message); });
     return () => { off = true; };
   }, [symbol, tf, bars, x]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !read().open) onClose(); /* the Explain panel closes first */ };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
-
   useExplain("ta.elliott", candles && x ? { symbol, tf, bars } : null);
+  const why = x && !p ? `${STATUS_LABEL[x.status] ?? x.status}${x.reading?.reason ? `: ${x.reading.reason}` : ""}` : null;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label={`${symbol} Elliott Wave`} style={{ background: "var(--bg-base)" }}>
-      <div className="w-full min-h-full px-6 pb-6 space-y-4">
-        <div className="sticky top-0 z-10 -mx-6 px-6 py-3 flex items-start justify-between" style={{ background: "var(--bg-base)", borderBottom: "1px solid var(--border-subtle)" }}>
-          <div>
-            <div className="font-mono font-bold text-gray-100 text-lg">{symbol} <span className="text-sm font-normal text-gray-500">· Elliott Wave</span></div>
-            <div className="text-xs text-gray-500">{data?.company_name ?? ""}{x?.computed_at ? ` · scanned ${when(x.computed_at)} · completed candles to ${when(x.last_completed)}` : ""}</div>
-          </div>
-          <div className="flex items-center gap-3"><ExplainButton /><button onClick={() => openTechnicalChart(symbol, tf as ChartTf, "elliott")} className="stage-pill text-xs" title="Open this stock in the chart workspace, with the Elliott panel and the count on the chart">Open in chart</button><button onClick={onClose} className="text-gray-500 hover:text-gray-200 text-2xl leading-none" aria-label="Close">×</button></div>
+    <StockView symbol={symbol} of="Elliott Wave" onClose={onClose}
+      sub={<>{data?.company_name ?? ""}{x?.computed_at ? ` · scanned ${when(x.computed_at)} · completed candles to ${when(x.last_completed)}` : ""}</>}
+      actions={<button onClick={() => openTechnicalChart(symbol, tf as ChartTf, "elliott")} className="dl-btn" title="Open this stock in the chart workspace, with the Elliott panel and the count on the chart">Open in chart</button>}>
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)" }}>{error}</div>}
+      {!data && !error && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }}>Loading the counts…</div>}
+      {data && <TfPick tfs={EW_TFS} value={tf} onPick={setTf} read={(t) => { const y = data.timeframes[t], q = y?.reading?.primary; return !y ? null : q ? <>{setupShort(q.setup)} {arrow(q.direction)}</> : STATUS_LABEL[y.status] ?? y.status; }} />}
+      {data && !x && <div className="dl-card">{tf} was not scanned for this stock.</div>}
+      {x && (
+        <div className="ex-gives tr-cols">
+          <Beside><section className="dl-card tr-chart" aria-label={`${symbol}, ${tf} chart`}>
+            <div className="bar"><h2>{tf}{p ? <> · {setupLabel(p.setup)} {arrow(p.direction)} · {stateLabel(x.state)}</> : " · no count"}<small>completed candles to {when(x.last_completed)}</small></h2>
+              <span className="r" style={{ gap: 14 }}>
+                <label className="r" style={{ gap: 6 }}><input type="checkbox" checked={showZone} onChange={(e) => setShowZone(e.target.checked)} /> Zone</label>
+                <label className="r" style={{ gap: 6 }}><input type="checkbox" checked={showProj} onChange={(e) => setShowProj(e.target.checked)} /> Projection</label></span></div>
+            {candles ? <ElliottChart candles={candles} count={p} alternates={x.reading.alternates ?? []} showAlternates={false} showZone={showZone} showProjection={showProj} />
+              : <div className="wait">{chartError ? <span className="dl-dn">{chartError}</span> : "Loading chart…"}</div>}
+          </section></Beside>
+          <div className="side"><section className="dl-card tr-read" aria-label={`${tf} count`}>
+            {p ? <CountSummary p={p} x={x} /> : <><h2>No count on {tf}</h2><p>{why}</p></>}
+          </section></div>
         </div>
-        {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
-        {!data && !error && <div className="text-gray-500 text-sm py-8 text-center animate-pulse">Loading the counts…</div>}
-        {data && <TfStrip data={data} tf={tf} onTf={setTf} />}
-        {data && !x && <div className="tech-panel p-4 text-xs text-gray-500">{tf} was not scanned for this stock.</div>}
-        {x && (
-          <div className="ex-gives grid gap-4 xl:grid-cols-[1fr_400px]">
-            <Beside><div className="tech-panel p-4">
-              <div className="flex items-center justify-between mb-2 text-xs">
-                <div className="flex gap-1">{EW_TFS.map((t) => (
-                  <button key={t} disabled={!data?.timeframes[t]} aria-pressed={t === tf} onClick={() => setTf(t)} className={`px-2 py-1 rounded text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-500 hover:text-gray-200 border border-transparent disabled:opacity-40"}`}>{t}</button>))}</div>
-                <div className="flex gap-3 text-gray-400">
-                  <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showZone} onChange={(e) => setShowZone(e.target.checked)} /> Zone</label>
-                  <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showProj} onChange={(e) => setShowProj(e.target.checked)} /> Projection</label>
-                </div>
-              </div>
-              {candles ? <ElliottChart candles={candles} count={p} alternates={x.reading.alternates ?? []} showAlternates={false} showZone={showZone} showProjection={showProj} />
-                : chartError ? <div className="text-xs text-red-400 p-4">{chartError}</div> : <div className="text-gray-600 text-xs py-10 text-center animate-pulse">Loading chart…</div>}
-            </div></Beside>
-            <div className="tech-panel p-4 text-xs">
-              {p ? <CountSummary p={p} x={x} /> : <div className="text-gray-500">{STATUS_LABEL[x.status] ?? x.status}{x.reading?.reason ? `: ${x.reading.reason}` : ""}</div>}
-            </div>
-          </div>
-        )}
-        {p?.segments && <section className="tech-panel p-4 text-xs">
-          <H>Subdivision evidence · one degree below</H>
-          {p.segments.map(({ label, children, rules }, i) => (
-            <details key={label} className="py-2 border-b border-gray-800">
-              <summary className="cursor-pointer">{p.points[i].label} → {label} · {children.length - 1} swings · ₹{p.points[i].price} → ₹{p.points[i+1].price} · confirmed {p.points[i+1].confirmed_at}</summary>
-              <ol className="my-2 tabular-nums">{children.map(q => <li key={q.i}>{q.label} · {q.date} · {q.kind === "H" ? "high" : "low"} ₹{q.price} · confirmed {q.confirmed_at}</li>)}</ol>
-              {rules.map(r => <p key={r.rule}>{mark(r.ok)} {r.rule} · {r.detail}</p>)}
-            </details>
-          ))}
-        </section>}
-        {x && p && <div className="tech-panel p-4"><Why p={p} /></div>}
-        {x && p && <div className="tech-panel p-4 grid gap-4 lg:grid-cols-2"><FibTable p={p} /><div className="space-y-3"><Parts x={x} />
-          {pastLine(past, tf, p.setup, p.state, p.direction) && <div className="text-xs"><H>How past readings went</H><p className="text-gray-400">{pastLine(past, tf, p.setup, p.state, p.direction)}</p></div>}</div></div>}
-        {x && <div className="tech-panel p-4 space-y-4"><History x={x} /></div>}
-        <p className="text-xs text-gray-600">{data?.disclaimer ?? DISCLAIMER} A research reading from completed candles, not a buy or sell call.</p>
-      </div>
-    </div>
+      )}
+      {p?.segments && <section className="dl-card tr-read" aria-label="Subdivision evidence">
+        <H>Subdivision evidence · one degree below</H>
+        {p.segments.map(({ label, children, rules }, i) => (
+          <details key={label}>
+            <summary>{p.points[i].label} → {label} · {children.length - 1} swings · ₹{p.points[i].price} → ₹{p.points[i+1].price} · confirmed {p.points[i+1].confirmed_at}</summary>
+            <ol>{children.map(q => <li key={q.i}>{q.label} · {q.date} · {q.kind === "H" ? "high" : "low"} ₹{q.price} · confirmed {q.confirmed_at}</li>)}</ol>
+            {rules.map(r => <p key={r.rule}>{mark(r.ok)} {r.rule} · {r.detail}</p>)}
+          </details>
+        ))}
+      </section>}
+      {x && p && <div className="dl-card tr-read"><Why p={p} /></div>}
+      {x && p && <div className="dl-card tr-read grid gap-4 lg:grid-cols-2"><FibTable p={p} /><div className="space-y-3"><Parts x={x} />
+        {pastLine(past, tf, p.setup, p.state, p.direction) && <div><H>How past readings went</H><p>{pastLine(past, tf, p.setup, p.state, p.direction)}</p></div>}</div></div>}
+      {data && <EveryTimeframe data={data} tf={tf} onTf={setTf} />}
+      {!!x?.history?.length && <div className="dl-card tr-read"><History x={x} /></div>}
+      <p className="dl-note">{data?.disclaimer ?? DISCLAIMER} A research reading from completed candles, not a buy or sell call.</p>
+    </StockView>
   );
 }

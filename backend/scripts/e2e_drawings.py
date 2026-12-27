@@ -42,8 +42,8 @@ report: dict = {"cases": {}, "errors": [], "out": str(OUT)}
 
 def open_panel(page, item: str) -> None:
     """A panel over the right column (Daylight): More ▾, then the panel or research tab by name."""
-    page.get_by_role("button", name="More ▾").click()
-    page.get_by_role("menu", name="More").get_by_role("menuitem", name=item, exact=True).click()
+    page.get_by_role("button", name=re.compile(r"^More(?! (pages|chart))")).first.click()
+    page.locator("[role=menu] [role^=menuitem]", has_text=re.compile(rf"^{re.escape(item)}$")).last.click()
 
 def case(name: str):
     def wrap(fn):
@@ -676,9 +676,11 @@ def e18_research_panel(page):
     strip.get_by_text("12-1 month momentum").wait_for(timeout=20000)
     assert "/100" in strip.inner_text(), strip.inner_text()
     page.screenshot(path=str(OUT / "E18_research.png"))
-    panel.get_by_role("button", name="Dock in the right column").click(); settle(page, 500)
+    # since the Trading redesign (27 Dec 2026) it opens beside the chart, and the drawer over the page is the other choice
+    panel.get_by_role("button", name="Open as a drawer").click(); settle(page, 500)
     page.screenshot(path=str(OUT / "E18_research_wide.png"))
-    panel.get_by_role("button", name="Open as a drawer").click(); settle(page, 300)
+    panel.get_by_role("button", name="Dock in the right column").click(); settle(page, 300)
+    assert panel.get_by_role("button", name="Open as a drawer").count() == 1, "docking it again did not work"
     return "panel opens; tiles, 52-week range, Nifty table and the across-the-app reading shown"
 
 

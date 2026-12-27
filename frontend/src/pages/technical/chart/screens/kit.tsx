@@ -1,9 +1,10 @@
 // Daylight phase 13 (8 Dec 2026): the parts every view under Technical › Chart shares (header, hero and stat cards,
 // the dial, small charts) and the data hook. Colours come from the Daylight tokens only (src/daylight/theme.css):
 // greys do the work, blue marks the current or selected thing, green and red only say direction.
-import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getScreenX } from "../chartApi";
 import { band, lean, needleAngle, type Counts } from "./derive";
+import { TableScroll } from "../../../../daylight/TableScroll";
 import "./views.css";
 
 /** What the chart page hands every view: the stock, and the way back to the chart. */
@@ -32,19 +33,97 @@ export const day = (iso: string | null | undefined, year = false) =>
 export const weekday = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 // ── frame ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+const tops = new Map<string, number>();                     // how far each page of each stock was read, while the app is open
+/** The scrolling page of one stock view. Coming back to it (Business, then Quality, then Business) opens it at the same place;
+ *  a page still being read grows into that place, and stops doing so once the person scrolls. */
+export function ScreenBox({ id, label, children }: { id: string; label?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current, top = tops.get(id) ?? 0;
+    if (!el) return;
+    // the chart's own controls lie underneath: out of the keyboard's way while this page is open
+    const under = [...(el.parentElement?.children ?? [])].filter((x) => x !== el);
+    under.forEach((x) => x.setAttribute("inert", ""));
+    let going = top > 0;
+    const go = () => { if (!going) return; el.scrollTop = top; if (el.scrollTop >= top - 1) stop(); };
+    const grow = new ResizeObserver(go);
+    const stop = () => { going = false; grow.disconnect(); };
+    if (going) { [...el.children].forEach((x) => grow.observe(x)); go(); }
+    const t = window.setTimeout(stop, 6000);
+    const keep = () => { if (!going) tops.set(id, el.scrollTop); };
+    el.addEventListener("scroll", keep, { passive: true });
+    for (const e of ["wheel", "touchstart", "keydown"] as const) el.addEventListener(e, stop, { passive: true });
+    return () => { stop(); window.clearTimeout(t); el.removeEventListener("scroll", keep); under.forEach((x) => x.removeAttribute("inert")); };
+  }, [id]);
+  return <div className="dl-screen cv" ref={box} data-scroller role="tabpanel" aria-label={label}>{children}</div>;
+}
+
+type Spot = { el: HTMLElement; text: string; deep: boolean };
+/** The page's own headings, in their order, from anywhere on it. */
+function Contents() {
+  const [open, setOpen] = useState<{ spots: Spot[]; at: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const show = () => {
+    const page = root.current?.closest<HTMLElement>(".dl-screen");
+    if (!page) return;
+    const seen = new Set<string>();
+    const spots = [...page.querySelectorAll<HTMLElement>(".cv-sect > b, .cv-box-h .cv-box-t, .cv-news-day > span:first-child, .cv-box section > h4, .cv-box h3")]
+      .filter((el) => !el.closest(".cv-hero, .cv-osc") && el.offsetParent)
+      .map((el) => ({ el, text: (el.dataset.name ?? el.firstChild?.textContent ?? el.textContent ?? "").trim(), deep: !el.matches(".cv-sect > b, .cv-box-t, .cv-news-day > span, section > h4") }))
+      .filter((s) => s.text && !seen.has(s.text) && seen.add(s.text));
+    const line = page.getBoundingClientRect().top + 110;
+    setOpen({ spots, at: spots.reduce((k, s, i) => (s.el.getBoundingClientRect().top <= line ? i : k), -1) });
+  };
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(null); root.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("pointerdown", out); document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  const go = (s: Spot) => {
+    setOpen(null);
+    s.el.tabIndex = -1; s.el.focus({ preventScroll: true });
+    (s.el.closest<HTMLElement>(".cv-sect, .cv-news-day") ?? s.el).scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  return (
+    <div className="cv-toc" ref={root}>
+      <button className="cv-back" aria-expanded={!!open} aria-haspopup="true" onClick={() => (open ? setOpen(null) : show())} title="The sections of this page">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h11M4 18h14" /></svg><span>Contents</span></button>
+      {open && <nav className="cv-toc-list" aria-label="Contents">
+        {open.spots.map((s, i) => <button key={i} className={s.deep ? "deep" : ""} aria-current={i === open.at ? "true" : undefined} onClick={() => go(s)}>{s.text}</button>)}
+        {!open.spots.length && <p className="mut">Nothing on the page yet.</p>}
+      </nav>}
+    </div>
+  );
+}
+
+/** A table that may be wider than the page: its names stay on top, its first column at the left. In the narrow Research panel it just moves sideways. */
+export const Wide = ({ label, plain, children }: { label: string; plain?: boolean; children: ReactNode }) =>
+  plain ? <div className="cv-scroll">{children}</div> : <TableScroll label={label}>{children}</TableScroll>;
+
 export function ViewHead({ title, sub, children }: { title: string; sub: ReactNode; children?: ReactNode }) {
   const { back } = useView();
+  const watch = useRef<ResizeObserver | null>(null);
+  const head = useCallback((el: HTMLElement | null) => {      // what stays on top, so that names and headings stop below it
+    watch.current?.disconnect();
+    const page = el?.closest<HTMLElement>(".dl-screen");
+    if (!el || !page) return;
+    watch.current = new ResizeObserver(() => page.style.setProperty("--stick", `${el.offsetHeight}px`));
+    watch.current.observe(el);
+  }, []);
   return (
-    <header className="cv-head">
-      <div style={{ minWidth: 0 }}>
+    <header className="cv-head" ref={head}>
+      <div className="cv-head-t">
         <h2 className="cv-title">{title}</h2>
         <div className="cv-sub">{sub}</div>
       </div>
-      <div className="cv-ctrl">
-        {children}
+      {children && <div className="cv-ctrl">{children}</div>}
+      <div className="cv-head-end">
+        <Contents />
         <button className="cv-back" onClick={back} aria-label="Back to the chart">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-          Back to the chart
+          <span>Back to the chart</span>
         </button>
       </div>
     </header>
@@ -55,7 +134,7 @@ export function ViewHead({ title, sub, children }: { title: string; sub: ReactNo
 export function Seg<T extends string>({ value, options, onChange, label, blue = true }: { value: T; options: { id: T; label: ReactNode; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; label: string; blue?: boolean }) {
   return (
     <div className={`cv-seg${blue ? " blue" : ""}`} role="tablist" aria-label={label}>
-      {options.map((o) => <button key={o.id} role="tab" aria-selected={o.id === value} aria-pressed={o.id === value} title={o.title} disabled={o.disabled} onClick={() => onChange(o.id)}>{o.label}</button>)}
+      {options.map((o) => <button key={o.id} role="tab" aria-selected={o.id === value} title={o.title} disabled={o.disabled} onClick={() => onChange(o.id)}>{o.label}</button>)}
     </div>
   );
 }

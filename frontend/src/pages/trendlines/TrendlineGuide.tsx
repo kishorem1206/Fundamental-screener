@@ -1,9 +1,8 @@
 // Explanation of the Trendline Pressure page. Rules and numbers mirror backend/app/technical/trendlines/; update them together.
-import GuideBook, { Bands, Box, GOLD, Heading, INK, RULE, SOFT, type GuidePage } from "../../shared/components/GuideBook";
+import GuideReader from "../../daylight/GuideReader";
+import { Bands, Box, GOLD, Heading, SOFT, type GuidePage } from "../../shared/components/GuideBook";
 
-const TOPICS: [string, number][] = [["How a line is found", 2], ["A line's life", 3], ["What makes a good line", 4], ["Distance to the line", 5], ["Volume dry-up", 6], ["Accumulation", 7], ["Tightening", 8], ["The Pressure Score", 9], ["The statuses", 10], ["Reading the chart", 11], ["How to use it, and its limits", 12]];
-
-function pages(go: (page: number) => void): GuidePage[] {
+function pages(): GuidePage[] {
   return [
     { label: "Introduction", node: <>
       <Heading eyebrow="Trendline Pressure" title="Understanding this screen" />
@@ -11,16 +10,6 @@ function pages(go: (page: number) => void): GuidePage[] {
       <Box title="What it looks for">Stocks under that line before the breakout: not after it. Your Vadilal chart shows the pattern on weekly candles.</Box>
       <Box title="Weekly and daily">Weekly lines run for months and match your chart. Daily lines are shorter and turn up more often. Switch between them at the top of the page.</Box>
       <Box>A separate read. It feeds no other score. It describes a setup; it does not say the stock will break out. The Does it work? button shows what past setups did.</Box>
-    </> },
-    { label: "Contents", node: <>
-      <Heading eyebrow="Contents" title="In this book" />
-      <div style={{ border: `1px solid ${RULE}`, borderRadius: 8, overflow: "hidden" }}>
-        {TOPICS.map(([name, page], i) => (
-          <button key={name} onClick={() => go(page)} className="w-full text-left" style={{ display: "flex", gap: 10, padding: "5px 12px", borderTop: i ? `1px solid ${RULE}` : undefined, color: INK }}>
-            <span style={{ flex: 1 }}>{name}</span><span style={{ color: SOFT }}>{page + 1}</span>
-          </button>
-        ))}
-      </div>
     </> },
     { label: "How a line is found", node: <>
       <Heading eyebrow="Detection" title="How a line is found" />
@@ -93,6 +82,6 @@ function pages(go: (page: number) => void): GuidePage[] {
   ];
 }
 
-export default function TrendlineGuide({ onClose }: { onClose: () => void }) {
-  return <GuideBook label="How Trendline Pressure works" pages={pages} onClose={onClose} />;
+export default function TrendlineGuide({ onClose, at }: { onClose: () => void; at?: string }) {
+  return <GuideReader at={at} label="How Trendline Pressure works" pages={pages} onClose={onClose} />;
 }

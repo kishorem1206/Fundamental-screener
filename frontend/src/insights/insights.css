@@ -40,7 +40,7 @@
 .fno .ex-column { grid-area: explain; position: relative; inset: auto; width: auto; min-width: 0; min-height: 0; }
 @media (min-width: 1200px) {
   .dl.dl-app:has(> .ex-column) > .dl-main { right: 408px; } .dl.dl-app:has(> .ex-column) > .dl-rc { visibility: hidden; }
-  .fno .app:has(> .ex-column) { grid-template: 'nav top top' auto 'nav tabs tabs' auto 'nav main explain' minmax(0, 1fr) / 88px minmax(0, 1fr) clamp(320px, 27vw, 400px); height: 100dvh; }
+  .fno .app:has(> .ex-column) { grid-template: 'nav top top' auto 'nav tabs tabs' auto 'nav main explain' minmax(0, 1fr) / 88px minmax(0, 1fr) clamp(320px, 27vw, 400px); height: calc(100dvh - var(--status-h, 0px)); }
   .fno .app:has(> .ex-column) > aside { display: none; } .fno .app:has(> .ex-column) > main { grid-column: main; overflow: auto; }
 }
 @media (min-width: 1800px) {

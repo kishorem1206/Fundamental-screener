@@ -1,8 +1,8 @@
 // The market before the stock: overall condition, sector rotation, breadth and how leadership
 // has behaved. Context only: nothing here feeds a score. Figures come from app/markets/structure/.
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleHelp, RefreshCw, SlidersHorizontal, X } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CircleHelp, Crosshair, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../../../api";
 import { QUADRANT } from "../../../shared/lib/marketStatus";
 import MarketGuide from "./MarketGuide";
@@ -11,6 +11,15 @@ import RotationChart, { type RotationPoint } from "./RotationChart";
 import SettingsPanel from "../../../shared/components/SettingsPanel";
 import { useLiveTick } from "../../../shared/hooks/useLive";
 import { useExplain } from "../../../insights/useExplain";
+import { axis, Swatch, tip } from "./chartParts";
+import { onReturn, pushView, rowProps, useDetail, useKeepScroll, useKept } from "../../../app/pageState";
+import { readParam, writeParams } from "../../../app/urlState";
+import { Slot } from "../../../daylight/AppFrame";
+import { Button, Card, Segmented, StatStrip } from "../../../daylight/components";
+import { GuideNav } from "../../../daylight/Guide";
+import { Quad, SortTh, StockCell } from "../../../daylight/ListParts";
+import { TableScroll } from "../../../daylight/TableScroll";
+import { openGlance } from "../../../shared/components/StockGlance";
 
 export interface MarketRow extends RotationPoint { group: string; members_id: string | null; rank: number | null; rel_1m: number | null; rel_3m: number | null; rel_6m: number | null; rel_12m: number | null; abs_1m: number | null; abs_3m: number | null;
   price_state: string | null; opportunity: string; weakening: string | null; reason: string | null; close: number | null; as_of: string }
@@ -27,7 +36,7 @@ type Tab = "structure" | "breadth" | "history";
 type Level = "simple" | "standard" | "detailed";
 const CONDITION_COLOR: Record<string, string> = { "Strong Bullish": "var(--stage-2)", Bullish: "var(--stage-2)", Consolidation: "var(--stage-3)", Weakening: "var(--stage-3)", Bearish: "var(--stage-4)" };
 const UNIVERSES: [string, string][] = [["all", "All stocks"], ["nifty-50", "Nifty 50"], ["nifty-500", "Nifty 500"], ["nifty-midcap-150", "Midcap 150"], ["nifty-smallcap-250", "Smallcap 250"]];
-const LINE_COLORS = ["var(--text-primary)", "var(--stage-1)", "var(--stage-2)", "var(--stage-3)", "var(--stage-4)"];
+const LINES: [color: string, dash?: string][] = [["var(--text)"], ["var(--stage-1)", "7 3"], ["var(--stage-2)"], ["var(--stage-3)", "2 3"], ["var(--stage-4)", "9 3 2 3"]];
 const METRICS: [keyof BreadthDay, string][] = [["above_20", "Above 20-day"], ["above_50", "Above 50-day"], ["above_150", "Above 150-day"], ["above_200", "Above 200-day"]];
 const PRESETS: [string, string, string][] = [
   ["aligned", "Stock and sector aligned", "Technical 65+, relative strength 60+, in a Leading or Improving sector"], ["quality_stage2_leading", "Strong fundamentals, Stage 2, leading sector", "Fundamental 70+, Stage 2, sector Leading"],
@@ -44,285 +53,324 @@ const GUIDE: Record<Tab, Record<Level, [string, string, string]>> = {
     detailed: ["Test transitions without look-ahead", "Events found from readings up to each date, then followed forward", "Events overlap and are not independent. Nothing here chose a threshold."] },
 };
 const signed = (v: number | null | undefined, unit = "%") => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}${unit}`);
-const tone = (v: number | null | undefined) => (v == null || v === 0 ? "var(--text-secondary)" : v > 0 ? "var(--stage-2)" : "var(--stage-4)");
-const tip = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-primary)" };
-const axis = { fontSize: 10, fill: "var(--text-dim)" };
+const upDown = (v: number | null | undefined) => (v == null || v === 0 ? "" : v > 0 ? " dl-up" : " dl-dn");
+const Q4 = ["LEADING", "IMPROVING", "WEAKENING", "LAGGING"] as const;
+const TFS: [string, string][] = [["1D", "Daily"], ["1W", "Weekly"], ["1M", "Monthly"]];
+const GROUPS: [string, string][] = [["SECTOR", "Sectors and themes"], ["BROAD", "Broad and size"], ["ALL", "Everything"]];
+const opts = (xs: [string, string][]) => xs.map(([id, label]) => ({ id, label }));
+const Pick = ({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) => <div className="da-pick"><span className="mut">{label}</span><Segmented blue label={label} value={value} options={opts(options)} onChange={onChange} /></div>;
+const Wait = ({ text = "Loading…" }: { text?: string }) => <div className="dl-card tr-none" aria-busy="true"><span className="mut">{text}</span></div>;
+const Condition = ({ name }: { name: string }) => <span className="ms-cond"><i className="st-dot" style={{ background: CONDITION_COLOR[name] }} />{name}</span>;
+const Block = ({ id, title, note, children }: { id?: string; title: string; note?: string; children: ReactNode }) => (
+  <section className="dl-tbl" aria-label={title} id={id}><div className="head"><div><div className="ttl">{title}</div>{note && <div className="dl-note">{note}</div>}</div></div>{children}</section>);
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <div className="px-4 py-2"><div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</div><div className="text-xl font-bold tabular-nums">{value}</div>{note && <div className="text-[11px]" style={{ color: "var(--text-dim)" }}>{note}</div>}</div>;
-}
-
-function Tag({ quadrant }: { quadrant: string }) {
-  const q = QUADRANT[quadrant];
-  return <span className="text-xs font-semibold px-2 py-0.5 rounded-md whitespace-nowrap" style={{ color: q.color, background: `color-mix(in srgb, ${q.color} 13%, transparent)` }}>{q.label}</span>;
-}
-
-function RankTable({ title, note, rows, detailed, onPick }: { title: string; note?: string; rows: MarketRow[]; detailed: boolean; onPick: (name: string) => void }) {
-  const [sort, setSort] = useState<keyof MarketRow>("rank");
-  const [down, setDown] = useState(false);
+/** The ranking tables one under the other: the same columns at the same widths, so a figure stands under its like. */
+function RankTable({ id, title, note, rows, detailed, followed, onFollow, onPick }: { id: string; title: string; note?: string; rows: MarketRow[]; detailed: boolean; followed: string | null; onFollow: (name: string | null) => void; onPick: (name: string) => void }) {
+  const [sort, setSort] = useKept<{ key: keyof MarketRow; dir: 1 | -1 }>(`ms:sort:${id}`, { key: "rank", dir: 1 });
   if (!rows.length) return null;
   const sorted = [...rows].sort((a, b) => {
-    const x = a[sort] as number | null, y = b[sort] as number | null;
+    const x = a[sort.key] as number | null, y = b[sort.key] as number | null;
     if (x == null) return 1;
     if (y == null) return -1;
-    return (x > y ? 1 : x < y ? -1 : 0) * (down ? -1 : 1);
+    return (x > y ? 1 : x < y ? -1 : 0) * sort.dir;
   });
-  const head = (key: keyof MarketRow, label: string, left = false, hint?: string) => <th title={hint} onClick={() => { setDown(sort === key ? !down : false); setSort(key); }} className={`py-2 px-2 font-semibold cursor-pointer whitespace-nowrap ${left ? "text-left" : "text-right"}`}>{label}{sort === key ? (down ? " ▼" : " ▲") : ""}</th>;
+  const head = (key: keyof MarketRow, label: string, left = false, hint?: string, start = false) => <SortTh k={key} title={hint} id={left} right={!left} className={start ? "da-start" : undefined} sort={sort} onSort={(k) => setSort({ key: k, dir: sort.key === k && sort.dir === 1 ? -1 : 1 })}>{label}</SortTh>;
   return (
-    <div className="card-rich p-5 mb-5">
-      <p className="eyebrow mb-1">{title}</p>
-      {note && <p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>{note}</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
-          <thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}>
-            {head("label", "Name", true)}{head("rank", "Rank")}{head("rs_ratio", "RS-Ratio")}{head("rs_momentum", "RS-Mom")}{head("rel_1m", "1M rel", false, "Against the benchmark, 1 month")}{head("rel_3m", "3M rel", false, "Against the benchmark, 3 months")}{head("abs_1m", "1M", false, "The index's own return")}{head("abs_3m", "3M", false, "The index's own return")}
-            <th className="text-left py-2 px-2 font-semibold">Price state</th><th className="text-left py-2 px-2 font-semibold">Opportunity</th>{detailed && <th className="text-left py-2 px-2 font-semibold">Why</th>}
+    <Block id={id} title={`${title} · ${rows.length}`} note={note}>
+      <TableScroll label={title}>
+        <table className={`ms-rank${detailed ? " why" : ""}`}>
+          <thead><tr>
+            {head("label", "Name", true)}{head("rank", "Rank")}{head("rs_ratio", "RS-Ratio", false, undefined, true)}{head("rs_momentum", "RS-Mom")}{head("rel_1m", "1M rel", false, "Against the benchmark, 1 month", true)}{head("rel_3m", "3M rel", false, "Against the benchmark, 3 months")}{head("abs_1m", "1M", false, "The index's own return", true)}{head("abs_3m", "3M", false, "The index's own return")}
+            <th className="da-start">Price state</th><th>Opportunity</th>{detailed && <th>Why</th>}
           </tr></thead>
           <tbody>
             {sorted.map((r) => (
-              <tr key={r.index_name} onClick={() => onPick(r.index_name)} className="cursor-pointer" title={r.reason ?? undefined} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                <td className="py-2 px-2 font-semibold whitespace-nowrap">{r.label}</td><td className="text-right px-2 tabular-nums">{r.rank ?? "—"}</td><td className="text-right px-2 tabular-nums">{r.rs_ratio.toFixed(2)}</td><td className="text-right px-2 tabular-nums">{r.rs_momentum.toFixed(2)}</td>
-                <td className="text-right px-2 tabular-nums" style={{ color: tone(r.rel_1m) }}>{signed(r.rel_1m)}</td><td className="text-right px-2 tabular-nums" style={{ color: tone(r.rel_3m) }}>{signed(r.rel_3m)}</td>
-                <td className="text-right px-2 tabular-nums" style={{ color: "var(--text-secondary)" }}>{signed(r.abs_1m)}</td><td className="text-right px-2 tabular-nums" style={{ color: "var(--text-secondary)" }}>{signed(r.abs_3m)}</td>
-                <td className="px-2 whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.price_state ?? "—"}</td>
-                <td className="px-2 whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.opportunity}{r.weakening && <span className="ml-2 text-[11px]" style={{ color: "var(--text-dim)" }}>{KINDS[r.weakening]}</span>}</td>
-                {detailed && <td className="px-2 text-xs" style={{ color: "var(--text-dim)", minWidth: 280 }}>{r.reason}</td>}
+              <tr key={r.index_name} {...rowProps(`${id}:${r.index_name}`, () => onPick(r.index_name))} style={{ cursor: "pointer" }} title={r.reason ?? undefined} aria-current={followed === r.index_name || undefined}>
+                <td className="dl-id"><span className="r" style={{ gap: 6 }}><Follow r={r} on={followed === r.index_name} onFollow={onFollow} /><span className="dl-sym">{r.label}</span></span></td><td className="dl-r">{r.rank ?? "—"}</td>
+                <td className="dl-r da-start">{r.rs_ratio.toFixed(2)}</td><td className="dl-r">{r.rs_momentum.toFixed(2)}</td>
+                <td className={`dl-r da-start${upDown(r.rel_1m)}`}>{signed(r.rel_1m)}</td><td className={`dl-r${upDown(r.rel_3m)}`}>{signed(r.rel_3m)}</td>
+                <td className="dl-r da-start">{signed(r.abs_1m)}</td><td className="dl-r">{signed(r.abs_3m)}</td>
+                <td className="da-start">{r.price_state ?? "—"}</td>
+                <td>{r.opportunity}{r.weakening && <span className="dl-nm" style={{ display: "block" }}>{KINDS[r.weakening]}</span>}</td>
+                {detailed && <td className="ms-because">{r.reason}</td>}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-    </div>
+      </TableScroll>
+    </Block>
   );
 }
 
-function Heatmap({ rows, onPick }: { rows: MarketRow[]; onPick: (name: string) => void }) {
-  const cell = (v: number | null) => {
+/** Follows one index: its path stands out in the chart, and its row is marked in every table. */
+const Follow = ({ r, on, onFollow }: { r: MarketRow; on: boolean; onFollow: (name: string | null) => void }) => (
+  <button className="ms-follow" aria-pressed={on} aria-label={on ? `Stop following ${r.label}` : `Follow ${r.label}`} title={on ? "Stop following" : "Follow it in the chart and the tables"} onClick={(e) => { e.stopPropagation(); onFollow(on ? null : r.index_name); }}><Crosshair size={15} /></button>);
+
+function Heatmap({ rows, followed, onFollow, onPick }: { rows: MarketRow[]; followed: string | null; onFollow: (name: string | null) => void; onPick: (name: string) => void }) {
+  const cell = (v: number | null, k: string) => {
     const strength = v == null ? 0 : Math.min(Math.abs(v) * 3, 45);
-    return <td className="text-right px-3 py-1.5 tabular-nums" style={{ background: v == null ? undefined : `color-mix(in srgb, ${v >= 0 ? "var(--stage-2)" : "var(--stage-4)"} ${strength}%, transparent)` }}>{signed(v)}</td>;
+    return <td key={k} className="dl-r" style={{ background: v == null ? undefined : `color-mix(in srgb, ${v >= 0 ? "var(--stage-2)" : "var(--stage-4)"} ${strength}%, transparent)` }}>{signed(v)}</td>;
   };
   return (
-    <div className="overflow-auto" style={{ maxHeight: 480 }}>
-      <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)" }}><th className="text-left py-2 px-2 font-semibold">Relative to the benchmark</th>{["1M", "3M", "6M", "12M"].map((h) => <th key={h} className="text-right px-3 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.index_name} className="cursor-pointer" onClick={() => onPick(r.index_name)}><td className="py-1.5 px-2 whitespace-nowrap">{r.label}</td>{cell(r.rel_1m)}{cell(r.rel_3m)}{cell(r.rel_6m)}{cell(r.rel_12m)}</tr>)}</tbody></table>
+    <div className="dl-tbl flat ms-heat">
+      <div className="ms-scale"><span>−15% or less</span><i aria-hidden /><span>+15% or more</span><span className="mut">against the benchmark; the sign is in every cell</span></div>
+      <TableScroll label="Relative to the benchmark">
+        <table><thead><tr><th className="dl-id">Relative to the benchmark</th>{["1M", "3M", "6M", "12M"].map((h) => <th key={h} className="dl-r">{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.index_name} {...rowProps(`heat:${r.index_name}`, () => onPick(r.index_name))} style={{ cursor: "pointer" }} aria-current={followed === r.index_name || undefined}>
+            <td className="dl-id"><span className="r" style={{ gap: 6 }}><Follow r={r} on={followed === r.index_name} onFollow={onFollow} /><span className="dl-sym">{r.label}</span></span></td>{cell(r.rel_1m, "1")}{cell(r.rel_3m, "3")}{cell(r.rel_6m, "6")}{cell(r.rel_12m, "12")}</tr>)}</tbody></table>
+      </TableScroll>
     </div>
   );
 }
 
 function Research() {
-  const [preset, setPreset] = useState(PRESETS[0][0]);
-  const [data, setData] = useState<{ total: number; results: ResearchRow[] } | null>(null);
+  const [preset, setPreset] = useKept("ms:preset", PRESETS[0][0]);
+  const [got, setGot] = useState<{ preset: string; data: { total: number; results: ResearchRow[] } | null; error?: string } | null>(null);
   const screens = useLiveTick("screens");
-  useEffect(() => { api.marketResearch(preset).then(setData).catch(() => setData({ total: 0, results: [] })); }, [preset, screens]);
-  useEffect(() => { setData(null); }, [preset]);
-  const chosen = PRESETS.find((p) => p[0] === preset)!;
+  useEffect(() => { let off = false; api.marketResearch(preset).then((data) => { if (!off) setGot({ preset, data }); }).catch((e: Error) => { if (!off) setGot({ preset, data: null, error: e.message }); }); return () => { off = true; }; }, [preset, screens]);
+  const chosen = PRESETS.find((p) => p[0] === preset)!, here = got?.preset === preset ? got : null, data = here?.data;
   return (
-    <div className="card-rich p-5 mb-5">
-      <p className="eyebrow mb-1">Sector and stock together</p>
-      <p className="text-xs mb-3" style={{ color: "var(--text-secondary)" }}>Where a sector reading and your stock screens meet. These are research lists from your own screens, not advice. {chosen[2]}.</p>
-      <div className="flex flex-wrap gap-2 mb-3">{PRESETS.map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={preset === k} onClick={() => setPreset(k)}>{name}</button>)}</div>
-      {!data ? <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p> : <>
-        <p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>{data.total} stocks{data.total > data.results.length ? `, showing ${data.results.length}` : ""}</p>
-        <div className="overflow-auto" style={{ maxHeight: 360 }}>
-          <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 px-2 font-semibold">Stock</th><th className="text-left px-2 font-semibold">Sector index</th><th className="text-left px-2 font-semibold">Rotation</th>{["Combined", "Fundamental", "Technical", "RS", "Stage"].map((h) => <th key={h} className="text-right px-2 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{data.results.map((r) => <tr key={r.stock_id} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-              <td className="py-1.5 px-2 whitespace-nowrap"><span className="font-semibold">{r.symbol}</span><span className="ml-2 text-xs" style={{ color: "var(--text-dim)" }}>{r.company_name}</span></td><td className="px-2 whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{r.market?.index}</td><td className="px-2">{r.market && <Tag quadrant={r.market.quadrant} />}</td>
-              {[r.combined, r.fundamental, r.technical, r.relative_strength].map((v, i) => <td key={i} className="text-right px-2 tabular-nums">{v == null ? "—" : v.toFixed(0)}</td>)}<td className="text-right px-2 tabular-nums">{r.stage ?? "—"}</td></tr>)}</tbody></table>
-        </div></>}
-    </div>
+    <Block id="ms-together" title="Sector and stock together" note={`Where a sector reading and your stock screens meet. These are research lists from your own screens, not advice. ${chosen[2]}.`}>
+      <div className="da-bar" style={{ paddingBottom: 10 }}><Segmented blue label="List" value={preset} onChange={setPreset} options={PRESETS.map(([id, label]) => ({ id, label }))} /></div>
+      {!here ? <div className="tr-none" aria-busy="true"><span className="mut">Loading…</span></div> : !data ? <div className="tr-none" role="alert"><b>This list could not be read</b><span>{here.error}</span></div> : <>
+        <p className="dl-note" style={{ padding: "0 16px 8px" }}>{data.total} stocks{data.total > data.results.length ? `, showing ${data.results.length}` : ""}</p>
+        <TableScroll label="Sector and stock together">
+          <table><thead><tr><th className="dl-id">Stock</th><th>Sector index</th><th>Rotation</th>{["Combined", "Fundamental", "Technical", "RS", "Stage"].map((h) => <th key={h} className="dl-r">{h}</th>)}</tr></thead>
+            <tbody>{data.results.map((r) => <tr key={r.stock_id} {...rowProps(`research:${r.stock_id}`, () => openGlance(r.stock_id))} style={{ cursor: "pointer" }}>
+              <StockCell sym={r.symbol} name={r.company_name} /><td>{r.market?.index ?? <span className="mut">—</span>}</td><td><Quad q={r.market?.quadrant} /></td>
+              {[r.combined, r.fundamental, r.technical, r.relative_strength].map((v, i) => <td key={i} className="dl-r">{v == null ? "—" : v.toFixed(0)}</td>)}<td className="dl-r">{r.stage ?? "—"}</td></tr>)}
+              {!data.results.length && <tr><td colSpan={8} className="mut"><div className="tr-none"><b>No stock meets this list now.</b><span>{chosen[2]}.</span></div></td></tr>}</tbody></table>
+        </TableScroll></>}
+    </Block>
   );
 }
 
 function Breadth() {
-  const [days, setDays] = useState(250);
-  const [picked, setPicked] = useState<string[]>(["all", "nifty-50", "nifty-500", "nifty-midcap-150", "nifty-smallcap-250"]);
-  const [metric, setMetric] = useState<keyof BreadthDay>("above_200");
-  const [focus, setFocus] = useState("all");
+  const [days, setDays] = useKept("ms:days", "250");
+  const [picked, setPicked] = useKept<string[]>("ms:universes", ["all", "nifty-50", "nifty-500", "nifty-midcap-150", "nifty-smallcap-250"]);
+  const [metric, setMetric] = useKept<string>("ms:metric", "above_200");
+  const [focus, setFocus] = useKept("ms:universe", "all");
+  const [near, setNear] = useState<string | null>(null);
   const [data, setData] = useState<Record<string, BreadthDay[]> | null>(null);
+  const [error, setError] = useState("");
   const screens = useLiveTick("screens");
-  useEffect(() => { api.marketBreadth(UNIVERSES.map(([u]) => u).join(","), days).then(setData).catch(() => setData({})); }, [days, screens]);
+  useEffect(() => { let off = false; api.marketBreadth(UNIVERSES.map(([u]) => u).join(","), Number(days)).then((d) => { if (!off) { setData(d); setError(""); } }).catch((e: Error) => { if (!off) { setData({}); setError(e.message); } }); return () => { off = true; }; }, [days, screens]);
   const name = (u: string) => UNIVERSES.find((x) => x[0] === u)?.[1] ?? u;
   const merged = useMemo(() => {
     if (!data) return [];
     const byDay = new Map<string, Record<string, string | number | null>>();
-    picked.forEach((u) => (data[u] ?? []).forEach((d) => { const row = byDay.get(d.date) ?? { date: d.date }; row[u] = d[metric] as number | null; byDay.set(d.date, row); }));
+    picked.forEach((u) => (data[u] ?? []).forEach((d) => { const row = byDay.get(d.date) ?? { date: d.date }; row[u] = d[metric as keyof BreadthDay] as number | null; byDay.set(d.date, row); }));
     return [...byDay.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }, [data, picked, metric]);
   useExplain("ms.breadth", data ? { universe: focus } : null);
-  if (!data) return <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>;
-  const series = (data[focus] ?? []).map((d) => ({ ...d, net: d.advances - d.declines, lows: -d.new_lows }));
+  if (!data) return <Wait />;
+  if (error) return <div className="dl-card tr-none" role="alert"><b>Breadth could not be read</b><span>{error}</span></div>;
+  const mine = data[focus] ?? [], last = mine[mine.length - 1];
+  const series = mine.map((d) => ({ ...d, net: d.advances - d.declines, lows: -d.new_lows }));
+  const plot = (chart: JSX.Element, height: number) => <div style={{ height }}><ResponsiveContainer width="100%" height="100%">{chart}</ResponsiveContainer></div>;
+  const none = <div className="tr-none"><span className="mut">No stored breadth for {name(focus)}.</span></div>;
   return <>
-    <div className="card-rich p-5 mb-5 overflow-x-auto">
-      <p className="eyebrow mb-2">Latest breadth by universe</p>
-      <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 px-2 font-semibold">Universe</th>{["Advancing", "Declining", "A/D", "Above 20", "Above 50", "Above 150", "Above 200", "New highs", "New lows", "Bullish", "Bearish"].map((h) => <th key={h} className="text-right px-2 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
-        <tbody>{UNIVERSES.map(([u, label]) => { const d = data[u]?.[data[u].length - 1]; if (!d) return null; return <tr key={u} className="cursor-pointer" onClick={() => setFocus(u)} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-          <td className="py-2 px-2 font-semibold whitespace-nowrap">{label}{focus === u && " ●"}</td><td className="text-right px-2 tabular-nums">{d.advances}</td><td className="text-right px-2 tabular-nums">{d.declines}</td><td className="text-right px-2 tabular-nums">{d.ad_ratio?.toFixed(2) ?? "—"}</td>{[d.above_20, d.above_50, d.above_150, d.above_200].map((v, i) => <td key={i} className="text-right px-2 tabular-nums">{v == null ? "—" : `${v.toFixed(1)}%`}</td>)}
-          <td className="text-right px-2 tabular-nums">{d.new_highs}</td><td className="text-right px-2 tabular-nums">{d.new_lows}</td><td className="text-right px-2 tabular-nums">{d.bullish == null ? "—" : `${d.bullish.toFixed(1)}%`}</td><td className="text-right px-2 tabular-nums">{d.bearish == null ? "—" : `${d.bearish.toFixed(1)}%`}</td></tr>; })}</tbody></table>
-      <p className="text-[11px] mt-2" style={{ color: "var(--text-dim)" }}>Bullish: above both the 50 and 200-day averages. Bearish: below both. Click a row to chart it below.</p>
-    </div>
-    <div className="card-rich p-5 mb-5">
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        {METRICS.map(([k, label]) => <button key={k} className="stage-pill" aria-pressed={metric === k} onClick={() => setMetric(k)}>{label}</button>)}
-        <span className="flex-1" />
-        {[[125, "6M"], [250, "1Y"], [560, "All"]].map(([n, label]) => <button key={n} className="stage-pill" aria-pressed={days === n} onClick={() => setDays(n as number)}>{label}</button>)}
-      </div>
-      <div className="flex flex-wrap gap-2 mb-2">{UNIVERSES.map(([u, label]) => <button key={u} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={picked.includes(u)} onClick={() => setPicked(picked.includes(u) ? picked.filter((x) => x !== u) : [...picked, u])}>{label}</button>)}</div>
-      <div style={{ height: 320 }}><ResponsiveContainer width="100%" height="100%">
-        <LineChart data={merged}><CartesianGrid stroke="var(--glass-hi)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} domain={[0, 100]} width={34} /><Tooltip contentStyle={tip} /><Legend wrapperStyle={{ fontSize: 11 }} />
-          {picked.map((u) => <Line key={u} dataKey={u} name={name(u)} dot={false} strokeWidth={1.5} stroke={LINE_COLORS[UNIVERSES.findIndex((x) => x[0] === u)]} connectNulls />)}</LineChart>
-      </ResponsiveContainer></div>
-      <p className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>% of stocks above the average. Index lines use today's members for past dates, which flatters them. All Stocks does not depend on membership.</p>
-    </div>
-    <div className="grid lg:grid-cols-2 gap-5 mb-5">
-      <div className="card-rich p-5"><p className="eyebrow mb-2">{name(focus)}: advancing minus declining</p><div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={series}><CartesianGrid stroke="var(--glass-hi)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} width={44} /><Tooltip contentStyle={tip} /><Bar dataKey="net" name="Net advancing" fill="var(--stage-1)" /></BarChart></ResponsiveContainer></div></div>
-      <div className="card-rich p-5"><p className="eyebrow mb-2">{name(focus)}: new highs and new lows</p><div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={series} stackOffset="sign"><CartesianGrid stroke="var(--glass-hi)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} width={44} /><Tooltip contentStyle={tip} /><Bar dataKey="new_highs" name="New highs" fill="var(--stage-2)" stackId="a" /><Bar dataKey="lows" name="New lows (shown negative)" fill="var(--stage-4)" stackId="a" /></BarChart></ResponsiveContainer></div></div>
+    <Block title="Latest breadth by universe" note="Bullish: above both the 50 and 200-day averages. Bearish: below both. Click a row to chart it below.">
+      <TableScroll label="Latest breadth by universe">
+        <table><thead><tr><th className="dl-id">Universe</th>{["Advancing", "Declining", "A/D", "Above 20", "Above 50", "Above 150", "Above 200", "New highs", "New lows", "Bullish", "Bearish"].map((h) => <th key={h} className={`dl-r${["Above 20", "New highs", "Bullish"].includes(h) ? " da-start" : ""}`}>{h}</th>)}</tr></thead>
+          <tbody>{UNIVERSES.map(([u, label]) => { const d = data[u]?.[data[u].length - 1]; if (!d) return null; return <tr key={u} {...rowProps(`breadth:${u}`, () => setFocus(u))} style={{ cursor: "pointer" }} aria-current={focus === u || undefined}>
+            <td className="dl-id"><span className="dl-sym">{label}</span></td><td className="dl-r">{d.advances}</td><td className="dl-r">{d.declines}</td><td className="dl-r">{d.ad_ratio?.toFixed(2) ?? "—"}</td>{[d.above_20, d.above_50, d.above_150, d.above_200].map((v, i) => <td key={i} className={`dl-r${i === 0 ? " da-start" : ""}`}>{v == null ? "—" : `${v.toFixed(1)}%`}</td>)}
+            <td className="dl-r da-start">{d.new_highs}</td><td className="dl-r">{d.new_lows}</td><td className="dl-r da-start">{d.bullish == null ? "—" : `${d.bullish.toFixed(1)}%`}</td><td className="dl-r">{d.bearish == null ? "—" : `${d.bearish.toFixed(1)}%`}</td></tr>; })}</tbody></table>
+      </TableScroll>
+    </Block>
+    <Card title="Stocks above their average, %" sub="Index lines use today's members for past dates, which flatters them. All Stocks does not depend on membership.">
+      <div className="da-bar ms-controls"><Pick label="Average" value={metric} options={METRICS as [string, string][]} onChange={setMetric} /><Pick label="Period" value={days} options={[["125", "6M"], ["250", "1Y"], ["560", "All"]]} onChange={setDays} /></div>
+      <div className="ms-key pick" role="group" aria-label="Lines shown">{UNIVERSES.map(([u, label], i) => <button key={u} aria-pressed={picked.includes(u)} title={picked.includes(u) ? `Hide ${label}` : `Show ${label}`} onClick={() => setPicked(picked.includes(u) ? picked.filter((x) => x !== u) : [...picked, u])}
+        onPointerEnter={() => setNear(u)} onPointerLeave={() => setNear(null)} onFocus={() => setNear(u)} onBlur={() => setNear(null)}><Swatch color={LINES[i][0]} dash={LINES[i][1]} />{label}</button>)}</div>
+      {!picked.length ? <div className="tr-none"><span className="mut">No line chosen. Choose one above.</span></div> : plot(
+        <LineChart data={merged} syncId="ms-breadth"><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} domain={[0, 100]} width={44} /><Tooltip contentStyle={tip} />
+          {picked.map((u) => { const [color, dash] = LINES[UNIVERSES.findIndex((x) => x[0] === u)], some = near && picked.includes(near); return <Line key={u} dataKey={u} name={name(u)} dot={false} strokeWidth={near === u ? 3 : 1.7} strokeOpacity={some && near !== u ? 0.2 : 1} stroke={color} strokeDasharray={dash} connectNulls isAnimationActive={false} />; })}</LineChart>, 320)}
+    </Card>
+    <p className="ms-basket"><b>{name(focus)}</b>{last ? <>: {last.stocks.toLocaleString("en-IN")} stocks read on {last.date}, {last.advances} up, {last.declines} down, {last.unchanged} unchanged. The two charts below share the dates of the one above.</> : ": nothing stored."}</p>
+    <div className="ms-two">
+      <Card title={`${name(focus)}: advancing minus declining`}>{!series.length ? none : plot(<BarChart data={series} syncId="ms-breadth"><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} width={44} /><Tooltip contentStyle={tip} /><Bar dataKey="net" name="Net advancing" fill="var(--stage-1)" isAnimationActive={false} /></BarChart>, 220)}</Card>
+      <Card title={`${name(focus)}: new highs and new lows`}>{!series.length ? none : plot(<BarChart data={series} stackOffset="sign" syncId="ms-breadth"><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="date" tick={axis} minTickGap={70} /><YAxis tick={axis} width={44} /><Tooltip contentStyle={tip} /><Bar dataKey="new_highs" name="New highs" fill="var(--stage-2)" stackId="a" isAnimationActive={false} /><Bar dataKey="lows" name="New lows (shown negative)" fill="var(--stage-4)" stackId="a" isAnimationActive={false} /></BarChart>, 220)}</Card>
     </div>
   </>;
 }
 
 function History({ benchmark }: { benchmark: string }) {
-  const [h, setH] = useState<MarketHistory | null>(null);
-  useEffect(() => { setH(null); api.marketHistory(benchmark).then(setH).catch(() => setH({ from: null })); }, [benchmark]);
+  const [got, setGot] = useState<{ benchmark: string; h: MarketHistory; error?: string } | null>(null);
+  useEffect(() => { let off = false; api.marketHistory(benchmark).then((h) => { if (!off) setGot({ benchmark, h }); }).catch((e: Error) => { if (!off) setGot({ benchmark, h: { from: null }, error: e.message }); }); return () => { off = true; }; }, [benchmark]);
+  const h = got?.benchmark === benchmark ? got.h : null;
   useExplain("ms.history", h?.from ? { benchmark } : null);
-  if (!h) return <p className="text-xs" style={{ color: "var(--text-dim)" }}>Loading…</p>;
-  if (!h.from || !h.transitions) return <p className="text-sm" style={{ color: "var(--text-secondary)" }}>No history yet.</p>;
-  const cell = "text-right px-2 py-1.5 tabular-nums";
+  if (!h) return <Wait />;
+  if (!h.from || !h.transitions) return <div className="dl-card tr-none" role={got?.error ? "alert" : undefined}><b>{got?.error ? "The history could not be read" : "No history yet."}</b>{got?.error && <span>{got.error}</span>}</div>;
+  const cell = (v: string | number, start = false) => <td className={`dl-r${start ? " da-start" : ""}`}>{v}</td>, whole = (v: number | null) => (v == null ? "—" : `${v.toFixed(0)}%`);
+  const names = (xs: string[]) => xs.map((x) => x.replace("Nifty ", "")).join(", ");
   return <>
-    <div className="card-rich p-5 mb-5 overflow-x-auto">
-      <p className="eyebrow mb-1">What followed each move</p>
-      <p className="text-xs mb-3 max-w-4xl" style={{ color: "var(--text-secondary)" }}>{h.sectors} sectors and themes from {h.from} to {h.to}, against {benchmark}. Each move is found from readings up to its date, then followed forward. Returns are relative to the benchmark. This is one market period, sectors move together and moves overlap, so the counts overstate the evidence.</p>
-      <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 pr-2 font-semibold">Move</th>{["Times", "Still there 10 bars later", "1M average", "1M ahead", "3M average", "3M ahead"].map((x) => <th key={x} className="text-right px-2 font-semibold whitespace-nowrap">{x}</th>)}</tr></thead>
+    <GuideNav label="Parts of the history" parts={[["mh-after", "What followed"], ["mh-lasts", "How long it lasts"], ["mh-condition", "Market condition"], ["mh-ranks", "Month-end rankings"], ["mh-changes", "Condition changes"]]} />
+    <Block id="mh-after" title="What followed each move" note={`${h.sectors} sectors and themes from ${h.from} to ${h.to}, against ${benchmark}. Each move is found from readings up to its date, then followed forward. Returns are relative to the benchmark. This is one market period, sectors move together and moves overlap, so the counts overstate the evidence.`}>
+      <TableScroll label="What followed each move"><table><thead><tr><th className="dl-id">Move</th>{["Times", "Still there 10 bars later", "1M average", "1M ahead", "3M average", "3M ahead"].map((x) => <th key={x} className={`dl-r${x.endsWith("average") ? " da-start" : ""}`}>{x}</th>)}</tr></thead>
         <tbody>
-          {h.normal && <tr style={{ borderBottom: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}><td className="py-1.5 pr-2">Any day, for comparison</td><td className={cell}>—</td><td className={cell}>—</td><td className={cell}>{signed(h.normal.mean_1m)}</td><td className={cell}>{h.normal.beat_1m.toFixed(0)}%</td><td className={cell}>{signed(h.normal.mean_3m)}</td><td className={cell}>{h.normal.beat_3m.toFixed(0)}%</td></tr>}
-          {h.transitions.map((t) => <tr key={t.from + t.to} style={{ borderBottom: "1px solid var(--border-subtle)" }}><td className="py-1.5 pr-2 whitespace-nowrap"><Tag quadrant={t.from} /> → <Tag quadrant={t.to} /></td><td className={cell}>{t.events}</td><td className={cell}>{t.held == null ? "—" : `${t.held.toFixed(0)}%`}</td><td className={cell}>{signed(t.mean_1m)}</td><td className={cell}>{t.beat_1m == null ? "—" : `${t.beat_1m.toFixed(0)}%`}</td><td className={cell}>{signed(t.mean_3m)}</td><td className={cell}>{t.beat_3m == null ? "—" : `${t.beat_3m.toFixed(0)}%`}</td></tr>)}
-        </tbody></table>
+          {h.normal && <tr><td className="dl-id mut">Any day, for comparison</td>{cell("—")}{cell("—")}{cell(signed(h.normal.mean_1m), true)}{cell(`${h.normal.beat_1m.toFixed(0)}%`)}{cell(signed(h.normal.mean_3m), true)}{cell(`${h.normal.beat_3m.toFixed(0)}%`)}</tr>}
+          {h.transitions.map((t) => <tr key={t.from + t.to}><td className="dl-id" style={{ whiteSpace: "nowrap" }}><Quad q={t.from} /> → <Quad q={t.to} /></td>{cell(t.events)}{cell(whole(t.held))}{cell(signed(t.mean_1m), true)}{cell(whole(t.beat_1m))}{cell(signed(t.mean_3m), true)}{cell(whole(t.beat_3m))}</tr>)}
+        </tbody></table></TableScroll>
+    </Block>
+    <div className="ms-two">
+      <Block id="mh-lasts" title="How long a quadrant lasts" note="On daily readings. Short spells mean most quadrant changes are noise, so weekly is the steadier view.">
+        <TableScroll label="How long a quadrant lasts"><table><thead><tr><th className="dl-id">Quadrant</th>{["Spells", "Median days", "Gone within 5 days"].map((x) => <th key={x} className="dl-r">{x}</th>)}</tr></thead>
+          <tbody>{(h.lasted ?? []).filter((l) => l.quadrant !== "BENCHMARK").map((l) => <tr key={l.quadrant}><td className="dl-id"><Quad q={l.quadrant} /></td>{cell(l.spells)}{cell(l.median_bars)}{cell(`${l.reversed_in_5.toFixed(0)}%`)}</tr>)}</tbody></table></TableScroll></Block>
+      <Block id="mh-condition" title="Market condition" note="Days in each condition, and the Nifty 500 over the following 3 months. One period, and it says little about the next.">
+        <TableScroll label="Market condition"><table><thead><tr><th className="dl-id">Condition</th>{["Days", "3M average", "Rose"].map((x) => <th key={x} className="dl-r">{x}</th>)}</tr></thead>
+          <tbody>{(h.regimes?.by_condition ?? []).map((c) => <tr key={c.condition}><td className="dl-id"><Condition name={c.condition} /></td>{cell(c.days)}{cell(signed(c.mean_3m))}{cell(whole(c.rose_3m))}</tr>)}</tbody></table></TableScroll></Block>
     </div>
-    <div className="grid lg:grid-cols-2 gap-5 mb-5">
-      <div className="card-rich p-5"><p className="eyebrow mb-1">How long a quadrant lasts</p><p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>On daily readings. Short spells mean most quadrant changes are noise, so weekly is the steadier view.</p>
-        <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 font-semibold">Quadrant</th>{["Spells", "Median days", "Gone within 5 days"].map((x) => <th key={x} className="text-right px-2 font-semibold">{x}</th>)}</tr></thead>
-          <tbody>{(h.lasted ?? []).filter((l) => l.quadrant !== "BENCHMARK").map((l) => <tr key={l.quadrant} style={{ borderBottom: "1px solid var(--border-subtle)" }}><td className="py-1.5"><Tag quadrant={l.quadrant} /></td><td className={cell}>{l.spells}</td><td className={cell}>{l.median_bars}</td><td className={cell}>{l.reversed_in_5.toFixed(0)}%</td></tr>)}</tbody></table></div>
-      <div className="card-rich p-5"><p className="eyebrow mb-1">Market condition</p><p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>Days in each condition, and the Nifty 500 over the following 3 months. One period, and it says little about the next.</p>
-        <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 font-semibold">Condition</th>{["Days", "3M average", "Rose"].map((x) => <th key={x} className="text-right px-2 font-semibold">{x}</th>)}</tr></thead>
-          <tbody>{(h.regimes?.by_condition ?? []).map((c) => <tr key={c.condition} style={{ borderBottom: "1px solid var(--border-subtle)" }}><td className="py-1.5 font-semibold" style={{ color: CONDITION_COLOR[c.condition] }}>{c.condition}</td><td className={cell}>{c.days}</td><td className={cell}>{signed(c.mean_3m)}</td><td className={cell}>{c.rose_3m == null ? "—" : `${c.rose_3m.toFixed(0)}%`}</td></tr>)}</tbody></table></div>
-    </div>
-    <div className="grid lg:grid-cols-2 gap-5 mb-5">
-      <div className="card-rich p-5 overflow-y-auto" style={{ maxHeight: 380 }}><p className="eyebrow mb-2">Sector rankings at each month end</p>
-        <table className="w-full text-[13px]"><thead><tr className="text-[11px]" style={{ color: "var(--text-dim)", borderBottom: "1px solid var(--border-subtle)" }}><th className="text-left py-2 font-semibold">Date</th><th className="text-left px-2 font-semibold">Top 3</th><th className="text-left px-2 font-semibold">Bottom 3</th></tr></thead>
-          <tbody>{(h.rankings ?? []).map((r) => <tr key={r.date} style={{ borderBottom: "1px solid var(--border-subtle)" }}><td className="py-1.5 tabular-nums whitespace-nowrap">{r.date}</td><td className="px-2 text-xs" style={{ color: "var(--text-secondary)" }}>{r.top.map((x) => x.replace("Nifty ", "")).join(", ")}</td><td className="px-2 text-xs" style={{ color: "var(--text-dim)" }}>{r.bottom.map((x) => x.replace("Nifty ", "")).join(", ")}</td></tr>)}</tbody></table></div>
-      <div className="card-rich p-5 overflow-y-auto" style={{ maxHeight: 380 }}><p className="eyebrow mb-2">Market condition changes</p>
-        {(h.regimes?.changes ?? []).map((c) => <div key={c.date} className="flex justify-between text-[13px] py-1 tabular-nums" style={{ borderBottom: "1px solid var(--border-subtle)" }}><span style={{ color: "var(--text-secondary)" }}>{c.date}</span><span style={{ color: CONDITION_COLOR[c.condition] }}>{c.condition}</span></div>)}</div>
-    </div>
+    <Block id="mh-ranks" title="Sector rankings at each month end">
+      <TableScroll label="Sector rankings at each month end"><table><thead><tr><th className="dl-id">Date</th><th>Top 3</th><th>Bottom 3</th></tr></thead>
+        <tbody>{(h.rankings ?? []).map((r) => <tr key={r.date}><td className="dl-id" style={{ whiteSpace: "nowrap" }}>{r.date}</td><td>{names(r.top)}</td><td className="mut">{names(r.bottom)}</td></tr>)}</tbody></table></TableScroll></Block>
+    <Card id="mh-changes" title="Market condition changes" className="ms-moves"><ul>{(h.regimes?.changes ?? []).map((c) => <li key={c.date}><span className="mut">{c.date}</span><Condition name={c.condition} /></li>)}</ul></Card>
   </>;
 }
 
+type Universe = { index_name: string; label: string; group: string; enabled: boolean }[];
+/** Which indices this page reads: every one by name, searchable, with how many are chosen. A tick is saved at once, as before; Apply rebuilds. */
+function Basket({ rows, onSet, onApply }: { rows: Universe; onSet: (u: Universe[number]) => void; onApply: () => void }) {
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState(false);
+  const seen = rows.filter((u) => (!only || u.enabled) && u.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const GROUP: Record<string, string> = { SECTOR: "Sectors", THEME: "Themes", BROAD: "Broad", SIZE: "Size" };
+  const kinds = [...new Set(rows.map((u) => u.group))];
+  return (
+    <fieldset className="ms-basket-list"><legend>Indices on this page</legend>
+      <p className="dl-note"><b>{rows.filter((u) => u.enabled).length} of {rows.length} chosen.</b> A tick is saved at once. Apply rebuilds the page with them.</p>
+      <div className="r" style={{ gap: 8, margin: "8px 0" }}><input className="dl-field" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an index" aria-label="Find an index" style={{ flex: 1, minWidth: 0 }} /><button type="button" className="dl-toggle" aria-pressed={only} onClick={() => setOnly(!only)}>Chosen only</button></div>
+      {kinds.map((k) => { const mine = seen.filter((u) => u.group === k); return mine.length > 0 && <div key={k}><h3>{GROUP[k] ?? k} <span className="mut">{mine.filter((u) => u.enabled).length} of {rows.filter((u) => u.group === k).length}</span></h3>
+        {mine.map((u) => <label key={u.index_name} className="tick"><input type="checkbox" checked={u.enabled} onChange={() => onSet(u)} /><span>{u.label}</span></label>)}</div>; })}
+      {rows.length > 0 && !seen.length && <p className="dl-note">No index of that name. <button type="button" className="dl-link" onClick={() => { setQ(""); setOnly(false); }}>Show all</button></p>}
+      <button type="button" className="dl-btn dark" style={{ marginTop: 12 }} onClick={onApply}>Apply</button>
+    </fieldset>);
+}
+
+const TABS: [Tab, string][] = [["structure", "Market structure"], ["breadth", "Basket and breadth analysis"], ["history", "History"]];
+
 export default function MarketStructurePage() {
-  const [tab, setTab] = useState<Tab>("structure");
-  const [level, setLevel] = useState<Level>("standard");
-  const [benchmark, setBenchmark] = useState("Nifty 50");
-  const [timeframe, setTimeframe] = useState("1D");
-  const [period, setPeriod] = useState("1M");
-  const [view, setView] = useState<"quadrant" | "heatmap">("quadrant");
-  const [groups, setGroups] = useState("SECTOR");
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [overview, setOverview] = useState<MarketOverview | null>(null);
-  const [rotation, setRotation] = useState<MarketRotation | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const theTab = () => TABS.find(([k]) => k === readParam("market_tab"))?.[0];
+  const [tab, putTab] = useKept<Tab>("ms:tab", () => theTab() ?? "structure");
+  const go = (t: Tab) => { if (t !== tab) pushView({ market_tab: t === "structure" ? null : t }); putTab(t); };
+  useEffect(() => { if (theTab()) putTab(theTab()!); else writeParams({ market_tab: tab === "structure" ? null : tab }); return onReturn(() => { if (readParam("section") === "market") putTab(theTab() ?? "structure"); }); }, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  const [level, setLevel] = useKept<Level>("ms:level", "standard");
+  const [benchmark, setBenchmark] = useKept("ms:benchmark", "Nifty 50");
+  const [timeframe, setTimeframe] = useKept("ms:tf", "1D");
+  const [period, setPeriod] = useKept("ms:period", "1M");
+  const [view, setView] = useKept<string>("ms:view", "quadrant");
+  const [groups, setGroups] = useKept("ms:groups", "SECTOR");
+  const [hidden, setHidden] = useKept<string[]>("ms:hidden", []);
+  const [follow, setFollow] = useKept<string | null>("ms:follow", null);
+  // what was asked stands with every answer, so one benchmark's or timeframe's figures are never shown under another's name
+  const [overviewGot, setOverview] = useState<{ benchmark: string; o: MarketOverview } | null>(null);
+  const [rotationGot, setRotation] = useState<{ benchmark: string; timeframe: string; period: string; r: MarketRotation } | null>(null);
+  const [picked, setPicked] = useDetail<string>("ms:index", (x) => x);
+  const [why, setWhy] = useState(false);
   const [marked, setMarked] = useState<string | null>(null);
-  const [guideOpen, setGuideOpen] = useState(true);
-  const [book, setBook] = useState(false);
+  const [book, setBook] = useState<string | null>(null);
   const [method, setMethod] = useState(false);
   const [version, setVersion] = useState(0);
   const screens = useLiveTick("screens");
   const [error, setError] = useState("");
-  const [universe, setUniverse] = useState<{ index_name: string; label: string; group: string; enabled: boolean }[]>([]);
-  useEffect(() => { api.marketOverview(benchmark).then(setOverview).catch((e: Error) => setError(e.message)); }, [benchmark, version, screens]);
-  useEffect(() => { api.marketRotation(benchmark, timeframe, period).then(setRotation).catch((e: Error) => setError(e.message)); }, [benchmark, timeframe, period, version, screens]);
+  const [universe, setUniverse] = useState<Universe>([]);
+  const overview = overviewGot?.benchmark === benchmark ? overviewGot.o : null;
+  useEffect(() => { let off = false; api.marketOverview(benchmark).then((o) => { if (!off) { setOverview({ benchmark, o }); setError(""); } }).catch((e: Error) => { if (!off) setError(e.message); }); return () => { off = true; }; }, [benchmark, version, screens]);
+  useEffect(() => { let off = false; api.marketRotation(benchmark, timeframe, period).then((r) => { if (!off) setRotation({ benchmark, timeframe, period, r }); }).catch((e: Error) => { if (!off) setError(e.message); }); return () => { off = true; }; }, [benchmark, timeframe, period, version, screens]);
   useEffect(() => {
     if (!overview?.recalculating) return;
-    const t = setInterval(() => api.marketOverview(benchmark).then((o) => { setOverview(o); if (!o.recalculating) setVersion((v) => v + 1); }).catch(() => undefined), 3000);
-    return () => clearInterval(t);
+    let off = false;
+    const t = setInterval(() => api.marketOverview(benchmark).then((o) => { if (off) return; setOverview({ benchmark, o }); if (!o.recalculating) setVersion((v) => v + 1); }).catch(() => undefined), 3000);
+    return () => { off = true; clearInterval(t); };
   }, [overview?.recalculating, benchmark]);
   useEffect(() => { if (method) api.marketUniverse().then(setUniverse).catch(() => undefined); }, [method]);
   const rebuild = useCallback(() => { setMethod(false); api.rebuildMarket().then(() => setVersion((v) => v + 1)).catch((e: Error) => setError(e.message)); }, []);
   const inGroup = useCallback((r: MarketRow) => (groups === "ALL" ? true : groups === "SECTOR" ? r.group === "SECTOR" || r.group === "THEME" : r.group === "BROAD" || r.group === "SIZE"), [groups]);
+  const right = rotationGot && rotationGot.benchmark === benchmark && rotationGot.timeframe === timeframe && rotationGot.period === period;
+  const rotation = right ? rotationGot.r : null;
   const all = useMemo(() => rotation?.indices ?? [], [rotation]);
   const shown = useMemo(() => all.filter((r) => inGroup(r) && !hidden.includes(r.quadrant)), [all, hidden, inGroup]);
+  const followed = shown.some((r) => r.index_name === follow) ? follow : null;      // an index that left the basket, or is hidden, is not followed
+  const close = useCallback(() => setPicked(null), [setPicked]);
+  useKeepScroll("market", tab === "structure" ? !!overview && !!rotation : false);
   useExplain(picked || tab !== "structure" ? null : "ms.structure", overview?.as_of && rotation ? { benchmark, timeframe, group: groups } : null);
-  if (picked) return <div className="stage-root"><MarketIndexDetail name={picked} benchmark={benchmark} onBack={() => setPicked(null)} /></div>;
   const o = overview, b = o?.breadth, ago = o?.breadth_week_ago, guide = GUIDE[tab][level], detailed = level === "detailed";
   const of = (label: string) => all.filter((r) => r.opportunity === label);
+  const lists: [string, string, MarketRow[], string?][] = [
+    ["ms-leaders", "Current leaders", of("Leading")], ["ms-emerging", "Emerging (improving)", [...of("Emerging Leader"), ...of("Improving")]], ["ms-breakouts", "Fresh breakouts", all.filter((r) => r.price_state === "Breakout")],
+    ["ms-weakening", "Weakening leaders", all.filter((r) => r.weakening), "Still ahead of the benchmark but losing momentum, and leaders that have recovered within 10 days."],
+    ["ms-consolidating", "Consolidating", of("Consolidating")], ["ms-lagging", "Lagging", [...of("Lagging"), ...of("Avoid / Underperforming")]],
+  ];
+  const week = (v: number | null | undefined) => (ago && v != null ? `${v.toFixed(1)}% a week ago` : undefined), share = (v: number | null) => (v == null ? "—" : `${v.toFixed(1)}%`);
+  const ranking = all.filter(inGroup), group = GROUPS.find(([k]) => k === groups)![1].toLowerCase();
+  const parts: [string, string][] = [["ms-condition", "Condition"], ["ms-rotation", "Rotation"], ...lists.filter(([, , r]) => r.length).map(([id, t, r]): [string, string] => [id, `${t} ${r.length}`]), ["ms-together", "Sector and stock"]];
   return (
-    <div className="stage-root">
-      {book && <MarketGuide onClose={() => setBook(false)} />}
-      <div className="max-w-[1500px] mx-auto px-4 md:px-10 py-6 fade-in">
-        <div className="flex flex-wrap items-center gap-3 text-xs mb-3" style={{ color: "var(--text-secondary)" }}>
-          <span className="eyebrow">Context</span>
-          <button className="stage-pill" aria-pressed="true">India</button>
-          <button className="stage-pill" disabled title="No US data is stored yet" style={{ opacity: 0.45 }}>US</button>
-          <span style={{ color: "var(--border-subtle)" }}>|</span>
-          {([["structure", "Market structure"], ["breadth", "Basket and breadth analysis"], ["history", "History"]] as [Tab, string][]).map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={tab === k} onClick={() => setTab(k)}>{name}</button>)}
-          <span className="flex-1" />
-          <select aria-label="Explanation level" value={level} onChange={(e) => setLevel(e.target.value as Level)} className="rounded-lg px-3 py-1.5 text-xs"><option value="simple">Simple view</option><option value="standard">Standard view</option><option value="detailed">Detailed view</option></select>
-          <select aria-label="Benchmark" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} className="rounded-lg px-3 py-1.5 text-xs"><option>Nifty 50</option><option>Nifty 500</option></select>
-          <button className="stage-pill flex items-center gap-1.5" onClick={() => setBook(true)}><CircleHelp size={13} /> How to read this</button>
-          <button className="stage-pill flex items-center gap-1.5" aria-pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={13} /> Method</button>
-          <button className="stage-pill" aria-pressed={guideOpen} onClick={() => setGuideOpen(!guideOpen)}>Decision guide</button>
-        </div>
-        {error && <p className="text-sm mb-3" style={{ color: "var(--stage-4)" }}>{error}</p>}
-        {o?.recalculating && <p className="text-xs mb-3 flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}><RefreshCw size={12} className="animate-spin" /> Rebuilding…</p>}
-        {method && <>
-          <SettingsPanel title="Method" note="Saving rebuilds the whole history in about 15 seconds." load={() => api.marketSettings().then((r) => r.settings)} save={api.saveMarketSettings} onClose={() => setMethod(false)} onSaved={rebuild} />
-          <div className="card-rich p-5 mb-5"><p className="eyebrow mb-2">Indices on this page</p><div className="flex flex-wrap gap-2">
-            {universe.map((u) => <button key={u.index_name} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={u.enabled} onClick={() => api.saveMarketUniverse(u.index_name, !u.enabled).then(() => setUniverse(universe.map((x) => (x.index_name === u.index_name ? { ...x, enabled: !x.enabled } : x)))).catch((e: Error) => setError(e.message))}>{u.label}</button>)}
-          </div><button className="stage-pill mt-3" onClick={rebuild}>Apply</button></div>
-        </>}
-        {guideOpen && <div className="card-rich p-5 mb-5">
-          <div className="grid md:grid-cols-3 gap-5 text-sm">{(["Goal", "Evidence", "Limit"] as const).map((h, i) => <div key={h}><p className="eyebrow mb-1">{h}</p><p style={{ color: "var(--text-secondary)" }}>{guide[i]}</p></div>)}</div>
-          <p className="text-[11px] mt-3" style={{ color: "var(--text-dim)" }}><b style={{ color: "var(--stage-2)" }}>Observed</b> is source data. <b style={{ color: "var(--stage-1)" }}>Calculated</b> is a rule or score. <b style={{ color: "var(--stage-3)" }}>Candidate</b> needs your judgement. Prices to {o?.as_of ?? "—"}.</p>
-        </div>}
-        <div className="min-w-0">
-        {tab === "breadth" && <Breadth />}
-        {tab === "history" && <History benchmark={benchmark} />}
-        {tab === "structure" && <>
-          {o?.condition && <div className="card-rich p-5 mb-5">
-            <div className="flex flex-wrap items-start gap-6">
-              <div className="min-w-[220px]"><p className="eyebrow mb-1">Market condition</p><div className="text-3xl font-bold" style={{ color: CONDITION_COLOR[o.condition] }}>{o.condition}</div>{o.condition_since && <p className="text-xs" style={{ color: "var(--text-dim)" }}>Since {o.condition_since}</p>}{o.decided_by && <p className="text-xs mt-1" style={{ color: "var(--text-secondary)", maxWidth: 260 }}>Because {o.decided_by}.</p>}</div>
-              <div className="flex-1 min-w-[280px] text-sm" style={{ color: "var(--text-secondary)" }}>{o.reasons.map((r) => <p key={r} className="py-0.5">{r}</p>)}</div>
-            </div>
-            {b && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 mt-4 -mx-4" style={{ borderTop: "1px solid var(--border-subtle)" }}>
-              <Tile label="Advance / decline" value={b.ad_ratio == null ? "—" : b.ad_ratio.toFixed(2)} note={`${b.advances} up, ${b.declines} down`} /><Tile label="Above 20-day" value={`${b.above_20?.toFixed(1)}%`} note={ago ? `${ago.above_20?.toFixed(1)}% a week ago` : undefined} />
-              <Tile label="Above 50-day" value={`${b.above_50?.toFixed(1)}%`} note={ago ? `${ago.above_50?.toFixed(1)}% a week ago` : undefined} /><Tile label="Above 150-day" value={`${b.above_150?.toFixed(1)}%`} note={ago ? `${ago.above_150?.toFixed(1)}% a week ago` : undefined} />
-              <Tile label="Above 200-day" value={`${b.above_200?.toFixed(1)}%`} note={ago ? `${ago.above_200?.toFixed(1)}% a week ago` : undefined} /><Tile label="New highs" value={String(b.new_highs)} /><Tile label="New lows" value={String(b.new_lows)} /><Tile label="Stocks read" value={b.stocks.toLocaleString("en-IN")} />
-            </div>}
-            <div className="grid md:grid-cols-4 gap-3 mt-3">{o.indices.map((r) => <button key={r.index_name} onClick={() => setPicked(r.index_name)} className="card-white p-3 text-left"><div className="text-sm font-semibold">{r.label}</div><div className="text-xs" style={{ color: "var(--text-secondary)" }}>{r.price_state ?? "—"}</div><div className="text-xs tabular-nums mt-1" style={{ color: "var(--text-dim)" }}>1M {signed(r.abs_1m)} · 3M {signed(r.abs_3m)}</div></button>)}</div>
-          </div>}
-          <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
-            <div><h1 className="text-3xl font-bold">Sector Rotation</h1><p className="text-sm" style={{ color: "var(--text-secondary)" }}>Relative strength against {benchmark}. Daily readings are short-window and change often: Weekly is steadier.</p></div>
-            <div className="flex flex-wrap items-center gap-2">
-              {["LEADING", "IMPROVING", "WEAKENING", "LAGGING"].map((q) => <button key={q} className="stage-pill" aria-pressed={!hidden.includes(q)} style={{ color: hidden.includes(q) ? "var(--text-dim)" : QUADRANT[q].color, background: "transparent", borderColor: QUADRANT[q].color }} onClick={() => setHidden(hidden.includes(q) ? hidden.filter((x) => x !== q) : [...hidden, q])}>{QUADRANT[q].label}</button>)}
-              {([["quadrant", "Quadrant"], ["heatmap", "Heatmap"]] as const).map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={view === k} onClick={() => setView(k)}>{name}</button>)}
-              {[["1D", "Daily"], ["1W", "Weekly"], ["1M", "Monthly"]].map(([k, name]) => <button key={k} className="stage-pill" aria-pressed={timeframe === k} onClick={() => setTimeframe(k)}>{name}</button>)}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: "var(--text-secondary)" }}>
-            <span>Trail</span>{["1M", "3M", "6M", "12M"].map((k) => <button key={k} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={period === k} onClick={() => setPeriod(k)}>{k}</button>)}
-            <span className="ml-3">Show</span>{[["SECTOR", "Sectors and themes"], ["BROAD", "Broad and size"], ["ALL", "Everything"]].map(([k, name]) => <button key={k} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={groups === k} onClick={() => setGroups(k)}>{name}</button>)}
-          </div>
-          <div className="card-rich p-5 mb-5 grid xl:grid-cols-[minmax(0,1fr)_340px] gap-5">
-            <div className="min-w-0">{view === "quadrant" ? <RotationChart indices={shown} picked={marked} onPick={setPicked} /> : <Heatmap rows={shown} onPick={setPicked} />}</div>
-            <div><p className="eyebrow mb-1">Full ranking</p><p className="text-xs mb-2" style={{ color: "var(--text-secondary)" }}>Click a name to see its stocks.</p>
-              <div className="overflow-y-auto pr-1" style={{ maxHeight: 440 }}>{all.filter(inGroup).map((r) => <button key={r.index_name} onClick={() => setPicked(r.index_name)} onMouseEnter={() => setMarked(r.index_name)} onMouseLeave={() => setMarked(null)} className="w-full flex items-center justify-between gap-2 py-1.5 text-left text-[13px]" style={{ borderBottom: "1px solid var(--border-subtle)" }}><span className="truncate"><span className="tabular-nums mr-2" style={{ color: "var(--text-dim)" }}>{r.rank ?? "—"}</span>{r.label}</span><Tag quadrant={r.quadrant} /></button>)}</div></div>
-          </div>
-          <RankTable title="Current leaders" rows={of("Leading")} detailed={detailed} onPick={setPicked} />
-          <RankTable title="Emerging (improving)" rows={[...of("Emerging Leader"), ...of("Improving")]} detailed={detailed} onPick={setPicked} />
-          <RankTable title="Fresh breakouts" rows={all.filter((r) => r.price_state === "Breakout")} detailed={detailed} onPick={setPicked} />
-          <RankTable title="Weakening leaders" note="Still ahead of the benchmark but losing momentum, and leaders that have recovered within 10 days." rows={all.filter((r) => r.weakening)} detailed={detailed} onPick={setPicked} />
-          <RankTable title="Consolidating" rows={of("Consolidating")} detailed={detailed} onPick={setPicked} />
-          <RankTable title="Lagging" rows={[...of("Lagging"), ...of("Avoid / Underperforming")]} detailed={detailed} onPick={setPicked} />
-          <Research />
-        </>}
-        </div>
+    <>
+      {picked && <MarketIndexDetail name={picked} benchmark={benchmark} onBack={close} />}
+      {book !== null && <MarketGuide onClose={() => setBook(null)} at={book || undefined} />}
+      {method && <SettingsPanel title="Method" note="Saving rebuilds the whole history in about 15 seconds." load={() => api.marketSettings().then((r) => r.settings)} save={api.saveMarketSettings} onClose={() => setMethod(false)} onSaved={rebuild}>
+        <Basket rows={universe} onApply={rebuild} onSet={(u) => api.saveMarketUniverse(u.index_name, !u.enabled).then(() => setUniverse((all) => all.map((x) => (x.index_name === u.index_name ? { ...x, enabled: !x.enabled } : x)))).catch((e: Error) => setError(e.message))} />
+      </SettingsPanel>}
+      <Slot name="top">{o?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Prices to {o.as_of}</span>}</Slot>
+      <Slot name="tabs">
+        <Segmented label="Market structure" value={tab} onChange={(t) => go(t as Tab)} options={TABS.map(([id, label]) => ({ id, label }))} />
+        <Button className="tall" onClick={() => setBook("")}><CircleHelp size={15} /> How to read this</Button>
+        <Button className="tall" pressed={method} onClick={() => setMethod(!method)}><SlidersHorizontal size={15} /> Method</Button>
+      </Slot>
+      <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>The market before the stock: its condition, which sectors lead, how many stocks take part, and how leadership has behaved. Context only: it feeds no score.</p></Slot>
+      <Slot name="right" label="Decision guide">
+        <Card title="Decision guide" right={<select className="dl-field" aria-label="Explanation level" value={level} onChange={(e) => setLevel(e.target.value as Level)}><option value="simple">Simple view</option><option value="standard">Standard view</option><option value="detailed">Detailed view</option></select>}>
+          <dl className="ms-guide">{(["Goal", "Evidence", "Limit"] as const).map((h, i) => <div key={h}><dt>{h}</dt><dd>{guide[i]}</dd></div>)}</dl>
+          <p className="dl-note"><b>Observed</b> is source data. <b>Calculated</b> is a rule or score. <b>Candidate</b> needs your judgement. Prices to {o?.as_of ?? "—"}.</p>
+          {tab === "structure" && <p className="dl-note">The Detailed view adds the reason for each reading to the ranking tables.</p>}
+        </Card>
+      </Slot>
+
+      <div className="da-bar ms-context">
+        <div className="da-pick"><span className="mut">Market</span><div className="dl-seg dl-seg-card blue" role="group" aria-label="Market"><button aria-pressed="true">India</button><button disabled title="No US data is stored yet">US</button></div></div>
+        {tab !== "breadth" && <Pick label="Benchmark" value={benchmark} options={[["Nifty 50", "Nifty 50"], ["Nifty 500", "Nifty 500"]]} onChange={setBenchmark} />}
       </div>
-    </div>
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)" }}>{error}</div>}
+      {o?.recalculating && <p className="dl-note r" style={{ gap: 6 }}><RefreshCw size={12} className="animate-spin" /> Rebuilding…{o.as_of ? ` The figures below are still those of ${o.as_of}.` : ""}</p>}
+      {tab === "breadth" && <Breadth />}
+      {tab === "history" && <History benchmark={benchmark} />}
+      {tab === "structure" && <>
+        <GuideNav label="Parts of this page" parts={parts} />
+        {!o && !error && <Wait />}
+        {o?.condition && <Card id="ms-condition" className="ms-condition">
+          <div className="top">
+            <div className="is"><span className="mut">Market condition</span><h2><Condition name={o.condition} /></h2><p className="mut">{o.condition_since && <span>Since {o.condition_since} · </span>}<span>prices to {o.as_of}</span></p></div>
+            <div className={`why${why ? " all" : ""}`}><p><b>{o.decided_by ? `Because ${o.decided_by}.` : "What it was read from"}</b></p>{o.reasons.map((r) => <p key={r}>{r}</p>)}{o.reasons.length > 0 && <button className="dl-link da-all" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? "Show less" : "Show the figures behind it"}</button>}</div>
+          </div>
+          {b && <StatStrip label="Breadth, all stocks" stats={[
+            { id: "ad", label: "Advance / decline", value: b.ad_ratio == null ? "—" : b.ad_ratio.toFixed(2), sub: `${b.advances} up, ${b.declines} down` }, { id: "20", label: "Above 20-day", value: share(b.above_20), sub: week(ago?.above_20) }, { id: "50", label: "Above 50-day", value: share(b.above_50), sub: week(ago?.above_50) },
+            { id: "150", label: "Above 150-day", value: share(b.above_150), sub: week(ago?.above_150) }, { id: "200", label: "Above 200-day", value: share(b.above_200), sub: week(ago?.above_200) }, { id: "nh", label: "New highs", value: String(b.new_highs) }, { id: "nl", label: "New lows", value: String(b.new_lows) }, { id: "n", label: "Stocks read", value: b.stocks.toLocaleString("en-IN") }]} />}
+          <div className="ms-broad">{o.indices.map((r) => <button key={r.index_name} onClick={() => setPicked(r.index_name)}><b>{r.label}</b><span>{r.price_state ?? "—"}</span><span className="mut">1M {signed(r.abs_1m)} · 3M {signed(r.abs_3m)}</span></button>)}</div>
+        </Card>}
+        <section className="dl-card ms-rotation" id="ms-rotation" aria-label="Sector Rotation">
+          <div className="t">Sector Rotation</div>
+          <p className="dl-note">Relative strength against {benchmark}. Daily readings are short-window and change often: Weekly is steadier. <button className="dl-link" onClick={() => setBook("Relative strength")}>What RS-Ratio and RS-Momentum are</button> · <button className="dl-link" onClick={() => setBook("Quadrants")}>The four quadrants</button></p>
+          <div className="da-bar ms-controls">
+            <Pick label="View" value={view} options={[["quadrant", "Quadrant"], ["heatmap", "Heatmap"]]} onChange={setView} />
+            <Pick label="Bars" value={timeframe} options={TFS} onChange={setTimeframe} />
+            <Pick label="Trail" value={period} options={["1M", "3M", "6M", "12M"].map((k) => [k, k])} onChange={setPeriod} />
+            <Pick label="Show" value={groups} options={GROUPS} onChange={setGroups} />
+            <label className="da-pick"><span className="mut">Follow</span><select className="dl-field" aria-label="Follow one index" value={followed ?? ""} onChange={(e) => setFollow(e.target.value || null)}><option value="">All of them</option>{[...shown].filter((r) => r.quadrant !== "BENCHMARK").sort((x, y) => x.label.localeCompare(y.label)).map((r) => <option key={r.index_name} value={r.index_name}>{r.label}</option>)}</select></label>
+          </div>
+          <div className="ms-key pick" role="group" aria-label="Quadrants shown">{Q4.map((q) => <button key={q} aria-pressed={!hidden.includes(q)} title={hidden.includes(q) ? `Show ${QUADRANT[q].label}` : `Hide ${QUADRANT[q].label}`} onClick={() => setHidden(hidden.includes(q) ? hidden.filter((x) => x !== q) : [...hidden, q])}><Quad q={q} /></button>)}
+            {followed && <button className="on" onClick={() => setFollow(null)} title="Show every trail again">Following {all.find((r) => r.index_name === followed)?.label} <span aria-hidden>✕</span></button>}</div>
+          {!rotation ? (!error && <div className="tr-none" aria-busy="true" style={{ minHeight: 420 }}><span className="mut">Loading {TFS.find(([k]) => k === timeframe)![1].toLowerCase()} readings…</span></div>) : <>
+          <p className="ms-basket">{shown.length} of {all.length} indices in the basket: {group}{hidden.length ? `, without ${hidden.map((q) => QUADRANT[q].label.toLowerCase()).join(" and ")}` : ""}. {TFS.find(([k]) => k === timeframe)![1]} bars, {period} trail, against {benchmark}{rotation.as_of ? `, to ${rotation.as_of}` : ""}.</p>
+          <div className="ms-plan">
+            {!shown.length ? <div className="tr-none"><b>Nothing to draw.</b><span>{all.length ? "Every quadrant that has an index here is hidden, or this group has none." : "No index has enough stored history for these bars."}</span>{hidden.length > 0 && <button className="dl-link" onClick={() => setHidden([])}>Show every quadrant</button>}</div>
+              : view === "quadrant" ? <RotationChart indices={shown} picked={marked} followed={followed} onPick={setPicked} /> : <Heatmap rows={shown} followed={followed} onFollow={setFollow} onPick={setPicked} />}
+            <div className="ms-ranks"><h3>Full ranking</h3><p className="dl-note">Click a name to see its stocks.</p>
+              <ol>{ranking.map((r) => <li key={r.index_name} aria-current={followed === r.index_name || undefined} onPointerEnter={(e) => { if (e.pointerType !== "touch") setMarked(r.index_name); }} onPointerLeave={() => setMarked(null)}>
+                <Follow r={r} on={followed === r.index_name} onFollow={setFollow} /><button data-row={r.index_name} onClick={() => setPicked(r.index_name)}><span className="mut">{r.rank ?? "—"}</span><span>{r.label}</span><Quad q={r.quadrant} /></button></li>)}</ol></div>
+          </div></>}
+        </section>
+        {lists.map(([id, title, rows, note]) => <RankTable key={id} id={id} title={title} note={note} rows={rows} detailed={detailed} followed={followed} onFollow={setFollow} onPick={setPicked} />)}
+        <Research />
+      </>}
+    </>
   );
 }

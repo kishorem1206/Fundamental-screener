@@ -14,7 +14,7 @@ export function RangeBar({ lo, hi, value, bandLo, bandHi, width = 140, loLabel, 
         {band && <div style={{ position: "absolute", left: `${band[0]}%`, width: `${band[1] - band[0]}%`, top: 0, bottom: 0, borderRadius: 3,
                                background: "color-mix(in srgb, var(--accent-gold) 35%, transparent)" }} />}
         {value != null && Number.isFinite(value) && (
-          <div aria-label="marker" style={{ position: "absolute", left: `calc(${at(value)}% - 1.5px)`, top: -3, width: 3, height: 12, borderRadius: 2,
+          <div aria-hidden style={{ position: "absolute", left: `calc(${at(value)}% - 1.5px)`, top: -3, width: 3, height: 12, borderRadius: 2,
                                             background: "var(--text-primary)" }} />
         )}
       </div>

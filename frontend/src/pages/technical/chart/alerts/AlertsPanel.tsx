@@ -2,11 +2,12 @@
 // when they fired and how each was delivered.
 import { useEffect, useState } from "react";
 import { alertEvents, checkAlertsNow, deleteAlert, listAlerts, markAlertsSeen, updateAlert, type AlertEvent, type ChartAlert } from "../chartApi";
+import { SidePanel } from "../panels/SidePanel";
 
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
 const OPW: Record<string, string> = { crossing: "crossing", crossing_up: "crossing up", crossing_down: "crossing down", greater: "greater than", less: "less than",
   entering_channel: "entering", exiting_channel: "exiting", moving_up_pct: "moving up", moving_down_pct: "moving down" };
-const STATUS: Record<string, string> = { active: "#22c55e", paused: "var(--text-dim)", triggered: "#38bdf8", expired: "var(--text-dim)", error: "var(--accent-red)" };
+const STATUS: Record<string, string> = { active: "var(--up-t)", paused: "var(--text-dim)", triggered: "var(--sel-fg)", expired: "var(--text-dim)", error: "var(--accent-red)" };
 
 export function describe(a: ChartAlert): string {
   const c = a.condition;
@@ -24,11 +25,10 @@ export function AlertsPanel({ onEdit, onOpen, onClose, refresh }: { onEdit: (a: 
   useEffect(() => { load(); markAlertsSeen().catch(() => {}); }, [refresh]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tabBtn = (on: boolean) => ({ color: on ? "var(--accent-gold-bright)" : "var(--text-secondary)", borderBottom: on ? "2px solid var(--accent-gold-bright)" : "2px solid transparent" });
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Alerts">
-      <div className="flex items-center justify-between mb-1"><p className="eyebrow">Alerts</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
-      <div className="flex gap-3 mb-2" role="tablist">
+    <SidePanel label="Alerts" title={<>Alerts</>} onClose={onClose}>
+      <div className="flex gap-3 mb-2"><div className="flex gap-3" role="tablist" aria-label="Alerts">
         <button role="tab" aria-selected={tab === "alerts"} className="py-1" style={tabBtn(tab === "alerts")} onClick={() => setTab("alerts")}>Alerts ({alerts.length})</button>
-        <button role="tab" aria-selected={tab === "log"} className="py-1" style={tabBtn(tab === "log")} onClick={() => setTab("log")}>Log ({events.length})</button>
+        <button role="tab" aria-selected={tab === "log"} className="py-1" style={tabBtn(tab === "log")} onClick={() => setTab("log")}>Log ({events.length})</button></div>
         <button className="ml-auto stage-pill px-2" onClick={() => checkAlertsNow().then((r) => { setNote(`${r.fired} fired`); load(); })}>Check now</button>
       </div>
       {note && <p className="mb-1" style={{ color: "var(--text-dim)" }}>{note}</p>}
@@ -37,14 +37,14 @@ export function AlertsPanel({ onEdit, onOpen, onClose, refresh }: { onEdit: (a: 
           <div className="flex items-center gap-2">
             <button className="font-medium" onClick={() => onOpen(a.symbol)} title="Open on the chart">{a.symbol.replace(/^IDX:/, "")}</button>
             <span style={{ color: "var(--text-dim)" }}>{a.tf}</span>
-            <span className="ml-auto" style={{ color: STATUS[a.status] }}>{a.status}</span>
+            <span className="ml-auto tr-chip"><i style={{ background: STATUS[a.status] }} />{a.status}</span>
           </div>
           <p>{describe(a)}{a.message ? ` · ${a.message}` : ""}</p>
           <p style={{ color: "var(--text-dim)" }}>{a.frequency.replace(/_/g, " ")}{a.expires_at ? ` · until ${a.expires_at.slice(0, 10)}` : ""}{a.notify.email ? " · email" : ""}</p>
-          <div className="flex gap-2 mt-0.5">
-            {(a.status === "active" || a.status === "paused") && <button onClick={() => updateAlert(a.id, { status: a.status === "active" ? "paused" : "active" }).then(load)}>{a.status === "active" ? "Pause" : "Resume"}</button>}
-            <button onClick={() => onEdit(a)}>Edit</button>
-            <button style={{ color: "var(--accent-red)" }} onClick={() => deleteAlert(a.id).then(load)}>Delete</button>
+          <div className="flex gap-1 mt-1">
+            {(a.status === "active" || a.status === "paused") && <button className="stage-pill" onClick={() => updateAlert(a.id, { status: a.status === "active" ? "paused" : "active" }).then(load)}>{a.status === "active" ? "Pause" : "Resume"}</button>}
+            <button className="stage-pill" onClick={() => onEdit(a)}>Edit</button>
+            <button className="stage-pill ml-auto" style={{ color: "var(--dn-t)" }} onClick={() => deleteAlert(a.id).then(load)}>Delete</button>
           </div>
         </div>
       )) : <p style={{ color: "var(--text-dim)" }}>No alerts yet. Use Alert on the top bar, or select a drawing and choose Alert.</p>)}
@@ -55,6 +55,6 @@ export function AlertsPanel({ onEdit, onOpen, onClose, refresh }: { onEdit: (a: 
           {"email" in e.delivery && <p style={{ color: "var(--text-dim)" }}>Email: {String(e.delivery.email)}</p>}
         </div>
       )) : <p style={{ color: "var(--text-dim)" }}>Nothing has fired yet.</p>)}
-    </aside>
+    </SidePanel>
   );
 }

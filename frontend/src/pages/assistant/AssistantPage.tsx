@@ -14,7 +14,8 @@ import { api } from "../../api";
 import { req } from "../../api/client";
 import { readParam, writeParams } from "../../app/urlState";
 import { openOnPage } from "../../shared/components/StockGlance";
-import { Slot } from "../../daylight/AppFrame";
+import { showPicked, Slot } from "../../daylight/AppFrame";
+import { useSide } from "../../daylight/WorkspaceSwitch";
 import { Tag } from "../../daylight/components";
 import { NavIcon } from "../../daylight/icons";
 import { CompareTable, ReadingsTable, ScanTable, SourceChips, StockCard, shortDay } from "./AnswerBlocks";
@@ -88,7 +89,7 @@ const stepsText = (steps: AnswerStep[], m?: ChatMessage) => {
 };
 
 // ── one answer ───────────────────────────────────────────────────────────────────────────────────────────────────
-function Answer({ m, onAsk, onAction, onRegenerate, last }: {
+function Answer({ m, onAsk, onAction, onRegenerate, last, tr }: { tr: boolean;
   m: ChatMessage; onAsk: (text: string, stock?: string) => void; onAction: (a: AssistantAction) => void; onRegenerate?: () => void; last: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -115,6 +116,7 @@ function Answer({ m, onAsk, onAction, onRegenerate, last }: {
           </div>)}
         {open && <div className="ai-steps">{m.steps!.map((s, i) => <div key={i} className="ai-step"><i className={s.ok ? "" : "bad"}>{s.ok ? "✓" : "!"}</i>{s.label}<span className="mut">{(s.ms / 1000).toFixed(1)} s</span></div>)}</div>}
         <div className="ai-prose">{renderContent(prose)}</div>
+        {tr && (cards.length > 0 || readings.length > 0 || tables.length > 0) && <h3 className="ai-ev">What the app's own pages say</h3>}
         {cards.length > 0 && !compare && cards.map((c) => {
           const r = readings.find((x) => x.symbol === c.symbol);
           return <div key={c.symbol} className="r ai-row">{<StockCard b={c} />}{r && <ReadingsTable b={r} />}</div>;
@@ -167,10 +169,10 @@ function Working({ steps, running }: { steps: AnswerStep[]; running: string | nu
 }
 
 // ── the composer ─────────────────────────────────────────────────────────────────────────────────────────────────
-function Composer({ value, setValue, onSend, onStop, busy, stocks, setStocks, allStocks, universe, setUniverse, voice, placeholder, inputRef, large }: {
+function Composer({ scope, value, setValue, onSend, onStop, busy, stocks, setStocks, allStocks, universe, setUniverse, voice, placeholder, inputRef, large }: {
   value: string; setValue: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean;
   stocks: Stock[]; setStocks: (s: Stock[]) => void; allStocks: Stock[]; universe: string; setUniverse: (u: string) => void;
-  voice: ReturnType<typeof useVoiceInput>; placeholder: string; inputRef: React.RefObject<HTMLTextAreaElement>; large?: boolean;
+  voice: ReturnType<typeof useVoiceInput>; placeholder: string; inputRef: React.RefObject<HTMLTextAreaElement>; large?: boolean; scope?: ReactNode;
 }) {
   const [hi, setHi] = useState(0);
   const [uniOpen, setUniOpen] = useState(false);
@@ -233,6 +235,7 @@ function Composer({ value, setValue, onSend, onStop, busy, stocks, setStocks, al
         </div>
       </div>
       {voice.error && <div className="dl-note" style={{ marginTop: 6 }}>{voice.error}</div>}
+      {scope}
     </div>
   );
 }
@@ -243,6 +246,8 @@ type MarketChips = { condition?: string; asOf?: string; adv?: number; dec?: numb
 export default function AssistantPage({ onPage, onWatch, onView, active = true, allStocks = [] }: {
   onPage: (page: Section) => void; onWatch: (id: string) => void; onView: (id: string) => void; active?: boolean; allStocks?: Stock[];
 }) {
+  const tr = useSide().side === "trading";
+  const [sure, setSure] = useState<string | null>(null);      // the chat whose deletion was asked once (Trading)
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(() => readParam("chat"));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -385,9 +390,18 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
   const [linked, setLinked] = useState(false);
   const copyLink = () => { if (!activeId) return; void navigator.clipboard?.writeText(`${location.origin}/?section=assistant&chat=${activeId}`); setLinked(true); window.setTimeout(() => setLinked(false), 1500); };
 
+  // what the next question covers, said before it is asked
+  const about = mentions.length ? mentions.map((m) => m.symbol).join(", ") : focus ? `${focus.symbol}, from this chat` : "none named yet";
+  const scope = (
+    <dl className="ai-scope" aria-label="What the next question covers">
+      <div><dt>Stock</dt><dd>{about}</dd></div>
+      <div><dt>Scans cover</dt><dd>{UNIVERSES.find((u) => u[0] === universe)?.[1]}</dd></div>
+      <div><dt>Prices to</dt><dd>{market.asOf ? `${shortDay(market.asOf)} ${market.asOf.slice(0, 4)}` : "date not read yet"}</dd></div>
+      <div><dt>Asks an AI</dt><dd>only when you send</dd></div>
+    </dl>);
   const composer = (large: boolean) => (
     <Composer value={input} setValue={setInput} onSend={() => void send()} onStop={stop} busy={sending} stocks={mentions} setStocks={setMentions} allStocks={allStocks}
-              universe={universe} setUniverse={setUniverse} voice={voice} inputRef={inputRef} large={large}
+              universe={universe} setUniverse={setUniverse} voice={voice} inputRef={inputRef} large={large} scope={tr ? scope : undefined}
               placeholder={large ? "Ask about a stock, a screen or a reading…  @ for a stock, / for a command" : "Ask a follow-up…"} />
   );
   const showEmpty = !activeId && messages.length === 0 && !sending;
@@ -399,7 +413,7 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
         <Slot name="top"><span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>{market.asOf ? `Prices to ${shortDay(market.asOf)} · ` : ""}a research tool, not buy or sell calls</span></Slot>
         <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>It reads the app's own scores and screens, runs scans and full analyses, and opens pages. Every reading shows its own date.
           It cannot place, change or cancel orders. Speech by Whisper, on Groq.</p></Slot>
-        <Slot name="right">
+        <Slot name="right" label="Chats">
           {activeId && focus && (
             <div className="dl-card" style={{ padding: "16px 18px" }} aria-label="In focus">
               <div className="r" style={{ justifyContent: "space-between" }}><span className="t">In focus</span><button className="mut" style={{ fontSize: 12 }} onClick={() => setFocus(null)}>Clear</button></div>
@@ -413,18 +427,21 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
             </div>)}
           <div className="dl-card ai-chats" aria-label="Chats">
             <div className="r" style={{ justifyContent: "space-between", padding: "0 6px" }}><span className="t">Chats</span>
-              <button className="dl-btn dark" style={{ height: 32, padding: "0 12px", fontSize: 12 }} onClick={newChat}>{Ico.plus()}New chat</button></div>
+              <button className="dl-btn dark" style={{ height: 32, padding: "0 12px", fontSize: 12 }} onClick={() => { newChat(); if (tr) showPicked(); }}>{Ico.plus()}New chat</button></div>
             <label className="dl-field" style={{ margin: "12px 6px 0" }}><NavIcon.search />
               <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" />
               <span style={{ background: "var(--kbd)", borderRadius: 6, padding: "1px 6px", fontSize: 11 }}>⌘J</span></label>
             <div className="ai-hist">
               {!sessions.length && <div className="mut" style={{ padding: "12px 10px", fontSize: 12 }}>No chats yet</div>}
+              {tr && sessions.length > 0 && !groups.length && <div className="mut" style={{ padding: "12px 10px", fontSize: 13 }}>No chat has “{search.trim()}” in its name. <button className="dl-link" onClick={() => setSearch("")}>Show all</button></div>}
               {groups.map(({ g, items }) => (
                 <div key={g}><div className="mut" style={{ fontSize: 11, margin: "12px 10px 4px" }}>{g}</div>
                   {items.map((s) => (
                     <div key={s.id} className={`ai-h${s.id === activeId ? " on" : ""}`}>
-                      <button onClick={() => { if (s.id !== activeId) { stop(); setActiveId(s.id); } }} title={s.title ?? "New chat"}>{s.title ?? "New chat"}</button>
-                      <button className="del" aria-label={`Delete ${s.title ?? "chat"}`} title="Delete" onClick={() => void removeChat(s.id)}>×</button>
+                      <button aria-current={tr && s.id === activeId ? "true" : undefined} onClick={() => { if (s.id !== activeId) { stop(); setActiveId(s.id); } if (tr) showPicked(); }} title={s.title ?? "New chat"}>{s.title ?? "New chat"}</button>
+                      {tr && sure === s.id
+                        ? <button className="sure" autoFocus onBlur={() => setSure(null)} onClick={() => { setSure(null); void removeChat(s.id); }}>Delete?</button>
+                        : <button className="del" aria-label={`Delete ${s.title ?? "chat"}`} title="Delete" onClick={() => (tr ? setSure(s.id) : void removeChat(s.id))}>×</button>}
                     </div>))}
                 </div>))}
             </div>
@@ -433,7 +450,7 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
             <div className="dl-card" aria-label="Commands">
               <div className="t" style={{ marginBottom: 8 }}>Commands</div>
               {COMMANDS.map((c) => (
-                <button key={c.cmd} className="r ai-cmd" onClick={() => { setInput(`${c.cmd} `); inputRef.current?.focus(); }}>
+                <button key={c.cmd} className="r ai-cmd" onClick={() => { if (tr) showPicked(); setInput(`${c.cmd} `); inputRef.current?.focus(); }}>
                   <span className="dl-hc q4" style={{ minWidth: 74, justifyContent: "start" }}>{c.cmd}</span><span className="mut" style={{ fontSize: 12 }}>{c.what}</span></button>))}
             </div>)}
         </Slot>
@@ -462,6 +479,7 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
               {market.preBreakout != null && <span className="ai-chip">{market.preBreakout} Pre-Breakouts{market.asOf ? ` · ${shortDay(market.asOf)}` : ""}</span>}
             </div>
             <div style={{ width: "100%", marginTop: 26 }}>{composer(true)}</div>
+            {tr && <p className="dl-note ai-hint">Or choose a question. It is sent as soon as you choose it.</p>}
             <div className="ai-caps">
               {CAPABILITIES.map((c) => (
                 <div key={c.title} className="ai-cap">
@@ -477,10 +495,10 @@ export default function AssistantPage({ onPage, onWatch, onView, active = true, 
             <div className="ai-scroll">
               {messages.map((m, i) => m.role === "user"
                 ? <div key={m.id ?? i} style={{ display: "flex", justifyContent: "flex-end", marginTop: i ? 18 : 0 }}><span className="ai-bub">{m.content}</span></div>
-                : <Answer key={m.id ?? i} m={m} last={m === lastAnswer} onAction={follow} onAsk={(t, s) => void send(t, s)}
+                : <Answer key={m.id ?? i} m={m} tr={tr} last={m === lastAnswer} onAction={follow} onAsk={(t, s) => void send(t, s)}
                           onRegenerate={lastUser ? () => void send(lastUser.content) : undefined} />)}
               {sending && <Working steps={liveSteps} running={running} />}
-              {error && <div className="dl-card" role="alert" style={{ marginTop: 14, color: "var(--dn-t)", background: "var(--dn-soft)", padding: "10px 14px" }}>{error}</div>}
+              {error && <div className="dl-card" role="alert" style={{ marginTop: 14, color: "var(--dn-t)", background: "var(--dn-soft)", padding: "10px 14px" }}>{error}{tr && lastUser && !sending && <button className="dl-link" style={{ marginLeft: 10 }} onClick={() => void send(lastUser.content)}>Ask again</button>}</div>}
               <div ref={bottomRef} style={{ height: 8 }} />
             </div>
             <div className="ai-bottom">

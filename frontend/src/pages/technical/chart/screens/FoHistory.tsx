@@ -4,7 +4,7 @@
 // summary); and FII / DII / Pro / Client positions (stat cards, a diverging bar chart by day, then the table). Read only.
 import { useEffect, useState } from "react";
 import { getFoContract, getFoParticipants, getFoSummary, type FoContract, type FoParticipants, type FoSummary } from "../chartApi";
-import { Box, Empty, Foot, Loading, Sect, Stat, signed, ticks, tone, useWidth } from "./kit";
+import { Box, Empty, Foot, Loading, Sect, Stat, signed, ticks, tone, useWidth, Wide } from "./kit";
 
 const big = (v: number | null | undefined) => (v === null || v === undefined ? "—" : Math.abs(v) >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : Math.abs(v) >= 1e5 ? `${(v / 1e5).toFixed(2)} L` : v.toLocaleString("en-IN", { maximumFractionDigits: 2 }));
 const pctChange = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || !a ? null : ((b - a) / Math.abs(a)) * 100);
@@ -91,13 +91,13 @@ export function FoHistory({ symbol, days }: { symbol: string; days: number }) {
           <Spark title="ATM implied volatility, %" series={[col("atm_iv")]} colors={["var(--blue)"]} />
         </div>
         <Sect title="Every day" sub="newest first" />
-        <Box><div className="cv-scroll"><table aria-label="Daily options history">
+        <Box><Wide label="Daily options history"><table aria-label="Daily options history">
           <thead><tr>{["Date", "Price", "Call OI", "Put OI", "PCR", "Near PCR", "Max pain", "Futures OI", "Premium %", "ATM IV %", "Option volume"].map((h, i) => <th key={h} className={i ? "n" : ""}>{h}</th>)}</tr></thead>
           <tbody>{[...rows].reverse().map((r) => (
             <tr key={r.date}>{[r.date, big(r.underlying), big(r.call_oi), big(r.put_oi), r.pcr ?? "—", r.near_pcr ?? "—", big(r.max_pain), big(r.fut_oi), r.basis_pct ?? "—", r.atm_iv ?? "—", big(r.option_volume)]
               .map((v, i) => <td key={i} className={i ? "n" : ""} style={i ? undefined : { fontWeight: 600 }}>{String(v)}</td>)}</tr>
           ))}</tbody>
-        </table></div></Box>
+        </table></Wide></Box>
         <Foot>{d?.source}. {d?.note} IV: {d?.model}</Foot>
       </>}
     </div>
@@ -114,7 +114,7 @@ export function ContractHistory({ symbol, expiry, strike, type, onClose }: { sym
       {!c && <p className="mut">Reading NSE's daily files…</p>}
       {c?.error && <p className="mut">{c.error}</p>}
       {c && !c.error && (ds.length > 1 && a && b ? <>
-        <div className="cv-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginBottom: 10 }}>
+        <div className="cv-grid" data-tiles style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginBottom: 10 }}>
           <div className="cv-tile"><div className="k">Open interest, {a.date} → {b.date}</div><div className="v">{big(a.oi)} → {big(b.oi)} <span className={tone(b.oi - a.oi)} style={{ fontSize: 12 }}>{signed(pctChange(a.oi, b.oi))}</span></div></div>
           <div className="cv-tile"><div className="k">Settlement price</div><div className="v">{big(a.settle)} → {big(b.settle)}</div></div>
           <div className="cv-tile"><div className="k">Volume over the window</div><div className="v">{big(ds.reduce((s, x) => s + x.volume, 0))} contracts</div></div>
@@ -172,11 +172,11 @@ export function Participants({ days }: { days: number }) {
           {WHAT.map(([k, label]) => <Spark key={k} title={`${label}, net contracts: FII (blue), DII (dark), Pro, Client (greys)`} zero series={WHO.map((w) => rows.map((r) => net(r, w, k)))} colors={WHO.map((w) => COL[w])} />)}
         </div>}
         <Sect title={`Positions on ${last.date}`} sub="net contracts (long minus short)" />
-        <Box><table aria-label="Participant positions">
+        <Box><Wide label="Participant positions"><table aria-label="Participant positions">
           <thead><tr><th>Participant</th>{WHAT.map(([, l]) => <th key={l} className="n">{l}</th>)}</tr></thead>
           <tbody>{WHO.map((w) => <tr key={w}><td style={{ fontWeight: 600 }}>{w}</td>
             {WHAT.map(([k]) => { const v = net(last, w, k); return <td key={k} className={`n ${tone(v)}`} style={{ fontWeight: 600 }}>{v == null ? "—" : v.toLocaleString("en-IN")}</td>; })}</tr>)}</tbody>
-        </table></Box>
+        </table></Wide></Box>
       </>}
       {p && !p.error && <Foot>{p.source}. {p.note}</Foot>}
     </div>

@@ -3,6 +3,7 @@
 // and nothing but the arithmetic runs. Backend: app/fundamental/calculations/user_ratios.py. Display only: none of
 // this feeds a score.
 import { useCallback, useEffect, useState } from "react";
+import { scrollStop } from "../../../daylight/scrollStop";
 import { req } from "../../../api/client";
 import { fixed } from "../../lib/display";
 
@@ -65,7 +66,7 @@ export function YourRatios({ stockId, years: showYears = 8 }: { stockId: string;
         </div>
       )}
       {vals && !!vals.ratios.length && (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" ref={scrollStop}>
           <table className="w-full num text-xs" aria-label="Your ratios by year">
             <thead><tr style={{ color: dim }}><th className="text-left font-normal">Ratio</th>{years.map((y) => <th key={y} className="text-right font-normal">FY{y.slice(2)}</th>)}<th /></tr></thead>
             <tbody>{vals.ratios.map((r) => (

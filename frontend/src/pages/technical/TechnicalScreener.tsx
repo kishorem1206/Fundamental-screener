@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { OscillatorScreen } from "./components/MtfPage";
 import { MACD_CONFIG, RSI_CONFIG } from "./mtfConfigs";
 import { TVScreenerPage } from "./components/TVScreenerPage";
@@ -9,6 +9,7 @@ import { onOpenTechnicalChart } from "./chart/open";
 import type { SideId } from "./chart/shell/Bars";
 import type { ChartTf } from "./chart/chartApi";
 import { readParam, writeParams } from "../../app/urlState";
+import { onReturn, pushView } from "../../app/pageState";
 import type { PageFocus } from "../../shared/components/StockGlance";
 import type { Section } from "../../app/TopBar";
 import "./technical.css";
@@ -41,13 +42,22 @@ export default function TechnicalScreener({ initialChart, onSection, onFullPage 
   onFullPage?: (full: boolean) => void;
 } = {}) {
   // tab, stock and timeframe live in the address bar, so a reload comes back to the same view
-  const [tab, setTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "rsi"));
+  const [tab, putTab] = useState<Tab>(() => initialChart ? "chart" : (TABS.includes(readParam("tab") as Tab) ? readParam("tab") as Tab : "rsi"));
   const [chartSymbol, setChartSymbol] = useState(() => initialChart?.symbol ?? readParam("symbol") ?? "RELIANCE");
   const [chartTf, setChartTf] = useState<ChartTf>(() => initialChart?.tf ?? (readParam("tf") as ChartTf | null) ?? "1D");
+  // another tab, or a stock's chart, is a step the browser's Back returns from
+  const setTab = useCallback((t: Tab) => { pushView({ tab: t, ...(t === "chart" ? {} : { symbol: null, tf: null }) }); putTab(t); }, []);
+  useEffect(() => onReturn(() => {
+    if (readParam("section") && readParam("section") !== "technical") return;
+    const t = readParam("tab") as Tab;
+    putTab(TABS.includes(t) ? t : "rsi");
+    if (t === "chart") { if (readParam("symbol")) setChartSymbol(readParam("symbol")!); if (readParam("tf")) setChartTf(readParam("tf") as ChartTf); }
+  }), []);
   useEffect(() => { writeParams(tab === "chart" ? { tab, symbol: chartSymbol, tf: chartTf } : { tab, symbol: null, tf: null }); }, [tab, chartSymbol, chartTf]);
   const [chartSide, setChartSide] = useState<{ side: SideId | null; n: number }>({ side: initialChart?.side ?? null, n: 0 });
   useEffect(() => onOpenTechnicalChart(({ symbol, tf, side }) => {
-    setChartSymbol(symbol); if (tf) setChartTf(tf); setTab("chart");
+    pushView({ tab: "chart", symbol, tf: tf ?? null });
+    setChartSymbol(symbol); if (tf) setChartTf(tf); putTab("chart");
     if (side) setChartSide((x) => ({ side, n: x.n + 1 }));
   }), []);
   useEffect(() => { onFullPage?.(tab === "chart"); return () => onFullPage?.(false); }, [tab, onFullPage]);
@@ -61,17 +71,15 @@ export default function TechnicalScreener({ initialChart, onSection, onFullPage 
     <>
       <Slot name="tabs">
         <div role="tablist" aria-label="Technical screener" className="dl-seg dl-seg-card">
-          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
         </div>
       </Slot>
       <Slot name="info"><p style={{ fontWeight: 600 }}>{TAB_LABEL[tab]}: {TAB_TITLE[tab]}</p><p className="mut" style={{ marginTop: 4 }}>{TAB_NOTE[tab]}</p></Slot>
       {tab === "rsi" ? <OscillatorScreen key="rsi" config={RSI_CONFIG} />
         : tab === "macd" ? <OscillatorScreen key="macd" config={MACD_CONFIG} />
-        : tab === "bollinger" ? <div className="technical-root" style={{ display: "contents" }}><BollingerPage /></div>
+        : tab === "bollinger" ? <div style={{ display: "contents" }}><BollingerPage /></div>
         : tab === "elliott" ? <ElliottPage />
-        : <div className="technical-root flex" style={{ flex: "1 0 auto", height: "100%", minHeight: 0, background: "var(--card)", borderRadius: 22, overflow: "hidden" }}>
-            <TVScreenerPage />
-          </div>}
+        : <TVScreenerPage />}
     </>
   );
 }

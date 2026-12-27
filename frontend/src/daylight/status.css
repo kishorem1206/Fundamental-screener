@@ -1,0 +1,19 @@
+/* The status line (app/StatusLine.tsx). While it has something to say the whole app ends above it: `contain: layout` makes #root the frame
+   that fixed parts inside it (page, menus, sheets, buttons) are measured from, so all of them move up together. */
+.st-line { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(36px + env(safe-area-inset-bottom)); padding: 0 16px env(safe-area-inset-bottom); display: flex; align-items: center; gap: 26px;
+  overflow: auto hidden; scrollbar-width: none; background: var(--card); color: var(--text); border-top: 1px solid var(--line); font: 500 12.5px/1.4 'Poppins', sans-serif; font-variant-numeric: tabular-nums; }
+.st-line:empty { display: none; }
+html:has(.st-line:not(:empty)) { --status-h: calc(36px + env(safe-area-inset-bottom)); }
+html:has(.st-line:not(:empty)) #root { contain: layout; height: calc(100dvh - var(--status-h, 0px)); }
+.st-item { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; max-width: calc(100vw - 32px); white-space: nowrap; }
+.st-item > b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.st-item .txt { color: var(--soft); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.st-item .dot { width: 8px; height: 8px; border-radius: 99px; flex: none; background: var(--blue); } .st-item .dot.ok { background: var(--up-t); } .st-item .dot.bad { background: var(--dn-t); }
+.st-item .bar { width: 64px; height: 5px; border-radius: 99px; background: var(--track); overflow: hidden; flex: none; } .st-item .bar > i { display: block; height: 100%; border-radius: 99px; background: var(--blue); transition: width .6s ease; }
+.st-item button { flex: none; font: inherit; border: 0; background: none; cursor: pointer; color: var(--accent); font-weight: 600; padding: 7px 4px; } .st-item button.quiet { color: var(--soft); }
+.st-item button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 6px; }
+.st-line:has(.st-item:nth-child(3)) .more { display: none; }      /* three or more: the short form, so that names stay whole */
+@media (max-width: 1100px) { .st-item .more { display: none; } }
+@media (max-width: 767px) { .st-line { gap: 18px; padding-left: 12px; padding-right: 12px; } .st-item { max-width: calc(100vw - 24px); } .st-item .bar { display: none; } .st-item > b { max-width: 150px; } }
+@media (prefers-reduced-motion: reduce) { .st-item .bar > i { transition: none; } }
+@media print { .st-line { display: none; } html:has(.st-line:not(:empty)) #root { contain: none; height: auto; } }

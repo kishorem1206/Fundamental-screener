@@ -2,7 +2,7 @@
 // timeframes; filters, views and sorting run in the browser, as on the RSI/MACD tabs. Layout like OscillatorScreen:
 // counters and presets above the table, every filter in the right column's Filters card.
 // Every count is one reading of the swings, not a fact; zones and projections are reference levels, not targets or stops.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ElliottDetail } from "./ElliottDetail";
 import { names, useExplain } from "../../../insights/useExplain";
 import { EW_TFS, getElliottBaseline, getElliottMatrix, type EwBaseline, type EwMatrix, type EwTf } from "../elliottApi";
@@ -14,6 +14,9 @@ import {
 import { Slot } from "../../../daylight/AppFrame";
 import { Button, Card, Note, Pager, StatStrip } from "../../../daylight/components";
 import { NavIcon } from "../../../daylight/icons";
+import { TableScroll } from "../../../daylight/TableScroll";
+import { Applied, setOnes, SortTh, StockCell, TfChoice } from "../../../daylight/ListParts";
+import { rowProps, useChanged, useDetail, useKeepScroll, useKept } from "../../../app/pageState";
 
 const UNIVERSES = [
   { id: "ALL", label: "All stocks" },
@@ -39,15 +42,17 @@ export function ElliottPage() {
   const [matrix, setMatrix] = useState<EwMatrix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tf, setTf] = useState<EwTf>("1D");
+  const [tf, setTf] = useKept<EwTf>(`elliott:tf`, "1D");
   const [past, setPast] = useState<EwBaseline | null>(null);
   useEffect(() => { getElliottBaseline().then(setPast).catch(() => setPast(null)); }, []);
-  const [view, setView] = useState("all");
-  const [f, setF] = useState<EwFilters>({ ...NO_FILTERS, universe: "nifty-500" });
-  const [minValue, setMinValue] = useState(""), [maxInval, setMaxInval] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "total", dir: -1 });
-  const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [view, setView] = useKept(`elliott:view`, "all");
+  const [f, setF] = useKept<EwFilters>(`elliott:f`, { ...NO_FILTERS, universe: "nifty-500" });
+  const [minValue, setMinValue] = useKept(`elliott:minValue`, ""), [maxInval, setMaxInval] = useKept(`elliott:maxInval`, "");
+  const [sort, setSort] = useKept<{ key: SortKey; dir: 1 | -1 }>(`elliott:sort`, { key: "total", dir: -1 });
+  const [page, setPage] = useKept(`elliott:page`, 0);
+  const [open, setOpen] = useDetail<string>("elliott", (x) => x);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  useKeepScroll("elliott", !!matrix);
   const set = <K extends keyof EwFilters>(k: K, v: EwFilters[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const load = () => {
@@ -55,8 +60,8 @@ export function ElliottPage() {
     getElliottMatrix().then(setMatrix).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
   };
   useEffect(load, []);
-  useEffect(() => setPage(0), [tf, view, f]);
-  useEffect(() => {
+  useChanged(() => setPage(0), [tf, view, f]);
+  useChanged(() => {
     const num = (s: string) => (s.trim() === "" || Number.isNaN(Number(s)) ? null : Number(s));
     setF((x) => ({ ...x, minValueCr: num(minValue), maxInvalPct: num(maxInval) }));
   }, [minValue, maxInval]);
@@ -91,29 +96,30 @@ export function ElliottPage() {
   useExplain(open ? null : "list.elliott", matrix ? { timeframe: tf, shown: symbols, universe: f.universe, by_sector: !!f.sector } : null);
 
   const cards = VIEWS.map((v) => ({ id: v.id, label: v.label, value: base.filter((x) => v.test(x.cells[tf])).length, note: v.id === "all" ? `stocks with a ${tf} count` : `on ${tf}` }));
-  const head = (key: SortKey, label: string, right = false, title?: string) => (
-    <th key={key} title={title} className={right ? "dl-r" : ""} style={{ cursor: "pointer", userSelect: "none" }} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-      onClick={() => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : key === "inval" || key === "sym" ? 1 : -1 }))}>
-      {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
-    </th>
-  );
+  const by = (key: SortKey) => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : key === "inval" || key === "sym" ? 1 : -1 }));
+  const head = (key: SortKey, label: string, right = false, title?: string) => <SortTh key={key} k={key} sort={sort} onSort={by} right={right} title={title} id={key === "sym"}>{label}</SortTh>;
   const pages = Math.ceil(rows.length / PAGE);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const clear = () => { setF({ ...NO_FILTERS, universe: f.universe }); setMinValue(""); setMaxInval(""); setView("all"); };
+  const applied = setOnes([
+    ["universe", f.universe !== "nifty-500", UNIVERSES.find((u) => u.id === f.universe)?.label, () => set("universe", "nifty-500")], ["search", f.search.trim(), `“${f.search.trim()}”`, () => set("search", "")], ["sector", f.sector, f.sector, () => set("sector", "")],
+    ...f.setups.map((s): [string, unknown, string, () => void] => [s, true, SETUP_INFO[s]?.label ?? s, () => set("setups", toggle(f.setups, s))]), ...f.mcaps.map((m): [string, unknown, string, () => void] => [m, true, `${m.replace("_CAP", "").toLowerCase()} cap`, () => set("mcaps", toggle(f.mcaps, m))]),
+    ["direction", f.direction, f.direction === "up" ? "Rising structure ↑" : "Falling structure ↓", () => set("direction", "")], ["state", f.state, STATE_INFO[f.state]?.label, () => set("state", "")], ["rel", f.minRelations, `Fibonacci relationships ≥ ${f.minRelations}`, () => set("minRelations", 0)],
+    ["agree", f.minAgreement != null, `Higher timeframes agreeing ≥ ${Math.round((f.minAgreement ?? 0) * 100)}%`, () => set("minAgreement", null)], ["inval", maxInval.trim(), `To invalidation ≤ ${maxInval}%`, () => setMaxInval("")], ["value", minValue.trim(), `Traded value ≥ ₹${minValue} Cr`, () => setMinValue("")],
+    ["limited", f.hideLimited !== NO_FILTERS.hideLimited, f.hideLimited ? "Short history hidden" : "Short history shown", () => set("hideLimited", NO_FILTERS.hideLimited)],
+  ]);
+  const clearAll = () => { clear(); set("universe", "nifty-500"); };
+  const total = base.filter((x) => x.cells[tf]?.status === "OK").length, watching = base.filter((x) => x.cells[tf]?.status === "DEVELOPING").length;
 
 
   return (
     <>
-      <Slot name="top">{matrix?.scanned_at && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
+      <Slot name="top">{matrix?.scanned_at && <span className="mut" title={`Scanned ${new Date(matrix.scanned_at).toLocaleString("en-IN")}`} style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
       <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load} disabled={loading}>{loading ? "Loading…" : "↻ Reload"}</Button></Slot>
       <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>{DISCLAIMER} Sum of parts: structure 30, Fibonacci confluence 25, confirmation 20, timeframe agreement 15, room to invalidation 10. It ranks the list; it forecasts nothing.</p></Slot>
-      <Slot name="right">
+      <Slot name="right" label="Filters" count={applied.length}>
         <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear filters</button>}>
-          <div className="dl-label">Timeframe</div>
-          <div className="dl-tfseg" role="group" aria-label="Timeframe">
-            {EW_TFS.map((t) => <button key={t} aria-pressed={t === tf} onClick={() => setTf(t)}>{t}</button>)}
-          </div>
           <div className="dl-label">Count on {tf}</div>
           <div className="dl-chips-wrap">{SETUPS.map((s) => (
             <button key={s} className="dl-toggle" aria-pressed={f.setups.includes(s)} title={SETUP_INFO[s].label} onClick={() => set("setups", toggle(f.setups, s))}>{SETUP_INFO[s].label}</button>))}</div>
@@ -175,7 +181,9 @@ export function ElliottPage() {
               <Pager page={page} pages={pages} onPage={setPage} />
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
+          <TfChoice tfs={EW_TFS} value={tf} onPick={setTf} label="Timeframe" />
+          <Applied items={applied} onClear={clearAll} />
+          <TableScroll label="Elliott Wave counts">
             <table>
               <thead>
                 <tr>
@@ -192,12 +200,10 @@ export function ElliottPage() {
                   const c = cells[tf];
                   const counted = c?.status === "OK";
                   return (
-                    <tr key={r.id} onClick={() => setOpen(r.sym)} style={{ cursor: "pointer" }}>
-                      <td title={r.price != null ? `Close ₹${inr(r.price)}${r.chg != null ? ` (${r.chg > 0 ? "+" : ""}${r.chg.toFixed(2)}%)` : ""}` : undefined}><span className="r">
-                        <span style={{ minWidth: 0, maxWidth: 130 }}><span className="dl-sym" style={{ display: "block" }}>{r.sym}</span>
-                          <span className="dl-nm" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
+                    <tr key={r.id} {...rowProps(r.sym, () => setOpen(r.sym))} style={{ cursor: "pointer" }}>
+                      <StockCell sym={r.sym} name={r.name} more={r.sector} />
                       <td style={{ whiteSpace: "nowrap" }}><span className="dl-hc qb">{counted && c?.total != null ? c.total.toFixed(0) : "—"}</span>
-                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 11 }} title="Too little daily history for a count">SH</span>}
+                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 12 }} title="Too little daily history for a count">SH</span>}
                         <Parts c={counted ? c : undefined} /></td>
                       <td style={{ whiteSpace: "nowrap" }} title={counted ? `${setupLabel(c?.setup)} ${arrow(c?.direction)} · ${patternLabel(c?.pattern)}${c?.close_call ? " · close call: an alternate scores within 10 points" : ""}` : undefined}>
                         {counted ? <>
@@ -218,10 +224,14 @@ export function ElliottPage() {
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", height: 80 }}>{matrix.scanned_at ? "No stocks match these filters." : "No strict scan yet. Run the Elliott scan to check this universe."}</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", height: 80 }}>{!matrix.scanned_at ? "No strict scan yet. Run the Elliott scan to check this universe."
+                  : <div className="tr-none"><b>No stocks match these filters.</b>
+                      {view === "all" && !applied.length && total === 0 && <span>The scan finished. On {tf}, no stock in this universe has a count that passes every rule.</span>}
+                      <span className="r" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap" }}>{applied.length > 0 && <button className="dl-btn panel" onClick={clearAll}>Clear the filters</button>}
+                        {watching > 0 && activeView.id !== "watch" && VIEWS.some((v) => /watch/i.test(v.label)) && <button className="dl-btn panel" onClick={() => setView(VIEWS.find((v) => /watch/i.test(v.label))!.id)}>Open the Watchlist · {watching}</button>}</span></div>}</td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           <div className="foot">
             <span>Chips: each timeframe's count ({SETUPS.map((s) => `${setupShort(s)} ${SETUP_INFO[s].label.toLowerCase()}`).join(" · ")}), ↑ rising and ↓ falling structure;
               a grey pill is a count at its zone. "—": timeframe not scanned for this stock; n/a: too little history or no count passes the rules. SH: short history.
@@ -231,7 +241,7 @@ export function ElliottPage() {
         </section>
         <ElliottHistory data={past} />
       </>)}
-      {open && <ElliottDetail symbol={open} initialTf={tf} past={past} onClose={() => setOpen(null)} />}
+      {open && <ElliottDetail symbol={open} initialTf={tf} past={past} onClose={close} />}
     </>
   );
 }

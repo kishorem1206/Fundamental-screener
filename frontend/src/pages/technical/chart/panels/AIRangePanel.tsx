@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { explainRange, getRangeFacts, type RangeAnswer, type RangeFact } from "../chartApi";
 import type { Drawing } from "../drawings/tools";
 import type { ChartHandle } from "../engine/ChartView";
+import { SidePanel } from "./SidePanel";
 
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
 const row = { borderTop: "1px solid var(--border-subtle)" } as const;
@@ -36,8 +37,7 @@ export function AIRangePanel({ symbol, tf, handle, selected, onClose }: { symbol
   };
   const two = selected && selected.points.length >= 2 ? selected : null;
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="AI range">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">AI range</p><button onClick={onClose} aria-label="Close" style={{ color: "var(--text-dim)" }}>✕</button></div>
+    <SidePanel label="AI range" title={<>AI range</>} onClose={onClose}>
       <div className="flex flex-wrap items-center gap-1 mb-2">
         <input type="date" aria-label="From" value={range ? toDay(range[0]) : ""} onChange={(e) => e.target.value && setRange([fromDay(e.target.value), range?.[1] ?? fromDay(e.target.value)])} className="px-1 rounded" style={box} />
         <span>to</span>
@@ -68,6 +68,6 @@ export function AIRangePanel({ symbol, tf, handle, selected, onClose }: { symbol
           <p style={{ color: "var(--text-dim)" }}>{f.source}</p>
         </div>
       ))}
-    </aside>
+    </SidePanel>
   );
 }

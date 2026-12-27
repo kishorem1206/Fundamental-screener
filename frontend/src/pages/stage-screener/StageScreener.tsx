@@ -2,7 +2,7 @@
 // nothing here reads or feeds Quality, CANSLIM or the decisions.
 import { ChartLink } from "../../shared/components/ChartLink";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, CircleHelp, Download, RefreshCw, SlidersHorizontal, Star } from "lucide-react";
+import { CircleHelp, Download, RefreshCw, SlidersHorizontal, Star } from "lucide-react";
 import { api } from "../../api";
 import StageDetail from "./StageDetail";
 import StageGuide from "./StageGuide";
@@ -14,6 +14,9 @@ import { Slot } from "../../daylight/AppFrame";
 import { Bar, Button, Card, ColumnsPicker, Note, Pager, Segmented, StatStrip, Tag } from "../../daylight/components";
 import { NavIcon } from "../../daylight/icons";
 import { useExplain } from "../../insights/useExplain";
+import { Applied, setOnes, SortTh } from "../../daylight/ListParts";
+import { TableScroll } from "../../daylight/TableScroll";
+import { rowProps, useChanged, useDetail, useKeepScroll, useKept } from "../../app/pageState";
 
 export interface StageRow { stock_id: string; symbol: string; company_name: string; sector: string | null; basic_industry: string | null; close: number | null; sma30: number | null;
   sma10: number | null; sma_slope_pct: number | null; sma_distance_pct: number | null; rs: number | null; rs_change: number | null; rsi: number | null; volume_ratio: number | null;
@@ -50,18 +53,18 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
   const [overview, setOverview] = useState<StageOverview | null>(null);
   const [rows, setRows] = useState<{ total: number; results: StageRow[] } | null>(null);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [sector, setSector] = useState("");
-  const [stage, setStage] = useState<number | null>(null);
-  const [rotation, setRotation] = useState("");
-  const [sub, setSub] = useState("");
-  const [minConfidence, setMinConfidence] = useState("");
-  const [minRs, setMinRs] = useState("");
-  const [preset, setPreset] = useState<Preset>("");
-  const [sortBy, setSortBy] = useState<SortKey>("confidence");
-  const [order, setOrder] = useState<"desc" | "asc">("desc");
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string | null>(initialStock);
+  const [search, setSearch] = useKept("st:search", "");
+  const [sector, setSector] = useKept("st:sector", "");
+  const [stage, setStage] = useKept<number | null>("st:stage", null);
+  const [rotation, setRotation] = useKept("st:rotation", "");
+  const [sub, setSub] = useKept("st:sub", "");
+  const [minConfidence, setMinConfidence] = useKept("st:conf", "");
+  const [minRs, setMinRs] = useKept("st:rs", "");
+  const [preset, setPreset] = useKept<Preset>("st:preset", "");
+  const [sortBy, setSortBy] = useKept<SortKey>("st:sort", "confidence");
+  const [order, setOrder] = useKept<"desc" | "asc">("st:order", "desc");
+  const [page, setPage] = useKept("st:page", 0);
+  const [selected, setSelected] = useDetail<string>("stage", (x) => x, initialStock);
   const [showThresholds, setShowThresholds] = useState(false);
   const [guide, setGuide] = useState(false);
   const [version, setVersion] = useState(0);
@@ -69,7 +72,8 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
 
   const loadOverview = useCallback(() => api.stageOverview().then(setOverview).catch((e: Error) => setError(e.message)), []);
   useEffect(() => { loadOverview(); }, [loadOverview, version, screens]);
-  useEffect(() => { setPage(0); }, [search, sector, stage, sub, minConfidence, minRs, preset, sortBy, order, rotation]);
+  useChanged(() => setPage(0), [search, sector, stage, sub, minConfidence, minRs, preset, sortBy, order, rotation]);
+  useKeepScroll("st", !!rows);
 
   const filters: Record<string, string> = { sort_by: sortBy, order };
   if (search.trim()) filters.q = search.trim();
@@ -84,11 +88,12 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
   const key = JSON.stringify(filters);
 
   useEffect(() => {
+    let off = false;       // an answer to an earlier question is left alone
     const t = setTimeout(() => {
-      api.stageScores({ ...filters, limit: String(PAGE), offset: String(page * PAGE) }).then((r) => { setRows(r); setError(""); })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load"));
+      api.stageScores({ ...filters, limit: String(PAGE), offset: String(page * PAGE) }).then((r) => { if (!off) { setRows(r); setError(""); } })
+        .catch((e: unknown) => { if (!off) setError(e instanceof Error ? e.message : "Could not load"); });
     }, 200);
-    return () => clearTimeout(t);
+    return () => { off = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, page, version, screens]);
 
@@ -116,27 +121,16 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
     setVersion((v) => v + 1);
   };
   const clear = () => { setSearch(""); setSector(""); setStage(null); setSub(""); setMinConfidence(""); setMinRs(""); setPreset(""); };
-  const Icon = order === "desc" ? ArrowDown : ArrowUp;
-  const [cols, setCols] = useState<string[]>(() => (window.innerWidth > 1900 ? ["volume", "rotation"] : []));
-  const head = (k: SortKey, label: string, title?: string, left = false) => (
-    <th key={k} title={title} onClick={() => sort(k)} className={left ? "" : "dl-r"} aria-sort={sortBy === k ? (order === "desc" ? "descending" : "ascending") : undefined}
-        style={{ cursor: "pointer", userSelect: "none", color: sortBy === k ? "var(--sel-fg)" : undefined }}>
-      {label}{sortBy === k && <Icon size={11} className="inline ml-0.5" />}
-    </th>
-  );
-
-  // the stock's own page (Weinstein chart and conditions) opens in place, inside the frame
-  if (selected) return (
-    <div className="stage-root dl-card" style={{ padding: 0, flex: "1 0 auto" }}>
-      <StageDetail stockId={selected} onBack={() => { setSelected(null); setVersion((v) => v + 1); }} onAnalyse={onAnalyse} />
-    </div>
-  );
+  const [cols, setCols] = useKept<string[]>("st:cols", () => (window.innerWidth > 1900 ? ["volume", "rotation"] : []));
+  const head = (k: SortKey, label: string, title?: string, left = false) => <SortTh key={k} k={k} title={title} right={!left} id={k === "symbol"} sort={{ key: sortBy, dir: order === "asc" ? 1 : -1 }} onSort={sort}>{label}</SortTh>;
+  const back = useCallback(() => { setSelected(null); setVersion((v) => v + 1); }, [setSelected]);
 
   const o = overview;
+  const SEG: Record<number, string> = { 0: "var(--stage-none)", ...STAGE_COLOR };      // the same four colours as on the chart, and one for no stage
   const day = (t?: string | null) => (t ? new Date(`${t.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
-  const tiles = [
+  const tiles: { id: string; label: string; dot?: string; value?: number; note: string; apply: () => void }[] = [
     { id: "all", label: "Stocks analysed", value: o?.total, note: `${o?.unclassified ?? 0} unclassified`, apply: clear },
-    ...[1, 2, 3, 4].map((x) => ({ id: `s${x}`, label: `Stage ${x}`, value: o?.stages[x], note: STAGE_NAME[x], apply: () => { clear(); setStage(x); } })),
+    ...[1, 2, 3, 4].map((x) => ({ id: `s${x}`, label: `Stage ${x}`, dot: SEG[x], value: o?.stages[x], note: STAGE_NAME[x], apply: () => { clear(); setStage(x); } })),
     { id: "new_stage_2", label: "New Stage 2", value: o?.new_stage_2, note: `within ${o?.new_weeks ?? 4} weeks`, apply: () => { clear(); setPreset("new_stage_2"); } },
     { id: "stage_2_rs", label: "Stage 2, RS improving", value: o?.stage_2_rs, note: "against Nifty 500", apply: () => { clear(); setPreset("stage_2_rs"); } },
   ];
@@ -145,26 +139,31 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
     { key: "", label: "All stocks" }, { key: "opportunities", label: "Stage 2 opportunities", count: o?.opportunities }, { key: "new_stage_2", label: "New Stage 2", count: o?.new_stage_2 },
     { key: "stage_2_rs", label: "RS improving", count: o?.stage_2_rs }, { key: "transition_watch", label: "Transition watch", count: o?.transition_watch }, { key: "watchlist", label: "Watchlist" },
   ];
-  // Daylight: Stage 2 is the one blue segment; the other stages are greys
-  const SEG: Record<number, string> = { 0: "var(--line)", 1: "var(--neutral-soft)", 2: "var(--blue)", 3: "var(--neutral)", 4: "var(--soft)" };
   const subMax = Math.max(1, ...SUBS.map((x) => o?.sub_stages[x] ?? 0));
-  const nCols = 13 + (cols.includes("volume") ? 1 : 0) + (cols.includes("rotation") ? 1 : 0);
+  const nCols = 12 + (cols.includes("volume") ? 1 : 0) + (cols.includes("rotation") ? 1 : 0);
+
+  const set = setOnes([
+    ["stage", stage !== null, stage ? `Stage ${stage}` : "Unclassified", () => setStage(null)], ["sub", sub, sub, () => setSub("")], ["sector", sector, sector, () => setSector("")], ["rotation", rotation, rotation && `Sector ${QUADRANT[rotation].label.toLowerCase()}`, () => setRotation("")],
+    ["conf", minConfidence, `Confidence ${minConfidence}+`, () => setMinConfidence("")], ["rs", minRs, minRs === "0" ? "RS above 0" : `RS +${minRs} or more`, () => setMinRs("")], ["search", search.trim(), `“${search.trim()}”`, () => setSearch("")],
+  ]);
+  const clearAll = () => { const p = preset; clear(); setRotation(""); setPreset(p); };
 
   return (
     <>
+      {selected && <StageDetail stockId={selected} onBack={back} onAnalyse={onAnalyse} />}
       {guide && <StageGuide onClose={() => setGuide(false)} />}
       <Slot name="top">{o?.as_of && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}
         title={o.provisional ? "This week is still open, so its stages are provisional until Friday's close" : "Weekly close"}>
         Prices to {day(o.as_of)}{o.provisional ? " · provisional" : ""}</span>}</Slot>
       <Slot name="tabs">
         <Segmented label="Lists" value={preset} onChange={(k) => { clear(); setPreset(k); }}
-                   options={presets.map((x) => ({ id: x.key, label: <>{x.label}{x.count !== undefined && <span style={{ opacity: .6, fontWeight: 400 }}> {x.count}</span>}</> }))} />
+                   options={presets.map((x) => ({ id: x.key, label: <>{x.label}{x.count !== undefined && <span style={{ fontWeight: 400 }}> {x.count}</span>}</> }))} />
         <Button className="tall" onClick={() => setGuide(true)}><CircleHelp size={15} /> How to read this</Button>
         <Button className="tall" pressed={showThresholds} onClick={() => setShowThresholds(!showThresholds)}><SlidersHorizontal size={15} /> Thresholds</Button>
       </Slot>
       <Slot name="info"><p className="mut" style={{ marginTop: 8 }}>Stan Weinstein's four stages, read from weekly prices. Every stage shows the conditions behind it.
         This is a separate read: it changes no other score.{o?.provisional ? " This week is still open, so its stages are provisional until Friday's close." : ""}</p></Slot>
-      <Slot name="right">
+      <Slot name="right" label="Market and filters" count={set.length}>
         <Card title="Where the market stands" right={
           <button className="mut r" style={{ fontSize: 12, gap: 5 }} disabled={o?.recalculating} onClick={recalculate}>
             <RefreshCw size={12} className={o?.recalculating ? "animate-spin" : ""} />{o?.recalculating ? "Recalculating…" : "Recalculate"}</button>}>
@@ -215,7 +214,7 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
         load={() => api.stageThresholds().then((r) => r.thresholds)} save={api.saveStageThresholds} onClose={() => setShowThresholds(false)} onSaved={recalculate} />}
 
       <StatStrip label="Stage counts" selected={tileOn} onPick={(id) => tiles.find((t) => t.id === id)?.apply()}
-                 stats={tiles.map((t) => ({ id: t.id, label: t.label, value: t.value?.toLocaleString("en-IN") ?? "—", sub: t.note }))} />
+                 stats={tiles.map((t) => ({ id: t.id, label: t.dot ? <><i className="st-dot" style={{ background: t.dot }} />{t.label}</> : t.label, value: t.value?.toLocaleString("en-IN") ?? "—", sub: t.note }))} />
 
       <section className="dl-tbl" aria-label="Stages" style={{ flex: "1 0 auto" }}>
         <div className="head">
@@ -233,14 +232,15 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
           </div>
         </div>
         {error && <div className="dl-note" style={{ color: "var(--dn-t)", padding: "0 8px 8px" }}>{error}</div>}
-        <div style={{ overflowX: "auto" }}>
+        <div className="st-key" aria-label="The colours">{[1, 2, 3, 4].map((x) => <span key={x}><i className="st-dot" style={{ background: SEG[x] }} />Stage {x} {STAGE_NAME[x]}</span>)}<span><i className="st-dot none" />Unclassified</span></div>
+        <Applied items={set} onClear={clearAll} />
+        <TableScroll label="Stages">
           <table>
             <thead><tr>
-              <th aria-label="Watchlist" style={{ width: 26 }} />
               {head("symbol", "Stock", "Sort by symbol; the footer sorts by company name or sector", true)}
-              {head("close", "CMP", "Last weekly close")}
               {head("stage", "Stage", undefined, true)}
               {head("confidence", "Conf.", "Weight of this stage's conditions that are met, out of 100")}
+              {head("close", "CMP", "Last weekly close")}
               {head("sma30", "30W SMA")}
               {head("sma_slope_pct", "Slope", "Change in the 30-week average over 4 weeks")}
               {head("sma_distance_pct", "From SMA")}
@@ -254,19 +254,18 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
             </tr></thead>
             <tbody>
               {(rows?.results ?? []).map((r) => (
-                <tr key={r.stock_id} style={{ cursor: "pointer" }} onClick={() => setSelected(r.stock_id)}>
-                  <td onClick={(e) => { e.stopPropagation(); toggleWatch(r); }}>
-                    <button aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`} aria-pressed={r.watched}>
+                <tr key={r.stock_id} {...rowProps(r.stock_id, () => setSelected(r.stock_id))} style={{ cursor: "pointer" }}>
+                  <td className="dl-id"><span className="r" style={{ gap: 8 }}>
+                    <button className="st-star" onClick={(e) => { e.stopPropagation(); toggleWatch(r); }} aria-label={r.watched ? `Remove ${r.symbol} from watchlist` : `Add ${r.symbol} to watchlist`} aria-pressed={r.watched}>
                       <Star size={15} fill={r.watched ? "var(--blue)" : "none"} color={r.watched ? "var(--blue)" : "var(--neutral)"} /></button>
-                  </td>
-                  <td><span className="r" style={{ gap: 10 }}><span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
-                    <span style={{ minWidth: 0 }}><span className="r" style={{ gap: 4 }}><span className="dl-sym">{r.symbol}</span><span onClick={(e) => e.stopPropagation()}><ChartLink symbol={r.symbol} stockId={r.stock_id} /></span></span>
+                    <span className="dl-av" aria-hidden>{r.symbol.slice(0, 1)}</span>
+                    <span style={{ minWidth: 0 }}><span className="r" style={{ gap: 4 }}><span className="dl-sym">{r.symbol}</span><ChartLink symbol={r.symbol} stockId={r.stock_id} /></span>
                       <span className="dl-nm" style={{ display: "block" }} title={`${r.company_name} · ${r.basic_industry ?? r.sector ?? ""}`}>{r.company_name}{r.sector ? ` · ${r.sector}` : ""}</span></span></span></td>
-                  <td className="dl-r">{money(r.close)}</td>
                   <td title={r.stage ? r.reason ?? undefined : r.reason ?? undefined} style={{ whiteSpace: "nowrap" }}>
-                    {r.stage ? <Tag tone={r.stage === 2 ? "blue" : undefined}>{r.stage === 2 && r.sub_stage ? r.sub_stage.replace("Stage 2 Weakening", "Stage 2 weakening") : `Stage ${r.stage}`}</Tag>
-                      : <span className="mut">Unclassified</span>}</td>
+                    {r.stage ? <Tag tone={r.stage === 2 ? "blue" : undefined}><i className="st-dot" style={{ background: STAGE_COLOR[r.stage] }} />{r.stage === 2 && r.sub_stage ? r.sub_stage.replace("Stage 2 Weakening", "Stage 2 weakening") : `Stage ${r.stage}`}</Tag>
+                      : <span className="mut"><i className="st-dot none" />Unclassified</span>}</td>
                   <td className="dl-r">{r.confidence === null ? "—" : r.confidence.toFixed(0)}</td>
+                  <td className="dl-r">{money(r.close)}</td>
                   <td className="dl-r">{money(r.sma30)}</td>
                   <td className="dl-r">{signed(r.sma_slope_pct)}</td>
                   <td className="dl-r">{signed(r.sma_distance_pct)}</td>
@@ -279,14 +278,14 @@ export default function StageScreener({ onAnalyse, initialStock = null }: { onAn
                     {r.stage ? <>{r.prev_stage ? `${r.prev_stage} → ${r.stage}` : `${r.stage}`} · {r.weeks_in_stage}w</> : "—"}
                     {r.pending ? <span className="dl-nm" style={{ display: "block" }}>→ {r.pending} pending</span> : r.next_stage ? <span className="dl-nm" style={{ display: "block" }}>watch → {r.next_stage}</span> : null}
                   </td>
-                  <td style={{ whiteSpace: "nowrap", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis" }} className={r.trendline ? "" : "mut"}>{r.trendline ? trendlineText(r.trendline) : "—"}</td>
+                  <td style={{ whiteSpace: "nowrap" }} className={r.trendline ? "" : "mut"}>{r.trendline ? trendlineText(r.trendline) : "—"}</td>
                   {cols.includes("rotation") && <td style={{ whiteSpace: "nowrap" }} title={r.market ? marketTitle(r.market) : "No sector index for this stock"}>{r.market ? QUADRANT[r.market.quadrant].label : <span className="mut">—</span>}</td>}
                 </tr>
               ))}
-              {rows && rows.results.length === 0 && <tr><td colSpan={nCols} className="mut" style={{ textAlign: "center", height: 80 }}>{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."}</td></tr>}
+              {rows && rows.results.length === 0 && <tr><td colSpan={nCols} className="mut"><div className="tr-none">{preset === "watchlist" ? "Your watchlist is empty. Star a stock to add it." : "No stocks match."} {set.length > 0 && <button className="dl-link" onClick={clearAll}>Clear the filters</button>}</div></td></tr>}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         <div className="foot">
           <span>Volume and sector rotation sit under Columns. Star a stock to add it to the watchlist. Sort by: <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("company_name")}>name</button> · <button className="mut" style={{ textDecoration: "underline" }} onClick={() => sort("sector")}>sector</button>.</span>
           {rows && <span className="r" style={{ gap: 10, whiteSpace: "nowrap" }}>

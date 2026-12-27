@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useExplain } from "../../insights/useExplain";
 import { api } from "../../api";
 import DeepReportButton from "../../shared/components/DeepReportButton";
+import { useSide } from "../../daylight/WorkspaceSwitch";
+import Estimates from "./Estimates";
 
 export interface Lenses {
   revenue: number; profit_before_tax: number; profit_after_tax: number; free_cash_flow: number | null;
   dcf: number | null; sotp: number | null; peer_multiple: number | null; average: number | null;
 }
-interface Cell { year: number; system: number; active: number; override_id: string | null }
+export interface Cell { year: number; system: number; active: number; override_id: string | null }
 interface Unit { name: string; revenue_growth: Cell[]; margin: Cell[] }
 interface Scalar { metric: string; unit: string; system: number; active: number; override_id: string | null }
 interface Override { id: string | null; metric: string; unit: string; scenario: string; year: number | null; system: number; value: number; reason: string }
@@ -21,14 +23,20 @@ export interface HistoryRow {
 }
 export interface RankRow { unit: string; metric: string; test: string; low: number; high: number; swing_pct: number }
 
-interface Target { metric: string; unit: string; year: number | null; system: number; active: number }
+export type Form = { value: string; reason: string; allYears: boolean; thisScenario: boolean; evidence: string };
+export interface Target { metric: string; unit: string; year: number | null; system: number; active: number }
 
-const MULTIPLES = new Set(["beta", "peer_price_to_earnings", "ev_ebit_multiple"]);
-const label = (m: string) => m.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-const show = (metric: string, v: number) => (MULTIPLES.has(metric) ? `${v.toFixed(2)}×` : `${(v * 100).toFixed(1)}%`);
-const crore = (v: number | null) => (v == null ? "–" : Math.round(v / 1e7).toLocaleString("en-IN"));
-const rupee = (v: number | null) => (v == null ? "–" : Math.round(v).toLocaleString("en-IN"));
-const fy = (y: number) => `FY${String(y).slice(2)}`;
+export const MULTIPLES = new Set(["beta", "peer_price_to_earnings", "ev_ebit_multiple"]);
+/** Amounts: the server keeps them in rupees, the page shows and takes ₹ crore. Everything else is a share, shown in %. */
+const AMOUNTS = new Set(["acquisition_cash_paid"]);
+export const unitOf = (m: string) => (MULTIPLES.has(m) ? "×" : AMOUNTS.has(m) ? "₹ crore" : "%");
+const per = (m: string) => (MULTIPLES.has(m) ? 1 : AMOUNTS.has(m) ? 1e-7 : 100);      // from the stored value to the one shown
+const places = (m: string) => (MULTIPLES.has(m) ? 2 : AMOUNTS.has(m) ? 2 : 1);
+export const label = (m: string) => m.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+export const show = (metric: string, v: number) => (AMOUNTS.has(metric) ? `₹${(v / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 2 })} crore` : MULTIPLES.has(metric) ? `${v.toFixed(2)}×` : `${(v * 100).toFixed(1)}%`);
+export const crore = (v: number | null) => (v == null ? "–" : Math.round(v / 1e7).toLocaleString("en-IN"));
+export const rupee = (v: number | null) => (v == null ? "–" : Math.round(v).toLocaleString("en-IN"));
+export const fy = (y: number) => `FY${String(y).slice(2)}`;
 
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 10px", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" };
 const td: React.CSSProperties = { textAlign: "right", padding: "8px 10px", borderBottom: "1px solid rgba(var(--overlay-rgb),0.06)", fontVariantNumeric: "tabular-nums" };
@@ -49,14 +57,18 @@ export default function AssumptionCenter() {
   const [trial, setTrial] = useState<(Lenses & { value: number })[] | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const turn = useRef(0);      // an answer for a company or case already left is not shown
   const load = useCallback(async () => {
+    const mine = ++turn.current;
     setLoading(true); setError("");
     try {
       const [d, h] = await Promise.all([api.bieAssumptions(symbol, scenario), api.bieOverrideHistory(symbol)]);
+      if (mine !== turn.current) return;
       setData(d); setHistory(h.history);
     } catch (e) {
+      if (mine !== turn.current) return;
       setData(null); setError(e instanceof Error ? e.message : "Could not load assumptions");
-    } finally { setLoading(false); }
+    } finally { if (mine === turn.current) setLoading(false); }
   }, [symbol, scenario]);
 
   useEffect(() => { load(); }, [load]);
@@ -68,13 +80,13 @@ export default function AssumptionCenter() {
 
   const open = (t: Target) => {
     setTarget(t); setTrial(null);
-    setForm({ value: (MULTIPLES.has(t.metric) ? t.active : t.active * 100).toFixed(MULTIPLES.has(t.metric) ? 2 : 1), reason: "", allYears: false, thisScenario: false, evidence: "" });
+    setForm({ value: (t.active * per(t.metric)).toFixed(places(t.metric)), reason: "", allYears: false, thisScenario: false, evidence: "" });
   };
 
   const parsed = () => {
-    const n = parseFloat(form.value);
+    const n = parseFloat(form.value.replace(/,/g, ""));
     if (Number.isNaN(n) || !target) return null;
-    return MULTIPLES.has(target.metric) ? n : n / 100;
+    return AMOUNTS.has(target.metric) ? Math.round(n * 1e7) : n / per(target.metric);
   };
   const isPath = target ? target.year !== null : false;
   const scope = () => ({
@@ -96,7 +108,7 @@ export default function AssumptionCenter() {
   const tryRange = async () => {
     const value = parsed();
     if (value === null || !target) return;
-    const step = MULTIPLES.has(target.metric) ? Math.max(Math.abs(value) * 0.1, 0.1) : 0.025;
+    const step = AMOUNTS.has(target.metric) ? Math.max(Math.abs(value) * 0.1, 1e7) : MULTIPLES.has(target.metric) ? Math.max(Math.abs(value) * 0.1, 0.1) : 0.025;
     const values = [-2, -1, 0, 1, 2].map((k) => +(value + k * step).toFixed(4));
     const s = scope();
     const params: Record<string, string> = { metric: target.metric, values: values.join(","), unit: s.unit, scenario: s.scenario };
@@ -105,6 +117,14 @@ export default function AssumptionCenter() {
   };
 
   const reset = async (id: string) => { await api.bieResetOverride(symbol, id); await load(); };
+
+  const here = useRef(symbol); here.current = symbol;
+  const rank = async () => { setRankBusy(true); try { const r = (await api.bieRanking(symbol)).ranking; if (here.current === symbol) setRanking(r); } finally { setRankBusy(false); } };
+  const built = useCallback(() => { void load(); loadReports(); }, [load, loadReports]);
+  if (useSide().side === "trading") return (
+    <Estimates {...{ input, setInput, symbol, scenario, setScenario, data, loading, error, history, reports, built, ranking, rankBusy, target, open, form, setForm, saving, trial }}
+      pick={(s) => { setInput(s); setSymbol(s); }} rank={() => void rank().catch((e: Error) => setError(e.message))} close={() => { setTarget(null); setError(""); }} valid={parsed() !== null} save={() => void save()} tryRange={() => void tryRange()}
+      reset={(id) => void reset(id).catch((e: Error) => setError(e.message))} />);
 
   const cell = (unit: string, metric: string, c: Cell) => (
     <td key={c.year} style={{ ...td, cursor: "pointer", color: c.override_id ? "var(--accent-gold-bright)" : "var(--text-primary)", fontWeight: c.override_id ? 600 : 400 }}
@@ -220,7 +240,7 @@ export default function AssumptionCenter() {
               </h2>
               <div className="text-sm mb-3" style={{ color: "var(--text-secondary)" }}>Model estimate: <b>{show(target.metric, target.system)}</b></div>
               <div className="flex gap-4 flex-wrap items-center mb-3">
-                <label className="text-sm" style={{ color: "var(--text-secondary)" }}>Your value ({MULTIPLES.has(target.metric) ? "×" : "%"})
+                <label className="text-sm" style={{ color: "var(--text-secondary)" }}>Your value ({unitOf(target.metric)})
                   <input value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} className="ml-2 px-3 py-2 rounded-md text-sm"
                          style={{ background: "var(--bg-input)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)", width: 110 }} />
                 </label>
@@ -271,7 +291,7 @@ export default function AssumptionCenter() {
           <div className="card-rich p-6">
             <p className="eyebrow">Which assumptions matter most</p>
             {ranking === null ? (
-              <button disabled={rankBusy} onClick={async () => { setRankBusy(true); try { setRanking((await api.bieRanking(symbol)).ranking); } finally { setRankBusy(false); } }}
+              <button disabled={rankBusy} onClick={rank}
                       className="px-3 py-2 rounded-md text-sm" style={{ border: "1px solid var(--border-subtle)", color: "var(--text-primary)" }}>
                 {rankBusy ? "Testing each assumption…" : "Rank assumptions by effect on value"}
               </button>

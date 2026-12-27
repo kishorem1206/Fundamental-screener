@@ -1,10 +1,14 @@
 // Multi-timeframe Bollinger Bands screener (brief: docs/specs/Bollinger band.md §9, §11). One row per stock with
 // all ten timeframes from the stored scan (backend app/technical/bollinger/scan.py); filters, views and sorting run in the browser.
 // Phase 4 adds the confluence score (0–100, five parts, backend app/technical/bollinger/confluence.py) and entry readiness.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Slot } from "../../../daylight/AppFrame";
 import { names, useExplain } from "../../../insights/useExplain";
-import { Button, Card, DotText } from "../../../daylight/components";
+import { Button, Card, DotText, Note, Pager, StatStrip } from "../../../daylight/components";
+import { NavIcon } from "../../../daylight/icons";
+import { TableScroll } from "../../../daylight/TableScroll";
+import { Applied, setOnes, SortTh, StockCell, TfChoice } from "../../../daylight/ListParts";
+import { rowProps, useChanged, useDetail, useKeepScroll, useKept } from "../../../app/pageState";
 import { BollingerDetail, SignalChip } from "./BollingerDetail";
 import { getBollingerMatrix, SIGNAL_LOOK, TIMEFRAMES, type Cell, type Matrix, type MatrixRow, type Timeframe } from "../bollingerApi";
 
@@ -62,41 +66,45 @@ const VIEWS: View[] = [
   { id: "reversal", label: "Lower band reversal watch", hint: "At the lower band with two or more signs of recovery (a watch, not a buy)", test: (c) => c?.[SIG] === "LOWER_BAND_REVERSAL_WATCH" },
 ];
 
+const ZONES = [["", "Anywhere"], ["above", "Above the upper band"], ["upper", "Near the upper band (≥ 0.8)"], ["middle", "Near the middle band"], ["lower", "Near the lower band (≤ 0.2)"], ["below", "Below the lower band"]] as const;
+
 type SortKey = "sym" | "price" | "chg" | "vol" | "rvol" | "bw" | "pct" | "pb" | "htf" | "setup" | "score";
 
 export function BollingerPage() {
   const [matrix, setMatrix] = useState<Matrix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tf, setTf] = useState<Timeframe>("1D");
-  const [view, setView] = useState("all");
-  const [universe, setUniverse] = useState("nifty-500");
-  const [search, setSearch] = useState("");
-  const [sector, setSector] = useState("");
-  const [mcaps, setMcaps] = useState<string[]>([]);
-  const [priceMin, setPriceMin] = useState(""), [priceMax, setPriceMax] = useState("");
-  const [minValueCr, setMinValueCr] = useState("");
-  const [signals, setSignals] = useState<string[]>([]);
-  const [direction, setDirection] = useState("");
-  const [pctMax, setPctMax] = useState("");
-  const [rvolMin, setRvolMin] = useState("");
-  const [zone, setZone] = useState("");
-  const [breakout, setBreakout] = useState("");
-  const [midDir, setMidDir] = useState("");
-  const [htfMin, setHtfMin] = useState(0);
-  const [scoreMin, setScoreMin] = useState("");
-  const [readiness, setReadiness] = useState("");
-  const [hideLimited, setHideLimited] = useState(true);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "score", dir: -1 });
-  const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [tf, setTf] = useKept<Timeframe>(`bollinger:tf`, "1D");
+  const [view, setView] = useKept(`bollinger:view`, "all");
+  const [universe, setUniverse] = useKept(`bollinger:universe`, "nifty-500");
+  const [search, setSearch] = useKept(`bollinger:search`, "");
+  const [sector, setSector] = useKept(`bollinger:sector`, "");
+  const [mcaps, setMcaps] = useKept<string[]>(`bollinger:mcaps`, []);
+  const [priceMin, setPriceMin] = useKept(`bollinger:priceMin`, ""), [priceMax, setPriceMax] = useKept(`bollinger:priceMax`, "");
+  const [minValueCr, setMinValueCr] = useKept(`bollinger:minValueCr`, "");
+  const [signals, setSignals] = useKept<string[]>(`bollinger:signals`, []);
+  const [direction, setDirection] = useKept(`bollinger:direction`, "");
+  const [pctMax, setPctMax] = useKept(`bollinger:pctMax`, "");
+  const [rvolMin, setRvolMin] = useKept(`bollinger:rvolMin`, "");
+  const [zone, setZone] = useKept(`bollinger:zone`, "");
+  const [breakout, setBreakout] = useKept(`bollinger:breakout`, "");
+  const [midDir, setMidDir] = useKept(`bollinger:midDir`, "");
+  const [htfMin, setHtfMin] = useKept(`bollinger:htfMin`, 0);
+  const [scoreMin, setScoreMin] = useKept(`bollinger:scoreMin`, "");
+  const [readiness, setReadiness] = useKept(`bollinger:readiness`, "");
+  const [hideLimited, setHideLimited] = useKept(`bollinger:hideLimited`, true);
+  const [sort, setSort] = useKept<{ key: SortKey; dir: 1 | -1 }>(`bollinger:sort`, { key: "score", dir: -1 });
+  const [page, setPage] = useKept(`bollinger:page`, 0);
+  const [open, setOpen] = useDetail<string>("bollinger", (x) => x);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  useKeepScroll("bollinger", !!matrix);
 
   const load = () => {
     setLoading(true); setError(null);
     getBollingerMatrix().then(setMatrix).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
   };
   useEffect(load, []);
-  useEffect(() => setPage(0), [tf, view, universe, search, sector, mcaps, priceMin, priceMax, minValueCr, signals, direction, pctMax, rvolMin, zone, breakout, midDir, htfMin, scoreMin, readiness, hideLimited]);
+  useChanged(() => setPage(0), [tf, view, universe, search, sector, mcaps, priceMin, priceMax, minValueCr, signals, direction, pctMax, rvolMin, zone, breakout, midDir, htfMin, scoreMin, readiness, hideLimited]);
 
   const sectors = useMemo(() => [...new Set((matrix?.rows ?? []).map((r) => r.sector).filter(Boolean) as string[])].sort(), [matrix]);
 
@@ -182,220 +190,132 @@ export function BollingerPage() {
     setBreakout(card.breakout ?? "");
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const head = (key: SortKey, label: string, right = true) => (
-    <th onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}
-      className={`px-2 py-2 font-medium cursor-pointer select-none whitespace-nowrap hover:text-gray-300 ${right ? "text-right" : "text-left"}`}>
-      {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
-    </th>
-  );
+  const by = (key: SortKey) => setSort((x) => ({ key, dir: x.key === key ? (x.dir === 1 ? -1 : 1) : -1 }));
+  const head = (key: SortKey, label: string, right = true) => <SortTh key={key} k={key} sort={sort} onSort={by} right={right} id={key === "sym"}>{label}</SortTh>;
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const fmt = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }));
-  const input = "w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200 focus:border-blue-500 focus:outline-none";
-  const label = "block text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1";
+  const clear = () => { setSignals([]); setDirection(""); setPctMax(""); setRvolMin(""); setZone(""); setBreakout(""); setMidDir(""); setHtfMin(0);
+    setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all"); setScoreMin(""); setReadiness(""); setHideLimited(true); };
+  const clearAll = () => { clear(); setUniverse("nifty-500"); };
+  const cap = (m: string) => m.replace("_CAP", "").toLowerCase();
+  const applied = setOnes([
+    ["universe", universe !== "nifty-500", UNIVERSES.find((u) => u.id === universe)?.label, () => setUniverse("nifty-500")], ["search", search.trim(), `“${search.trim()}”`, () => setSearch("")], ["sector", sector, sector, () => setSector("")],
+    ...mcaps.map((m): [string, unknown, string, () => void] => [m, true, `${cap(m)} cap`, () => toggle(mcaps, setMcaps, m)]), ...signals.map((x): [string, unknown, string, () => void] => [x, true, SIGNAL_LOOK[x]?.label ?? x, () => toggle(signals, setSignals, x)]),
+    ["direction", direction, `Direction: ${direction}`, () => setDirection("")], ["mid", midDir, `Middle band ${midDir.toLowerCase()}`, () => setMidDir("")], ["pct", pctMax.trim(), `BW pctl ≤ ${pctMax}`, () => setPctMax("")], ["rvol", rvolMin.trim(), `Rel vol ≥ ${rvolMin}`, () => setRvolMin("")],
+    ["zone", zone, ZONES.find(([k]) => k === zone)?.[1], () => setZone("")], ["breakout", breakout, `Breakout: ${breakout}`, () => setBreakout("")], ["htf", htfMin, `Higher timeframes ≥ ${htfMin}`, () => setHtfMin(0)], ["score", scoreMin.trim(), `Score ≥ ${scoreMin}`, () => setScoreMin("")],
+    ["ready", readiness, READINESS.find(([k]) => k === readiness)?.[1], () => setReadiness("")], ["limited", !hideLimited, "Short history shown", () => setHideLimited(true)],
+    ["priceMin", priceMin.trim(), `Price ≥ ${priceMin}`, () => setPriceMin("")], ["priceMax", priceMax.trim(), `Price ≤ ${priceMax}`, () => setPriceMax("")], ["value", minValueCr.trim(), `Traded value ≥ ₹${minValueCr} Cr`, () => setMinValueCr("")],
+  ]);
+  const card = cards.find((c) => (c.view ?? "all") === view && (c.breakout ?? "") === breakout && (c.signal ? [c.signal] : c.signals ?? []).join() === signals.join())?.label ?? null;
+  const select = (name: string, value: string | number, set: (v: string) => void, options: readonly (readonly [string | number, string])[], shownLabel = name) => (
+    <div><div className="dl-label">{shownLabel}</div><select className="dl-field" aria-label={name} value={value} onChange={(e) => set(e.target.value)}>{options.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>);
+  const box = (name: string, value: string, set: (v: string) => void, placeholder = "—", shownLabel = name) => (
+    <div><div className="dl-label">{shownLabel}</div><input className="dl-field" aria-label={name} value={value} onChange={(e) => set(e.target.value)} inputMode="decimal" placeholder={placeholder} /></div>);
+  const title = "Bollinger Bands, every timeframe";
 
-  // Daylight (phase 11): the filter column is the right column's Filters card; counters, presets and the table fill the main area
   return (
     <>
-      <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load}>↻ Reload</Button></Slot>
-      <Slot name="top">{matrix?.scanned_at && <span className="mut" style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
-      <Slot name="right"><Card className="dl-filters" title="Filters">
-        <div className="space-y-4 text-xs">
-          <div>
-            <span className={label}>Entry readiness</span>
-            <select value={readiness} onChange={(e) => setReadiness(e.target.value)} className={input}>
-              <option value="">Any</option>{READINESS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+      <Slot name="tabs"><Button className="tall" style={{ order: 1 }} onClick={load} disabled={loading}>{loading ? "Loading…" : "↻ Reload"}</Button></Slot>
+      <Slot name="top">{matrix?.scanned_at && <span className="mut" title={`Scanned ${new Date(matrix.scanned_at).toLocaleString("en-IN")}`} style={{ fontSize: 12.5, whiteSpace: "nowrap", padding: "0 6px" }}>Scanned {new Date(matrix.scanned_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}</Slot>
+      <Slot name="right" label="Filters" count={applied.length}>
+        <Card className="dl-filters" title="Filters" right={<button className="mut" style={{ fontSize: 12 }} onClick={clear}>Clear filters</button>}>
+          <div className="row2">{select("Entry readiness", readiness, setReadiness, [["", "Any"], ...READINESS])}{box("Score at least", scoreMin, setScoreMin, "e.g. 70", "Score ≥")}</div>
+          <div className="row2">{select("Stock universe", universe, setUniverse, UNIVERSES.map((u) => [u.id, u.label] as const))}{select("Sector", sector, setSector, [["", "All sectors"], ...sectors.map((x) => [x, x] as const)])}</div>
+          <Note style={{ marginTop: 6 }}>Intraday timeframes cover Nifty 500, the shortlisted smaller stocks and any stock you open.</Note>
+          <div className="dl-label">Market cap</div>
+          <div className="dl-chips-wrap" style={{ alignItems: "center" }}>
+            {MCAPS.map((m) => <button key={m} className="dl-toggle" aria-pressed={mcaps.includes(m)} onClick={() => toggle(mcaps, setMcaps, m)}>{cap(m).replace(/^./, (x) => x.toUpperCase())}</button>)}
+            <label className="r" style={{ gap: 6, fontSize: 12, cursor: "pointer" }} title="Recent listings with too few monthly/weekly candles: their score rests on the daily chart alone">
+              <input type="checkbox" checked={hideLimited} onChange={(e) => setHideLimited(e.target.checked)} style={{ accentColor: "var(--blue)" }} /> Hide short history</label>
           </div>
-          <div className="grid grid-cols-2 gap-2 items-end">
-            <div><span className={label}>Score ≥</span><input value={scoreMin} onChange={(e) => setScoreMin(e.target.value)} className={input} inputMode="decimal" placeholder="e.g. 70" /></div>
-            <label className="flex items-center gap-1.5 text-[11px] text-gray-400 pb-1 cursor-pointer" title="Recent listings with too few monthly/weekly candles: their score rests on the daily chart alone">
-              <input type="checkbox" checked={hideLimited} onChange={(e) => setHideLimited(e.target.checked)} /> Hide short history</label>
-          </div>
-          <div className="border-t border-gray-800" />
-          <div>
-            <span className={label}>Timeframe for filters and setup</span>
-            <div className="grid grid-cols-5 gap-1">
-              {TIMEFRAMES.map((t) => (
-                <button key={t} onClick={() => setTf(t)}
-                  className={`rounded px-1 py-1 text-[11px] ${t === tf ? "bg-blue-600/20 text-blue-300 border border-blue-700/50" : "text-gray-400 hover:bg-gray-800 border border-transparent"}`}>{t}</button>
-              ))}
+          <div className="dl-label">Signal on {tf}</div>
+          <div className="dl-chips-wrap">{SIGNALS.map((x) => <button key={x} className="dl-toggle" aria-pressed={signals.includes(x)} onClick={() => toggle(signals, setSignals, x)}>{SIGNAL_LOOK[x].label}</button>)}</div>
+          <div className="row2">{select("Direction", direction, setDirection, [["", "Any"], ["bullish", "Bullish"], ["bearish", "Bearish"], ["neutral", "Neutral"]])}{select("Middle band", midDir, setMidDir, [["", "Any"], ["Rising", "Rising"], ["Flat", "Flat"], ["Falling", "Falling"]])}</div>
+          <div className="row2">{box("Bandwidth percentile at most", pctMax, setPctMax, "e.g. 20", "BW pctl ≤")}{box("Relative volume at least", rvolMin, setRvolMin, "e.g. 1.5", "Rel vol ≥")}</div>
+          {select("Price within the bands (%B)", zone, setZone, ZONES)}
+          {select("Breakout status", breakout, setBreakout, [["", "Any"], ["developing", "Developing"], ["confirmed", "Confirmed"], ["extended", "Extended (chase risk)"]])}
+          {select("Higher timeframes rising (1M/1W/1D)", htfMin, (v) => setHtfMin(Number(v)), [[0, "Any"], [1, "At least 1"], [2, "At least 2"], [3, "All 3"]])}
+          <Note style={{ marginTop: 4 }}>Rising middle band with price at or above it.</Note>
+          <div className="row3">{box("Price at least", priceMin, setPriceMin, "—", "Price ≥")}{box("Price at most", priceMax, setPriceMax, "—", "Price ≤")}{box("Min traded value, ₹ Cr (1D)", minValueCr, setMinValueCr, "—", "Min ₹ Cr (1D)")}</div>
+        </Card>
+      </Slot>
+
+      {error && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)", background: "var(--dn-soft)" }}>{error}</div>}
+      {loading && !matrix && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }}>Loading the scan…</div>}
+
+      {matrix && (<>
+        <StatStrip label="Counters" selected={card} onPick={(x) => { const c = cards.find((y) => y.label === x); if (c) clickCard(c); }}
+          stats={cards.map((c) => ({ id: c.label, label: c.label, value: c.value.toLocaleString("en-IN"), sub: c.label === "Stocks scanned" ? "in this universe" : c.label === "Bullish confluence" ? "all timeframes" : `on ${tf}` }))} />
+        <div className="dl-presets" role="group" aria-label="Presets">
+          {VIEWS.map((v) => <button key={v.id} title={v.hint} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>)}
+        </div>
+
+        <section className="dl-tbl" aria-label={title}>
+          <div className="head">
+            <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+              <div className="ttl">{title}</div>
+              <div className="dl-note">{activeView.hint}. Signals on <b>{tf}</b>; completed candles only.</div>
+            </div>
+            <div className="r" style={{ gap: 8, flexWrap: "wrap" }}>
+              <label className="dl-field" style={{ width: 170 }}><NavIcon.search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Symbol or name" aria-label="Symbol or name" /></label>
+              <Pager page={page} pages={Math.ceil(rows.length / PAGE)} onPage={setPage} />
             </div>
           </div>
-          <div>
-            <span className={label}>Stock universe</span>
-            <select value={universe} onChange={(e) => setUniverse(e.target.value)} className={input}>
-              {UNIVERSES.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-            </select>
-            <p className="text-[10px] text-gray-600 mt-1">Intraday timeframes cover Nifty 500, the shortlisted smaller stocks and any stock you open.</p>
-          </div>
-          <div>
-            <span className={label}>Search</span>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Symbol or name" className={input} />
-          </div>
-          <div>
-            <span className={label}>Sector</span>
-            <select value={sector} onChange={(e) => setSector(e.target.value)} className={input}>
-              <option value="">All sectors</option>{sectors.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </div>
-          <div>
-            <span className={label}>Market cap</span>
-            <div className="flex gap-1">{MCAPS.map((m) => (
-              <button key={m} onClick={() => toggle(mcaps, setMcaps, m)}
-                className={`flex-1 rounded px-1 py-1 text-[10px] border ${mcaps.includes(m) ? "border-blue-700/60 text-blue-300 bg-blue-600/15" : "border-gray-800 text-gray-400"}`}>
-                {m.replace("_CAP", "").toLowerCase()}</button>))}</div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><span className={label}>Price ≥</span><input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} className={input} inputMode="decimal" /></div>
-            <div><span className={label}>Price ≤</span><input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} className={input} inputMode="decimal" /></div>
-          </div>
-          <div><span className={label}>Min traded value, ₹ Cr (1D)</span><input value={minValueCr} onChange={(e) => setMinValueCr(e.target.value)} className={input} inputMode="decimal" /></div>
-          <div className="border-t border-gray-800" />
-          <div>
-            <span className={label}>Signal on {tf}</span>
-            <div className="space-y-0.5">{SIGNALS.map((s) => (
-              <label key={s} className="flex items-center gap-2 cursor-pointer py-0.5">
-                <input type="checkbox" checked={signals.includes(s)} onChange={() => toggle(signals, setSignals, s)} />
-                <span>{SIGNAL_LOOK[s].label}</span>
-              </label>))}</div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><span className={label}>Direction</span>
-              <select value={direction} onChange={(e) => setDirection(e.target.value)} className={input}>
-                <option value="">Any</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option><option value="neutral">Neutral</option>
-              </select></div>
-            <div><span className={label}>Middle band</span>
-              <select value={midDir} onChange={(e) => setMidDir(e.target.value)} className={input}>
-                <option value="">Any</option><option>Rising</option><option>Flat</option><option>Falling</option>
-              </select></div>
-            <div><span className={label}>BW pctl ≤</span><input value={pctMax} onChange={(e) => setPctMax(e.target.value)} className={input} inputMode="decimal" placeholder="e.g. 20" /></div>
-            <div><span className={label}>Rel vol ≥</span><input value={rvolMin} onChange={(e) => setRvolMin(e.target.value)} className={input} inputMode="decimal" placeholder="e.g. 1.5" /></div>
-          </div>
-          <div><span className={label}>Price within the bands (%B)</span>
-            <select value={zone} onChange={(e) => setZone(e.target.value)} className={input}>
-              <option value="">Anywhere</option><option value="above">Above the upper band</option><option value="upper">Near the upper band (≥ 0.8)</option>
-              <option value="middle">Near the middle band</option><option value="lower">Near the lower band (≤ 0.2)</option><option value="below">Below the lower band</option>
-            </select></div>
-          <div><span className={label}>Breakout status</span>
-            <select value={breakout} onChange={(e) => setBreakout(e.target.value)} className={input}>
-              <option value="">Any</option><option value="developing">Developing</option><option value="confirmed">Confirmed</option><option value="extended">Extended (chase risk)</option>
-            </select></div>
-          <div><span className={label}>Higher timeframes rising (1M/1W/1D)</span>
-            <select value={htfMin} onChange={(e) => setHtfMin(Number(e.target.value))} className={input}>
-              <option value={0}>Any</option><option value={1}>At least 1</option><option value={2}>At least 2</option><option value={3}>All 3</option>
-            </select>
-            <p className="text-[10px] text-gray-600 mt-1">Rising middle band with price at or above it.</p></div>
-          <button onClick={() => { setSignals([]); setDirection(""); setPctMax(""); setRvolMin(""); setZone(""); setBreakout(""); setMidDir(""); setHtfMin(0);
-            setSector(""); setMcaps([]); setPriceMin(""); setPriceMax(""); setMinValueCr(""); setSearch(""); setView("all");
-            setScoreMin(""); setReadiness(""); setHideLimited(true); }}
-            className="dl-btn panel" style={{ width: "100%", justifyContent: "center" }}>Clear filters</button>
-        </div>
-      </Card></Slot>
-
-      <div className="tech-panel space-y-4" style={{ padding: 20, flex: "1 0 auto" }}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1">
-            {VIEWS.map((v) => (
-              <button key={v.id} title={v.hint} onClick={() => setView(v.id)}
-                className="stage-pill" aria-pressed={view === v.id}>{v.label}</button>
-            ))}
-          </div>
-          <div className="text-[11px] text-gray-500">
-            {matrix?.scanned_at ? `Scanned ${new Date(matrix.scanned_at).toLocaleString("en-IN")}` : ""}
-            <button onClick={load} className="ml-2 text-blue-400 hover:text-blue-300">Reload</button>
-          </div>
-        </div>
-        <p className="text-[11px] text-gray-500 -mt-2">{activeView.hint}. Signals on <b className="text-gray-300">{tf}</b>; completed candles only.</p>
-
-        {error && <div className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">{error}</div>}
-        {loading && !matrix && <div className="py-16 text-center text-gray-500 text-sm animate-pulse">Loading the scan…</div>}
-
-        {matrix && (<>
-          <div className="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-9 gap-2">
-            {cards.map((c) => (
-              <button key={c.label} onClick={() => clickCard(c)} className="tech-tile px-3 py-2.5 text-left">
-                <div className="text-[11px] text-gray-400">{c.label}</div>
-                <div className="text-2xl font-bold text-gray-100 tabular-nums" style={{ letterSpacing: "-0.03em" }}>{c.value.toLocaleString("en-IN")}</div>
-                <div className="text-[10px] text-gray-600">{c.label === "Stocks scanned" ? "in this universe" : c.label === "Bullish confluence" ? "all timeframes" : `on ${tf}`}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span><b className="text-gray-300">{rows.length.toLocaleString("en-IN")}</b> stocks</span>
-            <span className="flex items-center gap-2">
-              <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-2 disabled:opacity-30 hover:text-gray-200">‹ Prev</button>
-              {page + 1} / {Math.max(1, Math.ceil(rows.length / PAGE))}
-              <button disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage((p) => p + 1)} className="px-2 disabled:opacity-30 hover:text-gray-200">Next ›</button>
-            </span>
-          </div>
-
-          <div className="tech-panel overflow-x-auto">
-            <table className="w-full text-xs tabular-nums">
-              <thead className="text-gray-500 border-b border-gray-800">
+          <TfChoice tfs={TIMEFRAMES} value={tf} onPick={setTf} />
+          <Applied items={applied} onClear={clearAll} />
+          <TableScroll label={title}>
+            <table className="tr-matrix">
+              <thead>
                 <tr>
-                  {head("sym", "Stock", false)}
-                  {head("score", "Score")}
-                  <th className="px-2 py-2 text-left font-medium whitespace-nowrap">Entry readiness</th>
-                  {head("price", "Price")}{head("chg", "Chg %")}{head("vol", "Value ₹Cr")}{head("rvol", "Rel vol")}
-                  {TIMEFRAMES.map((t) => <th key={t} className={`px-1 py-2 text-center font-medium ${t === tf ? "text-blue-300" : ""}`}>{t}</th>)}
+                  {head("sym", "Stock", false)}{head("score", "Score", false)}
+                  <th>Entry readiness</th>
+                  {head("price", "Price")}{head("chg", "Chg %")}
+                  {TIMEFRAMES.map((t) => <th key={t} className={`dl-tf${t === tf ? " cur" : ""}`} style={t === tf ? { color: "var(--sel-fg)" } : undefined}>{t}</th>)}
                   {head("setup", `Setup (${tf})`, false)}{head("bw", "BW %")}{head("pct", "Pctl")}{head("pb", "%B")}
-                  <th className="px-2 py-2 text-left font-medium">Middle</th>
-                  {head("htf", "HTF ↑")}
+                  <th>Middle</th>
+                  {head("vol", "Value ₹Cr")}{head("rvol", "Rel vol")}{head("htf", "HTF ↑")}
                 </tr>
               </thead>
               <tbody>
                 {shown.map((r) => {
                   const c = r.tf[tf];
                   return (
-                    <tr key={r.id} onClick={() => setOpen(r.sym)} className="border-b border-gray-900 hover:bg-gray-800/40 cursor-pointer">
-                      <td className="px-2 py-1.5 text-left">
-                        <div className="font-mono font-semibold text-gray-100">{r.sym}</div>
-                        <div className="text-[10px] text-gray-500 truncate max-w-[180px]">{r.name}{r.sector ? ` · ${r.sector}` : ""}</div>
-                      </td>
-                      <td className="px-2 py-1.5 text-right">
-                        <span className="font-semibold text-gray-100">{r.score != null ? r.score.toFixed(0) : "—"}</span>
-                        {r.limited && <span className="ml-1 text-[9px] text-amber-400" title="Short history: score rests on the daily chart alone">SH</span>}
-                        {r.intraday === false && <span className="ml-1 text-[9px] text-gray-600" title="No intraday candles: scored on 1M/1W/1D only">D</span>}
-                      </td>
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        <DotText text={r.status_label ?? "—"} />
-                        {r.stage && <div className="text-[10px] text-gray-600">{r.stage}</div>}
-                      </td>
-                      <td className="px-2 py-1.5 text-right text-gray-200">{fmt(r.price)}</td>
-                      <td className="px-2 py-1.5 text-right" style={{ color: (r.chg ?? 0) >= 0 ? "rgb(var(--tw-green-400))" : "rgb(var(--tw-red-400))" }}>{r.chg != null ? `${r.chg > 0 ? "+" : ""}${r.chg.toFixed(2)}` : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{r.price && r.vol ? fmt((r.price * r.vol) / 1e7, 1) : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{fmt(r.rvol)}</td>
+                    <tr key={r.id} {...rowProps(r.sym, () => setOpen(r.sym))} style={{ cursor: "pointer" }}>
+                      <StockCell sym={r.sym} name={r.name} more={r.sector} />
+                      <td style={{ whiteSpace: "nowrap" }}><span className="dl-hc qb">{r.score != null ? r.score.toFixed(0) : "—"}</span>
+                        {r.limited && <span className="mut" style={{ marginLeft: 4, fontSize: 12 }} title="Short history: score rests on the daily chart alone">SH</span>}
+                        {r.intraday === false && <span className="mut" style={{ marginLeft: 4, fontSize: 12 }} title="No intraday candles: scored on 1M/1W/1D only">D</span>}</td>
+                      <td><DotText text={r.status_label ?? "—"} sub={r.stage ?? undefined} /></td>
+                      <td className="dl-r">{fmt(r.price)}</td>
+                      <td className="dl-r" style={{ color: r.chg == null || r.chg === 0 ? undefined : r.chg > 0 ? "var(--up-t)" : "var(--dn-t)" }}>{r.chg != null ? `${r.chg > 0 ? "+" : ""}${r.chg.toFixed(2)}` : "—"}</td>
                       {TIMEFRAMES.map((t) => {
                         const x = r.tf[t];
-                        return <td key={t} className={`px-0.5 py-1.5 text-center ${t === tf ? "bg-blue-600/5" : ""}`}>
-                          {x ? <SignalChip small signal={x[SIG]} direction={x[DIR]} detail={x[DET]} /> : <span className="text-gray-700" title="Not scanned on this timeframe">—</span>}
-                        </td>;
+                        return <td key={t} className={`dl-tf${t === tf ? " cur" : ""}`}>{x ? <SignalChip small signal={x[SIG]} direction={x[DIR]} detail={x[DET]} /> : <span className="mut" title="Not scanned on this timeframe">—</span>}</td>;
                       })}
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        {c ? <><span>{SIGNAL_LOOK[c[SIG]]?.label ?? c[SIG]}</span>
-                          {c[DET] && <span className="text-gray-500"> · {c[DET]}</span>}</> : "—"}
-                      </td>
-                      <td className="px-2 py-1.5 text-right">{fmt(c?.[BW])}</td>
-                      <td className="px-2 py-1.5 text-right">{fmt(c?.[PCT], 0)}</td>
-                      <td className="px-2 py-1.5 text-right">{fmt(c?.[PB])}</td>
-                      <td className="px-2 py-1.5 text-left">{c?.[MIDDIR] ?? "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{htfBull(r)}/3</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{c ? <>{SIGNAL_LOOK[c[SIG]]?.label ?? c[SIG]}{c[DET] && <span className="mut"> · {c[DET]}</span>}</> : "—"}</td>
+                      <td className="dl-r">{fmt(c?.[BW])}</td>
+                      <td className="dl-r">{fmt(c?.[PCT], 0)}</td>
+                      <td className="dl-r">{fmt(c?.[PB])}</td>
+                      <td>{c?.[MIDDIR] ?? "—"}</td>
+                      <td className="dl-r">{r.price && r.vol ? fmt((r.price * r.vol) / 1e7, 1) : "—"}</td>
+                      <td className="dl-r">{fmt(r.rvol)}</td>
+                      <td className="dl-r">{htfBull(r)}/3</td>
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={23} className="py-10 text-center text-gray-600">No stocks match these filters.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={23} className="mut"><div className="tr-none">No stocks match these filters. {applied.length > 0 && <button className="dl-link" onClick={clearAll}>Clear them</button>}</div></td></tr>}
               </tbody>
             </table>
+          </TableScroll>
+          <div className="foot">
+            <span>Chips: {Object.entries(SIGNAL_LOOK).map(([, v]) => `${v.short} ${v.label}`).join(" · ")}. ↑/↓ direction; ! extended. "—": timeframe not scanned for this stock.
+              HTF ↑: how many of 1M/1W/1D have a rising middle band with price at or above it. Score: 0–100 technical alignment (open a stock for the
+              breakdown); SH short history, D daily-only (no intraday candles). A high score is alignment, not a forecast. A research screen, not buy or sell calls.</span>
+            <span style={{ whiteSpace: "nowrap" }}>{rows.length.toLocaleString("en-IN")} stocks</span>
           </div>
-          <p className="text-[10px] text-gray-600">
-            Chips: {Object.entries(SIGNAL_LOOK).map(([k, v]) => `${v.short} ${v.label}`).join(" · ")}. ↑/↓ direction; ! extended. "—": timeframe not scanned for this stock.
-            HTF ↑: how many of 1M/1W/1D have a rising middle band with price at or above it. Score: 0–100 technical alignment (open a stock for the
-            breakdown); SH short history, D daily-only (no intraday candles). A high score is alignment, not a forecast. A research screen, not buy or sell calls.
-          </p>
-        </>)}
-      </div>
-      {open && <BollingerDetail symbol={open} initialTf={tf} onClose={() => setOpen(null)} />}
+        </section>
+      </>)}
+      {open && <BollingerDetail symbol={open} initialTf={tf} onClose={close} />}
     </>
   );
 }

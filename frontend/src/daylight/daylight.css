@@ -33,8 +33,8 @@
 .dl-pill { background: var(--dl-card); border-radius: 99px; height: 44px; display: flex; align-items: center; padding: 0 16px; gap: 10px; flex: none; }
 .dl-seg { display: flex; }
 .dl-seg > button, .dl-seg > .more > button { padding: 7px 10.5px; border-radius: 99px; color: var(--dl-nav); white-space: nowrap; line-height: 1.5; }
-.dl-seg > button[aria-pressed="true"], .dl-seg > .more > button[aria-pressed="true"] { background: var(--dl-active-bg); color: var(--dl-active-text); }
-.dl-seg.blue > button[aria-pressed="true"] { background: var(--dl-sel-bg); color: var(--dl-sel-text); }
+.dl-seg > button:is([aria-pressed="true"], [aria-selected="true"]), .dl-seg > .more > button[aria-pressed="true"] { background: var(--dl-active-bg); color: var(--dl-active-text); }
+.dl-seg.blue > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--dl-sel-bg); color: var(--dl-sel-text); }
 .dl-chip { background: var(--dl-card); border-radius: 99px; padding: 6px 13px; font-size: 12px; display: flex; gap: 7px; align-items: center; white-space: nowrap; }
 .dl-chip > i { width: 8px; height: 8px; border-radius: 9px; flex: none; }
 .dl-ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; color: var(--dl-tool); }
@@ -133,6 +133,7 @@
 .dl-quick { position: fixed; z-index: 60; display: flex; align-items: center; gap: 1px; height: 40px; padding: 0 6px; background: var(--dl-card); color: var(--dl-text); border-radius: 12px;
             box-shadow: var(--dl-shadow-pop); font: 500 12px 'Poppins', sans-serif; white-space: nowrap; }
 .dl-quick.fav { position: absolute; z-index: 28; }
+.dl .tv-lightweight-charts { isolation: isolate; }      /* the library's pane divider (z 50) stays under the bars drawn over the chart */
 .dl-quick button { position: relative; height: 30px; min-width: 30px; padding: 0 6px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--dl-tool); }
 .dl-quick button:hover, .dl-quick button[aria-expanded="true"] { background: rgba(128,128,128,.16); }
 .dl-quick button[aria-pressed="true"] { background: var(--dl-sel-bg); color: var(--dl-sel-text); }
@@ -404,7 +405,7 @@ a.dl-btn { text-decoration: none; color: inherit; }
 .dl-app .eyebrow { color: var(--muted); font-weight: 600; letter-spacing: .06em; }
 .dl-app .stage-root { background: transparent; min-height: 0; }
 .dl-app .stage-pill { background: var(--panel); border: 0; color: var(--soft); font-weight: 500; font-size: 12.5px; padding: 7px 13px; }
-.dl-app .stage-pill[aria-pressed="true"] { background: var(--active-bg); color: var(--active-fg); }
+.dl-app .stage-pill:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) { background: var(--active-bg); color: var(--active-fg); }
 .dl-app :is(.card-rich, .stage-root, .tech-panel, .tech-side, .dl-filters) :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, textarea):not(.dl-field) {
   background: var(--panel); border: 0; border-radius: 12px; color: var(--text); outline: 0; }
 .dl-app :is(.card-rich, .stage-root, .tech-panel) :is(input, select, textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }

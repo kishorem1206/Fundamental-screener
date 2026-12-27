@@ -3,9 +3,9 @@
 // closing strength (phase 2), accumulation signs and delivery trends (phase 3), and a research shortlist
 // that checks them against the other engines (phase 4), on the last completed session from NSE's bhavcopy. The session's whole table comes once;
 // filters, sorting and ranking run here without reloads. Display only: it feeds no score.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../api";
-import MoverTable, { pct, plain, signTone, type Col } from "./MoverTable";
+import MoverTable, { pct, plain, seenOn, SessionDay, signTone, type Col } from "./MoverTable";
 import { C } from "./columns";
 import { Accumulation, Closing, Delivery, Expansion, HighsLows, ResearchShortlist, SectorRotation, UnusualVolume } from "./sections";
 import { openGlance } from "../../../shared/components/StockGlance";
@@ -15,10 +15,14 @@ import { Slot } from "../../../daylight/AppFrame";
 import { Card, Segmented, StatStrip, type Stat } from "../../../daylight/components";
 import { useOutside } from "../../../daylight/Shell";
 import { NavIcon } from "../../../daylight/icons";
+import { Applied, setOnes } from "../../../daylight/ListParts";
+import { onReturn, pushView, useKept, useKeepScroll } from "../../../app/pageState";
+import { readParam, writeParams } from "../../../app/urlState";
 
-const DIM = "var(--muted)";
 const UNIVERSES: [string, string][] = [["all", "All NSE"], ["nifty-50", "Nifty 50"], ["nifty-100", "Nifty 100"], ["nifty-200", "Nifty 200"], ["nifty-500", "Nifty 500"], ["watch", "Watchlist"]];
 const MCAP = ["Large Cap", "Mid Cap", "Small Cap", "Micro Cap"];
+const short = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const day = (iso: string | null | undefined) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "—");
 
 const TABS: { id: string; label: string; note: string; rank: keyof DailyRow; desc?: boolean; cols: Col[]; filter?: (r: DailyRow) => boolean }[] = [
@@ -42,34 +46,52 @@ const START: Filters = { universe: "all", q: "", sector: "", mcap: "", minPrice:
 function inUniverse(r: DailyRow, u: string) { return u === "all" ? true : u === "watch" ? r.watch : r.universes.includes(u); }
 
 export default function DailyPage() {
-  const [on, setOn] = useState<string | undefined>(undefined);
+  // the view, the movers' list and the day are in the address bar; a view and a list are steps for the browser's Back, and the day stays through them
+  const theView = () => PARTS.find(([id]) => id === readParam("daily_view"))?.[0], theList = () => TABS.find((t) => t.id === readParam("daily_list"))?.id;
+  const [on, putOn] = useKept<string | undefined>("da:on", () => { const d = readParam("daily_on"); return d && /^\d{4}-\d\d-\d\d$/.test(d) ? d : undefined; });
+  const [tab, putTab] = useKept("da:tab", () => theList() ?? "gainers");
+  const [part, putPart] = useKept("da:part", () => theView() ?? "movers");
+  const said = (p: string, t: string, d: string | undefined) => ({ daily_view: p === "movers" ? null : p, daily_list: p === "movers" && t !== "gainers" ? t : null, daily_on: d ?? null });
+  const go = (p: string, t = tab) => { if (p !== part || t !== tab) pushView(said(p, t, on)); putPart(p); putTab(t); };
+  const setOn = (d: string | undefined) => { writeParams(said(part, tab, d)); putOn(d); };
+  const day0 = useRef(on); day0.current = on;
+  useEffect(() => { if (theView() || theList()) { putPart(theView() ?? "movers"); putTab(theList() ?? "gainers"); } else writeParams(said(part, tab, on)); }, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onReturn(() => { if (readParam("section") !== "daily") return; putPart(theView() ?? "movers"); putTab(theList() ?? "gainers"); writeParams({ daily_on: day0.current ?? null }); }), []);      // eslint-disable-line react-hooks/exhaustive-deps
   const [data, setData] = useState<DailySession | null>(null);
   const [rows, setRows] = useState<DailyRow[]>([]);
   const [sessions, setSessions] = useState<string[]>([]);
   const [err, setErr] = useState("");
-  const [f, setF] = useState<Filters>(START);
-  const [tab, setTab] = useState("gainers");
-  const [part, setPart] = useState("movers");
-  const [research, setResearch] = useState<Research | null>(null);
+  const [f, setF] = useKept<Filters>("da:filters", START);
+  const [read, setRead] = useState<{ on: string | undefined; value: Research } | null>(null);
+  const research = read && read.on === on ? read.value : null;      // one day's checks never stand under another day's name
   // the shortlist's checks belong to one session, so they are read again when it changes; the sector table needs the readings only
   const made = part === "research" ? data?.computed_at : part === "sectors" ? "any" : undefined;
-  useEffect(() => { if (made) api.dailyResearch(on).then(setResearch).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load")); }, [made, on]);
+  useEffect(() => {
+    if (!made) return;
+    let off = false;
+    api.dailyResearch(on).then((value) => { if (!off) setRead({ on, value }); }).catch((e: unknown) => { if (!off) setErr(e instanceof Error ? e.message : "Could not load"); });
+    return () => { off = true; };
+  }, [made, on]);
   const [chosen, setChosen] = useState<{ part: string; list: ListChoice } | null>(null);
   const onChosen = useCallback((list: ListChoice) => setChosen({ part, list }), [part]);
 
   useEffect(() => { api.dailySessions().then((s) => setSessions(s.sessions)).catch(() => undefined); }, []);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
+    let off = false;      // the answer for a day that is no longer chosen is left alone
     setData(null); setErr("");
-    api.dailySession(on).then((d) => { setData(d); setRows(d.rows); }).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load"));
-  }, [on]);
+    api.dailySession(on).then((d) => { if (!off) { setData(d); setRows(d.rows); } }).catch((e: unknown) => { if (!off) setErr(e instanceof Error ? e.message : "Could not load"); });
+    return () => { off = true; };
+  }, [on, again]);
   // live: while today's session comes from NSE's minute feed, reload every minute (keeping the watch flags as set)
   useEffect(() => {
     if (on || !data?.provisional) return;
+    let off = false;
     const t = window.setInterval(() => {
-      api.dailySession().then((d) => { setData(d); setRows((old) => { const w = new Map(old.map((r) => [r.symbol, r.watch])); return d.rows.map((r) => ({ ...r, watch: w.get(r.symbol) ?? r.watch })); }); })
+      api.dailySession().then((d) => { if (off) return; setData(d); setRows((old) => { const w = new Map(old.map((r) => [r.symbol, r.watch])); return d.rows.map((r) => ({ ...r, watch: w.get(r.symbol) ?? r.watch })); }); })
         .catch(() => undefined);
     }, 60_000);
-    return () => window.clearInterval(t);
+    return () => { off = true; window.clearInterval(t); };
   }, [on, data?.provisional]);
 
   const universe = useMemo(() => rows.filter((r) => inUniverse(r, f.universe)), [rows, f.universe]);
@@ -92,10 +114,19 @@ export default function DailyPage() {
   const least = (v: string) => Math.max(0, Number(v) || 0);
   useExplain("mk.daily", !data?.session || !own ? null : { ...(on ? { on } : {}), universe: f.universe, q: f.q.trim(), sector: f.sector, mcap: f.mcap, min_price: least(f.minPrice), ...(Number(f.maxPrice) > 0 ? { max_price: Number(f.maxPrice) } : {}),
     min_turnover: least(f.minTurnover), etfs: f.etfs, part, list: own });
+  useKeepScroll("daily", !!data?.session);
+  const isToday = data?.session === todayIST(), latest = sessions[0], past = !!data?.session && !!latest && data.session < latest;
+  const clear = () => setF({ ...START, universe: f.universe });
+  const set = setOnes([
+    ["q", f.q.trim(), `“${f.q.trim()}”`, () => setF({ ...f, q: "" })], ["sector", f.sector, f.sector, () => setF({ ...f, sector: "" })], ["mcap", f.mcap, f.mcap, () => setF({ ...f, mcap: "" })],
+    ["min", f.minPrice, `Price from ₹${f.minPrice}`, () => setF({ ...f, minPrice: "" })], ["max", f.maxPrice, `Price to ₹${f.maxPrice}`, () => setF({ ...f, maxPrice: "" })],
+    ["turn", f.minTurnover !== "1", Number(f.minTurnover) > 0 ? `Avg turnover ₹${f.minTurnover} cr or more` : "Including illiquid", () => setF({ ...f, minTurnover: "1" })], ["etfs", f.etfs, "Including ETFs", () => setF({ ...f, etfs: false })],
+  ]);
+  const onClear = set.length ? clear : undefined;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersRef = useOutside<HTMLDivElement>(filtersOpen, () => setFiltersOpen(false));
   const nFilters = [f.sector, f.mcap, f.minPrice, f.maxPrice, f.minTurnover !== "1" ? "t" : "", f.etfs ? "e" : ""].filter(Boolean).length;
-  const sessionLabel = data?.session ? `Session ${day(data.session)}${data.provisional ? ` · live${data.market_open ? "" : " (market closed)"}, ${data.live_as_of ? new Date(data.live_as_of).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—"} · provisional` : " · completed"}` : "Session —";
+  const sessionLabel = data?.session ? `Session ${day(data.session)}${data.provisional ? ` · live${data.market_open ? "" : " (market closed)"}, ${data.live_as_of ? new Date(data.live_as_of).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—"} · provisional` : " · completed"}` : on ? `Session ${day(on)}` : "Session —";
 
   return (
     <>
@@ -112,7 +143,9 @@ export default function DailyPage() {
         </label>
       </Slot>
       <Slot name="tabs">
-        <Segmented label="Universe" value={f.universe} onChange={(u) => setF({ ...f, universe: u })} options={UNIVERSES.map(([id, label]) => ({ id, label }))} />
+        <div role="tablist" aria-label="Lists" className="dl-seg dl-seg-card">
+          {PARTS.map(([id, label]) => <button key={id} role="tab" aria-selected={part === id} onClick={() => go(id)}>{label}</button>)}
+        </div>
       </Slot>
       <Slot name="info">
         <p className="mut" style={{ marginTop: 8 }}>Each completed session from NSE's own bhavcopy: prices, volume, turnover and delivery for every share. A daily discovery layer: it ranks
@@ -121,30 +154,37 @@ export default function DailyPage() {
           ? "Today from NSE's minute feed, refreshed every minute: prices, volume and value so far; delivery figures come with NSE's evening file, which replaces this automatically."
           : "During market hours the page shows today live; after NSE's evening file it shows the completed session."}</p>
       </Slot>
-      {data?.session && <Slot name="right">
-        <SectorList rows={unsectored} indices={data.sector_indices ?? {}} active={f.sector} onPick={(x) => setF({ ...f, sector: f.sector === x ? "" : x })} />
+      {data?.session && part !== "sectors" && <Slot name="right" label="Sectors" count={f.sector ? 1 : 0}>
+        <SectorList title={isToday ? "Sectors today" : `Sectors, ${short(data.session)}`} rows={unsectored} indices={data.sector_indices ?? {}} active={f.sector} onPick={(x) => setF({ ...f, sector: f.sector === x ? "" : x })} />
       </Slot>}
 
-      {err && <div className="dl-card" role="alert" style={{ color: "var(--dn-t)", background: "var(--dn-soft)" }}>{err}</div>}
-      {data && !data.session && <div className="dl-card mut">{data.reason}</div>}
-      {!data && !err && <div className="dl-card mut" style={{ textAlign: "center", padding: 48 }} aria-busy="true">Loading the session…</div>}
+      {err && <div className="dl-card tr-none" role="alert"><b>{on ? `The session of ${short(on)} could not be read` : "The session could not be read"}</b><span>{err}</span>
+        <span className="r" style={{ gap: 14 }}><button className="dl-link" onClick={() => { setErr(""); setAgain(again + 1); }}>Try again</button>{on && <button className="dl-link" onClick={() => setOn(undefined)}>Open the latest session</button>}</span></div>}
+      {data && !data.session && <div className="dl-card tr-none"><b>No session to show</b><span>{data.reason}</span>{on && <button className="dl-link" onClick={() => setOn(undefined)}>Open the latest session</button>}</div>}
+      {!data && !err && <div className="dl-card tr-none" aria-busy="true"><span className="mut">Loading {on ? `the session of ${short(on)}` : "the session"}…</span></div>}
 
-      {data?.session && <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {data?.session && <SessionDay.Provider value={data.session}>
+        <div className="da-ctx">
+          <Segmented blue label="Universe" value={f.universe} onChange={(u) => setF({ ...f, universe: u })} options={UNIVERSES.map(([id, label]) => ({ id, label }))} />
+          <p>{data.provisional ? <><b>Today so far.</b> Prices, volume and value are provisional; delivery comes with NSE's evening file.</>
+            : past ? <><b>An earlier session, {short(data.session)}.</b> The last one stored is {short(latest)}. <button className="dl-link" onClick={() => setOn(undefined)}>Open it</button></>
+            : <><b>{isToday ? "Today's session, completed." : `The last completed session, ${short(data.session)}.`}</b> Every figure on this page is from that day.</>}</p>
+        </div>
         <Overview data={data} rows={f.etfs ? universe : universe.filter((r) => !r.etf)} universe={f.universe} etfs={f.etfs} />
 
-        <div className="dl-card dl-daily" style={{ padding: "16px 12px 12px", flex: "1 0 auto" }}>
-          <div className="dl-presets" role="tablist" aria-label="Lists" style={{ background: "transparent", padding: 0, overflowX: "auto", scrollbarWidth: "none" }}>
-            {PARTS.map(([id, label]) => <button key={id} role="tab" aria-selected={part === id} aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
-          </div>
-          <div className="r" style={{ gap: 8, flexWrap: "wrap", margin: "12px 0 6px" }}>
-            {part === "movers" && <div style={{ minWidth: 0, maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none" }}><Segmented blue label="Daily movers" value={tab} onChange={setTab} options={TABS.map((t) => ({ id: t.id, label: t.label.replace(" · ", " ") }))} /></div>}
-            <span style={{ flex: 1 }} />
-            <label className="dl-field" style={{ width: 190 }}><NavIcon.search /><input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Symbol or company" aria-label="Search symbol or company" /></label>
+        <div className="dl-card dl-daily">
+          <div className="da-head">
+            {part === "movers" && <Segmented blue label="Daily movers" value={tab} onChange={(t) => go("movers", t)} options={TABS.map((t) => ({ id: t.id, label: t.label.replace(" · ", " ") }))} />}
+          <div className="dl-note da-count">
+            {filtered.length.toLocaleString("en-IN")} of {universe.length.toLocaleString("en-IN")} stocks after filters
+            {` (${f.minTurnover === "0" ? "including illiquid" : "excluding illiquid"}, ${f.etfs ? "with ETFs" : "shares only"}${nFilters ? `, ${nFilters} filter${nFilters === 1 ? "" : "s"} set` : ""})`}</div>
+            <div className="da-tools">
+            <label className="dl-field"><NavIcon.search /><input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Symbol or company" aria-label="Search symbol or company" /></label>
             <div className="relative" ref={filtersRef}>
               <button className="dl-btn panel" aria-expanded={filtersOpen} aria-pressed={nFilters > 0} onClick={() => setFiltersOpen(!filtersOpen)}>
                 <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filters{nFilters ? ` · ${nFilters}` : ""}</button>
               {filtersOpen && (
-                <div className="dl-pop dl-filters" role="dialog" aria-label="Filters" style={{ top: 46, right: 0, width: 320 }}>
+                <div className="dl-pop dl-filters" role="dialog" aria-label="Filters" style={{ top: 46, right: 0, width: 320 }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setFiltersOpen(false); filtersRef.current?.querySelector("button")?.focus(); } }}>
                   <div className="dl-label">Sector</div>
                   <select className="dl-field" value={f.sector} onChange={(e) => setF({ ...f, sector: e.target.value })} aria-label="Sector"><option value="">All sectors</option>{sectors.map((x) => <option key={x} value={x}>{x}</option>)}</select>
                   <div className="dl-label">Size</div>
@@ -158,27 +198,25 @@ export default function DailyPage() {
                     <button className="dl-toggle" aria-pressed={f.minTurnover !== "0"} onClick={() => setF({ ...f, minTurnover: f.minTurnover === "0" ? "1" : "0" })}>{f.minTurnover === "0" ? "Including illiquid" : "Excluding illiquid"}</button>
                     <button className="dl-toggle" aria-pressed={!f.etfs} onClick={() => setF({ ...f, etfs: !f.etfs })} title="NSE's ETF list. ETF volume is market makers and fund flows">{f.etfs ? "Including ETFs" : "Shares only"}</button>
                   </div>
-                  <button className="mut" style={{ marginTop: 12, textDecoration: "underline", fontSize: 12 }} onClick={() => setF({ ...START, universe: f.universe })}>Reset</button>
+                  <button className="mut" style={{ marginTop: 12, textDecoration: "underline", fontSize: 12 }} onClick={clear}>Reset</button>
                 </div>)}
-            </div>
+            </div></div>
           </div>
-          <div className="dl-note" style={{ padding: "0 8px 8px" }}>
-            {part === "movers" ? `${current.note} · ` : ""}{filtered.length.toLocaleString("en-IN")} of {universe.length.toLocaleString("en-IN")} stocks after filters
-            {` (${f.minTurnover === "0" ? "including illiquid" : "excluding illiquid"}, ${f.etfs ? "with ETFs" : "shares only"}${nFilters ? `, ${nFilters} filter${nFilters === 1 ? "" : "s"} set` : ""})`}</div>
+          <Applied items={set} onClear={clear} />
           {part === "movers" && <MoverTable key={current.id} title={current.label} note={current.note} rows={filtered} cols={current.cols} rank={current.rank} desc={current.desc ?? true}
-                      filter={current.filter} onWatch={watch} />}
-          {part === "unusual" && <UnusualVolume rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "expansion" && <Expansion rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "highs" && <HighsLows rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "closing" && <Closing rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "accumulation" && <Accumulation rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "delivery" && <Delivery rows={filtered} onChosen={onChosen} onWatch={watch} />}
-          {part === "sectors" && <SectorRotation rows={unsectored} indices={data.sector_indices ?? {}} research={research} onPick={(x) => { setF({ ...f, sector: x }); setPart("movers"); }} />}
-          {part === "research" && <ResearchShortlist rows={filtered} onChosen={onChosen} research={research} onWatch={watch} onOpen={(r) => r.stock_id && openGlance(r.stock_id)} />}
-          <p className="dl-note" style={{ padding: "10px 8px 0" }}>{data.source}. Averages leave the session itself out and are adjusted for splits and bonuses. RVOL is
+                      filter={current.filter} onWatch={watch} onClear={onClear} />}
+          {part === "unusual" && <UnusualVolume rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "expansion" && <Expansion rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "highs" && <HighsLows rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "closing" && <Closing rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "accumulation" && <Accumulation rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "delivery" && <Delivery rows={filtered} onChosen={onChosen} onWatch={watch} onClear={onClear} />}
+          {part === "sectors" && <SectorRotation rows={unsectored} indices={data.sector_indices ?? {}} research={research} today={isToday} active={f.sector} onPick={(x) => { setF({ ...f, sector: x }); go("movers"); }} />}
+          {part === "research" && <ResearchShortlist rows={filtered} onChosen={onChosen} research={research} onWatch={watch} onClear={onClear} onOpen={(r) => r.stock_id && openGlance(r.stock_id, seenOn(r, data.session))} />}
+          <p className="dl-note da-foot">{data.source}. Averages leave the session itself out and are adjusted for splits and bonuses. RVOL is
             blank where fewer than 15 of the 20 sessions before have a trade. Delivery is reported by NSE for each session; it is not evidence of institutional buying.</p>
         </div>
-      </div>}
+      </SessionDay.Provider>}
     </>
   );
 }
@@ -216,7 +254,7 @@ function Overview({ data, rows, universe, etfs }: { data: DailySession; rows: Da
 
 // Each sector's move is its official NSE index (user, 20 Nov 2026: "use only the official Nifty index for all"), not
 // an average of its stocks; a sector with no NSE index says so. The up/down counts are the stocks' own, for context.
-function SectorList({ rows, indices, active, onPick }: { rows: DailyRow[]; indices: Record<string, SectorIndex>; active: string; onPick: (s: string) => void }) {
+function SectorList({ title, rows, indices, active, onPick }: { title: string; rows: DailyRow[]; indices: Record<string, SectorIndex>; active: string; onPick: (s: string) => void }) {
   const sectors = useMemo(() => {
     const by = new Map<string, DailyRow[]>();
     rows.forEach((r) => { if (r.sector && r.change_pct != null) by.set(r.sector, [...(by.get(r.sector) ?? []), r]); });
@@ -228,26 +266,16 @@ function SectorList({ rows, indices, active, onPick }: { rows: DailyRow[]; indic
   if (!sectors.length) return null;
   const max = Math.max(0.5, ...sectors.map((x) => Math.abs(x.chg ?? 0)));
   return (
-    <Card title="Sectors today" right={<span className="mut" style={{ fontSize: 11.5 }}>Official NSE index</span>}>
+    <Card title={title} right={<span className="mut" style={{ fontSize: 11.5 }}>Official NSE index</span>}>
       <div className="dl-note" style={{ marginTop: -6, marginBottom: 8 }}>Best first (* an index covering most of the sector). Click one to filter the tables.</div>
       {sectors.map((x) => (
         <button key={x.sector} className="dl-sector-row" aria-pressed={active === x.sector} onClick={() => onPick(x.sector)}
                 title={`${x.sector}: ${x.idx ? `${x.idx.index}${x.idx.kind === "closest" ? " (covers most of the sector)" : ""}${x.idx.provisional ? ", live" : ""}` : "no NSE index for this sector"} · ${x.n} stocks, ${x.adv} up, ${x.dec} down, turnover ₹${Math.round(x.turnover).toLocaleString("en-IN")} cr`}>
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.sector}{x.idx?.kind === "closest" ? "*" : ""}</span>
+          <span>{x.sector}{x.idx?.kind === "closest" ? "*" : ""}</span>
           {x.chg == null ? <span className="mut" style={{ gridColumn: "2 / 4", textAlign: "right", fontSize: 11.5 }}>no NSE index</span> : <>
             <span className="dl-bar neutral"><b style={{ width: `${(Math.abs(x.chg) / max) * 100}%`, background: x.chg < 0 ? "var(--dn-bar)" : undefined }} /></span>
             <span style={{ textAlign: "right", fontWeight: 600, color: signTone(x.chg) }}>{pct(x.chg)}</span></>}
         </button>))}
     </Card>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading">
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-8">{Array.from({ length: 8 }, (_, i) => <div key={i} className="card-rich h-[78px] animate-pulse" />)}</div>
-      <div className="card-rich h-40 animate-pulse" />
-      <div className="card-rich h-80 animate-pulse" />
-    </div>
   );
 }

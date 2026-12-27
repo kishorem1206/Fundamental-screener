@@ -16,9 +16,9 @@ export interface Reading { status: string; pressure: number | null; quality: num
 
 const UP = "var(--accent-green)", DOWN = "var(--accent-red)", INK = "var(--text-secondary)", GRID = "var(--glass-hi)", LINE = "var(--accent-red)";
 const SECOND = "var(--accent-yellow)";
-const EMA_COLORS = ["var(--stage-1)", "var(--stage-3)", "var(--text-primary)"], PAST = "var(--text-dim)";
+const EMA_COLORS = ["var(--stage-1)", "var(--neutral)", "var(--text-primary)"], PAST = "var(--text-dim)";
 const FUTURE = 10, MINE = "var(--accent-sky)";   // bars of the line projected ahead of the last candle
-const PRICE_H = 360, VOL_H = 66, OBV_H = 56, RSI_H = 66, MACD_H = 76, GAP = 20, RIGHT = 62, LEFT = 6, TOP = 8, AXIS = 22;
+const VOL_H = 66, OBV_H = 56, RSI_H = 66, MACD_H = 76, GAP = 20, RIGHT = 62, LEFT = 6, TOP = 8, AXIS = 22;
 
 function ticks(low: number, high: number, n: number) {
   const step = (high - low) / n, mag = 10 ** Math.floor(Math.log10(step)), s = [1, 2, 2.5, 5, 10].find((m) => m * mag >= step)! * mag;
@@ -40,7 +40,8 @@ function path(points: (number | null)[], x: (i: number) => number, y: (v: number
 type View = "active" | "candidates" | "all" | "manual";
 interface Point { i: number; price: number }
 
-export default function TrendlineChart({ data, stockId, onChanged }: { data: TrendlineStock; stockId: string; onChanged: () => void }) {
+export default function TrendlineChart({ data, stockId, onChanged, tall = false }: { data: TrendlineStock; stockId: string; onChanged: () => void; /** more height for the prices */ tall?: boolean }) {
+  const PRICE_H = tall ? 560 : 360;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [hover, setHover] = useState<number | null>(null);
@@ -130,7 +131,7 @@ export default function TrendlineChart({ data, stockId, onChanged }: { data: Tre
   const months: { i: number; label: string }[] = [];
   rows.forEach((r, i) => {
     const d = new Date(r.date), prev = i ? new Date(rows[i - 1].date) : null;
-    if (prev && d.getMonth() !== prev.getMonth() && d.getMonth() % (rows.length > 90 ? 3 : 2) === 0) months.push({ i, label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }) });
+    if (prev && d.getMonth() !== prev.getMonth() && d.getMonth() % (rows.length > 90 ? 3 : 2) === 0 && x(i) - (months.length ? x(months[months.length - 1].i) : -99) >= 48) months.push({ i, label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }) });
   });
   const h = hover !== null ? rows[hover] : null;
   const move = (clientX: number, clientY: number) => {
@@ -147,13 +148,12 @@ export default function TrendlineChart({ data, stockId, onChanged }: { data: Tre
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[11px]" style={{ color: INK }}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs" style={{ color: INK }}>
         {key(LINE, "Active line")}{key(SECOND, "Candidate", true)}{key(PAST, "Broken or ended", true)}{emas.map((e, i) => <span key={e.label}>{key(EMA_COLORS[i], e.label)}</span>)}
         <span>① touches · ▲ where a line broke</span>
-        <span className="flex-1" />
-        {(daily ? [["6M", 130], ["1Y", 260], ["All", 0]] : [["1Y", 52], ["2Y", 104], ["All", 0]] as [string, number][]).map(([name, n]) => (
+        <span className="ch-spans">{(daily ? [["6M", 130], ["1Y", 260], ["All", 0]] : [["1Y", 52], ["2Y", 104], ["All", 0]] as [string, number][]).map(([name, n]) => (
           <button key={name} className="stage-pill" style={{ padding: "2px 10px" }} aria-pressed={span === n} onClick={() => { setSpan(n as number); setHover(null); }}>{name}</button>
-        ))}
+        ))}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-2 text-xs" style={{ color: "var(--text-secondary)" }}>
         {([["active", "Active line"], ["candidates", `Candidates (${waiting.length})`], ["all", "All lines"]] as [View, string][]).map(([k, name]) => <button key={k} className="stage-pill" style={{ padding: "3px 12px" }} aria-pressed={view === k} onClick={() => setView(k)}>{name}</button>)}

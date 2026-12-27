@@ -2,6 +2,7 @@
 // to set a rule: held is the reference level reached before the failure level, set against what a coin-flip walk gives
 // over the same two distances. Survivorship and overlapping readings are stated with it.
 import { useState } from "react";
+import { scrollStop } from "../../../daylight/scrollStop";
 import type { EwBaseline, EwBaselineRow } from "../elliottApi";
 
 export const PAST_SETUP: Record<string, string> = { W2: "Wave 2 at its zone", W4: "Wave 4 at its zone", W3: "Early wave 3", C: "Wave C at its zone" };
@@ -44,7 +45,7 @@ export function ElliottHistory({ data }: { data: EwBaseline | null }) {
           </select>
         </div>
       </div>
-      {data.available && <div style={{ overflowX: "auto" }}>
+      {data.available && <div ref={scrollStop} style={{ overflowX: "auto" }}>
         <table>
           <thead><tr><th>Reading</th><th>Count</th><th className="dl-r">Seen</th><th className="dl-r">Held</th><th className="dl-r">Failed</th><th className="dl-r">Open</th>
             <th className="dl-r" title="held, of the readings that resolved within the horizon">Held %</th><th className="dl-r" title="what a coin-flip walk gives over the same two distances">Chance %</th>

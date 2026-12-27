@@ -56,7 +56,7 @@ export function BollingerChart({ candles }: { candles: ChartCandle[] }) {
 
   if (candles.length < 2) return <div className="text-gray-600 text-xs p-4">Not enough candles to draw.</div>;
   const h = hover !== null ? candles[hover] : candles[candles.length - 1];
-  const every = Math.max(1, Math.ceil(candles.length / 6));
+  const every = Math.max(1, Math.ceil(candles.length / Math.min(6, Math.max(2, Math.floor(width / 110)))));      // a date for every 110px, so they never touch
 
   return (
     <div ref={box} className="w-full">
@@ -78,7 +78,7 @@ export function BollingerChart({ candles }: { candles: ChartCandle[] }) {
         {ticks(g.low, g.high, 5).map((v) => (
           <g key={v}>
             <line x1={LEFT} x2={LEFT + g.plot} y1={g.y(v)} y2={g.y(v)} stroke={GRID} />
-            <text x={LEFT + g.plot + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN")}</text>
+            <text x={LEFT + g.plot + 4} y={g.y(v) + 3} fontSize={11} fill={INK}>{v.toLocaleString("en-IN")}</text>
           </g>
         ))}
         <path d={g.area} fill={BAND} opacity={0.07} />
@@ -98,8 +98,8 @@ export function BollingerChart({ candles }: { candles: ChartCandle[] }) {
           );
         })}
         {hover !== null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={g.volTop + VOL_H} stroke="var(--text-dim)" strokeDasharray="3 3" />}
-        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={10} fill={INK} textAnchor="middle">{label(c.t)}</text> : null))}
-        <text x={LEFT} y={g.volTop - 3} fontSize={10} fill={INK}>Volume</text>
+        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={11} fill={INK} textAnchor={i === 0 ? "start" : "middle"}>{label(c.t)}</text> : null))}
+        <text x={LEFT} y={g.volTop - 3} fontSize={11} fill={INK}>Volume</text>
       </svg>
       <p className="text-[10px] text-gray-600 mt-1">Bands 20 · SMA · 2σ on completed candles. A hollow dashed candle is still forming; faded candles are partial (a gap in the source data).</p>
     </div>

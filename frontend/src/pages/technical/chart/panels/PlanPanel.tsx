@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getScreenX, saveNote } from "../chartApi";
 import type { Drawing } from "../drawings/tools";
 import { planChecks, planNumbers, type PlanFacts } from "./plan";
+import { SidePanel } from "./SidePanel";
 
 interface Facts extends PlanFacts { last: number | null; last_date: string | null; atr14: number | null; low20: number | null; high20: number | null }
 const box = { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-primary)" } as const;
@@ -78,25 +79,29 @@ export function PlanPanel({ symbol, selected, addPosition, onClose }: {
       <span className="flex items-center gap-1">{extra}<input aria-label={label} value={v} onChange={(x) => set(x.target.value)} inputMode="decimal" className="num w-24 px-1 rounded text-right" style={box} /></span></div>
   );
   return (
-    <aside className="w-[22rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Plan">
-      <div className="flex items-center justify-between mb-2"><p className="eyebrow">Plan · {symbol.replace(/^NSE:/, "")}</p><button onClick={onClose} aria-label="Close" style={{ color: dim }}>✕</button></div>
+    <SidePanel label="Plan" title={<>Plan · {symbol.replace(/^NSE:/, "")}</>} sub="A calculator: it never places an order" onClose={onClose}
+      foot={<><button className="stage-pill" onClick={draw}>Draw on chart</button><button className="stage-pill" onClick={save}>Save the plan</button>{msg && <p style={{ color: "var(--text-secondary)" }}>{msg}</p>}</>}>
       <div className="flex gap-1 mb-2" role="radiogroup" aria-label="Direction">
-        {([1, -1] as const).map((d) => <button key={d} role="radio" aria-checked={dir === d} className="stage-pill" aria-pressed={dir === d} onClick={() => setDir(d)}>{d > 0 ? "Long" : "Short"}</button>)}
+        {([1, -1] as const).map((d) => <button key={d} role="radio" aria-checked={dir === d} className="stage-pill" onClick={() => setDir(d)}>{d > 0 ? "Long" : "Short"}</button>)}
         {isPos && <button className="stage-pill ml-auto" onClick={readSelected} title="Read the selected position drawing into the plan">From selected</button>}
       </div>
+      <p className="eyebrow mt-1 mb-1">Capital and risk</p>
       {field("Capital (₹)", capital, setCapital)}
       <div className="flex items-center justify-between gap-2 py-0.5"><span style={{ color: "var(--text-secondary)" }}>Risk per trade</span>
         <span className="flex items-center gap-1">{["0.5", "1", "2"].map((r) => <button key={r} className="stage-pill px-2" aria-pressed={riskPct === r} onClick={() => setRiskPct(r)}>{r}%</button>)}
           <input aria-label="Risk per trade (%)" value={riskPct} onChange={(x) => setRiskPct(x.target.value)} className="num w-12 px-1 rounded text-right" style={box} /></span></div>
       {field("Lot size", lot, setLot)}
-      {field("Entry (₹)", entry, setEntry, facts?.last ? <button className="text-[10.5px]" style={{ color: dim }} onClick={() => setEntry(String(facts.last))} title={`Last close ${facts.last_date}`}>last</button> : null)}
+      <p className="eyebrow mt-3 mb-1">Prices</p>
+      {field("Entry (₹)", entry, setEntry, facts?.last ? <button className="tag" onClick={() => setEntry(String(facts.last))} title={`Last close ${facts.last_date}`}>last</button> : null)}
       {field("Stop (₹)", stop, setStop, <>
-        {facts?.atr14 && e != null && <button className="text-[10.5px]" style={{ color: dim }} onClick={() => setStopAt(e - dir * 2 * facts.atr14!)} title={`Two average true ranges (14-day ATR ${facts.atr14})`}>2×ATR</button>}
-        {(dir > 0 ? facts?.low20 : facts?.high20) && <button className="text-[10.5px]" style={{ color: dim }} onClick={() => setStopAt(dir > 0 ? facts!.low20 : facts!.high20)} title="The last 20 sessions' low (high for a short)">20-day {dir > 0 ? "low" : "high"}</button>}
+        {facts?.atr14 && e != null && <button className="tag" onClick={() => setStopAt(e - dir * 2 * facts.atr14!)} title={`Two average true ranges (14-day ATR ${facts.atr14})`}>2×ATR</button>}
+        {(dir > 0 ? facts?.low20 : facts?.high20) && <button className="tag" onClick={() => setStopAt(dir > 0 ? facts!.low20 : facts!.high20)} title="The last 20 sessions' low (high for a short)">20-day {dir > 0 ? "low" : "high"}</button>}
       </>)}
-      {field("Target (₹, optional)", target, setTarget, n.perShare ? <>{[1.5, 2, 3].map((r) => <button key={r} className="text-[10.5px]" style={{ color: dim }} onClick={() => targetAt(r)}>{r}R</button>)}</> : null)}
+      {field("Target (₹, optional)", target, setTarget, n.perShare ? <>{[1.5, 2, 3].map((r) => <button key={r} className="tag" onClick={() => targetAt(r)}>{r}R</button>)}</> : null)}
 
-      <table className="w-full num mt-2" aria-label="Plan figures"><tbody>
+      {n.wrongSide && <p role="alert" style={{ color: "var(--dn-t)" }}>The stop is on the wrong side of the entry for a {dir > 0 ? "long" : "short"} plan.</p>}
+      <p className="eyebrow mt-3 mb-1">What it gives</p>
+      <table className="w-full num out" aria-label="Plan figures"><tbody>
         {([["Quantity", n.qty ? n.qty.toLocaleString("en-IN") : "—"], ["Worth", inr(n.value, 0)], ["At risk", inr(n.atRisk, 0)],
            ["Share of capital", n.share != null && n.qty ? `${(n.share * 100).toFixed(1)}%` : "—"], ["Reward / risk", n.rr != null ? n.rr.toFixed(2) : "—"]] as [string, string][])
           .map(([k, v]) => <tr key={k} style={{ borderTop: "1px solid var(--border-subtle)" }}><td className="py-0.5" style={{ color: "var(--text-secondary)", fontFamily: "var(--font-body)" }}>{k}</td><td className="text-right" style={{ color: "var(--text-primary)" }}>{v}</td></tr>)}
@@ -107,13 +112,8 @@ export function PlanPanel({ symbol, selected, addPosition, onClose }: {
         {checks.map((c) => <li key={c.key} className="flex gap-2"><span style={{ color: MARK[c.state][1], width: 10 }}>{MARK[c.state][0]}</span><span>{c.text}</span></li>)}
       </ul>
       <textarea aria-label="Why this plan" value={why} onChange={(x) => setWhy(x.target.value)} placeholder="Why this plan? (optional)" rows={2} className="w-full mt-2 px-1 rounded" style={box} />
-      <div className="flex gap-1 mt-2">
-        <button className="stage-pill" onClick={draw}>Draw on chart</button>
-        <button className="stage-pill" onClick={save}>Save the plan</button>
-      </div>
-      {msg && <p className="mt-1" style={{ color: "var(--text-secondary)" }}>{msg}</p>}
       <p className="metric-def mt-3">A plan to follow, not advice. Prices can gap past a stop, and returns are not guaranteed. Nothing here places, changes or cancels an order.
         Quantity = capital × risk ÷ (entry − stop), rounded down to whole lots. Stage from the Stage Screener; results date from the NSE calendar.</p>
-    </aside>
+    </SidePanel>
   );
 }

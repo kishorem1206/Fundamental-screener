@@ -2,6 +2,7 @@
 // Data: GET /api/bie/{symbol}/research-context (backend app/reporting/research_context.py, research_more.py,
 // governance.py). Each card is written once; `variant` only changes the frame, so the screen and the PDF agree.
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { scrollStop } from "../../../daylight/scrollStop";
 import { api } from "../../../api";
 import type { ResearchContext, SalesMarginPoint } from "../../../types";
 import type { StatedValue } from "../../../types/research";
@@ -29,7 +30,7 @@ export function Tag({ kind }: { kind: Provenance }) {
   return (
     <span style={{
       display: "inline-flex", alignItems: "center", borderRadius: 999, padding: "2px 8px",
-      fontSize: 9, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase",
+      fontSize: "var(--tag-size, 9px)", fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase",
       color: PROV_COLOR[kind], background: PROV_BG[kind], marginLeft: 6, whiteSpace: "nowrap",
     }}>{PROV_LABEL[kind]}</span>
   );
@@ -60,7 +61,7 @@ function Box({ title, sub, tag, children, wide }: { title: string; sub?: ReactNo
       <div className="rounded-lg p-3" style={{ border: "1px solid var(--border-subtle)", background: "var(--bg-card)" }}>
         <h3 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>{title}</h3>
         <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>{sub} {tag && <Tag kind={tag} />}</p>
-        <div className="text-xs overflow-x-auto" style={{ color: "var(--text-secondary)" }}>{children}</div>
+        <div className="text-xs overflow-x-auto" ref={scrollStop} style={{ color: "var(--text-secondary)" }}>{children}</div>
       </div>
     );
   }

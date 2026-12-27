@@ -3,11 +3,14 @@
 // Shown inside each page's opened stock (that page's own card left out), and in a side drawer that
 // any page opens with openGlance(). Display only: every number is the page's own stored reading.
 import { FnoLink } from "./FnoLink";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
 import { ExplainButton } from "../../insights/Explain";
 import { cover, uncover } from "../../insights/store";
+import { ChangeText } from "../../daylight/components";
+import { useSide } from "../../daylight/WorkspaceSwitch";
+import { getQuotes, type Quote } from "../../pages/technical/chart/chartApi";
 import { SETUP_INFO } from "../../pages/technical/elliottView";
 import { METHOD_NAME } from "../../pages/setups/methods";
 import { levelText, STATUS_INFO } from "../../pages/setups/setupsView";
@@ -67,12 +70,12 @@ export function useGlance(stockId: string | null) {
 
 function Tile({ title, as_of, children }: { title: string; as_of?: string | null; children: ReactNode }) {
   return (
-    <div className="rounded-lg p-3 min-w-0" style={{ border: "1px solid var(--border-subtle)", background: "var(--glass)" }}>
-      <div className="flex items-baseline justify-between gap-2 mb-1.5">
+    <div className="gl-tile rounded-lg p-3 min-w-0" style={{ border: "1px solid var(--border-subtle)", background: "var(--glass)" }}>
+      <div className="hd flex items-baseline justify-between gap-2 mb-1.5">
         <span className="text-[10px] uppercase tracking-widest font-semibold" style={{ color: DIM }}>{title}</span>
         {as_of && <span className="text-[10px]" style={{ color: DIM }}>{as_of}</span>}
       </div>
-      <div className="text-xs space-y-0.5" style={{ color: INK }}>{children}</div>
+      <div className="bd text-xs space-y-0.5" style={{ color: INK }}>{children}</div>
     </div>
   );
 }
@@ -90,8 +93,8 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
   const t = g.technical;
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-widest font-semibold mb-2" style={{ color: DIM }}>Across the app · each page's own reading, nothing combined</div>
-      <div className={`grid gap-2 grid-cols-1 sm:grid-cols-2 ${narrow ? "" : "xl:grid-cols-4"}`}>
+      <div className="gl-note text-[10px] uppercase tracking-widest font-semibold mb-2" style={{ color: DIM }}>Across the app · each page's own reading, nothing combined</div>
+      <div className={`gl-grid grid gap-2 grid-cols-1 sm:grid-cols-2 ${narrow ? "" : "xl:grid-cols-4"}`}>
         {show("combined") && <Tile title="Combined Score" as_of={g.combined?.as_of}>
           {g.combined ? <>
             <Big v={g.combined.combined} label={g.combined.research_class ?? undefined} />
@@ -152,7 +155,7 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
         </Tile>}
         {show("setups") && <Tile title="Setups" as_of={g.setups?.[0]?.as_of}>
           {g.setups?.length ? g.setups.map((s) => (
-            <div key={s.setup} className="space-y-0.5">
+            <div key={s.setup} className={`gl-way space-y-0.5${s.status === "NONE" ? " none" : ""}`}>
               <div className="text-sm font-semibold" style={{ color: TEXT }}>{METHOD_NAME[s.setup] ?? s.setup}</div>
               {s.status === "LEFT_OUT" ? <None text={s.reason ?? "Not read"} />
                 : s.status === "NONE" ? <None text="No setup now" />
@@ -182,9 +185,11 @@ export function StockGlance({ stockId, hide = [], onAnalyse, narrow = false }: {
 }
 
 // ── The side drawer, for pages whose rows have no detail of their own ───────
-type Listener = (id: string | null) => void;
+/** What the list the stock was opened from says about it, so the drawer shows the same session's figures. */
+export type Seen = { close: number | null; chg_pct: number | null; date: string | null };
+type Listener = (id: string | null, seen?: Seen) => void;
 const listeners = new Set<Listener>();
-export function openGlance(stockId: string) { listeners.forEach((l) => l(stockId)); }
+export function openGlance(stockId: string, seen?: Seen) { listeners.forEach((l) => l(stockId, seen)); }
 
 // Open a stock on its own page (App listens and switches the page): Stage Screener's or Trendline Pressure's detail.
 export type PageFocus = { section: "stages" | "trendlines" | "technical"; stock_id: string; symbol: string; company_name: string; sector: string | null; n: number;
@@ -196,42 +201,113 @@ export function useOpenOnPage(handler: (f: PageFocus) => void) {
   useEffect(() => { pageListeners.add(handler); return () => { pageListeners.delete(handler); }; }, [handler]);
 }
 
+const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+const mine = () => { const d = (window.history.state as { detail?: string } | null)?.detail; return d === "glance" || !!d?.endsWith(".glance"); };
+
+/** Trading: the drawer is a step for Back, takes the keyboard while it is open and gives it back to the row it was opened from. */
+function useDrawerStep(on: boolean, id: string | null, setId: (v: string | null) => void) {
+  const last = useRef<string | null>(null), from = useRef<Element | null>(null), box = useRef<HTMLDivElement>(null);
+  if (id) last.current = id;
+  const open = useCallback((v: string | null) => {
+    if (on && v && !mine()) {
+      from.current = document.activeElement;
+      const under = (window.history.state as { detail?: string } | null)?.detail;
+      window.history.pushState({ detail: under ? `${under}.glance` : "glance" }, "", window.location.href);
+    }
+    setId(v);
+  }, [on, setId]);
+  const close = useCallback(() => { setId(null); if (on && mine()) window.history.back(); }, [on, setId]);
+  useEffect(() => {
+    if (!on) return;
+    const pop = () => setId(mine() ? last.current : null);
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, [on, setId]);
+  const shown = !!id;
+  useEffect(() => {
+    if (!on || !shown) return;
+    box.current?.focus({ preventScroll: true });
+    const tab = (e: KeyboardEvent) => {
+      const el = box.current;
+      if (e.key !== "Tab" || !el || document.querySelector(".ex-panel")) return;
+      const all = [...el.querySelectorAll<HTMLElement>("button, a[href], summary, [tabindex='0']")].filter((x) => x.offsetParent && !x.hasAttribute("disabled"));
+      const at = all.indexOf(document.activeElement as HTMLElement), first = all[0], end = all[all.length - 1];
+      if (!first) return;
+      if (e.shiftKey ? at <= 0 : at === all.length - 1 || at < 0) { e.preventDefault(); (e.shiftKey ? end : first).focus(); }
+    };
+    window.addEventListener("keydown", tab);
+    return () => { window.removeEventListener("keydown", tab); const f = from.current; window.setTimeout(() => { if (!mine() && f instanceof HTMLElement && f.isConnected) f.focus({ preventScroll: true }); }, 0); };
+  }, [on, shown]);
+  return { open, close, box };
+}
+
+/** Close, the day's change and the session: the list's own figures where it has them, else the app's last stored price. */
+function LastPrice({ symbol, close, on, seen }: { symbol: string; close: number | null; on: string | null; seen?: Seen }) {
+  const [quote, setQuote] = useState<Quote | null>(null);
+  useEffect(() => {
+    if (seen) return;
+    let live = true; setQuote(null);
+    getQuotes([symbol]).then((q) => { if (live) setQuote(q.quotes[symbol] ?? null); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [symbol, seen]);
+  const p = seen ?? (quote ? { close: quote.last, chg_pct: quote.chg_pct, date: quote.date } : { close, chg_pct: null, date: on });
+  return (
+    <div className="gl-price"><b>{p.close == null ? "No price" : `₹${p.close.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</b>
+      {p.chg_pct != null && <ChangeText value={p.chg_pct} />}<span className="mut">{p.date ? `Price of ${day(p.date)}` : "Date not known"}</span></div>
+  );
+}
+
 export function GlanceDrawer({ onAnalyse }: { onAnalyse?: (stockId: string) => void }) {
+  const trading = useSide().side === "trading";
   const [id, setId] = useState<string | null>(null);
+  const [seen, setSeen] = useState<Seen | undefined>();
   const { data } = useGlance(id);
   const symbol = data?.symbol;
+  const { open, close, box } = useDrawerStep(trading, id, setId);
   useEffect(() => { if (id) cover("gl.stock", symbol ? { symbol } : null); else uncover(); }, [id, symbol]);
   useEffect(() => uncover, []);
-  useEffect(() => { const l: Listener = (v) => setId(v); listeners.add(l); return () => { listeners.delete(l); }; }, []);
+  useEffect(() => { const l: Listener = (v, s) => { setSeen(s); open(v); }; listeners.add(l); return () => { listeners.delete(l); }; }, [open]);
   useEffect(() => {
     if (!id) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".ex-panel")) setId(null); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [id]);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".ex-panel")) { if (trading) e.preventDefault(); close(); } };
+    window.addEventListener("keydown", esc, trading);      // Trading: before the view under it, so one Escape closes one thing
+    return () => window.removeEventListener("keydown", esc, trading);
+  }, [id, close, trading]);
   if (!id) return null;
+  // Another page is opened from here: in Trading that is a further step, so Back returns to this drawer.
+  const leave = () => setId(null);
+  const pages = ([["technical", "chart"], ["stages", "Stage chart"], ["trendlines", "Trendline chart"]] as const);
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label="Stock across the app">
-      <button aria-label="Close" className="absolute inset-0 cursor-default" style={{ background: "rgba(0,0,0,0.35)" }} onClick={() => setId(null)} />
-      <div className="relative h-full w-full max-w-[560px] overflow-y-auto p-5 fade-in" style={{ background: "var(--bg-card)", borderLeft: "1px solid var(--border-subtle)", boxShadow: "-12px 0 32px rgba(0,0,0,0.3)" }}>
-        <div className="flex items-start justify-between gap-3 mb-4">
+    <div className="gl-drawer fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label="Stock across the app">
+      <button aria-label="Close" tabIndex={trading ? -1 : undefined} className="gl-shade absolute inset-0 cursor-default" style={{ background: "rgba(0,0,0,0.35)" }} onClick={close} />
+      <div ref={box} tabIndex={trading ? -1 : undefined} className="gl-box relative h-full w-full max-w-[560px] overflow-y-auto p-5 fade-in" style={{ background: "var(--bg-card)", borderLeft: "1px solid var(--border-subtle)", boxShadow: "-12px 0 32px rgba(0,0,0,0.3)" }}>
+        <div className="gl-top">
+        <div className="gl-hd flex items-start justify-between gap-3 mb-4">
+          {trading ? (
+            <div className="min-w-0">
+              <h2>{data?.symbol ?? id.replace(/^NSE:/, "")}</h2>
+              <p>{data ? `${data.company_name}${data.basic_industry ?? data.sector ? ` · ${data.basic_industry ?? data.sector}` : ""}` : "Reading…"}</p>
+              {data && <LastPrice symbol={data.symbol} close={data.technical?.close ?? null} on={data.technical?.as_of ?? null} seen={seen} />}
+            </div>
+          ) : (
           <div className="min-w-0">
             <div className="text-lg font-semibold truncate" style={{ color: TEXT }}>{data?.company_name ?? id}</div>
             <div className="text-xs" style={{ color: DIM }}>{data ? `${data.symbol}${data.basic_industry ? ` · ${data.basic_industry}` : data.sector ? ` · ${data.sector}` : ""}` : ""}
               {data?.technical?.close != null ? ` · close ₹${data.technical.close.toLocaleString("en-IN")}` : ""}</div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0"><ExplainButton />
-            <button onClick={() => setId(null)} aria-label="Close" className="p-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: INK }}><X className="h-4 w-4" /></button></div>
+          </div>)}
+          <div className="gl-do flex items-center gap-2 shrink-0"><ExplainButton />
+            <button onClick={close} aria-label="Close" className="gl-x p-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: INK }}><X className="h-4 w-4" /></button></div>
         </div>
         {data && (
-          <div className="flex flex-wrap gap-2 mb-4 text-xs">
-            {([["technical", "chart"], ["stages", "Stage chart"], ["trendlines", "Trendline chart"]] as const).map(([section, label]) => (
+          <div className="gl-go flex flex-wrap gap-2 mb-4 text-xs">
+            {pages.map(([section, label]) => (
               <button key={section} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }}
-                      onClick={() => { setId(null); openOnPage({ section, stock_id: data.stock_id, symbol: data.symbol, company_name: data.company_name, sector: data.sector }); }}>
+                      onClick={() => { leave(); openOnPage({ section, stock_id: data.stock_id, symbol: data.symbol, company_name: data.company_name, sector: data.sector }); }}>
                 Open {label}</button>))}
-            <FnoLink symbol={data.symbol} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }} onOpen={() => setId(null)} />
+            <FnoLink symbol={data.symbol} className="px-3 py-1.5 rounded-lg" style={{ border: "1px solid var(--border-subtle)", color: "var(--accent-gold-bright)" }} onOpen={leave} />
           </div>)}
-        <StockGlance stockId={id} narrow onAnalyse={onAnalyse ? (s) => { setId(null); onAnalyse(s); } : undefined} />
+        </div>
+        <StockGlance stockId={id} narrow onAnalyse={onAnalyse ? (s) => { leave(); onAnalyse(s); } : undefined} />
       </div>
     </div>
   );

@@ -65,7 +65,7 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
 
   if (candles.length < 2) return <div className="text-gray-600 text-xs p-4">Not enough candles to draw.</div>;
   const h = hover !== null ? candles[hover] : candles[candles.length - 1];
-  const every = Math.max(1, Math.ceil(candles.length / 6));
+  const every = Math.max(1, Math.ceil(candles.length / Math.min(6, Math.max(2, Math.floor(width / 110)))));      // a date for every 110px, so they never touch
   const right = LEFT + g.plot;
   const clampY = (v: number) => Math.min(Math.max(g.y(v), 2), PRICE_H);
 
@@ -120,12 +120,12 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
         {[0, 0.25, 0.5, 0.75, 1].map((f) => {
           const v = g.lo + (g.hi - g.lo) * f;
           return <g key={f}><line x1={LEFT} x2={right} y1={g.y(v)} y2={g.y(v)} stroke={GRID} />
-            <text x={right + 4} y={g.y(v) + 3} fontSize={10} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>;
+            <text x={right + 4} y={g.y(v) + 3} fontSize={11} fill={INK}>{v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 })}</text></g>;
         })}
         {zone && (
           <g aria-label="Fibonacci zone">
             <rect x={zoneFrom} width={Math.max(right - zoneFrom, 2)} y={clampY(zone.high)} height={Math.max(clampY(zone.low) - clampY(zone.high), 2)} fill={ZONE} stroke={ZONE_EDGE} />
-            <text x={right - 4} y={clampY(zone.high) - 3} fontSize={10} fill={INK} textAnchor="end">
+            <text x={right - 4} y={clampY(zone.high) - 3} fontSize={11} fill={INK} textAnchor="end">
               zone ₹{inr(zone.low)}–{inr(zone.high)} · {zone.single ? "single relationship" : `${zone.n} independent relationships`}</text>
           </g>
         )}
@@ -141,13 +141,13 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
         {count && showProjection && count.projection && (
           <g aria-label="First projection">
             <line x1={zoneFrom} x2={right} y1={clampY(count.projection.price)} y2={clampY(count.projection.price)} stroke={PROJ} strokeDasharray="2 3" />
-            <text x={zoneFrom + 4} y={clampY(count.projection.price) - 3} fontSize={10} fill={PROJ}>{count.projection.label} · ₹{inr(count.projection.price)}</text>
+            <text x={zoneFrom + 4} y={clampY(count.projection.price) - 3} fontSize={11} fill={PROJ}>{count.projection.label} · ₹{inr(count.projection.price)}</text>
           </g>
         )}
         {inv && (
           <g aria-label="Invalidation">
             <line x1={LEFT} x2={right} y1={clampY(inv.price)} y2={clampY(inv.price)} stroke={INVALID} strokeDasharray="6 4" strokeWidth={1.2} />
-            <text x={LEFT + 4} y={clampY(inv.price) + (inv.side === "below" ? 12 : -4)} fontSize={10} fill={INVALID}>count invalid {inv.side} ₹{inr(inv.price)}</text>
+            <text x={LEFT + 4} y={clampY(inv.price) + (inv.side === "below" ? 12 : -4)} fontSize={11} fill={INVALID}>count invalid {inv.side} ₹{inr(inv.price)}</text>
           </g>
         )}
         {showAlternates && alternates.map((a, k) => wave(a, false, `alt${k}`, k))}
@@ -156,10 +156,10 @@ export function ElliottChart({ candles, count, alternates = [], showAlternates =
         {candles.map((c, i) => (c.ewo == null ? null : (
           <rect key={`e${c.t}`} x={g.x(i) - g.body / 2} width={g.body} y={Math.min(g.py(c.ewo), g.py(0))} height={Math.max(Math.abs(g.py(c.ewo) - g.py(0)), 1)}
             fill={c.ewo >= 0 ? UP : DOWN} opacity={0.45} />)))}
-        <text x={LEFT} y={g.top - 4} fontSize={10} fill={INK}>Elliott wave oscillator (SMA 5 − SMA 35 of the median price)</text>
-        <text x={right + 4} y={g.py(0) + 3} fontSize={10} fill={INK}>0</text>
+        <text x={LEFT} y={g.top - 4} fontSize={11} fill={INK}>Elliott wave oscillator (SMA 5 − SMA 35 of the median price)</text>
+        <text x={right + 4} y={g.py(0) + 3} fontSize={11} fill={INK}>0</text>
         {hover !== null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={g.top + PANE_H} stroke="var(--text-dim)" strokeDasharray="3 3" />}
-        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={10} fill={INK} textAnchor="middle">{label(c.date)}</text> : null))}
+        {candles.map((c, i) => (i % every === 0 ? <text key={`x${c.t}`} x={g.x(i)} y={g.height - 6} fontSize={11} fill={INK} textAnchor={i === 0 ? "start" : "middle"}>{label(c.date)}</text> : null))}
       </svg>
       <p className="text-[10px] text-gray-600 mt-1">
         The solid line connects verified pivots. Grey band: the Fibonacci zone;

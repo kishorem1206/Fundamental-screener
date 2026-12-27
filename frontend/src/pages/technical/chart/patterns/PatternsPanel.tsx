@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getPatternCatalog, type CandlePattern, type ChartPattern, type ChartTf, type PatternRule } from "../chartApi";
 import { PAT_COLOR, patternKey } from "./PatternsPrimitive";
 import { candleKey, type PatternPrefs } from "./usePatterns";
+import { SidePanel } from "../panels/SidePanel";
 
 const DIM = "var(--text-dim)";
 const when = (t: number, intraday: boolean) => new Date(t * 1000).toISOString().slice(0, intraday ? 16 : 10).replace("T", " ");
@@ -25,11 +26,7 @@ export function PatternsPanel({ tf, intraday, prefs, setPrefs, onClose, all, can
   const selP = charts.find((p) => patternKey(p) === selected);
 
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Patterns">
-      <div className="flex items-center justify-between mb-1">
-        <p className="eyebrow">Patterns · {tf}</p>
-        <button onClick={onClose} aria-label="Close" style={{ color: DIM }}>✕</button>
-      </div>
+    <SidePanel label="Patterns" title={<>Patterns · {tf}</>} onClose={onClose}>
       <p className="mb-2" style={{ color: "var(--text-secondary)" }}>{note}</p>
       {error && <p style={{ color: "var(--accent-red)" }}>{error}</p>}
       {errors?.map((e) => <p key={e} style={{ color: "var(--accent-red)" }}>{e}</p>)}
@@ -68,7 +65,7 @@ export function PatternsPanel({ tf, intraday, prefs, setPrefs, onClose, all, can
           const ts = [...p.points.map((q) => q[0]), ...p.lines.flat().map((q) => q[0]), ...p.levels.map((l) => l.from)];
           return (
             <button key={k} onClick={() => { select(k); focus(Math.min(...ts), Math.max(...ts)); }} className="block w-full text-left py-1"
-                    style={{ borderTop: "1px solid var(--border-subtle)", background: k === selected ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+                    style={{ borderTop: "1px solid var(--border-subtle)", background: k === selected ? "var(--sel-bg)" : undefined }}>
               <span style={{ color: PAT_COLOR[p.direction] }}>● </span>{p.name} <span style={{ color: DIM }}>· {p.status}{p.confidence === "lower" ? " · lower confidence" : ""}</span>
             </button>
           );
@@ -89,7 +86,7 @@ export function PatternsPanel({ tf, intraday, prefs, setPrefs, onClose, all, can
           const k = candleKey(p);
           return (
             <button key={k} onClick={() => { select(k); focus(p.t0, p.t); }} className="block w-full text-left py-0.5"
-                    style={{ background: k === selected ? "rgba(var(--accent-gold-rgb),0.08)" : undefined }}>
+                    style={{ background: k === selected ? "var(--sel-bg)" : undefined }}>
               <span style={{ color: PAT_COLOR[p.direction] }}>{p.direction === "bullish" ? "▲" : p.direction === "bearish" ? "▼" : "●"} </span>
               {when(p.t, intraday)} {p.name}
               <span style={{ color: DIM }}>{p.confirmation ? ` · ${p.confirmation}` : ""}{p.volume_confirms ? " · on volume" : ""}{p.confidence === "lower" ? " · approx." : ""}</span>
@@ -98,6 +95,6 @@ export function PatternsPanel({ tf, intraday, prefs, setPrefs, onClose, all, can
         })}
         {candles.length > newest.length && <p style={{ color: DIM }}>The newest 150 are listed; all are marked on the chart.</p>}
       </>}
-    </aside>
+    </SidePanel>
   );
 }

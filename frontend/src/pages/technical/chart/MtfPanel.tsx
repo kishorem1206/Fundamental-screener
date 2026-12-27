@@ -2,16 +2,17 @@
 // Signals are on completed candles; the rules are shown under the table (provisional, decision D9).
 import { useEffect, useRef, useState } from "react";
 import { LIVE_POLL_MS, getMtf, normalizeTf, type ChartTf, type MtfMatrix, type MtfRow } from "./chartApi";
+import { SidePanel } from "./panels/SidePanel";
 
-const UP = "rgb(var(--tw-green-500))", DOWN = "rgb(var(--tw-red-500))", DIM = "var(--text-dim)";
-const chip = (txt: string, color: string, title?: string) => <span title={title} className="px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap" style={{ color, border: `1px solid ${color}` }}>{txt}</span>;
+const UP = "var(--up-t)", DOWN = "var(--dn-t)", DIM = "var(--text-dim)";
+const chip = (txt: string, color: string, title?: string) => <span title={title} className="tag" style={{ color }}>{txt}</span>;
 const dirColor = (d?: string | null) => (d === "up" ? UP : d === "down" ? DOWN : DIM);
 
 function Row({ r, active, onPick }: { r: MtfRow; active: boolean; onPick: () => void }) {
   if (r.status !== "ok") return <tr><td className="py-1 font-semibold">{normalizeTf(r.tf)}</td><td colSpan={2} style={{ color: DIM }}>{r.status}</td></tr>;
   const ma = [r.above_ema20 ? "20" : null, r.above_ema50 ? "50" : null, r.above_sma200 ? "200" : null].filter(Boolean).join("/");
   return (
-    <tr onClick={onPick} className="cursor-pointer" style={{ background: active ? "rgba(var(--accent-gold-rgb),0.08)" : undefined, borderTop: "1px solid var(--border-subtle)" }}>
+    <tr onClick={onPick} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(); } }} aria-current={active || undefined} title={active ? "The chart's timeframe" : "Show this timeframe on the chart"} className="cursor-pointer" style={{ borderTop: "1px solid var(--border-subtle)" }}>
       <td className="py-1.5 pr-2 font-semibold align-top">{normalizeTf(r.tf)}</td>
       <td className="py-1.5 align-top">
         <div className="flex flex-wrap gap-1">
@@ -45,15 +46,12 @@ export function MtfPanel({ symbol, tf, onTf, onClose }: { symbol: string; tf: Ch
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol]);
   return (
-    <aside className="w-[24rem] shrink-0 overflow-auto px-3 py-2 text-xs" style={{ borderLeft: "1px solid var(--border-subtle)" }} aria-label="Multi-timeframe">
-      <div className="flex items-center justify-between mb-1">
-        <p className="eyebrow">Timeframes</p>
-        <button onClick={onClose} aria-label="Close" style={{ color: DIM }}>✕</button>
-      </div>
+    <SidePanel label="Multi-timeframe" title={<>Timeframes</>} onClose={onClose}>
       {error && <p style={{ color: "var(--accent-red)" }}>{error}</p>}
+      {!m && !error && <p style={{ color: DIM }}>Reading every timeframe…</p>}
       {m && <p className="mb-2" style={{ color: "var(--text-secondary)" }}>Trend up on {m.agreement.trend_up}, down on {m.agreement.trend_down}, mixed on {m.agreement.mixed} of {m.agreement.timeframes} timeframes.</p>}
       <table className="w-full"><tbody>{m?.rows.map((r) => <Row key={r.tf} r={r} active={normalizeTf(r.tf) === tf} onPick={() => onTf(normalizeTf(r.tf))} />)}</tbody></table>
       {m && <pre className="whitespace-pre-wrap mt-3 text-[10px]" style={{ color: DIM }}>Completed candles only. {m.rules}</pre>}
-    </aside>
+    </SidePanel>
   );
 }

@@ -20,24 +20,35 @@ export const PHASE_INFO: Record<Phase, { at: number; up: boolean; short: string;
   base_down: { at: 0.87, up: false, short: "Base ↓", hint: "Two weeks or more sideways in a fall, or just fallen out of that" },
 };
 
+const inOrder = (a: Phase, b: Phase) => (PHASE_INFO[a].at || 1) - (PHASE_INFO[b].at || 1);
+const Curve = ({ at }: { at: number }) => <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path d={CURVE} fill="none" stroke="currentColor" opacity={0.35} strokeWidth={1.4} /><circle cx={3 + at * (W - 6)} cy={height(at)} r={3.6} fill="currentColor" /></svg>;
+
 export function CycleMap({ cycle, picked, onPick }: { cycle: CyclePoint[]; picked: Phase | ""; onPick: (p: Phase | "") => void }) {
   const total = cycle.reduce((n, c) => n + c.stocks, 0);
   return (
-    <section className="dl-card" aria-label="Where every stock is in the cycle">
-      <div className="t" style={{ marginBottom: 2 }}>Where every stock is in the cycle</div>
-      <div className="dl-note" style={{ marginBottom: 12 }}>{total.toLocaleString("en-IN")} stocks at the last close, leaders in brackets. Pick a point to see its stocks.</div>
+    <section className="dl-card su-cycle" aria-label="Where every stock is in the cycle">
+      <div className="top"><span className="t">Where every stock is in the cycle</span>
+        <span className="dl-note">{total.toLocaleString("en-IN")} stocks at the last close, leaders in brackets. Pick a point to see its stocks.</span></div>
       {[true, false].map((up) => (
-        <div key={String(up)} style={{ marginTop: up ? 2 : 10 }}>
-          <div className="dl-label" style={{ marginTop: 0 }}>{up ? "On the way up" : "On the way down"}</div>
-          <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-            {cycle.filter((c) => PHASE_INFO[c.phase].up === up).sort((a, b) => (PHASE_INFO[a.phase].at || 1) - (PHASE_INFO[b.phase].at || 1)).map((c) => { const p = PHASE_INFO[c.phase], on = picked === c.phase; return (
-              <button key={c.phase} className="dl-toggle" aria-pressed={on} title={p.hint} onClick={() => onPick(on ? "" : c.phase)}
-                      style={{ display: "grid", gap: 4, justifyItems: "start", textAlign: "left", padding: "8px 12px", height: "auto", borderRadius: 14 }}>
-                <svg width={W} height={H} aria-hidden="true"><path d={CURVE} fill="none" stroke="currentColor" opacity={0.35} strokeWidth={1.4} /><circle cx={3 + p.at * (W - 6)} cy={height(p.at)} r={3.6} fill="currentColor" /></svg>
-                <span style={{ fontSize: 12, whiteSpace: "normal" }}>{c.name}</span>
-                <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{c.stocks.toLocaleString("en-IN")} <span style={{ fontWeight: 400, opacity: 0.75 }}>({c.leaders.toLocaleString("en-IN")})</span></span>
+        <div key={String(up)} className="way" role="group" aria-label={up ? "On the way up" : "On the way down"}>
+          <span className="dl-label">{up ? "On the way up" : "On the way down"}</span>
+          <div>
+            {cycle.filter((c) => PHASE_INFO[c.phase].up === up).sort((a, b) => inOrder(a.phase, b.phase)).map((c) => { const p = PHASE_INFO[c.phase], on = picked === c.phase; return (
+              <button key={c.phase} className="dl-toggle" aria-pressed={on} title={p.hint} onClick={() => onPick(on ? "" : c.phase)}>
+                <Curve at={p.at} />
+                <span className="n">{c.name}</span>
+                <span className="v">{c.stocks.toLocaleString("en-IN")} <span>({c.leaders.toLocaleString("en-IN")})</span></span>
               </button>); })}
           </div>
         </div>))}
     </section>);
+}
+
+/** The ten points one after the other, each with what it means: the reading version of the map above. */
+export function CycleSteps({ cycle }: { cycle: CyclePoint[] }) {
+  return (
+    <ol className="su-steps">
+      {[...cycle].sort((a, b) => Number(PHASE_INFO[b.phase].up) - Number(PHASE_INFO[a.phase].up) || inOrder(a.phase, b.phase)).map((c) => (
+        <li key={c.phase}><Curve at={PHASE_INFO[c.phase].at} /><span><b>{c.name}</b><span className="dl-note">{PHASE_INFO[c.phase].hint}.</span></span></li>))}
+    </ol>);
 }
