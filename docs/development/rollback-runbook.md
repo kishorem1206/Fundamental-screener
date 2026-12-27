@@ -28,6 +28,8 @@ Set `VALIDATION_MODE=off` and restart. To remove the table as well (bench first)
 `cd backend && uv run alembic downgrade 0075`; re-apply with `uv run alembic upgrade head`.
 
 ## Drill log
+The recorded runs these drills compared against (`backend/reports/baseline`, `backend/reports/benchmark`) were deleted on 27 Dec 2026 at the user's request. The switches
+above still work; repeating a drill needs a new recording (`scripts/baseline_capture.py run --mode record`), whose model calls need the user's approval.
 
 ### 2026-12-05: LLM_PRIMARY=groq, bench, SOURCE_REPLAY (five stocks)
 Command (bench environment):

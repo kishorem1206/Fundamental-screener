@@ -47,14 +47,13 @@ This creates `.venv` and installs all packages from `pyproject.toml`.
 
 ---
 
-## Step 2b — Install PDF Renderer Dependencies
+## Step 2b — Install the Browser That Makes the PDFs
 
-**Run only once** (or when `pdf-renderer/package.json` changes). PDF report
-generation runs as a Node subprocess, not in Python:
+**Run only once** (also on a new server). The PDF reports are printed by a browser that the app starts itself:
 
 ```bash
-cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/pdf-renderer"
-npm install
+cd "/Users/kishore/Downloads/My personal apps/Fundamental screener/backend"
+uv run playwright install chromium
 ```
 
 ---

@@ -1,8 +1,12 @@
-# ── Secrets — never commit ───────────────────────────────────────────────
+# ── Secrets: never commit, never upload to a server ───────────────────────
+# Set up .env on the server by hand, from backend/.env.example.
 .env
-.env.local
+.env.*
+!.env.example
 *.env.local
 backend/.env
+# A logged-in Screener.in browser session (cookies): as good as a password.
+backend/cache/screener_profile/
 
 # ── Python (backend) ─────────────────────────────────────────────────────
 backend/.venv/
@@ -36,16 +40,6 @@ backend/reports/
 /samples/*_analysis.html
 /samples/idfc-first-roe-simulator.html
 /samples/Macro analysis.html
-
-# ── Unrelated/superseded side projects living in this folder — each has
-# its own nested .git repo (Replit Equity-PDF-Renderer, Screener website/
-# openscreener), which git can't cleanly track as plain files anyway, and
-# pdf-renderer/ is an old rendering experiment superseded by
-# backend/app/reporting/editorial_pdf_service.py. Remove these lines if you
-# actually want any of them pushed alongside the app.
-/Replit Equity-PDF-Renderer/
-/pdf-renderer/
-/Screener website/
 
 # Claude Code personal settings
 .claude/settings.local.json
