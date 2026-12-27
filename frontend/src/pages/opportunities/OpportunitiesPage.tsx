@@ -85,6 +85,8 @@ const OWN_COLS: Record<SetupId, [string, string, Fmt, string?][]> = {
 const setupCols = (id: SetupId, more: [string, string, Fmt, string?][]) => spec([["Score", "score", "num0", "the Setups page's score: checks passed, and more for a longer rest"], ["Level", "level", "num", METHODS[id].level[0].toLowerCase() + METHODS[id].level.slice(1)], ...more, ["Rise before", "move_pct", "pct1"],
   ["Rest", "sessions", "int", "sessions"], ["Depth %", "depth_pct", "num1", "from the high of the rest to its low"], ...OWN_COLS[id], ["Checks", "checks", "text"], ["Ref. stop %", "risk_pct", "num1", "how far the reference stop is"]]);
 const AT: [string, string, Fmt, string?][] = [["Below level %", "to_level_pct", "num1"]], BROKE: [string, string, Fmt, string?][] = [["Broke out", "broke_on", "text"], ["Volume ×", "break_volume", "num1", "that day against the 50-day average"]];
+const SETUP_SIDES = ["Ready", "Breaking out"];   // the two lists of every named setup, in the order of SETUP_LISTS
+const setupOf = (k: CategoryKey) => SETUPS.find((id) => SETUP_LISTS[id].includes(k));
 const SETUP_TF = Object.fromEntries(Object.values(SETUP_LISTS).flat().map((k) => [k, "1D"]));
 const GENERIC: Partial<Record<CategoryKey, Col[]>> = {
   ...Object.fromEntries(SETUPS.flatMap((id) => [[SETUP_LISTS[id][0], setupCols(id, AT)], [SETUP_LISTS[id][1], setupCols(id, BROKE)]])),
@@ -298,10 +300,10 @@ function Section({ k, cat, timeframe, collapsible, onOpen, onShown }: { onShown?
         {collapsible && <Button variant="panel" onClick={() => setOpen(!open)}>{open ? "Collapse" : "Expand"}</Button>}
       </div>
       {open && (<>
-        <div className="r" style={{ gap: 6, flexWrap: "wrap", padding: "0 8px 10px" }} role="group" aria-label="Kinds in this list">
+        {!(setupOf(k) && chips.length <= 2) && <div className="r" style={{ gap: 6, flexWrap: "wrap", padding: "0 8px 10px" }} role="group" aria-label="Kinds in this list">
           {chips.map((ch) => { const n = cat.items.filter(ch.test).length; return (
-            <button key={ch.id} className="dl-toggle" aria-pressed={chip === ch.id} onClick={() => setChip(ch.id)}>{ch.label} · {n}</button>); })}
-        </div>
+            <button key={ch.id} className="dl-toggle" aria-pressed={active.id === ch.id} onClick={() => setChip(ch.id)}>{ch.label} · {n}</button>); })}
+        </div>}
         <div className="r" style={{ gap: 8, flexWrap: "wrap", padding: "0 8px 12px" }}>
           {SEARCH(search, setSearch)}
           {UNIVERSE_SELECT(universe, setUniverse)}
@@ -460,16 +462,22 @@ function GroupBlock({ g, data, tfOf, onOpen, initial, onShown }: { onShown?: (x:
   const first = g.categories.find((k) => (data.categories[k]?.qualifying ?? 0) > 0) ?? g.categories[0];
   const [k, setK] = useState<CategoryKey>(initial && g.categories.includes(initial) ? initial : first);
   useEffect(() => { if (initial && g.categories.includes(initial)) setK(initial); }, [initial, g.categories]);
+  // named setups: a name, then ready or breaking out; the second choice stays when another name is picked
+  const setup = setupOf(k), side = setup ? SETUP_LISTS[setup].indexOf(k) : 0;
   return (
-    <div id={`grp-${g.id}`} onClickCapture={holdPlace} onInputCapture={holdPlace} style={{ display: "grid", alignContent: "start", gap: 12, scrollMarginTop: 8 }}>
-      <div className="dl-stats" role="group" aria-label={`${g.title} lists`}>
+    <div id={`grp-${g.id}`} onClickCapture={holdPlace} onInputCapture={holdPlace} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gap: 12, scrollMarginTop: 8 }}>
+      {setup ? (<>
+        <div className="r" style={{ overflowX: "auto" }}><Segmented label="Named setup" value={setup} onChange={(id) => setK(SETUP_LISTS[id][side])} options={SETUPS.map((id) => ({ id, label: CATEGORY_INFO[SETUP_LISTS[id][0]].short.split(",")[0], title: `${METHODS[id].name}: ${METHODS[id].about}` }))} /></div>
+        <div className="r" style={{ overflowX: "auto" }}><Segmented blue label="Ready or breaking out" value={k} onChange={setK}
+          options={SETUP_LISTS[setup].map((ck, i) => ({ id: ck, label: `${SETUP_SIDES[i]} · ${data.categories[ck]?.qualifying ?? 0}`, title: CATEGORY_INFO[ck].explain }))} /></div>
+      </>) : <div className="dl-stats" role="group" aria-label={`${g.title} lists`}>
         {g.categories.map((ck) => (
           <button key={ck} aria-pressed={k === ck} onClick={() => setK(ck)} title={CATEGORY_INFO[ck].explain}>
             <div className="k">{CATEGORY_INFO[ck].short}{tfOf(ck) ? ` · ${tfOf(ck)}` : ""}</div>
             <div className="v">{data.categories[ck]?.qualifying ?? 0}</div>
             <div className="s">{g.title}</div>
           </button>))}
-      </div>
+      </div>}
       {data.categories[k] && <Section key={k} k={k} cat={data.categories[k]} timeframe={tfOf(k)} collapsible={false} onOpen={onOpen} onShown={onShown} />}
     </div>
   );
@@ -582,7 +590,7 @@ export function OpportunitiesPage() {
         <TopOpportunities items={data.top ?? []} top={data.settings.top} onOpen={(x) => setOpen({ sym: x.sym, k: x.families[0]?.categories.slice().sort((p, q) => q.strength - p.strength)[0]?.key ?? "refined" })} />
 
         <div className="r" style={{ gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-          {layout === "tabs" && <Segmented label="Setup group" value={group} onChange={(id) => focusGroup(id)} options={groups.map((g) => ({ id: g.id, label: g.title }))} />}
+          {layout === "tabs" && <div className="r" style={{ overflowX: "auto", maxWidth: "100%" }}><Segmented label="Setup group" value={group} onChange={(id) => focusGroup(id)} options={groups.map((g) => ({ id: g.id, label: g.title }))} /></div>}
           <span style={{ flex: 1 }} />
           <Button onClick={() => setLayout(layout === "tabs" ? "all" : "tabs")}>{layout === "tabs" ? "Show all groups" : "One group at a time"}</Button>
         </div>
