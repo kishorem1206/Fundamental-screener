@@ -709,14 +709,22 @@ class Query:
 
         kwargs.setdefault('headers', HEADERS)
         kwargs.setdefault('timeout', 20)
-        r = requests.post(self.url, json=self.query, **kwargs)
+        # For bonds TradingView ignores the range and always sends the first rows (10 without a login): ask from the first
+        # row and cut the range out here, so that a limit holds and a later page is never the first one again.
+        start, end = self.query['range']
+        bonds = self.url == URL.format(market='bond')
+        body = {**self.query, 'range': [0, end]} if bonds else self.query
+        r = requests.post(self.url, json=body, **kwargs)
 
         if not r.ok:
             # add the body to the error message for debugging purposes
             r.reason += f'\n Body: {r.text}\n'
             r.raise_for_status()
 
-        return r.json()
+        json_obj = r.json()
+        if bonds and json_obj.get('data'):
+            json_obj['data'] = json_obj['data'][start:end]
+        return json_obj
 
     def get_scanner_data(self, **kwargs) -> tuple[int, pd.DataFrame]:
         """
@@ -748,6 +756,11 @@ class Query:
                 df = pd.DataFrame([], columns=columns)
         else:
             rows = json_obj['data']
+            if rows is None:
+                # a page past the last row is an empty page; any other refusal is told in TradingView's own words
+                if not str(json_obj.get('error', '')).startswith('invalid range'):
+                    raise ValueError(json_obj.get('error') or 'TradingView sent no rows')
+                rows = []
             columns = ['ticker', *self.query.get('columns', ())]  # pyright: ignore [reportArgumentType]
             df = pd.DataFrame(([row['s'], *row['d']] for row in rows), columns=columns)
 

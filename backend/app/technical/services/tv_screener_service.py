@@ -184,7 +184,7 @@ class TVScreenerService:
             except Exception as e:  # Redis down must not break scans
                 logger.warning("tv cache read failed", error=str(e))
 
-        q = Query().select(*columns).set_markets(*markets).limit(limit).offset(offset)
+        q = Query().select(*columns).set_markets(*markets).offset(offset).limit(offset + limit)   # the library's limit is the row to stop at
         if tickers:
             q.set_tickers(*tickers)
         if index:
