@@ -381,4 +381,6 @@ def overrides(r: Reading, d: dict | None, case: str) -> None:
 
 
 def _figure(metric: str, v: float) -> str:
+    if metric == "acquisition_cash_paid":                              # an amount in rupees, not a share
+        return f"{_rupees(round(v / 1e7))} crore"
     return f"{v:.2f} times" if metric in ("peer_price_to_earnings", "ev_ebit_multiple") else f"{v:.2f}" if metric == "beta" else f"{100 * v:.1f}%"

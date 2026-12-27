@@ -149,13 +149,13 @@ def build_workbook(db: Session, company_id: str) -> str:
         s = _Sheet(book, "Assumptions", "The model's own estimate for every input that is a choice, with the rule that produced it")
         s.header("Assumption", "Applies to", "Value", "Unit", "Rule")
         for a in v["assumptions"]:
-            s.line(a["key"], a["for"], a["value"], a["unit"], a["why"], fmt="0.0000")
+            s.line(a["key"], a["for"], a["value"], a["unit"], a["why"], fmt="#,##0" if a["unit"] == "INR" else "0.0000")
         s.ws.column_dimensions["B"].width, s.ws.column_dimensions["E"].width = 34, 120
         if v["overrides"]:
             s.gap("Analyst overrides in force")
             s.header("Assumption", "Applies to", "Model", "Override", "Reason")
             for o in v["overrides"]:
-                s.line(o["metric"], f"{o['unit']} {o.get('year') or ''}".strip(), o["system"], o["value"], o["reason"], fmt="0.0000")
+                s.line(o["metric"], f"{o['unit']} {o.get('year') or ''}".strip(), o["system"], o["value"], o["reason"], fmt="#,##0" if o["metric"] == "acquisition_cash_paid" else "0.0000")
 
         s = _Sheet(book, "Scenarios", "Bull and Bear move each unit by how much its own record has varied")
         s.header("Unit", "Growth shift (points)", "Margin shift (proportion)", "Year-1 growth, Base", "Margin, Base")
